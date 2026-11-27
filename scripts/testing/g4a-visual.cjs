@@ -38,6 +38,11 @@ async function main () {
     await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE ALPHA") && document.body.innerText.toUpperCase().includes("ICY")'))
     await screenshot('exploration-system')
     report.originalSystemSurvey = true
+    host.child.stdin.write('empty-system\n')
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE EMPTY")'))
+    host.child.stdin.write('arrival\n')
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE ALPHA")'))
+    report.originalLiveSurvey = true
     await c.call('Page.navigate', { url: host.url + '/exploration/biologicals' })
     await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("BIOLOGICAL SCANNER")'))
     await screenshot('exploration-biologicals')

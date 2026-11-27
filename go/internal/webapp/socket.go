@@ -333,7 +333,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		go func() {
 			var latest *gamestate.Projections
 			var sent gamestate.Revisions
-			var trialFlight uint64
+			var trialFlight, trialSurvey uint64
 			first := true
 			// sendTopic sends a domain value encoded once for every connection.
 			sendTopicKeyed := func(key, name string, revision uint64, value any) error {
@@ -358,6 +358,12 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					return d.allows(t) && requested
 				}
 				changed := func(cur, last uint64) bool { return first || cur != last || !s.g2e }
+				if legacyTrial && (!d.declared || d.visible) && p.Revisions.Exploration != trialSurvey && s.account.current() == connEpoch {
+					if !first && sendTopicKeyed("legacySurvey", "syncMessage", p.Revisions.Exploration, map[string]string{"name": "g4aSurveyChanged"}) != nil {
+						return false
+					}
+					trialSurvey = p.Revisions.Exploration
+				}
 				if legacyTrial && (!d.declared || d.visible) && p.Workspace != nil && changed(p.Revisions.Flight, trialFlight) && s.account.current() == connEpoch {
 					if status := legacyStatus(p.Workspace.Parity.Status); status != nil {
 						if sendTopic("gameStateChange", p.Revisions.Flight, status) != nil {

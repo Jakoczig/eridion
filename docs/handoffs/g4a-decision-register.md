@@ -2,6 +2,8 @@
 
 ## Existing destinations and open contracts
 
+The [G4A.3 feasibility assessment](g4a3-feasibility.md) distinguishes the original browser-local wishlist implementation from the missing scoped ship identity and catalogue inputs.
+
 The [G4A.2 contract inventory](g4a2-compatibility.md) records the new current-system read and the remaining live, orbital, biology and engineering contracts.
 
 | Backend capability or original workflow | Trial result | Decision |

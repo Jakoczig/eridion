@@ -43,6 +43,11 @@ async function main () {
   } finally {
     authenticating = false
   }`))
+  const systemPage = path.join(original, 'src/client/pages/exploration/system.js')
+  const systemSource = await fs.readFile(systemPage, 'utf8')
+  const refreshCondition = "if (event.name === 'preferences') {"
+  if (systemSource.split(refreshCondition).length !== 2) throw Error('Pinned survey refresh entry point changed')
+  await fs.writeFile(systemPage, systemSource.replace(refreshCondition, "if (event.name === 'preferences' || event.name === 'g4aSurveyChanged') {"))
   npm(['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--loglevel=error'], original)
   npm(['run', 'build:client'], original)
   // The G3L launcher stays available for secure account/pairing management.

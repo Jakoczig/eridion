@@ -11,10 +11,11 @@ import (
 )
 
 func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
-	s, owner, viewer, remoteURL, _ := g2eFixture(t)
+	s, owner, viewer, remoteURL, dir := g2eFixture(t)
 	s.legacyTrial = true
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
+	var displays []*frames
 	for _, test := range []struct {
 		client *http.Client
 		origin string
@@ -40,6 +41,25 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 		}
 		if resp := rpcMessage(t, ctx, conn, "getGoProviders", nil); len(resp["error"]) == 0 {
 			t.Fatal("compatibility connection received launcher-only information")
+		}
+		displays = append(displays, collect(t, conn))
+	}
+	writeGameEvent(t, dir, `{"event":"FSDJump","timestamp":"`+stamp(time.Now())+`","StarSystem":"Fixture Live Survey","SystemAddress":9007199254740995,"StarPos":[3,4,5]}`)
+	for _, display := range displays {
+		deadline := time.After(5 * time.Second)
+	wait:
+		for {
+			select {
+			case name := <-display.names:
+				if name == "syncMessage" && strings.Contains(display.payload(name), "g4aSurveyChanged") {
+					survey := string(display.rpc(t, "getExplorationSystem", map[string]any{})["message"])
+					if strings.Contains(survey, "Fixture Live Survey") {
+						break wait
+					}
+				}
+			case <-deadline:
+				t.Fatal("authenticated display did not receive live survey invalidation")
+			}
 		}
 	}
 	unmarked := dialScoped(t, s, "")
