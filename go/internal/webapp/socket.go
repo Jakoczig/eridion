@@ -490,12 +490,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			continue
 		}
 		switch request.Name {
-		case "getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem":
+		case "getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem":
 			if !legacyTrial || s.game == nil || !s.g2e {
 				response["error"] = "Compatibility read unavailable"
 				break
 			}
 			switch request.Name {
+			case "getExplorationSystem":
+				response["message"] = legacyExploration(s.game.Exploration())
 			case "getShipStatus":
 				response["message"] = legacyShip(s.game.Workspace().Parity)
 			case "getCmdrStatus":

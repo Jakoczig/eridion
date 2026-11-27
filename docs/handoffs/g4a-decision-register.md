@@ -2,6 +2,8 @@
 
 ## Existing destinations and open contracts
 
+The [G4A.2 contract inventory](g4a2-compatibility.md) records the new current-system read and the remaining live, orbital, biology and engineering contracts.
+
 | Backend capability or original workflow | Trial result | Decision |
 | --- | --- | --- |
 | Engineering catalogue, inventory and fitted modifiers | Original Ship Modules reuses verified catalogue and modifier values. Blueprint links and wishlist/planner still lack equivalent read and edit contracts. | Bind Go data to existing controls only after matching identifiers and scoping preference writes. |

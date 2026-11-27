@@ -34,6 +34,10 @@ async function main () {
     await waitFor(() => evalValue('document.querySelector(".ship-panel__module-inspector")?.textContent.toUpperCase().includes("FSDOPTIMALMASS")'))
     await screenshot('ship-modules')
     report.originalModuleInspector = true
+    await c.call('Page.navigate', { url: host.url + '/exploration/system' })
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE ALPHA") && document.body.innerText.toUpperCase().includes("ICY")'))
+    await screenshot('exploration-system')
+    report.originalSystemSurvey = true
     await c.call('Page.navigate', { url: host.url + '/exploration/biologicals' })
     await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("BIOLOGICAL SCANNER")'))
     await screenshot('exploration-biologicals')

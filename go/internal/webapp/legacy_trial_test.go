@@ -28,6 +28,10 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 		}
 		t.Cleanup(func() { conn.CloseNow() })
 		ship := string(rpcMessage(t, ctx, conn, "getShipStatus", nil)["message"])
+		survey := string(rpcWithMessage(t, ctx, conn, "getExplorationSystem", map[string]any{})["message"])
+		if !strings.Contains(survey, "Fixture Alpha") || !strings.Contains(survey, "\"bodies\"") || strings.Contains(survey, "PRIVATE") {
+			t.Fatalf("unexpected compatibility survey payload: %s", survey)
+		}
 		if !strings.Contains(ship, "FrameShiftDrive") || !strings.Contains(ship, "\"modules\"") || strings.Contains(ship, "PRIVATE") {
 			t.Fatalf("unexpected compatibility ship payload: %s", ship)
 		}

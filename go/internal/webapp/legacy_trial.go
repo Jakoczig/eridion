@@ -5,10 +5,27 @@ import (
 	"math"
 	"strings"
 
+	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
+
+// Translate witnessed survey fields. Legacy credit thresholds and species
+// predictions have distinct semantics and are left to a separate adapter.
+func legacyExploration(v explorestate.ExplorationView) map[string]any {
+	bodies := make([]map[string]any, 0, len(v.Bodies))
+	for _, b := range v.Bodies {
+		bodies = append(bodies, map[string]any{
+			"bodyId": b.BodyID, "name": b.Name, "subType": b.Kind,
+			"isStar":     b.Details != nil && b.Details.IsStar,
+			"isLandable": b.Landable, "isTerraformable": b.Terraformable,
+			"gravity": b.GravityG, "volcanismType": b.Volcanism,
+			"bioSignals": b.BioSignals, "wasMapped": b.PreviouslyMapped,
+		})
+	}
+	return map[string]any{"name": v.SystemName, "bodies": bodies, "bodyCount": v.ReportedBodyCount, "bodiesFound": len(bodies)}
+}
 
 func legacySystem(p *navcontext.Point) map[string]any {
 	if p == nil || p.Name == "" {
