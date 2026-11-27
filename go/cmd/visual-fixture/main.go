@@ -135,7 +135,8 @@ func main() {
 		}
 		providerOptions = frontierFixtureOptions(fixtureRoot, func() time.Time { return time.Unix(frontierClock.Load(), 0) })
 	}
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	legacyTrial := os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
 	}
@@ -143,7 +144,7 @@ func main() {
 		var marketAt string
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
-			if filepath.Base(*fixture) != "g2g" && filepath.Base(*fixture) != "g2h" && filepath.Base(*fixture) != "g2k" && filepath.Base(*fixture) != "g2l" {
+			if !legacyTrial && filepath.Base(*fixture) != "g2g" && filepath.Base(*fixture) != "g2h" && filepath.Base(*fixture) != "g2k" && filepath.Base(*fixture) != "g2l" {
 				continue
 			}
 			kind := scanner.Text()

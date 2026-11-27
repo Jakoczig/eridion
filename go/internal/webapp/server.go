@@ -18,6 +18,7 @@ import (
 )
 
 type Server struct {
+	legacyTrial               bool
 	atlas                     *atlas.Manager
 	spatial                   *atlas.SpatialManager
 	demand                    demandRegistry
@@ -91,7 +92,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	if err != nil {
 		return nil, errors.New("cannot start local service")
 	}
-	server := &Server{url: "http://" + listener.Addr().String(), done: make(chan struct{}), clientReady: make(chan struct{}), pingInterval: 20 * time.Second, pongTimeout: 10 * time.Second}
+	server := &Server{legacyTrial: opts.LegacyTrial, url: "http://" + listener.Addr().String(), done: make(chan struct{}), clientReady: make(chan struct{}), pingInterval: 20 * time.Second, pongTimeout: 10 * time.Second}
 	server.journalReady = make(chan struct{})
 	server.launcherReady = make(chan struct{})
 	server.navigationReady = make(chan struct{})

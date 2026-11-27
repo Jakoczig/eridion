@@ -15,6 +15,7 @@ import (
 )
 
 type Options struct {
+	LegacyTrial       bool
 	ProviderOptions   providers.Options
 	OpenAuthorization func(string) error
 	DesktopAction     func(string) error

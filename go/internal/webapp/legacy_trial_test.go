@@ -1,0 +1,45 @@
+package webapp
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
+	s, owner, viewer, remoteURL, _ := g2eFixture(t)
+	s.legacyTrial = true
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	for _, test := range []struct {
+		client *http.Client
+		origin string
+	}{
+		{owner, s.URL()}, {viewer, remoteURL},
+	} {
+		url := "ws" + strings.TrimPrefix(test.origin, "http") + "/?compat=g4a"
+		conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: test.client, HTTPHeader: http.Header{"Origin": {test.origin}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		ship := string(rpcMessage(t, ctx, conn, "getShipStatus", nil)["message"])
+		if !strings.Contains(ship, "FrameShiftDrive") || !strings.Contains(ship, "\"modules\"") || strings.Contains(ship, "PRIVATE") {
+			t.Fatalf("unexpected compatibility ship payload: %s", ship)
+		}
+		if resp := rpcMessage(t, ctx, conn, "toggleSwitch", map[string]string{"switchName": "lights"}); len(resp["error"]) == 0 {
+			t.Fatal("legacy command was enabled")
+		}
+		if resp := rpcMessage(t, ctx, conn, "getGoProviders", nil); len(resp["error"]) == 0 {
+			t.Fatal("compatibility connection received launcher-only information")
+		}
+	}
+	unmarked := dialScoped(t, s, "")
+	if resp := rpcMessage(t, ctx, unmarked, "getShipStatus", nil); len(resp["error"]) == 0 {
+		t.Fatal("legacy reads were enabled for the regular frontend")
+	}
+}

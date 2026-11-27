@@ -20,6 +20,9 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/webapp"
 )
 
+// Set only for the separately built G4A trial executable.
+var compatibilityTrial string
+
 type launcher func(context.Context, string, func()) error
 
 func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out io.Writer) error {
@@ -55,6 +58,9 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 		}
 		_, err := out.Write(buildinfo.JSON())
 		return err
+	}
+	if compatibilityTrial == "g4a" && (*dataDir == "" || *journalDir == "" || *diagnostic != "") {
+		return errors.New("G4A requires explicit disposable --data-dir and synthetic --journal-dir")
 	}
 	if *diagnostic == "" && (*ownerReadOnly || *diagnosticOutput != "") {
 		return errors.New("Explicit --frontier-diagnostic endpoint required; no service or request started")
@@ -104,7 +110,7 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	if modes == 0 || *nativeCompanionSmoke {
 		ctx = desktop.WithController(ctx, controller)
 	}
-	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{OpenAuthorization: desktop.OpenAuthorizationURL, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, DesktopCloseMode: controller.SetCloseMode, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
+	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{LegacyTrial: compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, DesktopCloseMode: controller.SetCloseMode, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
 	if err != nil {
 		return errors.New("cannot start embedded local service")
 	}

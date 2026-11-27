@@ -1,0 +1,38 @@
+# G4A decision register
+
+## Existing destinations and open contracts
+
+| Backend capability or original workflow | Trial result | Decision |
+| --- | --- | --- |
+| Engineering catalogue, inventory and fitted modifiers | Original Ship Modules reuses verified catalogue and modifier values. Blueprint links and wishlist/planner still lack equivalent read and edit contracts. | Bind Go data to existing controls only after matching identifiers and scoping preference writes. |
+| Observed biology, candidates and sample state | Go has session-bound samples and bounded rules. Legacy panels consume different predictions and local surface context. | Translate witnessed evidence and keep candidates uncertain. Verify any requested position disclosure before a paired adapter. No raw journal stream. |
+| Go survey and external system reference data | Legacy celestial screens expect a nested hierarchy rather than the Go route/context DTO. | Require validated parent/child attribution and a known missing-data state. Keep provider source/freshness data in the backend. |
+| G3L reactive navigation and flight context | The original FSD-charge transition runs after a scoped Status update. Other original transitions require typed adapters. | Test jump, approach, cancel, arrival and docking separately. Do not replay historical notifications into displays. |
+| Original media and keybind tools | No verified G3L gameplay adapter for Windows input diagrams, log, playback, video and Galnet. | Evaluate individual OS and read-only adapters. A permanent Node service would violate the single-backend requirement. |
+| Credentials, consent, provenance, history recovery and atlas tools | G3L service and launcher carry them. Original dashboard settings are not mapped to these operations. | Keep owner-only authority. Any new control, badge, detail field or settings placement requires approval. |
+| Suit, colonisation, BGS, advanced ship statistics and provider receipts | Several new values have no established original field. | Keep scoped Go contracts. Additional destinations or UI require approval. |
+
+## Original Coming Soon routes
+
+All remain original pages in G4A. The earlier audit classified the reusable implementations below.
+
+| Route | Reusable G3L capability |
+| --- | --- |
+| `/cmdr/overview` | Scoped commander, rank and reputation |
+| `/cmdr/session` | Session and historical activity |
+| `/cmdr/community-goals` | Goals projection and participation history |
+| `/cmdr/wing` | Wing, crew and squadron observations |
+| `/controls/button-pane` | No completed equivalent |
+| `/exploration/log` | Survey history, with page-level scope unresolved |
+| `/missions/overview` | Missions and local activity |
+| `/missions/local-activity` | Private BGS tally, with owner-only scope retained |
+| `/nav/neutron-plotter` | Manual Spansh CSV plans and progress |
+| `/ship/carrier` | Owned carrier state, history and movement |
+| `/ship/fleet` | Fleet, stored modules and loadout history |
+| `/ship/stats` | Validated Go ship statistics |
+| `/trade/commodities` | Observed markets and transactions |
+| `/trade/routes` | Two-market observed comparisons |
+| `/trade/fcoc` | External reference only |
+| `/trade/ptn` | External reference only |
+
+Navigation Galaxy Map is the only allowed future destination outside those placeholders. The trial leaves that integration for a separate milestone. Full restoration would require verified data and state adapters, especially for legacy biology, celestial hierarchy and planning. This trial does not establish that those adapters require a frontend rewrite.

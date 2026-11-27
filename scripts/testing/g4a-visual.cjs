@@ -1,0 +1,58 @@
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const { browser, fixture, waitFor } = require('./g2d-visual.cjs')
+
+async function main () {
+  const output = path.resolve('temp/g4a-visual')
+  await fs.mkdir(output, { recursive: true })
+  process.env.ERIDION_VISUAL_G4A = '1'
+  const host = await fixture('G2E', '', path.resolve('tests/testdata/g2e'))
+  const b = await browser(output)
+  const c = b.client
+  const report = { errors: [], attemptedExternal: [] }
+  const evalValue = async expression => (await c.call('Runtime.evaluate', { expression, returnByValue: true })).result.value
+  async function screenshot (name) {
+    const capture = await c.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+    await fs.writeFile(path.join(output, name + '.png'), Buffer.from(capture.data, 'base64'))
+  }
+  try {
+    c.on(ev => {
+      if (ev.method === 'Runtime.exceptionThrown') report.errors.push(ev.params.exceptionDetails.exception?.description || ev.params.exceptionDetails.text)
+      if (ev.method !== 'Fetch.requestPaused') return
+      const { requestId, request } = ev.params
+      const local = request.url.startsWith(host.url + '/') || request.url.startsWith('data:')
+      if (!local) report.attemptedExternal.push(new URL(request.url).hostname)
+      c.call(local ? 'Fetch.continueRequest' : 'Fetch.failRequest', local ? { requestId } : { requestId, errorReason: 'BlockedByClient' }).catch(() => {})
+    })
+    await c.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
+    await c.call('Emulation.setFocusEmulationEnabled', { enabled: true })
+    await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await c.call('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('daedalus-socket-options', JSON.stringify({ explorationAutoSwitch: true }))" })
+    await c.call('Page.navigate', { url: host.url + '/ship/modules' })
+    await waitFor(() => evalValue('!!document.querySelector("[data-module-slot=FrameShiftDrive]")'))
+    await evalValue('document.querySelector("[data-module-slot=FrameShiftDrive]").blur(); document.querySelector("[data-module-slot=FrameShiftDrive]").focus()')
+    await waitFor(() => evalValue('document.querySelector(".ship-panel__module-inspector")?.textContent.toUpperCase().includes("FSDOPTIMALMASS")'))
+    await screenshot('ship-modules')
+    report.originalModuleInspector = true
+    await c.call('Page.navigate', { url: host.url + '/exploration/biologicals' })
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("BIOLOGICAL SCANNER")'))
+    await screenshot('exploration-biologicals')
+    host.child.stdin.write('charge\n')
+    await waitFor(() => evalValue('location.pathname === "/exploration/route"'))
+    report.originalChargeSwitch = true
+    report.chargeDestination = await evalValue('document.body.innerText')
+    report.pages = []
+    for (const route of ['/ship/status', '/nav/map', '/eng/wishlist', '/ship/fleet', '/controls/keybinds']) {
+      await c.call('Page.navigate', { url: host.url + route })
+      await waitFor(() => evalValue('location.pathname === ' + JSON.stringify(route) + ' && document.readyState === "complete" && document.body.innerText.length > 40'))
+      await screenshot(route.slice(1).replace('/', '-'))
+      report.pages.push({ route, evidence: 'Rendered shell', text: await evalValue('document.body.innerText.slice(0, 650)') })
+    }
+  } finally {
+    report.lastPage = await evalValue('({ path: location.pathname, focus: document.activeElement?.outerHTML.slice(0,160), inspector: document.querySelector(".ship-panel__module-inspector")?.textContent, text: document.body?.innerText.slice(0, 700) })').catch(() => null)
+    await host.stop()
+    await b.stop()
+    await fs.writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2))
+  }
+}
+main().catch(err => { console.error(err); process.exitCode = 1 })

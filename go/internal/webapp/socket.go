@@ -46,6 +46,7 @@ type socketPrincipal struct {
 }
 
 func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal socketPrincipal) {
+	legacyTrial := s.legacyTrial && r.URL.Query().Get("compat") == "g4a" && principal.scope != scopeLauncher
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -332,6 +333,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		go func() {
 			var latest *gamestate.Projections
 			var sent gamestate.Revisions
+			var trialFlight uint64
 			first := true
 			// sendTopic sends a domain value encoded once for every connection.
 			sendTopicKeyed := func(key, name string, revision uint64, value any) error {
@@ -356,6 +358,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					return d.allows(t) && requested
 				}
 				changed := func(cur, last uint64) bool { return first || cur != last || !s.g2e }
+				if legacyTrial && (!d.declared || d.visible) && p.Workspace != nil && changed(p.Revisions.Flight, trialFlight) && s.account.current() == connEpoch {
+					if status := legacyStatus(p.Workspace.Parity.Status); status != nil {
+						if sendTopic("gameStateChange", p.Revisions.Flight, status) != nil {
+							return false
+						}
+					}
+					trialFlight = p.Revisions.Flight
+				}
 				if want(topicNavigation, true) && changed(p.Revisions.Navigation, sent.Navigation) {
 					if sendTopic("goNavigationChanged", p.Revisions.Navigation, p.Navigation) != nil {
 						return false
@@ -480,6 +490,37 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			continue
 		}
 		switch request.Name {
+		case "getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility read unavailable"
+				break
+			}
+			switch request.Name {
+			case "getShipStatus":
+				response["message"] = legacyShip(s.game.Workspace().Parity)
+			case "getCmdrStatus":
+				response["message"] = map[string]any{"flags": s.game.Workspace().Parity.Status.Flags}
+			case "getNavRoute":
+				response["message"] = legacyRoute(s.game.Navigation(), s.game.NavigationContext())
+			case "getSystem":
+				var query struct {
+					Name     string `json:"name"`
+					UseCache *bool  `json:"useCache"`
+				}
+				if strictDecode(request.Message, &query) != nil {
+					response["error"] = "Invalid system query"
+				} else if query.Name == "" {
+					response["message"] = legacySystem(s.game.NavigationContext().Current)
+				} else if cleanSystemName(query.Name) {
+					point, _ := s.game.KnownSystem(query.Name)
+					response["message"] = legacySystem(&point)
+				} else {
+					response["error"] = "Invalid system name"
+				}
+			case "getPreferences":
+				// No legacy provider credentials or settings are exported.
+				response["message"] = map[string]any{}
+			}
 		case "setGoDemand":
 			d, err := parseDemand(request.Message)
 			if err != nil {
@@ -784,6 +825,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			workspaceDelivered.Store(true)
 		}
 		navigationReady()
+		if legacyTrial && request.Name == "getSystem" && principal.role == "owner" && response["message"] != nil {
+			s.navigationReadyOnce.Do(func() { close(s.navigationReady) })
+		}
 		if request.Name == "getLoadingStatus" && principal.role == "owner" {
 			s.readyOnce.Do(func() { close(s.clientReady) })
 		}
