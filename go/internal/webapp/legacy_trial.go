@@ -6,10 +6,69 @@ import (
 	"strings"
 
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
+
+func legacyBiology(v map[string]any) map[string]any {
+	predictions := []map[string]any{}
+	candidates, _ := v["candidates"].([]fieldops.Candidate)
+	for _, c := range candidates {
+		if c.Inference != fieldops.Possible {
+			continue
+		}
+		predictions = append(predictions, map[string]any{
+			"genus": c.Genus, "species": c.Name, "reward": c.BaseValue, "colonyDistance": c.MinimumM,
+		})
+	}
+	organisms := []map[string]any{}
+	observed, _ := v["confirmed"].([]explorestate.OrganismView)
+	samples, _ := v["samples"].([]history.BioSample)
+	for _, o := range observed {
+		if o.Species == "" {
+			continue
+		}
+		progress := []map[string]any{}
+		var session, source string
+		for _, sample := range samples {
+			if sample.Species != o.SpeciesID || sample.Variant != o.VariantID || sample.Session == "" {
+				continue
+			}
+			if session == "" {
+				if sample.At != o.LastObservedAt {
+					break
+				}
+				session, source = sample.Session, sample.Source
+			}
+			if sample.Session != session || sample.Source != source {
+				break
+			}
+			progress = append(progress, map[string]any{"scanType": sample.Stage, "timestamp": sample.At})
+			if sample.Stage == "Log" || len(progress) == 3 {
+				break
+			}
+		}
+		if len(progress) > 0 && progress[len(progress)-1]["scanType"] != "Log" {
+			progress = nil
+		}
+		for i, j := 0, len(progress)-1; i < j; i, j = i+1, j-1 {
+			progress[i], progress[j] = progress[j], progress[i]
+		}
+		expectedStages := []string{"Log", "Sample", "Analyse"}
+		for i, observation := range progress {
+			if observation["scanType"] != expectedStages[i] {
+				progress = nil
+				break
+			}
+		}
+		organisms = append(organisms, map[string]any{"genus": o.Genus, "species": o.Species, "variant": o.Variant,
+			"isComplete": o.Complete, "scanProgress": progress, "scanPositions": []any{}})
+	}
+	return map[string]any{"bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
+}
 
 // Translate witnessed survey fields. Legacy credit thresholds and species
 // predictions have distinct semantics and are left to a separate adapter.
@@ -36,6 +95,44 @@ func legacySystem(p *navcontext.Point) map[string]any {
 	return map[string]any{"name": p.Name, "position": p.Coordinates, "security": p.Security, "objectsInSystem": []any{}}
 }
 
+func legacyOrbitalSystem(p *navcontext.Point, survey explorestate.ExplorationView) map[string]any {
+	system := legacySystem(p)
+	if p == nil || !strings.EqualFold(p.Name, survey.SystemName) {
+		return system
+	}
+	bodies := make([]map[string]any, 0, len(survey.Bodies))
+	for _, b := range survey.Bodies {
+		if b.Details == nil || b.BodyID == "" {
+			continue
+		}
+		d := b.Details
+		kind := "Planet"
+		if d.IsStar {
+			kind = "Star"
+		}
+		parents := make([]map[string]string, 0, len(d.Parents))
+		for _, parent := range d.Parents {
+			parents = append(parents, map[string]string{parent.Kind: parent.BodyID})
+		}
+		body := map[string]any{
+			"name": b.Name, "bodyId": b.BodyID, "id64": "journal-" + b.BodyID,
+			"type": kind, "subType": b.Kind, "parents": parents, "radius": d.RadiusKM,
+			"distanceToArrival": b.DistanceLS, "isLandable": b.Landable,
+			"gravity": b.GravityG, "surfaceTemperature": d.TemperatureK,
+			"signals": map[string]any{"biological": b.BioSignals, "geological": b.GeoSignals},
+		}
+		if d.IsStar && d.RadiusKM != nil {
+			body["solarRadius"] = *d.RadiusKM / 696340
+		}
+		bodies = append(bodies, body)
+	}
+	if len(bodies) > 0 {
+		system["g4bOrbitalInput"] = true
+		system["bodies"] = bodies
+	}
+	return system
+}
+
 func legacyRoute(n navstate.NavigationView, v navcontext.View) map[string]any {
 	points := make(map[string]navcontext.Point, len(v.Points))
 	for _, p := range v.Points {
@@ -57,6 +154,27 @@ func legacyRoute(n navstate.NavigationView, v navcontext.View) map[string]any {
 		}
 	}
 	return map[string]any{"currentSystem": legacySystem(v.Current), "destination": destination, "jumpsToDestination": n.RemainingJumps, "route": rows, "inSystemOnRoute": n.RemainingJumps != nil}
+}
+
+func legacyExplorationRoute(n navstate.NavigationView, v navcontext.View, survey explorestate.ExplorationView) map[string]any {
+	result := legacyRoute(n, v)
+	rows := result["route"].([]map[string]any)
+	for i, row := range rows {
+		hop := n.Hops[i]
+		row["jumpNumber"] = i
+		row["hopDistance"] = hop.DistanceFromPreviousLY
+		row["isScoopable"] = len(hop.StarClass) == 1 && strings.Contains("OBAFGKM", hop.StarClass)
+		row["bodyStatus"] = "unknown"
+		if hop.IsCurrent && hop.Name == survey.SystemName && survey.ReportedBodyCount != nil {
+			row["bodyCount"] = survey.ReportedBodyCount
+			row["scanProgress"] = survey.FSSProgress
+			if len(survey.Bodies) > 0 {
+				row["bodyStatus"] = "partial"
+				row["bodyStatusText"] = "Survey data available"
+			}
+		}
+	}
+	return result
 }
 
 // legacyShip converts only witnessed and catalogue-resolved values. It does not

@@ -247,7 +247,9 @@ func main() {
 			}
 			at := time.Now().UTC().Format(time.RFC3339Nano)
 			var e any
-			if kind == "empty-system" {
+			if kind == "collect-iron" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "MaterialCollected", "timestamp": at, "Category": "Raw", "Name": "iron", "Count": 2}
+			} else if kind == "empty-system" {
 				e = map[string]any{"event": "Location", "timestamp": at, "StarSystem": "Fixture Empty", "SystemAddress": uint64(9007199254740995)}
 			} else if kind == "clear-route" {
 				e = map[string]any{"event": "NavRouteClear", "timestamp": at}

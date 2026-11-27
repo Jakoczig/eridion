@@ -7,8 +7,34 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Jakoczig/eridion/go/internal/explorestate"
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/coder/websocket"
 )
+
+func TestLegacyTrialBiologyKeepsCyclesAndInferenceSeparate(t *testing.T) {
+	samples := []history.BioSample{
+		{Species: "fixture", Session: "new", Source: "file", Stage: "Sample", At: "3"},
+		{Species: "fixture", Session: "older", Source: "file", Stage: "Log", At: "2"},
+	}
+	v := map[string]any{
+		"confirmed":  []explorestate.OrganismView{{Species: "Fixture", SpeciesID: "fixture", LastObservedAt: "3"}},
+		"candidates": []fieldops.Candidate{{Name: "Possible", Inference: fieldops.Possible}, {Name: "Excluded", Inference: fieldops.Excluded}},
+		"samples":    samples,
+	}
+	result := legacyBiology(v)
+	predictions := result["predictions"].([]map[string]any)
+	progress := result["organisms"].([]map[string]any)[0]["scanProgress"].([]map[string]any)
+	if len(predictions) != 1 || predictions[0]["species"] != "Possible" || len(progress) != 0 {
+		t.Fatalf("invalid cross-session projection: %+v", result)
+	}
+	samples[1].Session = "new"
+	progress = legacyBiology(v)["organisms"].([]map[string]any)[0]["scanProgress"].([]map[string]any)
+	if len(progress) != 2 || progress[0]["scanType"] != "Log" || progress[1]["timestamp"] != "3" {
+		t.Fatalf("unexpected verified progression: %+v", progress)
+	}
+}
 
 func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 	s, owner, viewer, remoteURL, dir := g2eFixture(t)
@@ -30,6 +56,18 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 		t.Cleanup(func() { conn.CloseNow() })
 		ship := string(rpcMessage(t, ctx, conn, "getShipStatus", nil)["message"])
 		survey := string(rpcWithMessage(t, ctx, conn, "getExplorationSystem", map[string]any{})["message"])
+		route := string(rpcWithMessage(t, ctx, conn, "getExplorationRoute", map[string]any{})["message"])
+		if !strings.Contains(route, "Fixture Beta") || !strings.Contains(route, "\"jumpNumber\"") || strings.Contains(route, "PRIVATE") {
+			t.Fatalf("unexpected compatibility route payload: %s", route)
+		}
+		mapInput := string(rpcWithMessage(t, ctx, conn, "getSystem", map[string]any{})["message"])
+		if !strings.Contains(mapInput, "\"9007199254740997\"") || !strings.Contains(mapInput, "\"g4bOrbitalInput\":true") || strings.Contains(mapInput, "PRIVATE") {
+			t.Fatalf("unexpected orbital input: %s", mapInput)
+		}
+		materials := string(rpcWithMessage(t, ctx, conn, "getMaterials", nil)["message"])
+		if !strings.Contains(materials, "\"g4bEngineering\":true") || !strings.Contains(materials, "\"name\":\"iron\"") || strings.Contains(materials, "PRIVATE") {
+			t.Fatalf("unexpected engineering input: %s", materials)
+		}
 		if !strings.Contains(survey, "Fixture Alpha") || !strings.Contains(survey, "\"bodies\"") || strings.Contains(survey, "PRIVATE") {
 			t.Fatalf("unexpected compatibility survey payload: %s", survey)
 		}

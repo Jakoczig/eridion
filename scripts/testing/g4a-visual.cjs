@@ -18,6 +18,9 @@ async function main () {
   try {
     c.on(ev => {
       if (ev.method === 'Runtime.exceptionThrown') report.errors.push(ev.params.exceptionDetails.exception?.description || ev.params.exceptionDetails.text)
+      if (ev.method === 'Runtime.consoleAPICalled' && ev.params.type === 'error') {
+        report.errors.push(ev.params.args.map(arg => arg.description || arg.value).join(' '))
+      }
       if (ev.method !== 'Fetch.requestPaused') return
       const { requestId, request } = ev.params
       const local = request.url.startsWith(host.url + '/') || request.url.startsWith('data:')
@@ -49,7 +52,31 @@ async function main () {
     host.child.stdin.write('charge\n')
     await waitFor(() => evalValue('location.pathname === "/exploration/route"'))
     report.originalChargeSwitch = true
+    await waitFor(() => evalValue('document.querySelector(".exploration-route__table")?.textContent.toUpperCase().includes("FIXTURE BETA")'))
+    await screenshot('exploration-route')
+    report.originalChargeDestinationReady = true
     report.chargeDestination = await evalValue('document.body.innerText')
+    await c.call('Page.navigate', { url: host.url + '/eng/raw-materials' })
+    await waitFor(() => evalValue('Array.from(document.querySelectorAll("tr")).some(row => row.querySelector("h4")?.textContent.trim().toUpperCase() === "IRON" && row.querySelector("progress")?.value === 20)'))
+    await screenshot('engineering-materials')
+    report.originalEngineeringInventory = true
+    host.child.stdin.write('collect-iron\n')
+    await waitFor(() => evalValue('Array.from(document.querySelectorAll("tr")).some(row => row.querySelector("h4")?.textContent.trim().toUpperCase() === "IRON" && row.querySelector("progress")?.value === 22)'))
+    report.originalEngineeringLiveInventory = true
+    await c.call('Page.navigate', { url: host.url + '/eng/blueprints' })
+    const blueprint = 'Array.from(document.querySelectorAll("tr[tabindex]")).find(row => row.innerText.toUpperCase().includes("LONG RANGE"))'
+    await waitFor(() => evalValue('!!(' + blueprint + ')'))
+    await evalValue('(' + blueprint + ').focus()')
+    await waitFor(() => evalValue('new URLSearchParams(location.search).has("symbol")'))
+    await screenshot('engineering-blueprint')
+    report.originalBlueprintSelection = true
+    await c.call('Page.navigate', { url: host.url + '/nav/map' })
+    const body = 'g[tabindex][data-system-object-name="Fixture Alpha 1"]'
+    await waitFor(() => evalValue('!!document.querySelector(' + JSON.stringify(body) + ')'))
+    await evalValue('(() => {const body = document.querySelector(' + JSON.stringify(body) + '); body.focus(); body.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))})()')
+    await waitFor(() => evalValue('document.querySelector(".navigation-panel__inspector-heading")?.textContent.toUpperCase().includes("FIXTURE ALPHA 1")'))
+    await screenshot('navigation-orbit-selected')
+    report.originalOrbitSelection = true
     report.pages = []
     for (const route of ['/ship/status', '/nav/map', '/eng/wishlist', '/ship/fleet', '/controls/keybinds']) {
       await c.call('Page.navigate', { url: host.url + route })

@@ -23,10 +23,24 @@ async function main () {
   run('git', ['archive', '--output=' + archive, pin], root)
   run('tar', ['-xf', archive, '-C', original], root)
   const socket = path.join(original, 'src/client/lib/socket.js')
+  await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
   const text = await fs.readFile(socket, 'utf8')
   const start = 'socket = new WebSocket(\'ws://\' + window.location.host)'
   if (text.split(start).length !== 2) throw Error('Pinned socket entry point changed')
-  await fs.writeFile(socket, text.replace('function connect (', 'let authenticating = false\nasync function connect (').replace(start, `
+  const decode = '({ requestId, name, message } = JSON.parse(event.data))'
+  if (text.split(decode).length !== 2) throw Error('Pinned socket decode entry point changed')
+  const transport = text.replace(decode, `const envelope = JSON.parse(event.data)
+      if (envelope.name === 'getSystem' && envelope.message?.g4bOrbitalInput) {
+        const input = envelope.message
+        envelope.message = { ...input, ...new SystemMap(input) }
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
+      if (envelope.message?.g4bEngineering && Object.hasOwn(engineeringContracts, envelope.name)) {
+        envelope.message = engineeringContracts[envelope.name](envelope.message.data)
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
+      ;({ requestId, name, message } = envelope)`)
+  await fs.writeFile(socket, "import SystemMap from '../../service/lib/system-map'\nimport { engineeringContracts } from './g4b-engineering'\n" + transport.replace('function connect (', 'let authenticating = false\nasync function connect (').replace(start, `
   if (authenticating) return
   authenticating = true
   try {
@@ -43,11 +57,38 @@ async function main () {
   } finally {
     authenticating = false
   }`))
-  const systemPage = path.join(original, 'src/client/pages/exploration/system.js')
-  const systemSource = await fs.readFile(systemPage, 'utf8')
   const refreshCondition = "if (event.name === 'preferences') {"
-  if (systemSource.split(refreshCondition).length !== 2) throw Error('Pinned survey refresh entry point changed')
-  await fs.writeFile(systemPage, systemSource.replace(refreshCondition, "if (event.name === 'preferences' || event.name === 'g4aSurveyChanged') {"))
+  for (const [file, events] of [
+    ['system.js', ['g4aSurveyChanged']],
+    ['route.js', ['g4aRouteChanged', 'g4aSurveyChanged']]
+  ]) {
+    const page = path.join(original, 'src/client/pages/exploration', file)
+    const source = await fs.readFile(page, 'utf8')
+    if (source.split(refreshCondition).length !== 2) throw Error('Pinned refresh entry point changed: ' + file)
+    const conditions = ['preferences', ...events].map(event => 'event.name === ' + JSON.stringify(event))
+    await fs.writeFile(page, source.replace(refreshCondition, 'if (' + conditions.join(' || ') + ') {'))
+  }
+  const mapObject = path.join(original, 'src/client/components/panels/nav/system-map/system-map-object.js')
+  const mapSource = await fs.readFile(mapObject, 'utf8')
+  const distance = '`$' + '{systemObject.distanceToArrival.toFixed(0)} Ls`'
+  if (mapSource.split(distance).length !== 3) throw Error('Pinned map distance entry points changed')
+  await fs.writeFile(mapObject, mapSource.replaceAll(distance, `(Number.isFinite(systemObject.distanceToArrival) ? ${distance} : '')`))
+  const materialEvents = "'Materials', 'MaterialCollected', 'MaterialDiscarded', 'MaterialTrade', 'EngineerCraft'"
+  for (const file of ['blueprints', 'raw-materials', 'encoded-materials', 'manufactured-materials', 'xeno-materials', 'material-planner', 'wishlist']) {
+    const page = path.join(original, 'src/client/pages/eng', file + '.js')
+    const source = await fs.readFile(page, 'utf8')
+    if (!source.includes(materialEvents)) throw Error('Pinned material refresh contract changed: ' + file)
+    const bridge = `
+function engineeringEvents (callback) {
+  const stopJournal = eventListener('newLogEntry', callback)
+  const stopProjection = eventListener('syncMessage', event => {
+    if (event.name === 'g4bMaterialsChanged') callback({ event: 'G4BMaterialsChanged' })
+  })
+  return () => { stopJournal(); stopProjection() }
+}
+`
+    await fs.writeFile(page, source.replaceAll("eventListener('newLogEntry',", 'engineeringEvents(').replace(materialEvents, materialEvents + ", 'G4BMaterialsChanged'") + bridge)
+  }
   npm(['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--loglevel=error'], original)
   npm(['run', 'build:client'], original)
   // The G3L launcher stays available for secure account/pairing management.
