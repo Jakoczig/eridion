@@ -124,6 +124,10 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 			t.Fatalf("unexpected compatibility ship payload: %s", ship)
 		}
 		locker := string(rpcMessage(t, ctx, conn, "getInventory", nil)["message"])
+		mining := string(rpcMessage(t, ctx, conn, "getMiningStatus", nil)["message"])
+		if !strings.Contains(mining, "Platinum") || !strings.Contains(mining, "\"isGood\":true") || strings.Contains(mining, "estimatedProfit") {
+			t.Fatalf("unexpected legacy mining projection: %s", mining)
+		}
 		if !strings.Contains(ship, "Platinum") || !strings.Contains(locker, "Medkit") || strings.Contains(locker, "backpack") {
 			t.Fatalf("unexpected manifest or locker projection: %s / %s", ship, locker)
 		}

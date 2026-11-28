@@ -10,7 +10,7 @@ const handler = original('src/service/lib/event-handlers/exploration.js')
 const projectRouteFuel = vm.runInNewContext(handler.slice(handler.indexOf('function getJumpFuelUse ('), handler.indexOf('// Colony exclusion radius')) + '\nprojectRouteFuel')
 const valueModule = { exports: {} }
 vm.runInNewContext(original('src/service/lib/exploration-value.js'), { module: valueModule })
-const fits = { stock: { optimalMass: 1000, maxFuelPerJump: 5, fuelMultiplier: 0.01, fuelPower: 2 } }
+const fits = { stock: { optimalMass: 1000, maxFuelPerJump: 5, fuelMultiplier: 0.01, fuelPower: 2 }, booster: { range: 5 } }
 const source = fs.readFileSync('scripts/build/g4b-route.js', 'utf8')
 const { estimateBodies, estimateRoute } = vm.runInNewContext(source.replace(/^import .*\n/gm, '').replaceAll('export function', 'function') + '\n({estimateBodies, estimateRoute})', {
   value: valueModule.exports,
@@ -27,6 +27,9 @@ test('qualified route matches the pinned projection and unsupported inputs stay 
   const view = { route, inSystemOnRoute: true, currentSystem: { name: 'Alpha' }, g4bFuelEvidence: evidence }
   const expected = projectRouteFuel(route, { ...evidence, ...fits.stock, currentMass: 212 }, 'Alpha')
   assert.equal(estimateRoute(view).route[1].fuelRemaining, expected.route[1].fuelRemaining)
+  const boosted = projectRouteFuel(route, { ...evidence, ...fits.stock, currentMass: 212, guardianBoosterRange: 5 }, 'Alpha')
+  assert.equal(estimateRoute({ ...view, g4bFuelEvidence: { ...evidence, booster: 'booster' } }).route[1].fuelRemaining, boosted.route[1].fuelRemaining)
+  assert.equal(estimateRoute({ ...view, g4bFuelEvidence: { ...evidence, booster: 'unmatched' } }).route[1].fuelRemaining, undefined)
   assert.equal(estimateRoute({ ...view, g4bFuelEvidence: { ...evidence, engineered: true, optimalMass: 1200 } }).route[1].fuelRemaining, undefined)
   assert.equal(estimateRoute({ ...view, route: [route[0], { ...route[1], hopDistance: null }] }).route[1].fuelRemaining, undefined)
 })

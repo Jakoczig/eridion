@@ -22,6 +22,7 @@ var gameplayRPC = setOf(
 	"getMaterials", "getEngineers", "getBlueprints", "getMaterialTraders", "getMaterialSources", "getEngineerPrerequisites", "getEngineerUnlockStations",
 	"getExplorationBiologicals", "getInventory",
 	"getEngineeringWishlist", "saveEngineeringWishlist",
+	"getMiningStatus",
 	"getLoadingStatus", "hostInfo", "getJournalSummary", "getGoAccountGate", "setGoDemand",
 	"getGoWorkspace", "getGoShip", "getGoShipName", "getGoNavigation", "getGoExploration", "getGoEngineeredStatistics",
 	"getGoNavigationContext", "getGoSystem", "lookupGoSystem", "getGoGalaxyLayers", "getGoSpatialView", "getGoAtlasView",

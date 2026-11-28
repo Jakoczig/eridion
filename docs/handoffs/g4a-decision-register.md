@@ -4,6 +4,8 @@
 
 The [G4B restoration status](g4b-functional-restoration.md) records restored routes and the approved shared, commander-scoped SQLite wishlist. Old browser-local plans remain outside the migration.
 
+The same ledger records the final-batch decisions on verified Guardian fitting, BioScan context resets, mining estimates, and the maintainer's approval for paired playback and video downloads. Native media contracts remain open.
+
 The [G4A.3 feasibility assessment](g4a3-feasibility.md) distinguishes the original browser-local wishlist implementation from the missing scoped ship identity and catalogue inputs.
 
 The [G4A.2 contract inventory](g4a2-compatibility.md) records the new current-system read and the remaining live, orbital, biology and engineering contracts.

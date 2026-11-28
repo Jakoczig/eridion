@@ -4,7 +4,7 @@ Branch `go/g4b-functional-restoration`, based on `c044af2e828afe7d4db7139228587f
 
 | Route | Compatibility and limits |
 | --- | --- |
-| `/exploration/route` | Original table receives scoped, provenance-checked hops and the witnessed current-system survey. The pinned fuel formula is reused for complete conventional drive, mass, fuel and hop inputs. Booster, supercharge and incomplete fits omit a forecast. Route-wide external enrichment and biological valuations remain open. |
+| `/exploration/route` | Original table receives scoped, provenance-checked hops and the witnessed current-system survey. The pinned fuel formula is reused for complete drive, mass, fuel and hop inputs, including matched Guardian boosters. Supercharge and incomplete fits omit a forecast. Route-wide external enrichment and biological valuations remain open. |
 | `/exploration/system` | Original table receives live arrivals, survey and DSS observations. It reuses the pinned cartographic estimate where mass and applicable terraformability are witnessed, without discovery bonuses. |
 | `/nav/map`, `/nav/list` | The actual legacy SystemMap layout algorithm runs in the original browser bundle. Go supplies scoped journal bodies and parents with exact decimal-string identifiers. Missing distances are tolerated. Remote station enrichment and full inspector detail remain gaps. |
 | `/exploration/biologicals` | The adapter requires fresh, verified surface context and separates candidates from confirmed observations. The existing distance indicator accepts verified-cycle spacing from Go. The compatibility payload omits coordinates and exclusion overlays. Physical gameplay remains unverified. |
@@ -15,7 +15,8 @@ Branch `go/g4b-functional-restoration`, based on `c044af2e828afe7d4db7139228587f
 | `/ship/cargo`, `/ship/inventory` | Scoped cargo and ship-locker reads reuse the original tables. The adapter excludes backpack location and raw mission identifiers. Full live refresh is unverified. |
 | `/nav/route` | Existing verified route read. Original charge and arrival were exercised in the Exploration section. |
 | `/exploration/inventory` | Legacy unsold/sold payout rollup contract remains absent. |
-| `/mining/status`, `/mining/statistics`, `/mining/log`, `/mining/rings` | Native Go data remains available. Original pane contracts and interactive ring lookup remain open. |
+| `/mining/status`, `/mining/statistics`, `/mining/log` | Original panes receive scoped cargo, prospecting, refinement and limpet observations. The original default target and 10% classification applies to known prospect percentages. Mining slot attribution, live prices, and statistics requiring a complete lifetime of the mining session remain open. |
+| `/mining/rings` | Original hotspot lookup remains open. A ring seen by the scanner alone does not establish that its hotspot inventory is empty. |
 | `/missions/powerplay` | Native journal Powerplay remains available. Original lookup contract remains open. |
 | `/controls/keybinds`, `/controls/log` | Original Windows binding discovery and device log contracts remain open. |
 | `/media/galnet`, `/media/music`, `/media/video` | Original feed and OS playback contracts remain open. |
@@ -40,3 +41,14 @@ Windows Edge exercised an FSD charge and waited for Fixture Beta in the original
 The updated synthetic Windows browser run additionally exercised charge cancellation, arrival, body approach and departure, a recorded BioScan organism, and adding and reloading a SQLite wishlist entry. The planner loaded that same entry and generated a material trade and a Felicity Farseer stop for Long Range FSD. Only a user edit can persist the derived wishlist, so initial React renders do not overwrite a saved plan. Direct service tests cover database reopen, commander switching and stale-edit rejection across displays. The route tests run the pinned original formulas against the same qualified input and check that unsupported cases omit values. The remaining limitations include live physical paired-device interaction, BioScan distance acceptance, and both unsupported fuel models and provider-enriched route valuation.
 
 Equivalent end-to-end comparisons remain unavailable while full route enrichment and supported workflows differ. Earlier Next exports reported 131 kB of shared first-load JS for original v2.2.0, 284 kB for G3L and 180 kB for the preceding G4B build. These are build-size observations. They do not measure startup, idle CPU, memory or paired-display overhead.
+
+## Final-batch boundaries
+
+- The original route formula supports a flat Guardian booster correction. G4B now applies it only when the fitted enabled booster and the pinned catalogue range both resolve. Missing or ambiguous fits omit the forecast. The original neutron branch caps fuel and assumes a charge from the preceding star class alone. Leave that behavior out until G4C validates charge and injection evidence. Original estimates also assume opportunistic scooping and the accuracy of the pinned FSD table.
+- The BioScan screen accepts authoritative snapshots without merging a prior organism's local completion back in. Synthetic body-switch and observation evidence is separate from physical sample spacing and payout acceptance. Predictions remain separate from confirmed results.
+- Unported route contracts remain listed above. The maintainer approved playback controls and downloads on paired displays. The original Windows transport uses a Windows Runtime media-session helper. The video pipeline uses yt-dlp and optionally FFmpeg, which the Go preview does not bundle. Those contracts still need native adapters and verification with bounded URLs, storage and command parameters. Raw key logs retain their existing privacy boundary. Exploration inventory still needs a session-aware sale allocation rather than an inferred payout total.
+- Windows WSL reports no installed Linux distribution. Linux verification needs a native Linux host or runner with the repository workflow's GTK/WebKit libraries and display setup, followed by the native smoke and Linux race checks.
+
+## Physical acceptance
+
+Use a disposable profile and authorized paired display. Check FSD cancellation and arrival, the same BioScan genus across body changes, the Log/Sample/Analyse sequence and spacing, paired wishlist reload and concurrent edits, and asteroid filtering on a live prospector result. Compare a conventional route and a witnessed enabled Guardian booster route against the original. Check expected unknown states for incomplete drives and supercharged hops.

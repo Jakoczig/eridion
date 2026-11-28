@@ -30,6 +30,8 @@ export function estimateRoute (view) {
   if (/^N|^D/.test(route.route[current].starClass) || (!evidence.scoop && route.route.slice(current + 1).some(hop => hop.isScoopable))) return route
   const stock = modules[evidence.symbol]
   if (!stock) return route
+  const guardianBoosterRange = evidence.booster ? modules[evidence.booster]?.range : 0
+  if (!Number.isFinite(guardianBoosterRange) || (evidence.booster && !(guardianBoosterRange > 0))) return route
   const optimalMass = evidence.engineered ? evidence.optimalMass : stock.optimalMass
   const maxFuelPerJump = evidence.engineered ? evidence.maxFuelPerJump : stock.maxFuelPerJump
   if (![optimalMass, maxFuelPerJump, stock.fuelMultiplier, stock.fuelPower, evidence.dryMass, evidence.fuelCapacity].every(x => x > 0) ||
@@ -43,7 +45,7 @@ export function estimateRoute (view) {
       fuelMultiplier: stock.fuelMultiplier,
       fuelPower: stock.fuelPower,
       currentMass: evidence.dryMass + evidence.availableFuel,
-      guardianBoosterRange: 0
+      guardianBoosterRange
     }, route.currentSystem.name)
   }
 }

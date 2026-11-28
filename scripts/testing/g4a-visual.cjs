@@ -144,6 +144,14 @@ async function main () {
     await waitFor(() => evalValue('document.querySelector(".navigation-panel__inspector-heading")?.textContent.toUpperCase().includes("FIXTURE ALPHA 1")'))
     await screenshot('navigation-orbit-selected')
     report.originalOrbitSelection = true
+    await c.call('Page.navigate', { url: host.url + '/mining/log' })
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("NO ASTEROIDS PROSPECTED")'))
+    host.child.stdin.write('prospect-platinum\n')
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("ASTEROID LOG") && document.body.innerText.toUpperCase().includes("PLATINUM")'))
+    await evalValue('(' + button('good only') + ').click()')
+    await waitFor(() => evalValue('Array.from(document.querySelectorAll("tr.table__row--highlighted")).some(row => row.textContent.toUpperCase().includes("PLATINUM"))'))
+    await screenshot('mining-log')
+    report.originalMiningLogFilter = true
     report.pages = []
     for (const route of ['/ship/status', '/nav/map', '/eng/wishlist', '/ship/fleet', '/controls/keybinds']) {
       await c.call('Page.navigate', { url: host.url + route })

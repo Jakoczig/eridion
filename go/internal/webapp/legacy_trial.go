@@ -75,7 +75,7 @@ func legacyBiology(v map[string]any) map[string]any {
 		}
 		organisms = append(organisms, row)
 	}
-	return map[string]any{"bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
+	return map[string]any{"g4bAuthoritative": true, "bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
 }
 
 // Translate witnessed survey fields. Legacy credit thresholds and species
@@ -109,12 +109,18 @@ func legacyFuelEvidence(v paritystate.View) map[string]any {
 		return nil
 	}
 	var drive *paritystate.Module
+	var booster string
 	scoop := false
 	for i := range v.Modules {
 		m := &v.Modules[i]
 		item := strings.ToLower(m.Item)
 		if strings.Contains(item, "guardianfsdbooster") {
-			return nil
+			if m.Reference == nil || m.On == nil || booster != "" {
+				return nil
+			}
+			if *m.On {
+				booster = item
+			}
 		}
 		if strings.Contains(item, "fuelscoop") && m.On != nil && *m.On {
 			scoop = true
@@ -131,6 +137,7 @@ func legacyFuelEvidence(v paritystate.View) map[string]any {
 	}
 	input := map[string]any{
 		"symbol": strings.ToLower(drive.Item), "scoop": scoop, "engineered": drive.Engineering != nil,
+		"booster": booster,
 		"dryMass": *ship.UnladenMassT + *status.CargoT, "fuelCapacity": ship.FuelCapacityT,
 		"availableFuel": *status.FuelMainT + *status.FuelReservoirT,
 	}

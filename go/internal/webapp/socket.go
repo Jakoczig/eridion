@@ -339,6 +339,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			var trialTransition uint64
 			var trialMaterials paritystate.MaterialView
 			var hasTrialMaterials bool
+			var trialMining *gamestate.WorkspaceView
 			first := true
 			// sendTopic sends a domain value encoded once for every connection.
 			sendTopicKeyed := func(key, name string, revision uint64, value any) error {
@@ -386,6 +387,12 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					trialFlight = p.Revisions.Flight
 				}
 				if legacyTrial && (!d.declared || d.visible) && p.Workspace != nil && s.account.current() == connEpoch {
+					if trialMining != nil && (!reflect.DeepEqual(trialMining.Activity.Mining, p.Workspace.Activity.Mining) || !reflect.DeepEqual(trialMining.Parity.Cargo, p.Workspace.Parity.Cargo)) {
+						if sendTopic("miningStateChange", p.Revisions.Workspace, legacyMining(*p.Workspace)) != nil {
+							return false
+						}
+					}
+					trialMining = p.Workspace
 					materials := p.Workspace.Parity.Materials
 					if hasTrialMaterials && !reflect.DeepEqual(materials, trialMaterials) {
 						if sendTopicKeyed("legacyMaterials", "syncMessage", p.Revisions.Workspace, map[string]string{"name": "g4bMaterialsChanged"}) != nil {
@@ -518,6 +525,12 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			continue
 		}
 		switch request.Name {
+		case "getMiningStatus":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility mining read unavailable"
+				break
+			}
+			response["message"] = legacyMining(s.game.Workspace())
 		case "getEngineeringWishlist", "saveEngineeringWishlist":
 			if !legacyTrial || s.game == nil || !s.g2e {
 				response["error"] = "Compatibility wishlist unavailable"

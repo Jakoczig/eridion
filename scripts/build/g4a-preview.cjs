@@ -33,11 +33,12 @@ async function main () {
   if (formulaStart < 0 || formulaEnd <= formulaStart) throw Error('Pinned fuel formula changed')
   await fs.writeFile(path.join(path.dirname(socket), 'g4b-route-formula.js'), routeHandler.slice(formulaStart, formulaEnd) + '\nexport { projectRouteFuel }\n')
   const catalogue = JSON.parse(await fs.readFile(path.join(original, 'src/service/data/edcd/coriolis/modules.json'), 'utf8'))
-  const drives = Object.fromEntries(catalogue.filter(item => item.grp === 'fsd' && item.symbol).map(item => [item.symbol.toLowerCase(), {
+  const drives = Object.fromEntries(catalogue.filter(item => item.symbol && (item.grp === 'fsd' || item.symbol.toLowerCase().includes('guardianfsdbooster'))).map(item => [item.symbol.toLowerCase(), {
     optimalMass: item.properties?.['Optimal Mass'],
     maxFuelPerJump: item.maxfuel,
     fuelMultiplier: item.fuelmul,
-    fuelPower: item.fuelpower
+    fuelPower: item.fuelpower,
+    range: item.range
   }]))
   await fs.writeFile(path.join(path.dirname(socket), 'g4b-fsd-reference.json'), JSON.stringify(drives))
   const text = await fs.readFile(socket, 'utf8')
@@ -130,7 +131,9 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   const bioSource = await fs.readFile(biology, 'utf8')
   const spacing = 'if (isScanned && player?.lat && planetRadius && bio.scanPositions?.length > 0) {'
   if (bioSource.split(spacing).length !== 2) throw Error('Pinned BioScan distance entry point changed')
-  await fs.writeFile(biology, bioSource.replace(spacing, `if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
+  const mergeBio = 'if (!prev) return result'
+  if (bioSource.split(mergeBio).length !== 2) throw Error('Pinned BioScan response merge changed')
+  await fs.writeFile(biology, bioSource.replace(mergeBio, 'if (!prev || result?.g4bAuthoritative) return result').replace(spacing, `if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
     nearestScanDist = bio.g4bNearestScanDistance
     distanceRemaining = bio.g4bDistanceRemaining
     isInsideExclusion = distanceRemaining > 0
