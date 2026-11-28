@@ -11,7 +11,7 @@ const projectRouteFuel = vm.runInNewContext(handler.slice(handler.indexOf('funct
 const valueModule = { exports: {} }
 vm.runInNewContext(original('src/service/lib/exploration-value.js'), { module: valueModule })
 const fits = { stock: { optimalMass: 1000, maxFuelPerJump: 5, fuelMultiplier: 0.01, fuelPower: 2 }, booster: { range: 5 } }
-const source = fs.readFileSync('scripts/build/g4b-route.js', 'utf8')
+const source = fs.readFileSync('scripts/build/g4b-route.js', 'utf8').replaceAll('\r\n', '\n')
 const { estimateBodies, estimateRoute } = vm.runInNewContext(source.replace(/^import .*\n/gm, '').replaceAll('export function', 'function') + '\n({estimateBodies, estimateRoute})', {
   value: valueModule.exports,
   modules: fits,
