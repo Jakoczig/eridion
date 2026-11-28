@@ -99,6 +99,9 @@ func (s *Server) providerRPC(ctx context.Context, name string, raw json.RawMessa
 			s.game.FrontierEvidenceChanged() // drop cached module evidence (review R4)
 		}
 	case "readGoProvider":
+		if req.Kind == "powerplay-nearby" {
+			return nil, errors.New("Use a verified current system for Powerplay")
+		}
 		page := req.Page
 		if page == 0 {
 			page = 1

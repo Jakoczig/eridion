@@ -2,6 +2,8 @@ package gamestate
 
 import (
 	"encoding/json"
+	"strconv"
+	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/journal"
 )
@@ -9,11 +11,13 @@ import (
 // LegacyTransition carries only the event names the original switch handler
 // consumes, plus the fixed jump type. No raw records cross this boundary.
 type LegacyTransition struct {
-	Sequence uint64 `json:"-"`
-	Event    string `json:"event"`
-	JumpType string `json:"JumpType,omitempty"`
-	BodyType string `json:"BodyType,omitempty"`
-	fid      string
+	Sequence  uint64 `json:"-"`
+	Timestamp string `json:"timestamp,omitempty"`
+	Key       string `json:"_checksum"`
+	Event     string `json:"event"`
+	JumpType  string `json:"JumpType,omitempty"`
+	BodyType  string `json:"BodyType,omitempty"`
+	fid       string
 }
 
 func (s *Service) captureLegacyTransitionLocked(e journal.Event, phase journal.Phase) {
@@ -21,6 +25,10 @@ func (s *Service) captureLegacyTransitionLocked(e journal.Event, phase journal.P
 		return
 	}
 	transition := LegacyTransition{Event: e.Type, fid: s.active, Sequence: s.legacyTransition.Sequence + 1}
+	if !e.Timestamp.IsZero() {
+		transition.Timestamp = e.Timestamp.UTC().Format(time.RFC3339Nano)
+	}
+	transition.Key = "live-" + strconv.FormatUint(transition.Sequence, 10)
 	switch e.Type {
 	case "StartJump":
 		var input struct{ JumpType string }

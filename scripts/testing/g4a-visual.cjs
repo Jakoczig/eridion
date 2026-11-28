@@ -172,6 +172,16 @@ async function main () {
     report.saleEventToVisibleMs = Math.round(performance.now() - saleStart)
     await screenshot('exploration-inventory-sale')
     report.originalExplorationSale = true
+    await c.call('Page.navigate', { url: host.url + '/media/galnet' })
+    await waitFor(() => evalValue('document.querySelector(".galnet-panel__article")?.textContent.includes("Fixture Galnet Bulletin")'))
+    await evalValue('document.querySelector(".galnet-panel__article").click()')
+    await waitFor(() => evalValue('document.querySelector(".galnet-panel__reader-body")?.textContent.includes("Synthetic Galnet article")'))
+    await screenshot('media-galnet')
+    report.originalGalnetReader = true
+    await c.call('Page.navigate', { url: host.url + '/controls/log' })
+    await waitFor(() => evalValue('location.pathname === "/controls/log" && document.querySelector("tr[tabindex]")?.textContent.includes("Sell Exploration Data")'))
+    await screenshot('controls-log')
+    report.scopedControlsLog = true
     report.pages = []
     for (const route of ['/ship/status', '/nav/map', '/eng/wishlist', '/ship/fleet', '/controls/keybinds']) {
       await c.call('Page.navigate', { url: host.url + route })

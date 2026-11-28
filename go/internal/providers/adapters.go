@@ -15,10 +15,12 @@ func allowedEndpoint(u *url.URL) bool {
 		return false
 	}
 	switch u.Host {
+	case "cms.zaonce.net":
+		return u.String() == galnetEndpoint
 	case "elitebgs.app", "api.canonn.tech", ravenHost:
 		return communityPath(u)
 	case "spansh.co.uk":
-		return u.RawQuery == "" && spanshPath(u.Path)
+		return u.RawQuery == "" && (spanshPath(u.Path) || u.Path == "/api/systems/search")
 	case "www.edsm.net":
 		return u.Path == "/api-journal-v1" || u.Path == "/api-logs-v1/get-logs" || u.Path == "/api-v1/sphere-systems" || u.Path == "/api-system-v1/stations" || u.Path == "/api-system-v1/stations/market" || u.Path == "/api-system-v1/stations/shipyard" || u.Path == "/api-system-v1/stations/outfitting"
 	case "inara.cz":

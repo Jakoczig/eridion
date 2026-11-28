@@ -23,6 +23,16 @@ import (
 	"time"
 )
 
+type legacyFeedTransport struct{}
+
+func (legacyFeedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method != http.MethodGet || r.URL.Host != "cms.zaonce.net" {
+		return nil, fmt.Errorf("unexpected legacy fixture request")
+	}
+	const article = `{"data":[{"id":"fixture-galnet","type":"node--galnet_article","attributes":{"title":"Fixture Galnet Bulletin","field_galnet_date":"01 Jan 3312","body":{"value":"<p>Synthetic Galnet article for the original reader.</p>"}}}]}`
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(article)), Header: make(http.Header)}, nil
+}
+
 type overlay struct {
 	fs.FS
 	reference string
@@ -136,6 +146,9 @@ func main() {
 		providerOptions = frontierFixtureOptions(fixtureRoot, func() time.Time { return time.Unix(frontierClock.Load(), 0) })
 	}
 	legacyTrial := os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
+	if legacyTrial {
+		providerOptions.Client = &http.Client{Transport: legacyFeedTransport{}}
+	}
 	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)

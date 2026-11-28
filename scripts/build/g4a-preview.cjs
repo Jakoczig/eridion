@@ -163,6 +163,11 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     distanceRemaining = bio.g4bDistanceRemaining
     isInsideExclusion = distanceRemaining > 0
   } else ${spacing}`))
+  const controlsLog = path.join(original, 'src/client/pages/controls/log.js')
+  const controlsLogSource = await fs.readFile(controlsLog, 'utf8')
+  await fs.writeFile(controlsLog, controlsLogSource
+    .replace("sendEvent('getLogEntries', { count: 100 })", "sendEvent('getLegacyGameplayLog')")
+    .replace('setLogEntries(prevState => [newLogEntry, ...prevState])', 'if (!newLogEntry.timestamp || !newLogEntry._checksum) return\n    setLogEntries(prevState => [newLogEntry, ...prevState].slice(0, 100))'))
   const materialEvents = "'Materials', 'MaterialCollected', 'MaterialDiscarded', 'MaterialTrade', 'EngineerCraft'"
   for (const file of ['blueprints', 'raw-materials', 'encoded-materials', 'manufactured-materials', 'xeno-materials', 'material-planner', 'wishlist']) {
     const page = path.join(original, 'src/client/pages/eng', file + '.js')
@@ -193,7 +198,8 @@ function engineeringEvents (callback) {
   const sourceDate = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const info = 'github.com/Jakoczig/eridion/go/internal/buildinfo'
   const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4a', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=2.2.0-g4a+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
-  run('go', ['-C', 'go', 'build', '-ldflags=' + flags.join(' '), '-o', 'bin/eridion-g4a.exe', './cmd/daedalus'], root)
-  console.log('Unsigned Windows compatibility trial: go/bin/eridion-g4a.exe')
+  const executable = 'bin/eridion-g4a' + (process.platform === 'win32' ? '.exe' : '')
+  run('go', ['-C', 'go', 'build', '-ldflags=' + flags.join(' '), '-o', executable, './cmd/daedalus'], root)
+  console.log('Unsigned compatibility preview: go/' + executable)
 }
 main().catch(err => { console.error(err.message); process.exitCode = 1 })

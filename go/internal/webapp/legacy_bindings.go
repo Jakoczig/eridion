@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -77,56 +78,118 @@ func readLegacyPreset(root *os.Root, name string, limit int64) ([]byte, error) {
 	return raw, err
 }
 
-func legacyKeybinds(name string, raw json.RawMessage) (any, error) {
-	empty := map[string]any{"files": []any{}}
-	if runtime.GOOS != "windows" || os.Getenv("ERIDION_VISUAL_G4A") == "1" {
-		return empty, nil
+var legacyHardwarePreset = regexp.MustCompile(`^(Saitek|ThrustMaster|TFlight|T16000M|Logitech|BlackWidow|PS3Controller|AdvancedPS3|DualShock|Oculus)`)
+
+func bindingEntries(root *os.Root, name string) []os.DirEntry {
+	if root == nil {
+		return nil
 	}
-	local := os.Getenv("LOCALAPPDATA")
-	if !filepath.IsAbs(local) {
-		return empty, nil
-	}
-	root, err := os.OpenRoot(filepath.Join(local, "Frontier Developments", "Elite Dangerous", "Options", "Bindings"))
+	dir, err := root.Open(name)
 	if err != nil {
-		return empty, nil
-	}
-	defer root.Close()
-	dir, err := root.Open(".")
-	if err != nil {
-		return empty, nil
+		return nil
 	}
 	defer dir.Close()
 	entries, _ := dir.ReadDir(128)
+	return entries
+}
+
+func legacyBuiltInBindings(installations []string) *os.Root {
+	for _, path := range installations {
+		if !filepath.IsAbs(path) {
+			continue
+		}
+		root, err := os.OpenRoot(path)
+		if err != nil {
+			continue
+		}
+		products := bindingEntries(root, "Products")
+		sort.Slice(products, func(i, j int) bool { return products[i].Name() > products[j].Name() })
+		for _, product := range products {
+			if !product.IsDir() {
+				continue
+			}
+			schemes, err := root.OpenRoot(filepath.Join("Products", product.Name(), "ControlSchemes"))
+			if err != nil {
+				continue
+			}
+			for _, entry := range bindingEntries(schemes, ".") {
+				if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".binds") {
+					root.Close()
+					return schemes
+				}
+			}
+			schemes.Close()
+		}
+		root.Close()
+	}
+	return nil
+}
+
+func legacyKeybinds(name string, raw json.RawMessage) (any, error) {
+	if runtime.GOOS != "windows" || os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+		return map[string]any{"files": []any{}}, nil
+	}
+	var custom *os.Root
+	if local := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(local) {
+		custom, _ = os.OpenRoot(filepath.Join(local, "Frontier Developments", "Elite Dangerous", "Options", "Bindings"))
+		if custom != nil {
+			defer custom.Close()
+		}
+	}
+	builtIn := legacyBuiltInBindings(legacyGameInstallations())
+	if builtIn != nil {
+		defer builtIn.Close()
+	}
+	return projectLegacyBindings(name, raw, custom, builtIn)
+}
+
+func projectLegacyBindings(name string, raw json.RawMessage, custom, builtIn *os.Root) (any, error) {
+	sources := []*os.Root{custom, builtIn}
 	if name == "getKeybinds" {
 		var args struct{ Preset string }
 		if strictDecode(raw, &args) != nil || !validLegacyPreset(args.Preset) {
 			return nil, errors.New("Invalid preset name")
 		}
-		for _, entry := range entries {
-			if entry.Type().IsRegular() && entry.Name() == args.Preset+".binds" {
-				content, err := readLegacyPreset(root, entry.Name(), 512<<10)
-				if err != nil {
-					return nil, errors.New("Binding preset unavailable")
+		for _, root := range sources {
+			for _, entry := range bindingEntries(root, ".") {
+				if entry.Type().IsRegular() && entry.Name() == args.Preset+".binds" {
+					content, err := readLegacyPreset(root, entry.Name(), 512<<10)
+					if err != nil {
+						return nil, errors.New("Binding preset unavailable")
+					}
+					return parseLegacyBindings(content)
 				}
-				return parseLegacyBindings(content)
 			}
 		}
 		return nil, errors.New("Binding preset unavailable")
 	}
-	rawPreset, _ := readLegacyPreset(root, "StartPreset.start", 1024)
-	active := strings.TrimSpace(strings.SplitN(string(rawPreset), "\n", 2)[0])
+	var rawPreset []byte
+	if custom != nil {
+		rawPreset, _ = readLegacyPreset(custom, "StartPreset.start", 1024)
+	}
+	active := strings.TrimSpace(strings.SplitN(strings.TrimSpace(string(rawPreset)), "\n", 2)[0])
 	files := []map[string]any{}
 	activeFile := ""
 	var newest int64
-	for _, entry := range entries {
-		n := strings.TrimSuffix(entry.Name(), ".binds")
-		if n == entry.Name() || !entry.Type().IsRegular() || !validLegacyPreset(n) {
-			continue
-		}
-		files = append(files, map[string]any{"name": n, "filename": entry.Name()})
-		if active != "" && (n == active || strings.HasPrefix(n, active+".")) {
-			if info, err := entry.Info(); err == nil && (activeFile == "" || info.ModTime().UnixNano() > newest || (info.ModTime().UnixNano() == newest && n < activeFile)) {
-				activeFile, newest = n, info.ModTime().UnixNano()
+	seen := map[string]bool{}
+	for i, root := range sources {
+		for _, entry := range bindingEntries(root, ".") {
+			n := strings.TrimSuffix(entry.Name(), ".binds")
+			defaultPreset := i == 1
+			if n == entry.Name() || !entry.Type().IsRegular() || !validLegacyPreset(n) || seen[n] ||
+				(defaultPreset && legacyHardwarePreset.MatchString(n) && n != active) {
+				continue
+			}
+			seen[n] = true
+			file := map[string]any{"name": n, "filename": entry.Name()}
+			if defaultPreset {
+				file["isDefault"] = true
+			}
+			files = append(files, file)
+			if active != "" && (n == active || strings.HasPrefix(n, active+".")) {
+				if info, err := entry.Info(); err == nil && (n == active || (activeFile != active && (activeFile == "" || info.ModTime().UnixNano() > newest || (info.ModTime().UnixNano() == newest && n < activeFile)))) {
+					activeFile, newest = n, info.ModTime().UnixNano()
+				}
 			}
 		}
 	}

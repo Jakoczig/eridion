@@ -45,3 +45,54 @@ func TestLegacyPledgeNeverUsesAnotherPowerOrMeritDelta(t *testing.T) {
 		t.Fatalf("wrong pledge continuity: %+v, %v", p, err)
 	}
 }
+
+func TestLegacyOrganicReceiptAllocatesOnlyUnambiguousConfirmedLine(t *testing.T) {
+	for _, tc := range []struct {
+		name, items string
+		want        any
+	}{
+		{"exact", `{"Genus":"FixtureGenus","Species":"FixtureSpecies","Value":1000,"Bonus":500}`, int64(1500)},
+		{"duplicate", `{"Genus":"FixtureGenus","Species":"FixtureSpecies","Value":1000,"Bonus":500},{"Genus":"FixtureGenus","Species":"FixtureSpecies","Value":1000,"Bonus":0}`, "Unknown"},
+		{"missing bonus", `{"Genus":"FixtureGenus","Species":"FixtureSpecies","Value":1000}`, "Unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := operationFixture(t,
+				`{"event":"Location","StarSystem":"Fixture Gamma","SystemAddress":9007199254740993}`,
+				`{"event":"Scan","SystemAddress":9007199254740993,"BodyID":7,"BodyName":"Fixture Gamma 1","PlanetClass":"Rocky body"}`,
+				`{"event":"ScanOrganic","SystemAddress":9007199254740993,"Body":7,"Genus":"FixtureGenus","Species":"FixtureSpecies","ScanType":"Analyse"}`,
+				`{"event":"SellOrganicData","BioData":[`+tc.items+`]}`,
+			)
+			links, err := s.SaleLinks("SYNTHETIC")
+			if err != nil || len(links) != 1 {
+				t.Fatalf("links: %+v %v", links, err)
+			}
+			l := links[0]
+			if s.ConfirmOrganicSale("OTHER", l.Sale, l.Observation, true) == nil {
+				t.Fatal("foreign confirmation")
+			}
+			if err := s.ConfirmOrganicSale("SYNTHETIC", l.Sale, l.Observation, true); err != nil {
+				t.Fatal(err)
+			}
+			bodies, err := s.ExplorationInventory(context.Background(), "SYNTHETIC")
+			if err != nil || len(bodies) != 1 || len(bodies[0].Organics) != 1 || !bodies[0].Organics[0].IsSold || bodies[0].Organics[0].Reward != tc.want {
+				t.Fatalf("inventory: %+v %v, wanted %v", bodies, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestLegacyGameplayLogKeepsOnlyScopedEvents(t *testing.T) {
+	s := operationFixture(t,
+		`{"event":"Location","StarSystem":"PRIVATE FIXTURE","SystemAddress":1}`,
+		`{"event":"SendText","Message":"PRIVATE MESSAGE"}`,
+		`{"event":"Scan","SystemAddress":1,"BodyID":0,"BodyName":"PRIVATE FIXTURE","StarType":"G"}`,
+	)
+	rows, err := s.RecentLegacyGameplayLog(context.Background(), "SYNTHETIC")
+	if err != nil || len(rows) != 2 || rows[0].Event != "Scan" || rows[1].Event != "Location" || rows[0].Timestamp == "" || rows[0].Key == rows[1].Key {
+		t.Fatalf("gameplay projection: %+v %v", rows, err)
+	}
+	foreign, err := s.RecentLegacyGameplayLog(context.Background(), "OTHER")
+	if err != nil || len(foreign) != 0 {
+		t.Fatalf("foreign gameplay projection: %+v %v", foreign, err)
+	}
+}

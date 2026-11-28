@@ -525,6 +525,33 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			continue
 		}
 		switch request.Name {
+		case "galnetGetArticles", "galnetRefresh":
+			if !legacyTrial || s.providers == nil {
+				response["error"] = "Galnet unavailable"
+				break
+			}
+			articles, err := s.providers.Galnet(readCtx, request.Name == "galnetRefresh")
+			if err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = articles
+			}
+		case "getLegacyGameplayLog":
+			if !legacyTrial || s.game == nil {
+				response["error"] = "Compatibility gameplay log unavailable"
+				break
+			}
+			db, _ := s.game.History()
+			if db == nil {
+				response["error"] = "History unavailable"
+				break
+			}
+			entries, err := db.RecentLegacyGameplayLog(readCtx, s.game.FieldCommander())
+			if err != nil {
+				response["error"] = "Gameplay log unavailable"
+			} else {
+				response["message"] = entries
+			}
 		case "getKeybindFiles", "getKeybinds":
 			if !legacyTrial || !s.g2e {
 				response["error"] = "Compatibility bindings unavailable"
@@ -552,11 +579,6 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = "Compatibility Powerplay unavailable"
 				break
 			}
-			if request.Name == "getPowerplayNearbySources" {
-				// Spansh searches are outside the current provider endpoint allowlist.
-				response["message"] = nil
-				break
-			}
 			db, _ := s.game.History()
 			if db == nil {
 				response["error"] = "History unavailable"
@@ -565,6 +587,19 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			pledge, err := db.LegacyPledge(readCtx, s.game.FieldCommander())
 			if err != nil {
 				response["error"] = "Powerplay unavailable"
+				break
+			}
+			if request.Name == "getPowerplayNearbySources" {
+				if !pledge.Pledged {
+					response["message"] = nil
+					break
+				}
+				sources, err := s.nearbyPowerplay(readCtx, pledge.Power)
+				if err != nil {
+					response["error"] = err.Error()
+				} else {
+					response["message"] = sources
+				}
 				break
 			}
 			var system any
