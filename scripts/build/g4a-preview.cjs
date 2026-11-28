@@ -64,8 +64,12 @@ async function main () {
         envelope.message = estimateRoute(envelope.message)
         event = new MessageEvent('message', { data: JSON.stringify(envelope) })
       }
+      if (envelope.name === 'getExplorationInventory' && envelope.message?.g4bInventoryBodies) {
+        envelope.message = explorationInventory(envelope.message.g4bInventoryBodies)
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
       ;({ requestId, name, message } = envelope)`)
-  await fs.writeFile(socket, "import SystemMap from '../../service/lib/system-map'\nimport { engineeringContracts } from './g4b-engineering'\nimport { hydrateWishlist, refreshWishlist, resetWishlist, setWishlistTransport } from './g4b-wishlist'\nimport { estimateBodies, estimateRoute } from './g4b-route'\n" + transport.replace('function connect (', 'let authenticating = false\nasync function connect (').replace(start, `
+  await fs.writeFile(socket, "import SystemMap from '../../service/lib/system-map'\nimport { engineeringContracts } from './g4b-engineering'\nimport { hydrateWishlist, refreshWishlist, resetWishlist, setWishlistTransport } from './g4b-wishlist'\nimport { estimateBodies, estimateRoute, explorationInventory } from './g4b-route'\n" + transport.replace('function connect (', 'let authenticating = false\nasync function connect (').replace(start, `
   if (authenticating) return
   authenticating = true
   try {
@@ -123,11 +127,32 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     await fs.writeFile(page, source.replace(refreshCondition, 'if (' + conditions.join(' || ') + ') {'))
   }
   const mapObject = path.join(original, 'src/client/components/panels/nav/system-map/system-map-object.js')
+  const ringPage = path.join(original, 'src/client/pages/mining/rings.js')
+  const ringSource = await fs.readFile(ringPage, 'utf8')
+  const ringRead = "setMiningStatus(await sendEvent('getMiningStatus'))"
+  if (ringSource.split(ringRead).length !== 2) throw Error('Pinned ring read changed')
+  await fs.writeFile(ringPage, ringSource.replace(ringRead, "setMiningStatus(await sendEvent('getMiningRings'))")
+    .replace(/useEffect\(\(\) => eventListener\('miningStateChange',[\s\S]*?\}\), \[\]\)/, `useEffect(() => eventListener('newLogEntry', async (log) => {
+    if (['Scan', 'SAASignalsFound', 'Location', 'FSDJump'].includes(log.event)) setMiningStatus(await sendEvent('getMiningRings'))
+  }), [])`))
   const mapSource = await fs.readFile(mapObject, 'utf8')
   const distance = '`$' + '{systemObject.distanceToArrival.toFixed(0)} Ls`'
   if (mapSource.split(distance).length !== 3) throw Error('Pinned map distance entry points changed')
   await fs.writeFile(mapObject, mapSource.replaceAll(distance, `(Number.isFinite(systemObject.distanceToArrival) ? ${distance} : '')`))
   const biology = path.join(original, 'src/client/pages/exploration/biologicals.js')
+  const inventoryPage = path.join(original, 'src/client/pages/exploration/inventory.js')
+  let inventorySource = await fs.readFile(inventoryPage, 'utf8')
+  for (const [source, replacement] of [
+    ['system.unsoldValue.toLocaleString()', "system.unsoldValue?.toLocaleString() ?? '—'"],
+    ['totals.unsoldValue.toLocaleString()', "totals.unsoldValue?.toLocaleString() ?? '—'"],
+    ['totals.unsoldExplorationValue.toLocaleString()', "totals.unsoldExplorationValue?.toLocaleString() ?? '—'"]
+  ]) {
+    if (inventorySource.split(source).length !== 2) throw Error('Pinned inventory amount changed: ' + source)
+    inventorySource = inventorySource.replace(source, replacement)
+  }
+  inventorySource = inventorySource.replace('<span className=\'text-primary\'>Unsold</span>', "<span className='text-primary'>{organic.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>")
+    .replace('<span className=\'text-primary\'>Unsold</span>', "<span className='text-primary'>{body.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>")
+  await fs.writeFile(inventoryPage, inventorySource)
   const bioSource = await fs.readFile(biology, 'utf8')
   const spacing = 'if (isScanned && player?.lat && planetRadius && bio.scanPositions?.length > 0) {'
   if (bioSource.split(spacing).length !== 2) throw Error('Pinned BioScan distance entry point changed')

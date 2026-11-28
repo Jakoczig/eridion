@@ -1,11 +1,44 @@
 package webapp
 
 import (
+	"context"
 	"math"
 	"strings"
 
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 )
+
+var legacyMiningTargets = setOf("tritium", "painite", "platinum", "lowtemperaturediamond", "opal", "musgravite", "monazite", "rhodplumsite", "serendibite", "benitoite", "alexandrite", "grandidierite", "voidopals")
+
+func (s *Server) legacyMiningRings(ctx context.Context) (map[string]any, error) {
+	out := map[string]any{"rings": []any{}}
+	db, _ := s.game.History()
+	current := s.game.NavigationContext().Current
+	fid := s.game.FieldCommander()
+	if db == nil || current == nil || fid == "" {
+		return out, nil
+	}
+	rings, err := db.MiningRings(ctx, fid, current.Address)
+	if err != nil {
+		return nil, err
+	}
+	if now := s.game.NavigationContext().Current; now == nil || now.Address != current.Address || s.game.FieldCommander() != fid {
+		return out, nil
+	}
+	result := make([]map[string]any, 0, len(rings))
+	for _, ring := range rings {
+		hotspots := []map[string]any{}
+		hasTarget := false
+		for _, spot := range ring.Hotspots {
+			target := legacyMiningTargets[spot.Key]
+			hasTarget = hasTarget || target
+			hotspots = append(hotspots, map[string]any{"key": spot.Key, "count": spot.Count, "isTarget": target})
+		}
+		result = append(result, map[string]any{"bodyName": ring.Name, "ringType": ring.Type, "hotspots": hotspots, "hasTargetHotspots": hasTarget})
+	}
+	out["rings"], out["systemName"] = result, current.Name
+	return out, nil
+}
 
 // Use the pinned mining dashboard's target and threshold rules on the
 // authoritative journal projection. Missing provider estimates stay absent.

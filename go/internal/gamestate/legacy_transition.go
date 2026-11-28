@@ -12,6 +12,7 @@ type LegacyTransition struct {
 	Sequence uint64 `json:"-"`
 	Event    string `json:"event"`
 	JumpType string `json:"JumpType,omitempty"`
+	BodyType string `json:"BodyType,omitempty"`
 	fid      string
 }
 
@@ -35,6 +36,15 @@ func (s *Service) captureLegacyTransitionLocked(e journal.Event, phase journal.P
 		if c := s.commanders[s.active]; c.systemAddress == "" || c.systemAddress != e.SystemAddress {
 			return
 		}
+	case "SupercruiseEntry":
+	case "SupercruiseExit":
+		var input struct{ BodyType string }
+		if json.Unmarshal(e.Raw, &input) != nil || input.BodyType != "PlanetaryRing" {
+			return
+		}
+		transition.BodyType = "PlanetaryRing"
+	case "Scan", "SAASignalsFound", "SellExplorationData", "MultiSellExplorationData", "SellOrganicData", "ScanOrganic", "SAAScanComplete", "Powerplay", "PowerplayMerits", "PowerplayRank", "PowerplayJoin", "PowerplayLeave", "PowerplayDefect":
+		// Typed notification only. Consumers fetch the current scoped DTO.
 	default:
 		return
 	}

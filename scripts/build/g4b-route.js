@@ -17,6 +17,36 @@ export function estimateBodies (bodies) {
   })
 }
 
+export function explorationInventory (bodies) {
+  const groups = new Map()
+  for (const body of estimateBodies(bodies)) {
+    let system = groups.get(body.systemAddress)
+    if (!system) {
+      system = { name: body.systemName || body.systemAddress, allSold: true, bodies: [], unsoldValue: 0, unsoldBodies: 0, unsoldBiologicals: 0, isValuable: false }
+      groups.set(body.systemAddress, system)
+    }
+    const organics = (body.organics ?? []).map(organic => ({ ...organic, g4bSaleEvidence: true }))
+    system.bodies.push({ ...body, organics, value: body.mappedValue, isFirstDiscoverer: null, isFirstMapped: null, g4bSaleEvidence: true })
+    system.unsoldBiologicals += (body.organics ?? []).filter(organic => !organic.isSold).length
+    if (system.unsoldBiologicals) system.allSold = false
+    if (!body.isSold) {
+      system.allSold = false
+      system.unsoldBodies++
+      if (Number.isFinite(body.mappedValue) && system.unsoldValue !== null) system.unsoldValue += body.mappedValue
+      else system.unsoldValue = null
+      if (body.mappedValue >= 1000000) system.isValuable = true
+    }
+  }
+  const systems = [...groups.values()]
+  const outstanding = systems.filter(system => !system.allSold)
+  const exploration = outstanding.some(system => system.unsoldValue === null) ? null : outstanding.reduce((sum, system) => sum + system.unsoldValue, 0)
+  const biologicals = outstanding.reduce((sum, system) => sum + system.unsoldBiologicals, 0)
+  return {
+    systems,
+    totals: { systems: outstanding.length, bodies: outstanding.reduce((sum, system) => sum + system.unsoldBodies, 0), biologicals, unsoldValue: biologicals ? null : exploration, unsoldExplorationValue: exploration, unsoldBioValue: biologicals ? null : 0 }
+  }
+}
+
 export function estimateRoute (view) {
   const { g4bFuelEvidence: evidence, g4bSurvey: survey, ...route } = view
   if (survey && route.currentSystem?.name === survey.name) {

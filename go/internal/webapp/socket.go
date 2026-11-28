@@ -525,6 +525,83 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			continue
 		}
 		switch request.Name {
+		case "getKeybindFiles", "getKeybinds":
+			if !legacyTrial || !s.g2e {
+				response["error"] = "Compatibility bindings unavailable"
+				break
+			}
+			bindings, err := legacyKeybinds(request.Name, request.Message)
+			if err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = bindings
+			}
+		case "getSystemMediaSession", "systemMediaTransport":
+			if !legacyTrial || !s.g2e {
+				response["error"] = "Compatibility media unavailable"
+				break
+			}
+			state, err := legacyMedia(readCtx, request.Name, request.Message)
+			if err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = state
+			}
+		case "getPowerplay", "getPowerplayNearbySources":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility Powerplay unavailable"
+				break
+			}
+			if request.Name == "getPowerplayNearbySources" {
+				// Spansh searches are outside the current provider endpoint allowlist.
+				response["message"] = nil
+				break
+			}
+			db, _ := s.game.History()
+			if db == nil {
+				response["error"] = "History unavailable"
+				break
+			}
+			pledge, err := db.LegacyPledge(readCtx, s.game.FieldCommander())
+			if err != nil {
+				response["error"] = "Powerplay unavailable"
+				break
+			}
+			var system any
+			if current := s.game.NavigationContext().Current; current != nil {
+				system = map[string]any{"name": current.Name, "position": current.Coordinates, "powers": current.Powers, "powerState": current.Powerplay}
+			}
+			response["message"] = struct {
+				history.LegacyPledge
+				CurrentSystem any `json:"currentSystem"`
+			}{pledge, system}
+		case "getExplorationInventory":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility exploration inventory unavailable"
+				break
+			}
+			db, _ := s.game.History()
+			if db == nil {
+				response["error"] = "History unavailable"
+				break
+			}
+			bodies, err := db.ExplorationInventory(readCtx, s.game.FieldCommander())
+			if err != nil {
+				response["error"] = "Exploration inventory unavailable"
+			} else {
+				response["message"] = map[string]any{"g4bInventoryBodies": bodies}
+			}
+		case "getMiningRings":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility ring read unavailable"
+				break
+			}
+			rings, err := s.legacyMiningRings(readCtx)
+			if err != nil {
+				response["error"] = "Ring survey unavailable"
+			} else {
+				response["message"] = rings
+			}
 		case "getMiningStatus":
 			if !legacyTrial || s.game == nil || !s.g2e {
 				response["error"] = "Compatibility mining read unavailable"

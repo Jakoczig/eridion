@@ -59,6 +59,18 @@ func TestLegacyTrialBiologyKeepsCyclesAndInferenceSeparate(t *testing.T) {
 	if len(progress) != 2 || progress[0]["scanType"] != "Log" || progress[1]["timestamp"] != "3" {
 		t.Fatalf("unexpected verified progression: %+v", progress)
 	}
+	distance, remaining := 65.0, 35.0
+	v["liveSpacing"] = fieldops.Spacing{AllLocationsKnown: true, DistanceM: &distance, RemainingM: &remaining}
+	active := legacyBiology(v)["organisms"].([]map[string]any)[0]
+	if active["g4bDistanceRemaining"] != &remaining || len(active["scanPositions"].([]any)) != 0 {
+		t.Fatalf("spacing distance or privacy invariant: %+v", active)
+	}
+	v["samples"] = append([]history.BioSample{{Species: "fixture", Session: "new", Source: "file", Stage: "Analyse", At: "4"}}, samples...)
+	v["confirmed"] = []explorestate.OrganismView{{Species: "Fixture", SpeciesID: "fixture", Complete: true, LastObservedAt: "4"}}
+	completed := legacyBiology(v)["organisms"].([]map[string]any)[0]
+	if completed["isComplete"] != true || len(completed["scanProgress"].([]map[string]any)) != 3 || completed["g4bDistanceRemaining"] != nil {
+		t.Fatalf("analysis should complete the cycle and clear spacing: %+v", completed)
+	}
 }
 
 func TestWishlistCommanderSwitchRejectsBoundWriter(t *testing.T) {
@@ -136,6 +148,9 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 		}
 		if resp := rpcMessage(t, ctx, conn, "getGoProviders", nil); len(resp["error"]) == 0 {
 			t.Fatal("compatibility connection received launcher-only information")
+		}
+		if resp := rpcWithMessage(t, ctx, conn, "systemMediaTransport", map[string]string{"action": "seek"}); !strings.Contains(string(resp["error"]), "Unsupported media transport") {
+			t.Fatalf("invalid transport action accepted: %+v", resp)
 		}
 		displays = append(displays, collect(t, conn))
 	}

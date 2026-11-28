@@ -152,6 +152,26 @@ async function main () {
     await waitFor(() => evalValue('Array.from(document.querySelectorAll("tr.table__row--highlighted")).some(row => row.textContent.toUpperCase().includes("PLATINUM"))'))
     await screenshot('mining-log')
     report.originalMiningLogFilter = true
+    await c.call('Page.navigate', { url: host.url + '/mining/rings' })
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE ALPHA 1 RING")'))
+    const ringStart = performance.now()
+    host.child.stdin.write('survey-ring\n')
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("PLATINUM ×2")'))
+    report.ringEventToVisibleMs = Math.round(performance.now() - ringStart)
+    await screenshot('mining-hotspots')
+    report.originalMiningHotspots = true
+    const inventoryStart = performance.now()
+    await c.call('Page.navigate', { url: host.url + '/exploration/inventory' })
+    await waitFor(() => evalValue('!!document.querySelector(".exploration-inventory__system-header")'))
+    report.inventoryNavigationToVisibleMs = Math.round(performance.now() - inventoryStart)
+    await evalValue('document.querySelector(".exploration-inventory__system-header").click()')
+    await waitFor(() => evalValue('!!document.querySelector(".exploration-inventory__body-row")'))
+    const saleStart = performance.now()
+    host.child.stdin.write('sell-exploration\n')
+    await waitFor(() => evalValue('!!document.querySelector(".exploration-inventory__body-row .exploration-inventory__sold-badge")'))
+    report.saleEventToVisibleMs = Math.round(performance.now() - saleStart)
+    await screenshot('exploration-inventory-sale')
+    report.originalExplorationSale = true
     report.pages = []
     for (const route of ['/ship/status', '/nav/map', '/eng/wishlist', '/ship/fleet', '/controls/keybinds']) {
       await c.call('Page.navigate', { url: host.url + route })

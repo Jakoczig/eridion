@@ -14,12 +14,14 @@ Branch `go/g4b-functional-restoration`, based on `c044af2e828afe7d4db7139228587f
 | `/ship/modules`, `/ship/status` | Previously adapted ship layout and inspector. Existing game-action controls require approved typed authority. |
 | `/ship/cargo`, `/ship/inventory` | Scoped cargo and ship-locker reads reuse the original tables. The adapter excludes backpack location and raw mission identifiers. Full live refresh is unverified. |
 | `/nav/route` | Existing verified route read. Original charge and arrival were exercised in the Exploration section. |
-| `/exploration/inventory` | Legacy unsold/sold payout rollup contract remains absent. |
+| `/exploration/inventory` | The original expandable inventory reads a bounded commander-scoped SQLite snapshot of scans and completed organics. Cartographic sale links mark witnessed sold observations. An ambiguous organic sale remains unconfirmed. Aggregate sale receipts, death losses and organism reward allocation still need complete chronology and pricing rules. |
 | `/mining/status`, `/mining/statistics`, `/mining/log` | Original panes receive scoped cargo, prospecting, refinement and limpet observations. The original default target and 10% classification applies to known prospect percentages. Mining slot attribution, live prices, and statistics requiring a complete lifetime of the mining session remain open. |
-| `/mining/rings` | Original hotspot lookup remains open. A ring seen by the scanner alone does not establish that its hotspot inventory is empty. |
-| `/missions/powerplay` | Native journal Powerplay remains available. Original lookup contract remains open. |
-| `/controls/keybinds`, `/controls/log` | Original Windows binding discovery and device log contracts remain open. |
-| `/media/galnet`, `/media/music`, `/media/video` | Original feed and OS playback contracts remain open. |
+| `/mining/rings` | Reads scoped live and historical DSS hotspot counts matched to scanned ring names. Unmapped rings still use the original empty-slot wording. |
+| `/missions/powerplay` | Reads the latest witnessed pledge, rank and absolute merit balance from SQLite without inheriting a previous power's rank. Nearby sources still need the Spansh search allowlist, consent, station matching and verification. |
+| `/controls/keybinds` | Windows custom preset enumeration and XML parsing are read-only under the fixed ED Bindings directory. Built-in installation discovery and device button labels remain open. |
+| `/controls/log` | Device input log remains open. No unscoped keyboard capture is added. |
+| `/media/music` | The native Windows bridge uses the pinned original WinRT transport helper with fixed action enums, a deadline and bounded output. Physical main and paired playback, album art and visualizer parity remain open. |
+| `/media/video`, `/media/galnet` | Video search, bounded acquisition/streaming and the Galnet feed remain unimplemented. Paired video download permission is recorded. |
 | Root and section index routes | Original navigation source retained. The G3L launcher remains the owner-management entry point. |
 | `/test`, `/test/codex`, `/test/status` | Inherited development routes, outside gameplay acceptance. |
 | Sixteen Coming Soon routes | Inherited. See the decision register for each exact path. |
@@ -46,8 +48,14 @@ Equivalent end-to-end comparisons remain unavailable while full route enrichment
 
 - The original route formula supports a flat Guardian booster correction. G4B now applies it only when the fitted enabled booster and the pinned catalogue range both resolve. Missing or ambiguous fits omit the forecast. The original neutron branch caps fuel and assumes a charge from the preceding star class alone. Leave that behavior out until G4C validates charge and injection evidence. Original estimates also assume opportunistic scooping and the accuracy of the pinned FSD table.
 - The BioScan screen accepts authoritative snapshots without merging a prior organism's local completion back in. Synthetic body-switch and observation evidence is separate from physical sample spacing and payout acceptance. Predictions remain separate from confirmed results.
-- Unported route contracts remain listed above. The maintainer approved playback controls and downloads on paired displays. The original Windows transport uses a Windows Runtime media-session helper. The video pipeline uses yt-dlp and optionally FFmpeg, which the Go preview does not bundle. Those contracts still need native adapters and verification with bounded URLs, storage and command parameters. Raw key logs retain their existing privacy boundary. Exploration inventory still needs a session-aware sale allocation rather than an inferred payout total.
+- Unported route contracts remain listed above. The maintainer approved playback controls and downloads on paired displays. The Windows bridge now reuses the pinned Windows Runtime helper. The video pipeline uses yt-dlp and optionally FFmpeg, which the Go preview does not bundle. Acquisition and streaming still need bounded URLs, storage and command parameters. Raw key logs retain their existing privacy boundary. Exploration inventory separates proven sale evidence from unallocated or ambiguous receipts.
 - Windows WSL reports no installed Linux distribution. Linux verification needs a native Linux host or runner with the repository workflow's GTK/WebKit libraries and display setup, followed by the native smoke and Linux race checks.
+
+### Remaining verification
+
+- The established workflow is `.github/workflows/go-desktop.yml`. No remote branch publication was authorized for this batch. On an authorized Linux runner install `build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus-x11`, build the pinned compatibility assets on that runner, run `cd go && go test -race -count=1 -timeout=4m ./...`, then run the synthetic native companion smoke using `xvfb-run -a dbus-run-session`. The shipped build is Windows only.
+- The original Node reference returned the Ship Modules HTML under the shared synthetic journal but did not return the fitted FSD in its status read. A delayed status probe timed out. That fails the module-workflow readiness comparison. Headed three-way process-tree, CPU, startup and paired overhead remain unmeasured. The candidate synthetic browser measured 79 ms from the DSS fixture append request to the hotspot appearing, 111 ms from navigation to the inventory group appearing, and 168 ms from the sale append request to the sold badge appearing. These are single-run observations, including the harness polling delay.
+- Verify music playback, next/previous and pause from the paired browser against a disposable Windows media session. Separately test custom bindings with a local fixture and then the installed game. The preview has no approved yt-dlp/FFmpeg packaging, download manager or video streaming route.
 
 ## Physical acceptance
 

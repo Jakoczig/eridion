@@ -267,6 +267,11 @@ func main() {
 			} else if kind == "prospect-platinum" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
 				e = map[string]any{"event": "ProspectedAsteroid", "timestamp": at, "Content": "High", "Remaining": 90,
 					"Materials": []map[string]any{{"Name": "platinum", "Name_Localised": "Platinum", "Proportion": 32.5}}}
+			} else if kind == "survey-ring" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "SAASignalsFound", "timestamp": at, "SystemAddress": uint64(9007199254740993), "BodyID": 29, "BodyName": "Fixture Alpha 1 Ring",
+					"Signals": []map[string]any{{"Type": "Platinum", "Count": 2}}}
+			} else if kind == "sell-exploration" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "SellExplorationData", "timestamp": at, "Systems": []string{"Fixture Alpha"}, "TotalEarnings": 1800}
 			} else if kind == "collect-iron" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
 				e = map[string]any{"event": "MaterialCollected", "timestamp": at, "Category": "Raw", "Name": "iron", "Count": 2}
 			} else if kind == "empty-system" {
