@@ -4,7 +4,7 @@
 
 The [G4B restoration status](g4b-functional-restoration.md) records restored routes and the approved shared, commander-scoped SQLite wishlist. Old browser-local plans remain outside the migration.
 
-The same ledger records the final-batch decisions on verified Guardian fitting, BioScan context resets, scoped ring and sale evidence, and the maintainer's approval for paired playback and video downloads. The bounded Windows playback adapter uses that approval. Video acquisition remains open.
+The same ledger records the final-batch decisions on verified Guardian fitting, BioScan context resets, scoped ring and sale evidence, and the maintainer's approval for paired music controls. The later media scope supersedes the video-download approval.
 
 The [G4A.3 feasibility assessment](g4a3-feasibility.md) distinguishes the original browser-local wishlist implementation from the missing scoped ship identity and catalogue inputs.
 
@@ -53,4 +53,4 @@ Navigation Galaxy Map is the only allowed future destination outside those place
 | Nearby Powerplay | Reuse the original Powerplay card and Spansh read consent. The sender derives the reference system from live journal evidence. No new provider control or automatic write. |
 | Galnet | Reuse the original reader and Frontier's public JSON feed. Cache server-side without sending account context. |
 | Controls | Reuse the original preset selector and log panels. The compatible log carries gameplay event names and times only. Broader raw event inspection or device capture needs a separate security and data-scope decision. |
-| Video | The approved paired capability does not create an upstream download contract. Preserve the original route. A documented supported player or a rights-cleared source needs a decision if it changes controls, provider setup or distribution. |
+| Video | Explicitly removed with maintainer approval. The canonical build drops the route, navigation and video-only styles. Galnet and Music remain. |

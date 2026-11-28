@@ -30,6 +30,19 @@ async function main () {
     await sourceArchive.close()
   }
   await fs.unlink(archive)
+  // Video is an approved removal from the canonical dashboard.
+  const navigation = path.join(original, 'src/client/lib/navigation-items.js')
+  const navSource = await fs.readFile(navigation, 'utf8')
+  const videoLink = /[ \t]*\{\s*name: 'Video',\s*icon: 'sound',\s*url: '\/media\/video'\s*\},\r?\n/
+  if (!videoLink.test(navSource)) throw Error('Pinned Video navigation entry changed')
+  await fs.writeFile(navigation, navSource.replace(videoLink, ''))
+  const css = path.join(original, 'src/client/css/main.css')
+  const cssSource = await fs.readFile(css, 'utf8')
+  const videoStyle = '@import "panels/video-panel.css";'
+  if (!cssSource.includes(videoStyle)) throw Error('Pinned Video stylesheet import changed')
+  await fs.writeFile(css, cssSource.replace(videoStyle, ''))
+  await fs.unlink(path.join(original, 'src/client/css/panels/video-panel.css'))
+  await fs.unlink(path.join(original, 'src/client/pages/media/video.js'))
   const socket = path.join(original, 'src/client/lib/socket.js')
   await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-wishlist.js'), path.join(path.dirname(socket), 'g4b-wishlist.js'))
@@ -204,6 +217,14 @@ function engineeringEvents (callback) {
   for (const entry of await fs.readdir(path.join(original, 'build/client'))) {
     if (entry === 'launcher' || entry === 'launcher.html') continue
     await fs.cp(path.join(original, 'build/client', entry), path.join(overlay, entry), { recursive: true, force: true })
+  }
+  for (const page of ['media/video.html', 'media/video/index.html']) {
+    try {
+      await fs.access(path.join(overlay, page))
+      throw Error('Video is present in the canonical export')
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err
+    }
   }
   await exportAssets({ sourceDir: overlay, destinationDir: path.join(root, 'go/internal/frontend/dist') })
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()

@@ -28,7 +28,30 @@ function Get-Seconds($TimeSpanValue) {
   try { return [math]::Round([double]$TimeSpanValue.TotalSeconds, 3) } catch { return 0 }
 }
 
-function Build-SessionSummary($Session, $PropsType) {
+function Get-AlbumArtwork($Thumbnail) {
+  if ($null -eq $Thumbnail) { return $null }
+  $stream = $null
+  $reader = $null
+  try {
+    $streamType = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime]
+    $stream = AwaitWinRt ($Thumbnail.OpenReadAsync()) $streamType
+    if ($stream.Size -lt 1 -or $stream.Size -gt 49152 -or $stream.ContentType -notin @('image/jpeg', 'image/png')) { return $null }
+    $readerType = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType=WindowsRuntime]
+    $reader = $readerType::new($stream.GetInputStreamAt(0))
+    $size = [uint32]$stream.Size
+    if ((AwaitWinRt ($reader.LoadAsync($size)) ([uint32])) -ne $size) { return $null }
+    $bytes = New-Object byte[] $size
+    $reader.ReadBytes($bytes)
+    return ('data:' + $stream.ContentType + ';base64,' + [Convert]::ToBase64String($bytes))
+  } catch {
+    return $null
+  } finally {
+    if ($reader) { $reader.Dispose() }
+    if ($stream) { $stream.Dispose() }
+  }
+}
+
+function Build-SessionSummary($Session, $PropsType, [bool]$IncludeArtwork = $false) {
   if ($null -eq $Session) { return $null }
 
   $playbackInfo = $Session.GetPlaybackInfo()
@@ -48,6 +71,7 @@ function Build-SessionSummary($Session, $PropsType) {
     title = if ($props) { $props.Title } else { $null }
     artist = if ($props) { $props.Artist } else { $null }
     album = if ($props) { $props.AlbumTitle } else { $null }
+    albumArtUrl = if ($IncludeArtwork -and $props) { Get-AlbumArtwork $props.Thumbnail } else { $null }
     albumArtist = if ($props) { $props.AlbumArtist } else { $null }
     trackNumber = if ($props) { $props.TrackNumber } else { $null }
     playbackStatus = $playbackInfo.PlaybackStatus.ToString()
@@ -132,7 +156,7 @@ try {
   $result = [ordered]@{
     supported = $true
     available = $currentSession -ne $null
-    current = Build-SessionSummary $currentSession $propsType
+    current = Build-SessionSummary $currentSession $propsType $true
     sessions = $sessions
     error = $null
   }
