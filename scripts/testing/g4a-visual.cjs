@@ -30,7 +30,9 @@ async function main () {
     await c.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
     await c.call('Emulation.setFocusEmulationEnabled', { enabled: true })
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
-    await c.call('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('daedalus-socket-options', JSON.stringify({ explorationAutoSwitch: true }))" })
+    await c.call('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'if (window === window.top && location.origin === ' + JSON.stringify(host.url) + ") localStorage.setItem('daedalus-socket-options', JSON.stringify({ explorationAutoSwitch: true }))"
+    })
     await c.call('Page.navigate', { url: host.url + '/ship/modules' })
     await waitFor(() => evalValue('!!document.querySelector("[data-module-slot=FrameShiftDrive]")'))
     await evalValue('document.querySelector("[data-module-slot=FrameShiftDrive]").blur(); document.querySelector("[data-module-slot=FrameShiftDrive]").focus()')
@@ -99,7 +101,7 @@ async function main () {
     await evalValue('(' + button('+ add blueprint') + ').click()')
     await waitFor(() => evalValue('!!document.querySelector("input[placeholder^=Search]")'))
     await evalValue('(() => { const input = document.querySelector("input[placeholder^=Search]"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "long range"); input.dispatchEvent(new Event("input", { bubbles: true })) })()')
-    const candidate = 'Array.from(document.querySelectorAll("tr[tabindex]")).find(node => node.textContent.toUpperCase().includes("LONG RANGE"))'
+    const candidate = 'Array.from(document.querySelectorAll("tr[tabindex]")).find(node => node.querySelector("h4")?.textContent.trim().toUpperCase() === "LONG RANGE FSD")'
     await waitFor(() => evalValue('!!(' + candidate + ')'))
     await evalValue('(' + candidate + ').click()')
     await waitFor(() => evalValue('!!(' + button('add to wishlist') + ')'))
@@ -131,6 +133,10 @@ async function main () {
     await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("LONG RANGE")'))
     await screenshot('engineering-wishlist')
     report.originalWishlistEditing = true
+    await c.call('Page.navigate', { url: host.url + '/eng/material-planner' })
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("MATERIAL COLLECTION PLANNER") && document.body.innerText.toUpperCase().includes("ATYPICAL DISRUPTED WAKE ECHOES") && document.body.innerText.toUpperCase().includes("FELICITY FARSEER")'))
+    await screenshot('engineering-material-planner')
+    report.originalMaterialPlanner = true
     await c.call('Page.navigate', { url: host.url + '/nav/map' })
     const body = 'g[tabindex][data-system-object-name="Fixture Alpha 1"]'
     await waitFor(() => evalValue('!!document.querySelector(' + JSON.stringify(body) + ')'))

@@ -97,6 +97,19 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     const source = await fs.readFile(target, 'utf8')
     await fs.writeFile(target, "import { wishlistStorage } from 'lib/g4b-wishlist'\n" + source.replaceAll('window.localStorage', 'wishlistStorage'))
   }
+  const wishlistPage = path.join(original, 'src/client/pages/eng/wishlist.js')
+  let wishlistSource = (await fs.readFile(wishlistPage, 'utf8')).replaceAll('\r\n', '\n')
+  const persist = 'if (!shipId) return\n    setWishlist(shipId, wishlist)'
+  if (wishlistSource.split(persist).length !== 2) throw Error('Pinned wishlist persistence hook changed')
+  wishlistSource = wishlistSource.replace(persist, 'if (!shipId || !wishlistEdited.current) return\n    wishlistEdited.current = false\n    setWishlist(shipId, wishlist)')
+  const effect = '  // Persist full wishlist whenever it changes'
+  wishlistSource = wishlistSource.replace(effect, '  const wishlistEdited = useRef(false)\n\n' + effect)
+  for (const mutation of ['(slot, newGoal)', '(item)', '(id)', '(id, changes)']) {
+    const handler = 'useCallback(' + mutation + ' => {'
+    if (wishlistSource.split(handler).length !== 2) throw Error('Pinned wishlist edit hook changed: ' + mutation)
+    wishlistSource = wishlistSource.replace(handler, handler + '\n    wishlistEdited.current = true')
+  }
+  await fs.writeFile(wishlistPage, wishlistSource)
   const refreshCondition = "if (event.name === 'preferences') {"
   for (const [file, events] of [
     ['system.js', ['g4aSurveyChanged']],
