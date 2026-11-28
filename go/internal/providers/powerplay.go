@@ -37,7 +37,7 @@ func (q PowerplaySearch) request() ([]byte, error) {
 		if p == "Arissa Lavigny-Duval" {
 			p = "A. Lavigny-Duval"
 		}
-		filters["powers"] = map[string]any{"value": []string{p}}
+		filters["controlling_power"] = map[string]any{"value": []string{p}}
 	}
 	return json.Marshal(map[string]any{"filters": filters, "sort": []any{map[string]any{"distance": map[string]string{"direction": "asc"}}}, "size": 30, "page": 0, "reference_system": q.System})
 }
@@ -45,11 +45,11 @@ func (q PowerplaySearch) request() ([]byte, error) {
 func decodePowerplay(q PowerplaySearch, raw []byte) ([]PowerplaySystem, error) {
 	var data struct {
 		Results []struct {
-			Name       string
-			Distance   *float64
-			PowerState string `json:"power_state"`
-			Power      []string
-			Stations   []struct {
+			Name             string
+			Distance         *float64
+			PowerState       string `json:"power_state"`
+			ControllingPower string `json:"controlling_power"`
+			Stations         []struct {
 				HasLargePad bool `json:"has_large_pad"`
 			}
 		}
@@ -60,15 +60,14 @@ func decodePowerplay(q PowerplaySearch, raw []byte) ([]PowerplaySystem, error) {
 	out := make([]PowerplaySystem, 0, len(data.Results))
 	for _, row := range data.Results {
 		cap := map[string]float64{"Stronghold": 30, "Fortified": 20}[row.PowerState]
-		if row.Name == "" || len(row.Name) > 128 || strings.EqualFold(row.Name, q.System) || cap == 0 || row.Distance == nil || *row.Distance <= 0 || *row.Distance > cap || len(row.Power) > 16 {
+		if row.Name == "" || len(row.Name) > 128 || strings.EqualFold(row.Name, q.System) || cap == 0 || row.Distance == nil || *row.Distance <= 0 || *row.Distance > cap {
 			continue
 		}
-		for i, p := range row.Power {
-			if p == "A. Lavigny-Duval" {
-				row.Power[i] = "Arissa Lavigny-Duval"
-			}
+		power := row.ControllingPower
+		if power == "A. Lavigny-Duval" {
+			power = "Arissa Lavigny-Duval"
 		}
-		if q.Power != "" && !slices.Contains(row.Power, q.Power) {
+		if power == "" || len(power) > 128 || (q.Power != "" && power != q.Power) {
 			continue
 		}
 		large := false
@@ -78,7 +77,7 @@ func decodePowerplay(q PowerplaySearch, raw []byte) ([]PowerplaySystem, error) {
 				break
 			}
 		}
-		out = append(out, PowerplaySystem{row.Name, math.Round(*row.Distance*100) / 100, row.PowerState, row.Power, large})
+		out = append(out, PowerplaySystem{row.Name, math.Round(*row.Distance*100) / 100, row.PowerState, []string{power}, large})
 	}
 	slices.SortStableFunc(out, func(a, b PowerplaySystem) int {
 		if a.Distance < b.Distance {

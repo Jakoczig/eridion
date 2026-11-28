@@ -70,8 +70,14 @@ func (s *Server) nearbyPowerplay(ctx context.Context, power string) (*legacyPowe
 	scenario := "undermining"
 	if current.Powerplay == "Contested" {
 		scenario = "acquisition"
-	} else if slices.ContainsFunc(current.Powers, func(p string) bool { return powerName(p) == power }) {
-		scenario, query.Power = "reinforcement", ""
+	} else {
+		// Outside a contested system, only a single journal power establishes control.
+		if len(current.Powers) != 1 || current.Powers[0] == "" {
+			return nil, nil
+		}
+		if powerName(current.Powers[0]) == power {
+			scenario, query.Power = "reinforcement", ""
+		}
 	}
 	ship := strings.ToLower(s.game.Ship().ShipType)
 	large := slices.Contains([]string{"anaconda", "federation_corvette", "cutter", "type7", "type8", "type9", "type9_military", "orca", "belugaliner", "empire_trader"}, ship)

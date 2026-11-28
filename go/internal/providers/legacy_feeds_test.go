@@ -43,10 +43,10 @@ func TestPowerplaySearchUsesConsentAndRejectsUnwitnessedResults(t *testing.T) {
 	client := &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		b, _ := io.ReadAll(r.Body)
-		if r.Method != "POST" || r.URL.String() != powerplayEndpoint || r.Header.Get("Authorization") != "" || !strings.Contains(string(b), `"reference_system":"Fixture"`) || !strings.Contains(string(b), "A. Lavigny-Duval") {
+		if r.Method != "POST" || r.URL.String() != powerplayEndpoint || r.Header.Get("Authorization") != "" || !strings.Contains(string(b), `"reference_system":"Fixture"`) || !strings.Contains(string(b), `"controlling_power":{"value":["A. Lavigny-Duval"]}`) {
 			t.Fatalf("search: %s %s %s", r.Method, r.URL, b)
 		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[{"name":"Fixture","distance":1,"power_state":"Fortified","power":["A. Lavigny-Duval"]},{"name":"Too Far","distance":20.001,"power_state":"Fortified","power":["A. Lavigny-Duval"]},{"name":"Foreign","distance":2,"power_state":"Fortified","power":["Other"]},{"name":"Match","distance":29,"power_state":"Stronghold","power":["A. Lavigny-Duval"],"stations":[{"has_large_pad":true}]}]}`))}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[{"name":"Fixture","distance":1,"power_state":"Fortified","controlling_power":"A. Lavigny-Duval"},{"name":"Too Far","distance":20.001,"power_state":"Fortified","controlling_power":"A. Lavigny-Duval"},{"name":"Foreign","distance":2,"power_state":"Fortified","controlling_power":"Other","power":["A. Lavigny-Duval","Other"]},{"name":"Match","distance":29,"power_state":"Stronghold","controlling_power":"A. Lavigny-Duval","stations":[{"has_large_pad":true}]}]}`))}, nil
 	})}
 	m := New(context.Background(), t.TempDir(), Options{Manual: true, Vault: &testVault{}, Client: client})
 	defer m.Close()
