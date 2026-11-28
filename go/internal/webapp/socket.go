@@ -18,9 +18,9 @@ import (
 	"github.com/coder/websocket"
 )
 
-func (s *Server) loadingStatus() map[string]any {
+func (s *Server) loadingStatus(importing bool) map[string]any {
 	marker := s.prototype()
-	return map[string]any{"loadingComplete": true, "loadingInProgress": false, "numberOfFiles": 0, "numberOfEventsImported": 0, "numberOfLogLines": 0, "logSizeInBytes": 0, "offline": marker["offline"], "stage": marker["stage"]}
+	return map[string]any{"loadingComplete": !importing, "loadingInProgress": importing, "numberOfFiles": 0, "numberOfEventsImported": 0, "numberOfLogLines": 0, "logSizeInBytes": 0, "offline": marker["offline"], "stage": marker["stage"]}
 }
 
 func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +148,8 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		recordFrame(map[string]any{"name": name}, len(frame))
 		return conn.Write(ctx, websocket.MessageText, frame)
 	}
-	if send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus()}) != nil {
+	initialImport := legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress
+	if send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(initialImport)}) != nil {
 		return
 	}
 	// Account epoch: every connection learns the epoch it was opened under.
@@ -291,6 +292,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		go func() {
 			// A hidden display (declared visible=false) receives no summary
 			// updates; the latest one is sent when it is visible again.
+			importing := initialImport
+			sendLegacyProgress := func(summary gamestate.Summary) error {
+				if !legacyTrial || importing == summary.ImportInProgress || s.account.current() != connEpoch {
+					return nil
+				}
+				importing = summary.ImportInProgress
+				return send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(importing)})
+			}
 			var held *gamestate.Summary
 			for {
 				select {
@@ -300,7 +309,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					if d := s.connDemand(conn); held != nil && (!d.declared || d.visible) {
 						summary := *held
 						held = nil
-						if send(map[string]any{"name": "journalSummaryChanged", "message": summary}) != nil {
+						if sendLegacyProgress(summary) != nil || send(map[string]any{"name": "journalSummaryChanged", "message": summary}) != nil {
 							conn.CloseNow()
 							return
 						}
@@ -314,7 +323,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						continue
 					}
 					held = nil
-					if send(map[string]any{"name": "journalSummaryChanged", "message": summary}) != nil {
+					if sendLegacyProgress(summary) != nil || send(map[string]any{"name": "journalSummaryChanged", "message": summary}) != nil {
 						conn.CloseNow()
 						return
 					}
@@ -769,7 +778,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 			}
 		case "getLoadingStatus":
-			response["message"] = s.loadingStatus()
+			response["message"] = s.loadingStatus(legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress)
 		case "hostInfo":
 			response["message"] = map[string]any{"urls": []string{principal.url}}
 		case "getGoAccountGate":

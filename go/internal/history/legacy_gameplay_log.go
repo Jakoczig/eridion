@@ -23,7 +23,7 @@ func (s *Store) RecentLegacyGameplayLog(ctx context.Context, fid string) ([]Lega
 SELECT event_id,type,event_utc FROM journal_events
 WHERE commander_fid=? AND event_utc != '' AND type IN
  ('FSDJump','Location','ApproachBody','LeaveBody','SupercruiseEntry','SupercruiseExit',
- 'Scan','SAASignalsFound','SAAScanComplete','ScanOrganic','SellExplorationData',
+ 'Loadout','Scan','SAASignalsFound','SAAScanComplete','ScanOrganic','SellExplorationData',
  'MultiSellExplorationData','SellOrganicData','Powerplay','PowerplayMerits','PowerplayRank',
  'PowerplayJoin','PowerplayLeave','PowerplayDefect')
 ORDER BY event_id DESC LIMIT 100`, fid)

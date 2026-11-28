@@ -30,9 +30,13 @@ func TestLegacyTransitionsUseOnlyLiveHostEvidence(t *testing.T) {
 	if s.legacyTransition.Sequence != 2 || s.legacyTransition.Event != "ApproachBody" {
 		t.Fatal("verified approach did not produce a transition")
 	}
+	s.captureLegacyTransitionLocked(journal.Event{Type: "Loadout", Raw: []byte(`{"ShipName":"PRIVATE"}`)}, journal.Live)
+	if s.legacyTransition.Sequence != 3 || s.legacyTransition.Event != "Loadout" {
+		t.Fatal("verified live loadout did not request a scoped refresh")
+	}
 	s.active = "B"
 	s.captureLegacyTransitionLocked(jump, journal.Live)
-	if s.legacyTransition.Sequence != 2 {
+	if s.legacyTransition.Sequence != 3 {
 		t.Fatal("another commander's transition was emitted")
 	}
 }

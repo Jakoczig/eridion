@@ -194,3 +194,13 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 		t.Fatal("legacy reads were enabled for the regular frontend")
 	}
 }
+
+func TestLegacyLoadingStatusDistinguishesImportFromReadiness(t *testing.T) {
+	s := &Server{}
+	for _, importing := range []bool{true, false} {
+		status := s.loadingStatus(importing)
+		if status["loadingComplete"] != !importing || status["loadingInProgress"] != importing {
+			t.Fatalf("incorrect loading status: %+v", status)
+		}
+	}
+}
