@@ -2,7 +2,7 @@ name: ERIDION Go desktop
 
 on:
   pull_request:
-    branches: [main, security/phase-1a-foundations, go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g2e-feature-parity, go/g2f-usability-edsm, go/g2g-navigation-launcher, go/g2h-unified-navigation-integrations, go/g2j-persistent-history-integrations, go/g2k-native-field-operations, go/g2l-fleet-economy-commander-operations, go/g2m-a-eridion-identity-frontier, go/g2m-b-navigation-field-context, go/g2m-c-live-audit-functional-corrections, go/g2n-commander-fleet-completion, go/g2o-signed-galaxy-atlas-client, go/g2p-launcher-settings-frontier, go/g2q-galaxy-map-fidelity, go/g3c-hybrid-spatial-galaxy, go/g3d-unified-galaxy-map, go/g3e-galaxy-geometry-search, go/g3f-galaxy-viewport-slices, go/g3g-audit-corrections, go/g3h-provider-export-corrections, go/g3i-catalog-provider-modernization, go/g3j-bioscan-correctness, go/g3k-native-performance]
+    branches: [main, security/phase-1a-foundations, go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g2e-feature-parity, go/g2f-usability-edsm, go/g2g-navigation-launcher, go/g2h-unified-navigation-integrations, go/g2j-persistent-history-integrations, go/g2k-native-field-operations, go/g2l-fleet-economy-commander-operations, go/g2m-a-eridion-identity-frontier, go/g2m-b-navigation-field-context, go/g2m-c-live-audit-functional-corrections, go/g2n-commander-fleet-completion, go/g2o-signed-galaxy-atlas-client, go/g2p-launcher-settings-frontier, go/g2q-galaxy-map-fidelity, go/g3c-hybrid-spatial-galaxy, go/g3d-unified-galaxy-map, go/g3e-galaxy-geometry-search, go/g3f-galaxy-viewport-slices, go/g3g-audit-corrections, go/g3h-provider-export-corrections, go/g3i-catalog-provider-modernization, go/g3j-bioscan-correctness, go/g3k-native-performance, go/g4a-original-frontend-trial]
   push:
     branches: [go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity]
 
@@ -464,3 +464,41 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 9
+
+      - name: Build original-frontend compatibility preview
+        if: github.base_ref == 'go/g4a-original-frontend-trial'
+        run: |
+          git fetch --no-tags --depth=1 origin 06a69635623c5bfacff51785a33fbb5f09948c9d
+          node scripts/build/g4a-preview.cjs
+          go -C go build -o bin/g2d-visual-fixture${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/visual-fixture
+          node scripts/testing/g4a-visual.cjs
+      - name: Native original-frontend smoke
+        if: github.base_ref == 'go/g4a-original-frontend-trial'
+        env:
+          FIXTURE_DIR: ${{ steps.parity_fixture.outputs.directory }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a dbus-run-session -- go/bin/eridion-g4a --desktop-companion-smoke-test --data-dir "$RUNNER_TEMP/g4b-smoke" --journal-dir "$FIXTURE_DIR"
+          else
+            go/bin/eridion-g4a.exe --desktop-companion-smoke-test --data-dir "$RUNNER_TEMP/g4b-smoke" --journal-dir "$FIXTURE_DIR"
+          fi
+      - name: Hash compatibility preview
+        if: github.base_ref == 'go/g4a-original-frontend-trial'
+        run: |
+          mkdir -p build/g4b-preview
+          cp go/bin/eridion-g4a${{ runner.os == 'Windows' && '.exe' || '' }} build/g4b-preview/
+          cp docs/handoffs/g4b-functional-restoration.md build/g4b-preview/README.md
+          cd build/g4b-preview
+          ./eridion-g4a${{ runner.os == 'Windows' && '.exe' || '' }} --build-info > BUILD-IDENTITY.json
+          sha256sum eridion-g4a* BUILD-IDENTITY.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Upload original-frontend preview and interaction evidence
+        if: github.base_ref == 'go/g4a-original-frontend-trial'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: eridion-g4b-unsigned-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            build/g4b-preview/
+            temp/g4a-visual/*.png
+            temp/g4a-visual/*.json
+          if-no-files-found: error

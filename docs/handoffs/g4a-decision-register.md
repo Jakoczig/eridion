@@ -44,3 +44,13 @@ All remain original pages in G4A. The earlier audit classified the reusable impl
 | `/trade/ptn` | External reference only |
 
 Navigation Galaxy Map is the only allowed future destination outside those placeholders. The trial leaves that integration for a separate milestone. Full restoration would require verified data and state adapters, especially for legacy biology, celestial hierarchy and planning. This trial does not establish that those adapters require a frontend rewrite.
+
+## G4B closure decisions
+
+| Decision | Existing destination and boundary |
+| --- | --- |
+| Confirmed organic receipt payout | Reuse the existing Exploration Inventory reward slot. Exact line rewards require a unique owner-confirmed match. Keep ambiguous receipts and aggregate cartographic totals unallocated. |
+| Nearby Powerplay | Reuse the original Powerplay card and Spansh read consent. The sender derives the reference system from live journal evidence. No new provider control or automatic write. |
+| Galnet | Reuse the original reader and Frontier's public JSON feed. Cache server-side without sending account context. |
+| Controls | Reuse the original preset selector and log panels. The compatible log carries gameplay event names and times only. Broader raw event inspection or device capture needs a separate security and data-scope decision. |
+| Video | The approved paired capability does not create an upstream download contract. Preserve the original route. A documented supported player or a rights-cleared source needs a decision if it changes controls, provider setup or distribution. |
