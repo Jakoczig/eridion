@@ -21,7 +21,14 @@ async function main () {
   const overlay = path.join(stage, 'overlay')
   await fs.mkdir(original)
   run('git', ['archive', '--output=' + archive, pin], root)
-  run('tar', ['-xf', archive, '-C', original], root)
+  const sourceArchive = await fs.open(archive, 'r')
+  try {
+    // Git for Windows can put GNU tar first. A drive-qualified archive name
+    // would be treated as a remote host; stdin works with GNU tar and bsdtar.
+    execFileSync('tar', ['-xf', '-'], { cwd: original, stdio: [sourceArchive.fd, 'inherit', 'inherit'] })
+  } finally {
+    await sourceArchive.close()
+  }
   await fs.unlink(archive)
   const socket = path.join(original, 'src/client/lib/socket.js')
   await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
