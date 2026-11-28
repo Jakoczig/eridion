@@ -163,6 +163,11 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     distanceRemaining = bio.g4bDistanceRemaining
     isInsideExclusion = distanceRemaining > 0
   } else ${spacing}`))
+  const galnet = path.join(original, 'src/client/pages/media/galnet.js')
+  const galnetSource = await fs.readFile(galnet, 'utf8')
+  const feedMount = 'useEffect(() => { fetchArticles(false) }, [])'
+  if (galnetSource.split(feedMount).length !== 2) throw Error('Pinned Galnet request changed')
+  await fs.writeFile(galnet, galnetSource.replace(feedMount, 'useEffect(() => { if (connected && ready) fetchArticles(false) }, [connected, ready, fetchArticles])'))
   const controlsLog = path.join(original, 'src/client/pages/controls/log.js')
   const controlsLogSource = await fs.readFile(controlsLog, 'utf8')
   await fs.writeFile(controlsLog, controlsLogSource
