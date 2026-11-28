@@ -58,7 +58,14 @@ jobs:
       - name: Verify pinned Go modules
         run: cd go && go mod download && go mod verify && git diff --exit-code -- go.mod go.sum
       - name: Go tests
-        run: cd go && go test -count=1 -timeout=4m ./...
+        run: |
+          cd go
+          if [ "$RUNNER_OS" = Windows ]; then
+            # Avoid contending for SQLite and credential-store I/O across suites.
+            go test -p 1 -count=1 -timeout=4m ./...
+          else
+            go test -count=1 -timeout=4m ./...
+          fi
       - name: Go vet
         run: cd go && go vet ./...
       - name: Journal startup and revocation stress
@@ -474,9 +481,21 @@ jobs:
           node scripts/build/g4a-preview.cjs
           go -C go build -o bin/g2d-visual-fixture${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/visual-fixture
           node scripts/testing/g4a-visual.cjs
+      - name: Allow the Linux compatibility executable to create WebKit sandbox namespaces
+        if: runner.os == 'Linux' && github.base_ref == 'go/g4a-original-frontend-trial'
+        run: |
+          sudo tee /etc/apparmor.d/eridion-g4b-ci > /dev/null <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          "$GITHUB_WORKSPACE/go/bin/eridion-g4a" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/eridion-g4b-ci
       - name: Native original-frontend smoke
         if: github.base_ref == 'go/g4a-original-frontend-trial'
         env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
           FIXTURE_DIR: ${{ steps.parity_fixture.outputs.directory }}
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
