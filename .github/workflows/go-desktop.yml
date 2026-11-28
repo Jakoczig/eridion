@@ -48,6 +48,9 @@ jobs:
         run: npm test
       - name: Security lint
         run: npm run lint:security && npm run lint:go-assets
+      - name: Fetch the pinned original DAEDALUS source
+        if: github.base_ref == 'go/g4a-original-frontend-trial'
+        run: git fetch --no-tags --depth=1 origin 06a69635623c5bfacff51785a33fbb5f09948c9d
       - name: Asset fixture tests
         run: npm run test:go-assets
       - name: Build embedded React assets
@@ -468,7 +471,6 @@ jobs:
       - name: Build original-frontend compatibility preview
         if: github.base_ref == 'go/g4a-original-frontend-trial'
         run: |
-          git fetch --no-tags --depth=1 origin 06a69635623c5bfacff51785a33fbb5f09948c9d
           node scripts/build/g4a-preview.cjs
           go -C go build -o bin/g2d-visual-fixture${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/visual-fixture
           node scripts/testing/g4a-visual.cjs
