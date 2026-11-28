@@ -47,6 +47,7 @@ type Options struct {
 	ProviderRestore func(string, string)
 	ProviderEvent   func(journal.Event, journal.Phase)
 	EnableParity    bool
+	LegacyTrial     bool
 	Directory       string
 	Discovery       journal.DiscoveryOptions
 	PollInterval    time.Duration
@@ -69,6 +70,7 @@ type maintenanceRequest struct {
 	reply        chan error
 }
 type Service struct {
+	legacyTransition    LegacyTransition
 	startup             journal.Startup
 	needsStartupRebuild bool
 	accounts            AccountSettings
@@ -654,6 +656,7 @@ func (s *Service) applyEventLocked(event journal.Event, phase journal.Phase) {
 		s.stopped = true
 	}
 	s.applyProjectionsLocked(event, phase)
+	s.captureLegacyTransitionLocked(event, phase)
 	state := s.unknown
 	if s.active != "" {
 		state = s.commanders[s.active]

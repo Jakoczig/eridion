@@ -41,14 +41,10 @@ async function main () {
     await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE ALPHA") && document.body.innerText.toUpperCase().includes("ICY")'))
     await screenshot('exploration-system')
     report.originalSystemSurvey = true
-    host.child.stdin.write('empty-system\n')
-    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE EMPTY")'))
-    host.child.stdin.write('arrival\n')
-    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE ALPHA")'))
-    report.originalLiveSurvey = true
     await c.call('Page.navigate', { url: host.url + '/exploration/biologicals' })
     await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("BIOLOGICAL SCANNER")'))
     await screenshot('exploration-biologicals')
+    await waitFor(() => evalValue('Date.now() - (JSON.parse(sessionStorage.getItem("daedalus-autoswitch-state"))?.cooldown ?? 0) >= 5000'))
     host.child.stdin.write('charge\n')
     await waitFor(() => evalValue('location.pathname === "/exploration/route"'))
     report.originalChargeSwitch = true
@@ -56,6 +52,33 @@ async function main () {
     await screenshot('exploration-route')
     report.originalChargeDestinationReady = true
     report.chargeDestination = await evalValue('document.body.innerText')
+    host.child.stdin.write('cancel-charge\n')
+    await waitFor(() => evalValue('location.pathname === "/exploration/system"'))
+    report.originalChargeCancellation = true
+    host.child.stdin.write('charge\n')
+    await waitFor(() => evalValue('location.pathname === "/exploration/route"'))
+    host.child.stdin.write('arrival\n')
+    await waitFor(() => evalValue('location.pathname === "/exploration/system" && document.body.innerText.toUpperCase().includes("FIXTURE ALPHA")'))
+    report.originalArrivalSwitch = true
+    host.child.stdin.write('empty-system\n')
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE EMPTY")'))
+    host.child.stdin.write('arrival\n')
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE ALPHA")'))
+    report.originalLiveSurvey = true
+    host.child.stdin.write('approach-body\n')
+    await waitFor(() => evalValue('location.pathname === "/exploration/biologicals"'))
+    report.originalApproachSwitch = true
+    const surface = setInterval(() => host.child.stdin.write('bio-surface\n'), 400)
+    try {
+      await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("FIXTURE TUSSOCK")'))
+      await screenshot('exploration-biologicals-progress')
+      report.originalBioObservations = true
+    } finally {
+      clearInterval(surface)
+    }
+    host.child.stdin.write('leave-body\n')
+    await waitFor(() => evalValue('location.pathname === "/exploration/system"'))
+    report.originalLeaveSwitch = true
     await c.call('Page.navigate', { url: host.url + '/eng/raw-materials' })
     await waitFor(() => evalValue('Array.from(document.querySelectorAll("tr")).some(row => row.querySelector("h4")?.textContent.trim().toUpperCase() === "IRON" && row.querySelector("progress")?.value === 20)'))
     await screenshot('engineering-materials')
@@ -70,6 +93,44 @@ async function main () {
     await waitFor(() => evalValue('new URLSearchParams(location.search).has("symbol")'))
     await screenshot('engineering-blueprint')
     report.originalBlueprintSelection = true
+    await c.call('Page.navigate', { url: host.url + '/eng/wishlist' })
+    const button = name => 'Array.from(document.querySelectorAll("button")).find(button => button.textContent.trim().toLowerCase() === ' + JSON.stringify(name) + ' && !button.disabled)'
+    await waitFor(() => evalValue('!!(' + button('+ add blueprint') + ') && !document.body.innerText.includes("NO ACTIVE SHIP")'))
+    await evalValue('(' + button('+ add blueprint') + ').click()')
+    await waitFor(() => evalValue('!!document.querySelector("input[placeholder^=Search]")'))
+    await evalValue('(() => { const input = document.querySelector("input[placeholder^=Search]"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "long range"); input.dispatchEvent(new Event("input", { bubbles: true })) })()')
+    const candidate = 'Array.from(document.querySelectorAll("tr[tabindex]")).find(node => node.textContent.toUpperCase().includes("LONG RANGE"))'
+    await waitFor(() => evalValue('!!(' + candidate + ')'))
+    await evalValue('(' + candidate + ').click()')
+    await waitFor(() => evalValue('!!(' + button('add to wishlist') + ')'))
+    await evalValue('(' + button('add to wishlist') + ').click()')
+    await waitFor(() => evalValue('!(' + button('add to wishlist') + ') && document.body.innerText.toUpperCase().includes("LONG RANGE")'))
+    await waitFor(async () => {
+      const result = await c.call('Runtime.evaluate', {
+        expression: `new Promise(resolve => {
+          const url = new URL('/?compat=g4a', location.href)
+          url.protocol = 'ws:'
+          const conn = new WebSocket(url)
+          conn.onopen = () => conn.send(JSON.stringify({ requestId: 'wishlist-smoke', name: 'getEngineeringWishlist' }))
+          conn.onmessage = event => {
+            const frame = JSON.parse(event.data)
+            if (frame.requestId === 'wishlist-smoke') {
+              conn.close()
+              resolve(Object.entries(frame.message?.data ?? {}).some(([key, value]) => key.startsWith('daedalus_engineering_wishlist_') && value.length > 0))
+            }
+          }
+          conn.onerror = () => resolve(false)
+          setTimeout(() => { conn.close(); resolve(false) }, 1000)
+        })`,
+        awaitPromise: true,
+        returnByValue: true
+      })
+      return result.result.value
+    })
+    await c.call('Page.reload')
+    await waitFor(() => evalValue('document.body.innerText.toUpperCase().includes("LONG RANGE")'))
+    await screenshot('engineering-wishlist')
+    report.originalWishlistEditing = true
     await c.call('Page.navigate', { url: host.url + '/nav/map' })
     const body = 'g[tabindex][data-system-object-name="Fixture Alpha 1"]'
     await waitFor(() => evalValue('!!document.querySelector(' + JSON.stringify(body) + ')'))

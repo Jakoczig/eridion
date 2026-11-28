@@ -17,6 +17,7 @@ import (
 // Projections is an internal, immutable, coalesced notification. Transport sends
 // only the separately typed allowlisted DTOs, never this service container.
 type Projections struct {
+	LegacyTransition LegacyTransition `json:"-"`
 	// Revisions identify each domain's published value (not sent to clients).
 	Revisions   Revisions
 	Workspace   *WorkspaceView
@@ -274,9 +275,14 @@ func (s *Service) publishProjectionsLocked() {
 		p = s.buildDomainsLocked(build)
 	}
 	first := !s.views.hasLast || key != s.views.lastKey
+	if s.legacyTransition.fid == s.displayFIDLocked() {
+		p.LegacyTransition = s.legacyTransition
+	} else {
+		p.LegacyTransition = LegacyTransition{}
+	}
 	s.views.dirty = false
 	s.views.partial = 0
-	if !s.advanceRevisionsLocked(p, build, first) && p.Source.SourceState == s.views.last.Source.SourceState && p.Source.ImportInProgress == s.views.last.Source.ImportInProgress {
+	if !s.advanceRevisionsLocked(p, build, first) && p.Source.SourceState == s.views.last.Source.SourceState && p.Source.ImportInProgress == s.views.last.Source.ImportInProgress && p.LegacyTransition.Sequence == s.views.last.LegacyTransition.Sequence {
 		s.views.lastKey = key
 		return
 	}

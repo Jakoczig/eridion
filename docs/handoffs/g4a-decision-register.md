@@ -2,7 +2,7 @@
 
 ## Existing destinations and open contracts
 
-The [G4B restoration status](g4b-functional-restoration.md) records restored routes and the outstanding decision on commander-scoped wishlist persistence for paired editors.
+The [G4B restoration status](g4b-functional-restoration.md) records restored routes and the approved shared, commander-scoped SQLite wishlist. Old browser-local plans remain outside the migration.
 
 The [G4A.3 feasibility assessment](g4a3-feasibility.md) distinguishes the original browser-local wishlist implementation from the missing scoped ship identity and catalogue inputs.
 

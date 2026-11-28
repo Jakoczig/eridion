@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
+	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"github.com/Jakoczig/eridion/go/internal/perfstats"
 	"net/http"
@@ -105,6 +106,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		}
 	}()
 	var writeMu sync.Mutex
+	var wishlistFID string
 	var journalRequested atomic.Bool
 	var providerRequested atomic.Bool
 	var contextRequested atomic.Bool
@@ -334,6 +336,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			var latest *gamestate.Projections
 			var sent gamestate.Revisions
 			var trialFlight, trialSurvey, trialNavigation uint64
+			var trialTransition uint64
 			var trialMaterials paritystate.MaterialView
 			var hasTrialMaterials bool
 			first := true
@@ -360,6 +363,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					return d.allows(t) && requested
 				}
 				changed := func(cur, last uint64) bool { return first || cur != last || !s.g2e }
+				if legacyTrial && (!d.declared || d.visible) && s.account.current() == connEpoch {
+					if transition := p.LegacyTransition; transition.Sequence > trialTransition {
+						if !first && sendTopic("newLogEntry", transition.Sequence, transition) != nil {
+							return false
+						}
+						trialTransition = transition.Sequence
+					}
+				}
 				if legacyTrial && (!d.declared || d.visible) && (p.Revisions.Exploration != trialSurvey || p.Revisions.Navigation != trialNavigation) && s.account.current() == connEpoch {
 					if !first && send(map[string]any{"name": "syncMessage", "message": map[string]string{"name": "g4aSurveyChanged"}}) != nil {
 						return false
@@ -507,14 +518,45 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			continue
 		}
 		switch request.Name {
-		case "getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute":
+		case "getEngineeringWishlist", "saveEngineeringWishlist":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility wishlist unavailable"
+				break
+			}
+			if request.Name == "getEngineeringWishlist" {
+				view, fid, err := s.game.ReadEngineeringWishlist(readCtx)
+				if err != nil || (wishlistFID != "" && wishlistFID != fid) {
+					response["error"] = "Wishlist commander unavailable"
+					break
+				}
+				wishlistFID = fid
+				response["message"] = view
+				break
+			}
+			var value history.Wishlist
+			if strictDecode(request.Message, &value) != nil {
+				response["error"] = "Invalid wishlist change"
+				break
+			}
+			if err := s.game.SaveEngineeringWishlist(readCtx, wishlistFID, value); err != nil {
+				response["error"] = "Wishlist was not saved. Reload the current plan before retrying."
+			} else {
+				response["message"] = map[string]int64{"revision": value.Revision + 1}
+			}
+		case "getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute", "getInventory":
 			if !legacyTrial || s.game == nil || !s.g2e {
 				response["error"] = "Compatibility read unavailable"
 				break
 			}
 			switch request.Name {
+			case "getInventory":
+				response["message"] = legacyLocker(s.game.Workspace().Parity.Inventory)
 			case "getExplorationRoute":
-				response["message"] = legacyExplorationRoute(s.game.Navigation(), s.game.NavigationContext(), s.game.Exploration())
+				survey := s.game.Exploration()
+				route := legacyExplorationRoute(s.game.Navigation(), s.game.NavigationContext(), survey)
+				route["g4bSurvey"] = legacyExploration(survey)
+				route["g4bFuelEvidence"] = legacyFuelEvidence(s.game.Workspace().Parity)
+				response["message"] = route
 			case "getExplorationSystem":
 				response["message"] = legacyExploration(s.game.Exploration())
 			case "getShipStatus":

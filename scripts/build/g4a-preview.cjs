@@ -22,14 +22,30 @@ async function main () {
   await fs.mkdir(original)
   run('git', ['archive', '--output=' + archive, pin], root)
   run('tar', ['-xf', archive, '-C', original], root)
+  await fs.unlink(archive)
   const socket = path.join(original, 'src/client/lib/socket.js')
   await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
+  await fs.copyFile(path.join(__dirname, 'g4b-wishlist.js'), path.join(path.dirname(socket), 'g4b-wishlist.js'))
+  await fs.copyFile(path.join(__dirname, 'g4b-route.js'), path.join(path.dirname(socket), 'g4b-route.js'))
+  const routeHandler = await fs.readFile(path.join(original, 'src/service/lib/event-handlers/exploration.js'), 'utf8')
+  const formulaStart = routeHandler.indexOf('function getJumpFuelUse (')
+  const formulaEnd = routeHandler.indexOf('// Colony exclusion radius', formulaStart)
+  if (formulaStart < 0 || formulaEnd <= formulaStart) throw Error('Pinned fuel formula changed')
+  await fs.writeFile(path.join(path.dirname(socket), 'g4b-route-formula.js'), routeHandler.slice(formulaStart, formulaEnd) + '\nexport { projectRouteFuel }\n')
+  const catalogue = JSON.parse(await fs.readFile(path.join(original, 'src/service/data/edcd/coriolis/modules.json'), 'utf8'))
+  const drives = Object.fromEntries(catalogue.filter(item => item.grp === 'fsd' && item.symbol).map(item => [item.symbol.toLowerCase(), {
+    optimalMass: item.properties?.['Optimal Mass'],
+    maxFuelPerJump: item.maxfuel,
+    fuelMultiplier: item.fuelmul,
+    fuelPower: item.fuelpower
+  }]))
+  await fs.writeFile(path.join(path.dirname(socket), 'g4b-fsd-reference.json'), JSON.stringify(drives))
   const text = await fs.readFile(socket, 'utf8')
   const start = 'socket = new WebSocket(\'ws://\' + window.location.host)'
   if (text.split(start).length !== 2) throw Error('Pinned socket entry point changed')
   const decode = '({ requestId, name, message } = JSON.parse(event.data))'
   if (text.split(decode).length !== 2) throw Error('Pinned socket decode entry point changed')
-  const transport = text.replace(decode, `const envelope = JSON.parse(event.data)
+  const transport = text.replace('function sendEvent (', 'function sendRPC (').replace('socket.onclose = (e) => {', 'socket.onclose = (e) => {\n    resetWishlist()\n    if (isEngineering()) window.location.reload()').replace(decode, `const envelope = JSON.parse(event.data)
       if (envelope.name === 'getSystem' && envelope.message?.g4bOrbitalInput) {
         const input = envelope.message
         envelope.message = { ...input, ...new SystemMap(input) }
@@ -39,8 +55,16 @@ async function main () {
         envelope.message = engineeringContracts[envelope.name](envelope.message.data)
         event = new MessageEvent('message', { data: JSON.stringify(envelope) })
       }
+      if (envelope.name === 'getExplorationSystem' && envelope.message?.bodies) {
+        envelope.message.bodies = estimateBodies(envelope.message.bodies)
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
+      if (envelope.name === 'getExplorationRoute' && envelope.message?.route) {
+        envelope.message = estimateRoute(envelope.message)
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
       ;({ requestId, name, message } = envelope)`)
-  await fs.writeFile(socket, "import SystemMap from '../../service/lib/system-map'\nimport { engineeringContracts } from './g4b-engineering'\n" + transport.replace('function connect (', 'let authenticating = false\nasync function connect (').replace(start, `
+  await fs.writeFile(socket, "import SystemMap from '../../service/lib/system-map'\nimport { engineeringContracts } from './g4b-engineering'\nimport { hydrateWishlist, refreshWishlist, resetWishlist, setWishlistTransport } from './g4b-wishlist'\nimport { estimateBodies, estimateRoute } from './g4b-route'\n" + transport.replace('function connect (', 'let authenticating = false\nasync function connect (').replace(start, `
   if (authenticating) return
   authenticating = true
   try {
@@ -56,7 +80,23 @@ async function main () {
     return
   } finally {
     authenticating = false
-  }`))
+  }`) + `
+const isEngineering = () => typeof window !== 'undefined' && /^\\/eng\\/(wishlist|material-planner)/.test(window.location.pathname)
+function sendEvent (name, message, timeout) {
+  if (name !== 'getShipStatus' || !isEngineering()) return sendRPC(name, message, timeout)
+  return Promise.all([sendRPC(name, message, timeout), hydrateWishlist(socket, sendRPC)])
+    .then(([ship, shipId]) => ({ ...ship, shipId }))
+}
+setWishlistTransport(sendRPC)
+if (typeof window !== 'undefined') window.setInterval(() => {
+  if (isEngineering() && !document.hidden) refreshWishlist(socket)
+}, 2000)
+`)
+  for (const file of ['src/client/lib/wishlist.js', 'src/client/pages/eng/wishlist.js']) {
+    const target = path.join(original, file)
+    const source = await fs.readFile(target, 'utf8')
+    await fs.writeFile(target, "import { wishlistStorage } from 'lib/g4b-wishlist'\n" + source.replaceAll('window.localStorage', 'wishlistStorage'))
+  }
   const refreshCondition = "if (event.name === 'preferences') {"
   for (const [file, events] of [
     ['system.js', ['g4aSurveyChanged']],
@@ -73,6 +113,15 @@ async function main () {
   const distance = '`$' + '{systemObject.distanceToArrival.toFixed(0)} Ls`'
   if (mapSource.split(distance).length !== 3) throw Error('Pinned map distance entry points changed')
   await fs.writeFile(mapObject, mapSource.replaceAll(distance, `(Number.isFinite(systemObject.distanceToArrival) ? ${distance} : '')`))
+  const biology = path.join(original, 'src/client/pages/exploration/biologicals.js')
+  const bioSource = await fs.readFile(biology, 'utf8')
+  const spacing = 'if (isScanned && player?.lat && planetRadius && bio.scanPositions?.length > 0) {'
+  if (bioSource.split(spacing).length !== 2) throw Error('Pinned BioScan distance entry point changed')
+  await fs.writeFile(biology, bioSource.replace(spacing, `if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
+    nearestScanDist = bio.g4bNearestScanDistance
+    distanceRemaining = bio.g4bDistanceRemaining
+    isInsideExclusion = distanceRemaining > 0
+  } else ${spacing}`))
   const materialEvents = "'Materials', 'MaterialCollected', 'MaterialDiscarded', 'MaterialTrade', 'EngineerCraft'"
   for (const file of ['blueprints', 'raw-materials', 'encoded-materials', 'manufactured-materials', 'xeno-materials', 'material-planner', 'wishlist']) {
     const page = path.join(original, 'src/client/pages/eng', file + '.js')

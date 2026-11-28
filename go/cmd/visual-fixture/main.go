@@ -217,16 +217,29 @@ func main() {
 				fmt.Println("STATUS_WRITTEN=" + at)
 				continue
 			}
-			if kind == "charge" {
+			if kind == "charge" || kind == "cancel-charge" {
 				// Synthetic Status: main ship with the FSD charging for a
 				// hyperspace jump (Flags FSDCharging plus Flags2
 				// FSDHyperdriveCharging), the navigation context's charge input.
 				at := time.Now().UTC().Format(time.RFC3339Nano)
-				raw, _ := json.Marshal(map[string]any{"event": "Status", "timestamp": at, "Flags": 16777216 | 131072, "Flags2": 524288, "Fuel": map[string]any{"FuelMain": 16, "FuelReservoir": 0.5}, "Cargo": 0})
+				flags, flags2 := 16777216, 0
+				if kind == "charge" {
+					flags, flags2 = flags|131072, 524288
+				}
+				raw, _ := json.Marshal(map[string]any{"event": "Status", "timestamp": at, "Flags": flags, "Flags2": flags2, "Fuel": map[string]any{"FuelMain": 16, "FuelReservoir": 0.5}, "Cargo": 0})
 				if err := os.WriteFile(filepath.Join(journalDir, "Status.json"), raw, 0600); err != nil {
 					panic(err)
 				}
 				fmt.Println("STATUS_WRITTEN=" + at)
+				continue
+			}
+			if kind == "bio-surface" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				at := time.Now().UTC().Format(time.RFC3339Nano)
+				raw, _ := json.Marshal(map[string]any{"event": "Status", "timestamp": at, "Flags": 2097152, "Flags2": 1,
+					"BodyName": "Fixture Alpha 1", "Latitude": 24.0, "Longitude": 10.0, "PlanetRadius": 1000000})
+				if err := os.WriteFile(filepath.Join(journalDir, "Status.json"), raw, 0600); err != nil {
+					panic(err)
+				}
 				continue
 			}
 			if kind == "load" && *deferJournal {
@@ -247,7 +260,11 @@ func main() {
 			}
 			at := time.Now().UTC().Format(time.RFC3339Nano)
 			var e any
-			if kind == "collect-iron" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+			if kind == "approach-body" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "ApproachBody", "timestamp": at, "SystemAddress": uint64(9007199254740993), "Body": "Fixture Alpha 1", "BodyID": uint64(9007199254740997)}
+			} else if kind == "leave-body" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "LeaveBody", "timestamp": at, "SystemAddress": uint64(9007199254740993), "Body": "Fixture Alpha 1", "BodyID": uint64(9007199254740997)}
+			} else if kind == "collect-iron" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
 				e = map[string]any{"event": "MaterialCollected", "timestamp": at, "Category": "Raw", "Name": "iron", "Count": 2}
 			} else if kind == "empty-system" {
 				e = map[string]any{"event": "Location", "timestamp": at, "StarSystem": "Fixture Empty", "SystemAddress": uint64(9007199254740995)}

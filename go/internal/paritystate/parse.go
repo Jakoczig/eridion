@@ -382,6 +382,7 @@ func parseStatus(d map[string]any) StatusView {
 	}
 	bit := func(i uint) bool { return flags&(1<<i) != 0 }
 	out.Flags = &StatusFlags{Docked: bit(0), Landed: bit(1), LandingGearDown: bit(2), ShieldsUp: bit(3), Supercruise: bit(4), FlightAssistOff: bit(5), HardpointsDeployed: bit(6), LightsOn: bit(8), CargoScoopDeployed: bit(9), SilentRunning: bit(10), ScoopingFuel: bit(11), FSDMassLocked: bit(16), FSDCharging: bit(17), FSDCooldown: bit(18), LowFuel: bit(19), Overheating: bit(20), BeingInterdicted: bit(23), InMainShip: bit(24), InFighter: bit(25), InSRV: bit(26), AnalysisMode: bit(27), NightVision: bit(28), InDanger: bit(22), FSDJump: bit(30)}
+	out.Flags.HasSurfacePosition = bit(21)
 	if raw, exists := d["Flags2"]; exists {
 		f2 := integer(raw, 0x7fffffff)
 		if f2 == nil {

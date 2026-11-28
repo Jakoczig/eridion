@@ -10,8 +10,33 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/paritystate"
+	"github.com/Jakoczig/eridion/go/internal/shipstate"
 	"github.com/coder/websocket"
 )
+
+func TestLegacyRouteFuelEvidenceUsesCurrentFittedDrive(t *testing.T) {
+	fuel, reserve, cargo, mass, tank := 10.0, 0.5, 4.0, 200.0, 16.0
+	optimal, maxJump := 1200.0, 5.0
+	on := true
+	view := paritystate.View{
+		Status:       paritystate.StatusView{State: "known", Flags: &paritystate.StatusFlags{InMainShip: true}, FuelMainT: &fuel, FuelReservoirT: &reserve, CargoT: &cargo},
+		Ship:         shipstate.View{UnladenMassT: &mass, FuelCapacityT: &tank},
+		ModulesState: "journal_last_known",
+		Modules: []paritystate.Module{{
+			Slot: "FrameShiftDrive", Item: "int_hyperdrive_size5_class5", On: &on, Reference: &paritystate.ModuleReference{},
+			Engineering: &paritystate.Engineering{Modifiers: []paritystate.Modifier{{Label: "FSDOptimalMass", Value: &optimal}, {Label: "FSDMaxFuelPerJump", Value: &maxJump}}},
+		}},
+	}
+	evidence := legacyFuelEvidence(view)
+	if evidence["dryMass"] != 204.0 || evidence["availableFuel"] != 10.5 || evidence["optimalMass"] != &optimal || evidence["maxFuelPerJump"] != &maxJump {
+		t.Fatalf("unexpected fuel inputs: %+v", evidence)
+	}
+	view.Modules = append(view.Modules, paritystate.Module{Item: "int_guardianfsdbooster_size5"})
+	if evidence := legacyFuelEvidence(view); evidence != nil {
+		t.Fatalf("unverified booster still enables forecast: %+v", evidence)
+	}
+}
 
 func TestLegacyTrialBiologyKeepsCyclesAndInferenceSeparate(t *testing.T) {
 	samples := []history.BioSample{
@@ -33,6 +58,30 @@ func TestLegacyTrialBiologyKeepsCyclesAndInferenceSeparate(t *testing.T) {
 	progress = legacyBiology(v)["organisms"].([]map[string]any)[0]["scanProgress"].([]map[string]any)
 	if len(progress) != 2 || progress[0]["scanType"] != "Log" || progress[1]["timestamp"] != "3" {
 		t.Fatalf("unexpected verified progression: %+v", progress)
+	}
+}
+
+func TestWishlistCommanderSwitchRejectsBoundWriter(t *testing.T) {
+	s := twoCommanderServer(t)
+	ctx := context.Background()
+	first, fid, err := s.game.ReadEngineeringWishlist(ctx)
+	if err != nil || fid != "SYNTHETIC-A" {
+		t.Fatalf("initial wishlist commander: %q, %v", fid, err)
+	}
+	first.Data["daedalus_engineering_wishlist_fixture"] = []byte(`[{"id":"A only"}]`)
+	if err := s.game.SaveEngineeringWishlist(ctx, fid, first.Wishlist); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.accountRPC(ctx, "setGoAccounts", []byte(`{"multiple":true,"selected":"SYNTHETIC-B"}`)); err != nil {
+		t.Fatal(err)
+	}
+	next, nextFID, err := s.game.ReadEngineeringWishlist(ctx)
+	if err != nil || nextFID != "SYNTHETIC-B" || next.Revision != 0 || len(next.Data) != 0 {
+		t.Fatalf("switched wishlist: %+v, %q, %v", next, nextFID, err)
+	}
+	first.Revision = 1
+	if err := s.game.SaveEngineeringWishlist(ctx, fid, first.Wishlist); err == nil {
+		t.Fatal("the old commander-bound writer remained active")
 	}
 }
 
@@ -74,6 +123,10 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 		if !strings.Contains(ship, "FrameShiftDrive") || !strings.Contains(ship, "\"modules\"") || strings.Contains(ship, "PRIVATE") {
 			t.Fatalf("unexpected compatibility ship payload: %s", ship)
 		}
+		locker := string(rpcMessage(t, ctx, conn, "getInventory", nil)["message"])
+		if !strings.Contains(ship, "Platinum") || !strings.Contains(locker, "Medkit") || strings.Contains(locker, "backpack") {
+			t.Fatalf("unexpected manifest or locker projection: %s / %s", ship, locker)
+		}
 		if resp := rpcMessage(t, ctx, conn, "toggleSwitch", map[string]string{"switchName": "lights"}); len(resp["error"]) == 0 {
 			t.Fatal("legacy command was enabled")
 		}
@@ -81,6 +134,23 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 			t.Fatal("compatibility connection received launcher-only information")
 		}
 		displays = append(displays, collect(t, conn))
+	}
+	ownerDisplay, pairedDisplay := displays[0], displays[1]
+	if r := ownerDisplay.rpc(t, "getEngineeringWishlist", nil); r["message"] == nil {
+		t.Fatalf("owner wishlist unavailable: %s", r["error"])
+	}
+	if r := pairedDisplay.rpc(t, "getEngineeringWishlist", nil); r["message"] == nil {
+		t.Fatalf("paired wishlist unavailable: %s", r["error"])
+	}
+	first := map[string]any{"revision": 0, "data": map[string]any{"daedalus_engineering_wishlist_fixture": []string{"pairing-test"}}}
+	if r := pairedDisplay.rpc(t, "saveEngineeringWishlist", first); r["message"] == nil {
+		t.Fatalf("paired wishlist write denied: %s", r["error"])
+	}
+	if r := ownerDisplay.rpc(t, "saveEngineeringWishlist", first); r["error"] == nil {
+		t.Fatal("stale owner write overwrote the paired edit")
+	}
+	if r := ownerDisplay.rpc(t, "getEngineeringWishlist", nil); !strings.Contains(string(r["message"]), "pairing-test") {
+		t.Fatalf("owner did not see the paired edit: %+v", r)
 	}
 	writeGameEvent(t, dir, `{"event":"FSDJump","timestamp":"`+stamp(time.Now())+`","StarSystem":"Fixture Live Survey","SystemAddress":9007199254740995,"StarPos":[3,4,5]}`)
 	for _, display := range displays {

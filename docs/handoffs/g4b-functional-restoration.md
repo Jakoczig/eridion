@@ -4,19 +4,32 @@ Branch `go/g4b-functional-restoration`, based on `c044af2e828afe7d4db7139228587f
 
 | Route | Compatibility and limits |
 | --- | --- |
-| `/exploration/route` | Original table receives scoped, provenance-checked hops, jump and distance metadata, scoopability and the witnessed current-system survey summary. Route and survey revisions refetch through the existing hook. Credit valuations, predicted fuel depletion and external enrichment are absent. |
-| `/exploration/system` | Original table retains live arrival and survey reads. The existing Go projection remains the source of FSS/DSS observations. Full FSD cancel, jump restoration and surface switching parity need separate evidence. |
+| `/exploration/route` | Original table receives scoped, provenance-checked hops and the witnessed current-system survey. The pinned fuel formula is reused for complete conventional drive, mass, fuel and hop inputs. Booster, supercharge and incomplete fits omit a forecast. Route-wide external enrichment and biological valuations remain open. |
+| `/exploration/system` | Original table receives live arrivals, survey and DSS observations. It reuses the pinned cartographic estimate where mass and applicable terraformability are witnessed, without discovery bonuses. |
 | `/nav/map`, `/nav/list` | The actual legacy SystemMap layout algorithm runs in the original browser bundle. Go supplies scoped journal bodies and parents with exact decimal-string identifiers. Missing distances are tolerated. Remote station enrichment and full inspector detail remain gaps. |
-| `/exploration/biologicals` | The adapter requires fresh, verified surface context, separates rules-based candidates from confirmed organisms, and carries only an ordered sample sequence with matching source and session. It omits surface position, exclusion overlays and surface navigation. Physical gameplay remains unverified. |
+| `/exploration/biologicals` | The adapter requires fresh, verified surface context and separates candidates from confirmed observations. The existing distance indicator accepts verified-cycle spacing from Go. The compatibility payload omits coordinates and exclusion overlays. Physical gameplay remains unverified. |
 | `/eng/raw-materials`, `/eng/manufactured-materials`, `/eng/encoded-materials`, `/eng/xeno-materials` | Original data tables join the pinned catalogue against inventory from Go. Revision notifications refresh the inventory without forwarding raw journals. |
 | `/eng/blueprints`, `/eng/engineers` | Original catalogue and grade/component contracts join observed materials, engineer progress and fitted engineering. The original page components remain in place. |
-| `/eng/material-planner`, `/eng/wishlist` | Original planner inputs, trader references and algorithms are present. Active-ship wishlist persistence and commander isolation across restart are still incomplete. Neither page has end-to-end acceptance. |
+| `/eng/material-planner`, `/eng/wishlist` | Original planner, trader and wishlist logic now receives commander-scoped persisted state. Independent gameplay acceptance of the combined trader and planner workflow remains open. |
 | `/ship/modules`, `/ship/status` | Previously adapted ship layout and inspector. Existing game-action controls require approved typed authority. |
-| Remaining original routes | No workflow acceptance. The architecture audit and decision register retain the original route inventory. All placeholders remain as inherited. |
+| `/ship/cargo`, `/ship/inventory` | Scoped cargo and ship-locker reads reuse the original tables. The adapter excludes backpack location and raw mission identifiers. Full live refresh is unverified. |
+| `/nav/route` | Existing verified route read. Original charge and arrival were exercised in the Exploration section. |
+| `/exploration/inventory` | Legacy unsold/sold payout rollup contract remains absent. |
+| `/mining/status`, `/mining/statistics`, `/mining/log`, `/mining/rings` | Native Go data remains available. Original pane contracts and interactive ring lookup remain open. |
+| `/missions/powerplay` | Native journal Powerplay remains available. Original lookup contract remains open. |
+| `/controls/keybinds`, `/controls/log` | Original Windows binding discovery and device log contracts remain open. |
+| `/media/galnet`, `/media/music`, `/media/video` | Original feed and OS playback contracts remain open. |
+| Root and section index routes | Original navigation source retained. The G3L launcher remains the owner-management entry point. |
+| `/test`, `/test/codex`, `/test/status` | Inherited development routes, outside gameplay acceptance. |
+| Sixteen Coming Soon routes | Inherited. See the decision register for each exact path. |
 
-## Wishlist decision
+## Wishlist storage
 
-The original wishlist, active ship registry and module goals use origin-scoped browser storage. The Go local listener chooses a new loopback port, and a paired display's active commander can change without changing its browser origin. Exposing a ship ID or reusing the original global active-ship key alone would therefore either lose state after restart or risk showing the previous commander's plans. The trial does not advertise an active legacy ship namespace before persistence is scoped. A durable implementation needs an authenticated commander-and-ship namespace plus a decision on whether paired editors keep their own plans or edit the owner's shared plans.
+The maintainer approved a shared SQLite wishlist for main and paired gameplay displays. Migration 8 adds a commander-keyed snapshot and revision, using the existing writer and pre-migration backup path. Reads bind the connection to the verified host commander. Writes check that binding again and match the expected revision. The first accepted write wins. A stale display reloads the committed snapshot before another edit. The original wishlist and planner still perform calculations in the browser.
+
+The engineering pages hydrate from SQLite before exposing a ship key to the original wishlist code. The key is scoped to the commander and ship. The browser bridge keeps transient state only and never imports the old browser-local wishlist or ship registry. Any future import needs an explicit owner export and commander/ship match.
+
+The original automatic-switch handlers now also receive allowlisted live hyperspace, arrival and body transitions. Historical transitions and events from a different commander are suppressed. Cancellation uses the original Status flags, including the surface-position indicator, without exposing coordinates.
 
 ## Verification boundary and performance
 
@@ -24,4 +37,6 @@ The preview is unsigned and uses disposable synthetic data. The journal pipeline
 
 Windows Edge exercised an FSD charge and waited for Fixture Beta in the original route table, changed systems live, focused the original orbital body and blueprint rows, and observed Iron update from 20 to 22 after a journal append. The evidence bundle includes the screenshots and full browser result. End-to-end comparison against the original Node service remains open.
 
-Equivalent end-to-end comparisons remain unavailable while wishlist persistence and complete route enrichment differ. The Next exports reported 131 kB of shared first-load JS for original v2.2.0, 284 kB for G3L and 180 kB for G4B. These are build-size observations. They do not measure startup, idle CPU, memory or paired-display overhead.
+The updated synthetic Windows browser run additionally exercised charge cancellation, arrival-driven switching, adding an original wishlist entry, waiting for its committed SQLite snapshot, and reading the entry after browser reload. Direct service tests cover database reopen, commander switching and stale-edit rejection across displays. The route comparison unit tests run the pinned original formulas against the same qualified input and check that unsupported cases omit values. The remaining limitations include live physical paired-device interaction, BioScan distance acceptance, and both unsupported fuel models and provider-enriched route valuation.
+
+Equivalent end-to-end comparisons remain unavailable while full route enrichment and supported workflows differ. Earlier Next exports reported 131 kB of shared first-load JS for original v2.2.0, 284 kB for G3L and 180 kB for the preceding G4B build. These are build-size observations. They do not measure startup, idle CPU, memory or paired-display overhead.

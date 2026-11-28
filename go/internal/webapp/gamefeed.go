@@ -102,7 +102,7 @@ func (s *Server) startGame(ctx context.Context, opts Options) {
 		if s.providers != nil {
 			s.providers.Observe(e, p)
 		}
-	}, EnableParity: s.g2e, Directory: directory, Discovery: opts.Discovery, ConfigError: configError, PollInterval: opts.PollInterval})
+	}, EnableParity: s.g2e, LegacyTrial: s.legacyTrial, Directory: directory, Discovery: opts.Discovery, ConfigError: configError, PollInterval: opts.PollInterval})
 	gameCtx, cancel := context.WithCancel(ctx)
 	s.gameCancel = cancel
 	s.gameDone = make(chan struct{})

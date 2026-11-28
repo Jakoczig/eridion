@@ -27,6 +27,7 @@ func legacyBiology(v map[string]any) map[string]any {
 	organisms := []map[string]any{}
 	observed, _ := v["confirmed"].([]explorestate.OrganismView)
 	samples, _ := v["samples"].([]history.BioSample)
+	spacing, _ := v["liveSpacing"].(fieldops.Spacing)
 	for _, o := range observed {
 		if o.Species == "" {
 			continue
@@ -64,8 +65,15 @@ func legacyBiology(v map[string]any) map[string]any {
 				break
 			}
 		}
-		organisms = append(organisms, map[string]any{"genus": o.Genus, "species": o.Species, "variant": o.Variant,
-			"isComplete": o.Complete, "scanProgress": progress, "scanPositions": []any{}})
+		row := map[string]any{"genus": o.Genus, "species": o.Species, "variant": o.Variant,
+			"isComplete": o.Complete, "scanProgress": progress, "scanPositions": []any{},
+			"colonyDistance": fieldops.MinimumDistance(o.GenusID)}
+		if !o.Complete && len(progress) > 0 && len(samples) > 0 && samples[0].Species == o.SpeciesID &&
+			samples[0].Variant == o.VariantID && samples[0].At == o.LastObservedAt && spacing.AllLocationsKnown && spacing.RemainingM != nil {
+			row["g4bNearestScanDistance"] = spacing.DistanceM
+			row["g4bDistanceRemaining"] = spacing.RemainingM
+		}
+		organisms = append(organisms, row)
 	}
 	return map[string]any{"bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
 }
@@ -75,15 +83,90 @@ func legacyBiology(v map[string]any) map[string]any {
 func legacyExploration(v explorestate.ExplorationView) map[string]any {
 	bodies := make([]map[string]any, 0, len(v.Bodies))
 	for _, b := range v.Bodies {
+		var mass *float64
+		if b.Details != nil {
+			mass = b.Details.MassEarths
+			if b.Details.IsStar {
+				mass = b.Details.MassSolar
+			}
+		}
 		bodies = append(bodies, map[string]any{
 			"bodyId": b.BodyID, "name": b.Name, "subType": b.Kind,
+			"g4bMass":    mass,
 			"isStar":     b.Details != nil && b.Details.IsStar,
 			"isLandable": b.Landable, "isTerraformable": b.Terraformable,
 			"gravity": b.GravityG, "volcanismType": b.Volcanism,
-			"bioSignals": b.BioSignals, "wasMapped": b.PreviouslyMapped,
+			"bioSignals": b.BioSignals, "wasMapped": b.DSSMapped,
 		})
 	}
 	return map[string]any{"name": v.SystemName, "bodies": bodies, "bodyCount": v.ReportedBodyCount, "bodiesFound": len(bodies)}
+}
+
+func legacyFuelEvidence(v paritystate.View) map[string]any {
+	status, ship := v.Status, v.Ship
+	if status.State != "known" || status.Flags == nil || !status.Flags.InMainShip || status.FuelMainT == nil ||
+		status.FuelReservoirT == nil || status.CargoT == nil || ship.UnladenMassT == nil || ship.FuelCapacityT == nil || v.ModulesState != "journal_last_known" {
+		return nil
+	}
+	var drive *paritystate.Module
+	scoop := false
+	for i := range v.Modules {
+		m := &v.Modules[i]
+		item := strings.ToLower(m.Item)
+		if strings.Contains(item, "guardianfsdbooster") {
+			return nil
+		}
+		if strings.Contains(item, "fuelscoop") && m.On != nil && *m.On {
+			scoop = true
+		}
+		if m.Slot == "FrameShiftDrive" && m.On != nil && *m.On && m.Reference != nil {
+			if drive != nil {
+				return nil
+			}
+			drive = m
+		}
+	}
+	if drive == nil || !strings.HasPrefix(strings.ToLower(drive.Item), "int_hyperdrive_size") {
+		return nil
+	}
+	input := map[string]any{
+		"symbol": strings.ToLower(drive.Item), "scoop": scoop, "engineered": drive.Engineering != nil,
+		"dryMass": *ship.UnladenMassT + *status.CargoT, "fuelCapacity": ship.FuelCapacityT,
+		"availableFuel": *status.FuelMainT + *status.FuelReservoirT,
+	}
+	if eng := drive.Engineering; eng != nil && !eng.Truncated {
+		for _, mod := range eng.Modifiers {
+			switch mod.Label {
+			case "FSDOptimalMass":
+				input["optimalMass"] = mod.Value
+			case "FSDMaxFuelPerJump":
+				input["maxFuelPerJump"] = mod.Value
+			}
+		}
+	}
+	return input
+}
+
+func legacyLocker(v paritystate.InventoryView) map[string]any {
+	if v.ShipLockerState != "known" && v.ShipLockerState != "partial" {
+		return map[string]any{}
+	}
+	items := []map[string]any{}
+	counts := map[string]int{}
+	types := map[string]string{"consumables": "Consumable", "items": "Goods", "components": "Component", "data": "Data"}
+	for _, item := range v.Items {
+		if item.Location != "shiplocker" || types[item.Category] == "" {
+			continue
+		}
+		name := item.Label
+		if name == "" {
+			name = item.Name
+		}
+		items = append(items, map[string]any{"name": name, "count": item.Count, "type": types[item.Category]})
+		counts[item.Category] += item.Count
+	}
+	counts["goods"] = counts["items"]
+	return map[string]any{"items": items, "counts": counts}
 }
 
 func legacySystem(p *navcontext.Point) map[string]any {
@@ -223,13 +306,21 @@ func legacyShip(v paritystate.View) map[string]any {
 	if p := v.Status.Pips; p != nil {
 		pips["systems"], pips["engines"], pips["weapons"] = p.Sys*2, p.Eng*2, p.Wep*2
 	}
+	cargo := []map[string]any{}
+	for _, item := range v.Cargo.Items {
+		name := item.Label
+		if name == "" {
+			name = item.Name
+		}
+		cargo = append(cargo, map[string]any{"name": name, "count": item.Count, "mission": item.Mission, "stolen": item.Stolen != nil && *item.Stolen > 0})
+	}
 	return map[string]any{
 		"type": shipType, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
 		"modules": modules, "pips": pips, "fuelLevel": v.Status.FuelMainT,
 		"fuelReservoir": v.Status.FuelReservoirT, "fuelCapacity": v.Ship.FuelCapacityT,
 		"maxJumpRange": v.Ship.MaxJumpRangeLY, "rebuy": v.Ship.RebuyCredits,
 		"onBoard": v.Status.Flags != nil && v.Status.Flags.InMainShip,
-		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": []any{}},
+		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": cargo},
 	}
 }
 
@@ -247,7 +338,7 @@ func legacyStatus(v paritystate.StatusView) any {
 		{f.Supercruise, 16}, {f.FlightAssistOff, 32}, {f.HardpointsDeployed, 64},
 		{f.LightsOn, 256}, {f.CargoScoopDeployed, 512}, {f.SilentRunning, 1024},
 		{f.ScoopingFuel, 2048}, {f.FSDMassLocked, 65536}, {f.FSDCharging, 131072},
-		{f.FSDCooldown, 262144}, {f.LowFuel, 524288}, {f.Overheating, 1048576},
+		{f.FSDCooldown, 262144}, {f.LowFuel, 524288}, {f.Overheating, 1048576}, {f.HasSurfacePosition, 2097152},
 		{f.InDanger, 4194304}, {f.BeingInterdicted, 8388608}, {f.InMainShip, 16777216},
 		{f.InFighter, 33554432}, {f.InSRV, 67108864}, {f.AnalysisMode, 134217728},
 		{f.NightVision, 268435456}, {f.FSDJump, 1073741824},
