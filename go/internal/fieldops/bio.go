@@ -84,6 +84,25 @@ func MinimumDistance(genus string) *float64 {
 // presentation fallback only; identity is always the symbol.
 func GenusName(genus string) string { return pack.genus[genus].Name }
 
+var bioBaseValues = func() map[string]float64 {
+	values := make(map[string]float64, len(pack.Species))
+	for _, species := range pack.Species {
+		if species.Symbol != "" && species.Value > 0 {
+			values[species.Symbol] = species.Value
+		}
+	}
+	return values
+}()
+
+// BioBaseValue is the published base value of an exact species symbol. It
+// carries no discovery multiplier and is independent of recorded sale receipts.
+func BioBaseValue(speciesID string) *float64 {
+	if value, ok := bioBaseValues[speciesID]; ok {
+		return &value
+	}
+	return nil
+}
+
 var legacyState = map[string]string{Possible: "possible by known criteria", Excluded: "excluded by a witnessed condition", Unknown: "unknown criteria"}
 
 // Infer evaluates the body's Scan fields alone (no system context), kept for

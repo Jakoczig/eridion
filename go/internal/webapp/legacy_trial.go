@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/Jakoczig/eridion/go/internal/catalog"
 	"github.com/Jakoczig/eridion/go/internal/community"
 
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
@@ -16,18 +17,22 @@ import (
 )
 
 func legacyBiology(v map[string]any) map[string]any {
+	observed, _ := v["confirmed"].([]explorestate.OrganismView)
+	seen := make(map[string]bool, len(observed))
+	for _, organism := range observed {
+		seen[organism.SpeciesID] = true
+	}
 	predictions := []map[string]any{}
 	candidates, _ := v["candidates"].([]fieldops.Candidate)
 	for _, c := range candidates {
-		if c.Inference != fieldops.Possible {
+		if c.Inference != fieldops.Possible || seen[c.Symbol] {
 			continue
 		}
 		predictions = append(predictions, map[string]any{
-			"genus": c.Genus, "species": c.Name, "reward": c.BaseValue, "colonyDistance": c.MinimumM,
+			"genus": fieldops.GenusName(c.Genus), "genusId": c.Genus, "species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "colonyDistance": c.MinimumM,
 		})
 	}
 	organisms := []map[string]any{}
-	observed, _ := v["confirmed"].([]explorestate.OrganismView)
 	samples, _ := v["samples"].([]history.BioSample)
 	spacing, _ := v["liveSpacing"].(fieldops.Spacing)
 	for _, o := range observed {
@@ -69,7 +74,9 @@ func legacyBiology(v map[string]any) map[string]any {
 		}
 		row := map[string]any{"genus": o.Genus, "species": o.Species, "variant": o.Variant,
 			"isComplete": o.Complete, "scanProgress": progress, "scanPositions": []any{},
-			"colonyDistance": fieldops.MinimumDistance(o.GenusID)}
+			"colonyDistance": fieldops.MinimumDistance(o.GenusID),
+			"genusId":        o.GenusID, "speciesId": o.SpeciesID, "variantId": o.VariantID,
+			"reward": fieldops.BioBaseValue(o.SpeciesID)}
 		if !o.Complete && len(progress) > 0 && len(samples) > 0 && samples[0].Species == o.SpeciesID &&
 			samples[0].Variant == o.VariantID && samples[0].At == o.LastObservedAt && spacing.AllLocationsKnown && spacing.RemainingM != nil {
 			row["g4bNearestScanDistance"] = spacing.DistanceM
@@ -211,7 +218,29 @@ func legacyOrbitalSystem(p *navcontext.Point, survey explorestate.ExplorationVie
 			"type": kind, "subType": b.Kind, "parents": parents, "radius": d.RadiusKM,
 			"distanceToArrival": b.DistanceLS, "isLandable": b.Landable,
 			"gravity": b.GravityG, "surfaceTemperature": d.TemperatureK,
+			"solarMasses": d.MassSolar, "luminosity": d.Luminosity,
+			"orbitalPeriod": d.OrbitalDays, "axialTilt": d.AxialTiltDegrees,
+			"semiMajorAxis": d.SemiMajorAU, "argOfPeriapsis": nil,
+			"atmosphereType": b.Atmosphere, "surfacePressure": d.PressureATM,
+			"volcanismType": b.Volcanism, "biologicalGenuses": b.Genuses,
 			"signals": map[string]any{"biological": b.BioSignals, "geological": b.GeoSignals},
+		}
+		if b.DSSMapped {
+			body["mapped"] = true
+		}
+		if b.Terraformable != nil {
+			if *b.Terraformable {
+				body["terraformingState"] = "Terraformable"
+			} else {
+				body["terraformingState"] = "Not terraformable"
+			}
+		}
+		if len(d.AtmosphereComposition) != 0 {
+			gases := make(map[string]float64, len(d.AtmosphereComposition))
+			for _, gas := range d.AtmosphereComposition {
+				gases[gas.Name] = gas.Percent
+			}
+			body["atmosphereComposition"] = gases
 		}
 		if d.IsStar && d.RadiusKM != nil {
 			body["solarRadius"] = *d.RadiusKM / 696340
@@ -374,7 +403,7 @@ func legacyShip(v paritystate.View) map[string]any {
 		}
 		modules[m.Slot] = entry
 	}
-	shipType := v.Ship.ShipType
+	shipType := catalog.ShipDisplayName(v.Ship.ShipType)
 	if shipType == "" {
 		shipType = "Unknown"
 	}

@@ -159,6 +159,13 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   const distance = '`$' + '{systemObject.distanceToArrival.toFixed(0)} Ls`'
   if (mapSource.split(distance).length !== 3) throw Error('Pinned map distance entry points changed')
   await fs.writeFile(mapObject, mapSource.replaceAll(distance, `(Number.isFinite(systemObject.distanceToArrival) ? ${distance} : '')`))
+  const inspector = path.join(original, 'src/client/components/panels/nav/navigation-inspector-panel.js')
+  const inspectorSource = await fs.readFile(inspector, 'utf8')
+  const mass = 'systemObject.solarMasses.toFixed(2)'
+  if (inspectorSource.split(mass).length !== 2) throw Error('Pinned orbital inspector changed')
+  await fs.writeFile(inspector, inspectorSource
+    .replace(mass, "systemObject.solarMasses?.toFixed(2) ?? '—'")
+    .replace('>No Atmosphere</p>', ">{systemObject.atmosphereType || 'Unknown'}</p>"))
   const biology = path.join(original, 'src/client/pages/exploration/biologicals.js')
   const inventoryPage = path.join(original, 'src/client/pages/exploration/inventory.js')
   let inventorySource = await fs.readFile(inventoryPage, 'utf8')
@@ -195,6 +202,10 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     if (source.split(originalFilter).length !== 2) throw Error('Pinned ship state handler changed: ' + page)
     await fs.writeFile(file, source.replace(originalFilter, "if (event?._changedFile !== '" + sourceName + "') return"))
   }
+  const miningStatistics = path.join(original, 'src/client/pages/mining/statistics.js')
+  const miningStatisticsSource = await fs.readFile(miningStatistics, 'utf8')
+  await fs.writeFile(miningStatistics, miningStatisticsSource
+    .replaceAll(/(cargo\?\.(?:current|max|fillPercent)|limpets\?\.(?:remaining|synthed)|refined\?\.totalTons|session\?\.goodRocks) \?\? 0/g, "$1 ?? '—'"))
   const controlsLog = path.join(original, 'src/client/pages/controls/log.js')
   const controlsLogSource = await fs.readFile(controlsLog, 'utf8')
   await fs.writeFile(controlsLog, controlsLogSource

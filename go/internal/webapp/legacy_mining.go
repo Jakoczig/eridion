@@ -93,11 +93,25 @@ func legacyMining(w gamestate.WorkspaceView) map[string]any {
 		session["goodRocks"] = goodCount
 		session["goodRockPercent"] = math.Round(float64(goodCount)*1000/float64(v.Prospected)) / 10
 	}
+	cargoSummary := map[string]any{"items": cargo, "current": w.Parity.Cargo.Count, "max": w.Parity.Ship.CargoCapacityT}
+	limpetSummary := map[string]any{"used": v.LimpetsLaunched}
+	if w.Parity.Cargo.State == "known" {
+		cargoSummary["limpetCount"] = limpets
+		limpetSummary["remaining"] = limpets
+		if w.Parity.Cargo.Count != nil && w.Parity.Ship.CargoCapacityT != nil &&
+			*w.Parity.Ship.CargoCapacityT > 0 && float64(*w.Parity.Cargo.Count) <= *w.Parity.Ship.CargoCapacityT {
+			cargoSummary["fillPercent"] = math.Round(1000*float64(*w.Parity.Cargo.Count) / *w.Parity.Ship.CargoCapacityT) / 10
+		}
+	}
+	refinedSummary := map[string]any{"items": refined}
+	if !v.Truncated && v.StartedAt != "" {
+		refinedSummary["totalTons"] = tons
+		if v.ElapsedSeconds > 0 {
+			refinedSummary["ratePerHour"] = math.Round(float64(tons)*36000/v.ElapsedSeconds) / 10
+		}
+	}
 	return map[string]any{
 		"active": v.LastEventAt != "", "systemName": v.System, "sessionStart": v.StartedAt,
-		"cargo":   map[string]any{"items": cargo, "current": w.Parity.Cargo.Count, "max": w.Parity.Ship.CargoCapacityT, "limpetCount": limpets},
-		"limpets": map[string]any{"remaining": limpets, "used": v.LimpetsLaunched},
-		"session": session,
-		"refined": map[string]any{"items": refined, "totalTons": tons},
+		"cargo": cargoSummary, "limpets": limpetSummary, "session": session, "refined": refinedSummary,
 	}
 }

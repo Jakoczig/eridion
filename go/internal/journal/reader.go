@@ -16,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
 )
 
 type Phase string
@@ -29,6 +31,7 @@ type ReaderOptions struct {
 	Durable        Durable
 	PollInterval   time.Duration
 	MaxRecordBytes int
+	NotifyChanges  bool
 	// HistoryReordered is called once when a backlog finished after older
 	// journals committed new records behind the active one (Task 9): the
 	// caller rebuilds derived state chronologically from durable history.
@@ -116,6 +119,19 @@ func (r *Reader) Run(ctx context.Context, emit func(Event, Phase) error) error {
 	defer r.running.Store(false)
 	ticker := time.NewTicker(r.opts.PollInterval)
 	defer ticker.Stop()
+	var events <-chan fsnotify.Event
+	var watchErrors <-chan error
+	if r.opts.NotifyChanges {
+		watcher, err := fsnotify.NewWatcher()
+		if err == nil {
+			if watcher.Add(r.dir) == nil {
+				defer watcher.Close()
+				events, watchErrors = watcher.Events, watcher.Errors
+			} else {
+				_ = watcher.Close()
+			}
+		}
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil
@@ -128,10 +144,38 @@ func (r *Reader) Run(ctx context.Context, emit func(Event, Phase) error) error {
 		}
 		r.started = true
 		r.change(func(s *ReaderStats) { s.ImportInProgress = false })
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
+		// Native events only wake this reader. All detection, validation and
+		// checkpoints stay in poll, including recovery after missed events.
+		var pending *time.Timer
+		var wake <-chan time.Time
+	wait:
+		for {
+			select {
+			case <-ctx.Done():
+				if pending != nil {
+					pending.Stop()
+				}
+				return nil
+			case <-ticker.C:
+				break wait
+			case <-wake:
+				break wait
+			case event, ok := <-events:
+				if !ok {
+					events = nil
+				} else if pending == nil && journalName.MatchString(filepath.Base(event.Name)) &&
+					event.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Remove|fsnotify.Rename) != 0 {
+					pending = time.NewTimer(25 * time.Millisecond)
+					wake = pending.C
+				}
+			case _, ok := <-watchErrors:
+				if !ok {
+					watchErrors = nil
+				}
+			}
+		}
+		if pending != nil {
+			pending.Stop()
 		}
 	}
 }

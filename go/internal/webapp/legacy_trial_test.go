@@ -261,3 +261,23 @@ func TestLegacyOrbitalCacheKeepsJournalAndVerifiesIdentity(t *testing.T) {
 		t.Fatalf("foreign system leaked into orbital input: %+v", v)
 	}
 }
+
+func TestLegacyBiologyUsesExactBaseValueAndSeparatesPredictions(t *testing.T) {
+	const species = "$Codex_Ent_Cone_Name;"
+	v := map[string]any{
+		"confirmed": []explorestate.OrganismView{{GenusID: species, SpeciesID: species, Species: "Observed Bark Mound", Complete: true}},
+		"candidates": []fieldops.Candidate{
+			{Genus: species, Symbol: species, Name: "Bark Mound", Inference: fieldops.Possible},
+			{Symbol: "UnknownSpecies", Name: "Unknown", Inference: fieldops.Unknown},
+		},
+	}
+	result := legacyBiology(v)
+	if len(result["predictions"].([]map[string]any)) != 0 {
+		t.Fatal("an observed or unresolved species appeared as a prediction")
+	}
+	body := result["organisms"].([]map[string]any)[0]
+	value, ok := body["reward"].(*float64)
+	if !ok || value == nil || *value != 1471900 || body["speciesId"] != species || result["isFirstFootfall"] != nil {
+		t.Fatalf("unverified reward or species identity: %+v", result)
+	}
+}
