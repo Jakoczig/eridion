@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"context"
 	"fmt"
 	"math"
 	"strings"
@@ -135,7 +134,7 @@ func legacyFuelEvidence(v paritystate.View) map[string]any {
 		return nil
 	}
 	var drive *paritystate.Module
-	var booster string
+	var booster, boosterID string
 	scoop := false
 	for i := range v.Modules {
 		m := &v.Modules[i]
@@ -145,7 +144,7 @@ func legacyFuelEvidence(v paritystate.View) map[string]any {
 				return nil
 			}
 			if *m.On {
-				booster = item
+				booster, boosterID = item, m.ModuleID
 			}
 		}
 		if strings.Contains(item, "fuelscoop") && m.On != nil && *m.On {
@@ -158,21 +157,21 @@ func legacyFuelEvidence(v paritystate.View) map[string]any {
 			drive = m
 		}
 	}
-	if drive == nil || drive.Identity == "ambiguous_variant" || drive.Identity == "unknown" || !strings.HasPrefix(strings.ToLower(drive.Item), "int_hyperdrive_size") {
+	if drive == nil || drive.Identity == "ambiguous_variant" || drive.Identity == "unknown" || !strings.HasPrefix(strings.ToLower(drive.Item), "int_hyperdrive_") {
 		return nil
 	}
 	input := map[string]any{
 		"symbol": strings.ToLower(drive.Item), "moduleId": drive.ModuleID, "scoop": scoop, "engineered": drive.Engineering != nil,
-		"booster": booster,
-		"dryMass": *ship.UnladenMassT + *status.CargoT, "fuelCapacity": ship.FuelCapacityT,
-		"availableFuel": *status.FuelMainT + *status.FuelReservoirT,
+		"booster": booster, "boosterId": boosterID,
+		"dryMass": *ship.UnladenMassT + *status.CargoT + *status.FuelReservoirT, "fuelCapacity": ship.FuelCapacityT,
+		"availableFuel": *status.FuelMainT,
 	}
 	if eng := drive.Engineering; eng != nil && !eng.Truncated {
 		for _, mod := range eng.Modifiers {
 			switch mod.Label {
 			case "FSDOptimalMass":
 				input["optimalMass"] = mod.Value
-			case "FSDMaxFuelPerJump":
+			case "MaxFuelPerJump", "FSDMaxFuelPerJump":
 				input["maxFuelPerJump"] = mod.Value
 			}
 		}
@@ -308,16 +307,6 @@ func legacyOrbitalWithCommunity(p *navcontext.Point, survey explorestate.Explora
 	return result
 }
 
-// An explicit owner lookup can populate the shared consented cache for an
-// unvisited, journal-verified route stop. Paired and cache-only reads are passive.
-func (s *Server) legacyNamedOrbitalView(ctx context.Context, role string, cacheOnly bool, point *navcontext.Point, survey explorestate.ExplorationView) map[string]any {
-	if role == "owner" && !cacheOnly && s.community != nil && point.Source == "verified_route" &&
-		point.Address != "" && len(survey.Bodies) == 0 {
-		s.community.Resolve(ctx, point.Name, point.Address)
-	}
-	return s.legacyOrbitalView(point, survey)
-}
-
 func (s *Server) legacyOrbitalView(point *navcontext.Point, survey explorestate.ExplorationView) map[string]any {
 	if point == nil || s.community == nil || point.Name == "" {
 		return legacyOrbitalSystem(point, survey)
@@ -369,7 +358,17 @@ func legacyExplorationRoute(n navstate.NavigationView, v navcontext.View, survey
 		row["bodyStatus"] = "unknown"
 		if hop.IsCurrent && hop.Name == survey.SystemName && survey.ReportedBodyCount != nil {
 			row["bodyCount"] = survey.ReportedBodyCount
+			row["bodyCountSource"] = "journal"
 			row["scanProgress"] = survey.FSSProgress
+			signals := 0
+			for _, body := range survey.Bodies {
+				if body.BioSignals != nil {
+					signals += *body.BioSignals
+				}
+			}
+			if signals > 0 {
+				row["valuableBiologicals"] = signals
+			}
 			if len(survey.Bodies) > 0 {
 				row["bodyStatus"] = "partial"
 				row["bodyStatusText"] = "Survey data available"
@@ -385,11 +384,13 @@ func addLegacyRouteBioValue(route map[string]any, observations map[string][]expl
 	for _, row := range route["route"].([]map[string]any) {
 		address, _ := row["address"].(string)
 		var observed, analysed float64
+		known := 0
 		for _, species := range observations[address] {
 			value := fieldops.BioBaseValue(species.SpeciesID)
 			if value == nil {
 				continue
 			}
+			known++
 			observed += *value
 			if species.Complete {
 				analysed += *value
@@ -398,6 +399,7 @@ func addLegacyRouteBioValue(route map[string]any, observations map[string][]expl
 		if observed > 0 {
 			row["bioValue"] = observed
 			row["bioValueExtracted"] = analysed
+			row["bioValueCoverage"] = fmt.Sprintf("%d of %d witnessed observations", known, len(observations[address]))
 		}
 	}
 }
@@ -411,6 +413,9 @@ func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) 
 		address, _ := row["address"].(string)
 		if count, ok := lookup(name, address); ok {
 			row["bodyCount"] = count
+			row["bodyCountSource"] = "EDSM community record"
+			row["bodyStatus"] = "partial"
+			row["bodyStatusText"] = fmt.Sprintf("%d bodies reported by EDSM", count)
 		}
 	}
 }
@@ -530,4 +535,40 @@ func legacyStatus(v paritystate.StatusView) any {
 		status["Pips"] = []float64{p.Sys * 2, p.Eng * 2, p.Wep * 2}
 	}
 	return map[string]any{"_changedFile": "Status", "Status": status}
+}
+
+// Only the selected route system or the next two plotted stops may trigger
+// enrichment. Later route rows can still use cached data.
+func legacyRouteLookupPoints(route navstate.NavigationView, navigation navcontext.View, selected string) []navcontext.Point {
+	if !navigation.Fresh || navigation.Current == nil || route.RemainingJumps == nil {
+		return nil
+	}
+	var points []navcontext.Point
+	for _, hop := range route.Hops {
+		if selected != "" && hop.Address == selected {
+			for _, point := range navigation.Points {
+				if point.Address == hop.Address && point.Name == hop.Name {
+					return []navcontext.Point{point}
+				}
+			}
+			return []navcontext.Point{{Name: hop.Name, Address: hop.Address, Source: "verified_route"}}
+		}
+	}
+	if selected != "" {
+		return nil
+	}
+	for _, hop := range route.Hops {
+		if hop.IsNext || len(points) > 0 {
+			for _, point := range navigation.Points {
+				if point.Source == "verified_route" && point.Address == hop.Address && point.Name == hop.Name {
+					points = append(points, point)
+					break
+				}
+			}
+		}
+		if len(points) == 2 {
+			break
+		}
+	}
+	return points
 }

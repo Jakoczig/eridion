@@ -24,7 +24,11 @@ import (
 )
 
 type Manager struct {
-	galnet galnetCache
+	gameplayReads             map[gameplayReadKey]*gameplayRead
+	gameplayWaiters           map[gameplayDisplayKey]bool
+	gameplayGoals             *Snapshot
+	gameplayGoalsKey          gameplayReadKey
+	galnet                    galnetCache
 	accountFID, pinnedAccount string
 	// blocked is the explicit "no commander chosen yet" state: no account
 	// namespace, observation, upload, read or authorization runs until the
@@ -305,6 +309,15 @@ func (m *Manager) Disconnect(id string, remove bool) error {
 	}
 	return nil
 }
+
+// ReadEnabled gates reuse of cached provider observations after consent changes.
+func (m *Manager) ReadEnabled(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	state := m.states[id]
+	return !m.closed && !m.blocked && state != nil && state.config.Read && !state.config.Paused
+}
+
 func (m *Manager) Status() []Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()

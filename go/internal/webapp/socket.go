@@ -3,8 +3,10 @@ package webapp
 import (
 	"context"
 	"encoding/json"
+	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"github.com/Jakoczig/eridion/go/internal/perfstats"
 	"net/http"
@@ -107,6 +109,19 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	}()
 	var writeMu sync.Mutex
 	var wishlistFID string
+	display := principal.deviceID
+	if display == "" {
+		display = "main"
+	}
+	var cancelLookup context.CancelFunc
+	newLookup := func() context.Context {
+		if cancelLookup != nil {
+			cancelLookup()
+		}
+		ctx, cancel := context.WithCancel(readCtx)
+		cancelLookup = cancel
+		return ctx
+	}
 	var journalRequested atomic.Bool
 	var providerRequested atomic.Bool
 	var contextRequested atomic.Bool
@@ -136,6 +151,36 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		}
 		recordFrame(value, len(data))
 		return conn.Write(ctx, websocket.MessageText, data)
+	}
+	// These closures retain only the authenticated display's server-side grant.
+	// No FID, credential or session token goes into a provider request.
+	queueLookup := func(ctx context.Context, epoch uint64, point navcontext.Point, stillRelevant func() bool) community.Ticket {
+		if s.community == nil || point.Address == "" {
+			return community.Ticket{}
+		}
+		fid := s.game.FieldCommander()
+		_, origin := s.game.SystemIdentity()
+		if fid == "" || origin == "" {
+			return community.Ticket{}
+		}
+		revision, _ := s.community.Revision()
+		communityBase.Store(revision + 1)
+		valid := func() bool {
+			if !principal.valid() || s.account.current() != epoch || s.game.FieldCommander() != fid {
+				return false
+			}
+			_, current := s.game.SystemIdentity()
+			return current == origin && stillRelevant()
+		}
+		return s.community.Schedule(ctx, display, point.Name, point.Address, point.Coordinates == nil && point.Source != "current", valid)
+	}
+	waitLookup := func(ctx context.Context, ticket community.Ticket) {
+		if ticket.Immediate {
+			select {
+			case <-ticket.Done:
+			case <-ctx.Done():
+			}
+		}
 	}
 	sendRaw := func(name string, frame []byte) error {
 		writeMu.Lock()
@@ -396,7 +441,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					trialFlight = p.Revisions.Flight
 				}
 				if legacyTrial && (!d.declared || d.visible) && p.Workspace != nil && s.account.current() == connEpoch {
-					if trialMining != nil && (!reflect.DeepEqual(trialMining.Activity.Mining, p.Workspace.Activity.Mining) || !reflect.DeepEqual(trialMining.Parity.Cargo, p.Workspace.Parity.Cargo)) {
+					if trialMining != nil && (!reflect.DeepEqual(trialMining.Activity.Mining, p.Workspace.Activity.Mining) || !reflect.DeepEqual(trialMining.Parity.Cargo, p.Workspace.Parity.Cargo) ||
+						!reflect.DeepEqual(trialMining.Parity.Modules, p.Workspace.Parity.Modules) ||
+						!reflect.DeepEqual(trialMining.Parity.Status.Pips, p.Workspace.Parity.Status.Pips)) {
 						if sendTopic("miningStateChange", p.Revisions.Workspace, legacyMining(*p.Workspace)) != nil {
 							return false
 						}
@@ -615,7 +662,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					response["message"] = nil
 					break
 				}
-				sources, err := s.nearbyPowerplay(readCtx, pledge.Power)
+				sources, err := s.nearbyPowerplay(readCtx, display, pledge.Power)
 				if err != nil {
 					response["error"] = err.Error()
 				} else {
@@ -663,7 +710,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = "Compatibility mining read unavailable"
 				break
 			}
-			response["message"] = legacyMining(s.game.Workspace())
+			response["message"] = s.legacyMiningStatus(readCtx, s.game.Workspace())
 		case "getEngineeringWishlist", "saveEngineeringWishlist":
 			if !legacyTrial || s.game == nil || !s.g2e {
 				response["error"] = "Compatibility wishlist unavailable"
@@ -698,14 +745,74 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			case "getInventory":
 				response["message"] = legacyLocker(s.game.Workspace().Parity.Inventory)
 			case "getExplorationRoute":
+				var query struct {
+					CacheOnly bool   `json:"cacheOnly"`
+					Selected  string `json:"selectedAddress"`
+				}
+				// The original page also sends legacy value preferences.
+				if len(request.Message) != 0 && json.Unmarshal(request.Message, &query) != nil {
+					response["error"] = "Invalid route query"
+					break
+				}
 				navigation, navContext, survey, species := s.game.ExplorationRouteSnapshot()
 				route := legacyExplorationRoute(navigation, navContext, survey)
 				addLegacyRouteBioValue(route, species)
+				if db, _ := s.game.History(); db != nil && len(navigation.Hops) != 0 {
+					addresses := make([]string, 0, len(navigation.Hops))
+					for _, hop := range navigation.Hops {
+						addresses = append(addresses, hop.Address)
+					}
+					sales, _ := db.RouteOrganicSaleCounts(readCtx, s.game.FieldCommander(), addresses)
+					for _, row := range route["route"].([]map[string]any) {
+						if count := sales[row["address"].(string)]; count > 0 {
+							row["bioSalesLinked"] = count
+						}
+					}
+				}
 				if s.community != nil {
+					revision, enabled := s.community.Revision()
+					communityBase.Store(revision + 1)
 					addLegacyRouteBodyCounts(route, s.community.CachedBodyCount)
+					route["communityEnabled"] = enabled
+					if enabled && !query.CacheOnly {
+						ctx := newLookup()
+						points := legacyRouteLookupPoints(navigation, navContext, query.Selected)
+						if len(points) > 0 {
+							go func() {
+								for _, point := range points {
+									relevant := func() bool {
+										latest, current := s.game.Navigation(), s.game.NavigationContext()
+										for _, candidate := range legacyRouteLookupPoints(latest, current, query.Selected) {
+											if candidate.Address == point.Address && candidate.Name == point.Name {
+												return true
+											}
+										}
+										return false
+									}
+									ticket := queueLookup(ctx, epoch, point, relevant)
+									if ticket.Done == nil {
+										return
+									}
+									select {
+									case <-ctx.Done():
+										return
+									case <-ticket.Done:
+										if ctx.Err() == nil && s.account.current() == epoch && relevant() && s.community.View(point.Name, point.Address).Status == "cached" {
+											_ = send(map[string]any{"name": "syncMessage", "epoch": epoch, "message": map[string]string{"name": "g4cRouteEnriched"}})
+										}
+									}
+								}
+							}()
+						}
+					}
 				}
 				route["g4bSurvey"] = legacyExploration(survey)
-				route["g4bFuelEvidence"] = legacyFuelEvidence(s.game.Workspace().Parity)
+				if fuel := legacyFuelEvidence(s.game.Workspace().Parity); fuel != nil && navContext.Fresh {
+					if navigation.Boost.Kind != "" {
+						fuel["boost"] = navigation.Boost
+					}
+					route["g4bFuelEvidence"] = fuel
+				}
 				response["message"] = route
 			case "getExplorationSystem":
 				response["message"] = legacyExploration(s.game.Exploration())
@@ -720,19 +827,50 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					Name     string `json:"name"`
 					UseCache *bool  `json:"useCache"`
 				}
-				if strictDecode(request.Message, &query) != nil {
+				if strictDecode(request.Message, &query) != nil || (query.Name != "" && !cleanSystemName(query.Name)) {
 					response["error"] = "Invalid system query"
-				} else if query.Name == "" {
-					response["message"] = s.legacyOrbitalView(s.game.NavigationContext().Current, s.game.Exploration())
-				} else if cleanSystemName(query.Name) {
-					point, survey := s.game.KnownSystem(query.Name)
-					if point.Name == "" {
-						point.Name = query.Name
-					}
-					response["message"] = s.legacyNamedOrbitalView(readCtx, principal.role, query.UseCache != nil && *query.UseCache, &point, survey)
-				} else {
-					response["error"] = "Invalid system name"
+					break
 				}
+				point := s.game.NavigationContext().Current
+				survey := s.game.Exploration()
+				if query.Name != "" {
+					named, cached := s.game.KnownSystem(query.Name)
+					if named.Name == "" {
+						named.Name = query.Name
+					}
+					point, survey = &named, cached
+				}
+				if s.community != nil {
+					revision, _ := s.community.Revision()
+					communityBase.Store(revision + 1)
+				}
+				explicit := query.UseCache != nil && !*query.UseCache || query.UseCache == nil && query.Name != ""
+				if explicit && point != nil && point.Address != "" {
+					ctx := newLookup()
+					selected := *point
+					valid := func() bool {
+						current, _ := s.game.KnownSystem(selected.Name)
+						return current.Address == selected.Address && current.Name == selected.Name
+					}
+					ticket := queueLookup(ctx, epoch, selected, valid)
+					if ticket.Immediate {
+						waitLookup(ctx, ticket)
+						if query.Name == "" {
+							point, survey = s.game.NavigationContext().Current, s.game.Exploration()
+						}
+					} else if ticket.Done != nil {
+						go func() {
+							select {
+							case <-ctx.Done():
+							case <-ticket.Done:
+								if ctx.Err() == nil && s.account.current() == epoch && valid() && s.community.View(selected.Name, selected.Address).Status == "cached" {
+									_ = send(map[string]any{"name": "g4cSystemChanged", "epoch": epoch, "message": map[string]string{"name": selected.Name}})
+								}
+							}
+						}()
+					}
+				}
+				response["message"] = s.legacyOrbitalView(point, survey)
 			case "getPreferences":
 				// No legacy provider credentials or settings are exported.
 				response["message"] = map[string]any{}
@@ -819,7 +957,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		case "refreshGoCommunityGoals":
 			if s.providers == nil || s.game == nil {
 				response["error"] = "Consented Frontier connection required"
-			} else if _, err := s.providers.Read(readCtx, "frontier", "communitygoals", ""); err != nil {
+			} else if _, err := s.providers.ReadGameplay(readCtx, display, s.game.FieldCommander(), "frontier", "communitygoals", ""); err != nil {
 				response["error"] = err.Error()
 			} else if value, err := s.operationsRPC(readCtx, "getGoOperations", json.RawMessage(`{"kind":"goals","limit":30}`)); err != nil {
 				response["error"] = err.Error()
@@ -899,7 +1037,16 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = "Invalid system name"
 				break
 			}
-			response["message"] = s.systemView(readCtx, q.Name, request.Name == "lookupGoSystem")
+			if request.Name == "lookupGoSystem" {
+				point, _ := s.game.KnownSystem(q.Name)
+				ctx := newLookup()
+				ticket := queueLookup(ctx, epoch, point, func() bool {
+					current, _ := s.game.KnownSystem(point.Name)
+					return current.Address == point.Address && current.Name == point.Name
+				})
+				waitLookup(ctx, ticket)
+			}
+			response["message"] = s.systemView(q.Name)
 		case "getGoSpatialView", "getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial":
 			if request.Name == "getGoSpatialView" {
 				spatialRequested.Store(true)
@@ -988,7 +1135,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			}
 			name, address := s.game.SystemIdentity()
 			if request.Name == "refreshGoCommunity" {
-				response["message"] = s.community.Refresh(readCtx, name, address)
+				ctx := newLookup()
+				waitLookup(ctx, queueLookup(ctx, epoch, navcontext.Point{Name: name, Address: address, Source: "current"}, func() bool {
+					_, current := s.game.SystemIdentity()
+					return current == address
+				}))
+				name, address = s.game.SystemIdentity()
+				response["message"] = s.community.View(name, address)
 			} else {
 				response["message"] = s.community.View(name, address)
 			}

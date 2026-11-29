@@ -7,7 +7,7 @@ const revision = '0db9234b5b9ce8c939ea84133d7ce336eea88e27'
 
 function extract (read) {
   const groups = [
-    ['modules/standard/frame_shift_drive.json', 'fsd', /^int_hyperdrive_size[2-7]_class[1-5]$/, {
+    ['modules/standard/frame_shift_drive.json', 'fsd', /^int_hyperdrive_(?:overcharge_)?size[2-7]_class[1-5]$/, {
       optimalMass: 'optmass', maxFuelPerJump: 'maxfuel', fuelMultiplier: 'fuelmul', fuelPower: 'fuelpower'
     }],
     ['modules/internal/guardian_fsd_booster.json', 'gfsb', /^int_guardianfsdbooster_size[1-5]$/, { range: 'jumpboost' }]

@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
+const { routePage, orbitalPage, miningDashboard, miningStatusPage } = require('./g4c-view-patches.cjs')
 const { exportAssets } = require('./export-go-assets.cjs')
 
 const pin = '06a69635623c5bfacff51785a33fbb5f09948c9d'
@@ -49,11 +50,6 @@ async function main () {
   await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-wishlist.js'), path.join(path.dirname(socket), 'g4b-wishlist.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-route.js'), path.join(path.dirname(socket), 'g4b-route.js'))
-  const routeHandler = await fs.readFile(path.join(original, 'src/service/lib/event-handlers/exploration.js'), 'utf8')
-  const formulaStart = routeHandler.indexOf('function getJumpFuelUse (')
-  const formulaEnd = routeHandler.indexOf('// Colony exclusion radius', formulaStart)
-  if (formulaStart < 0 || formulaEnd <= formulaStart) throw Error('Pinned fuel formula changed')
-  await fs.writeFile(path.join(path.dirname(socket), 'g4b-route-formula.js'), routeHandler.slice(formulaStart, formulaEnd) + '\nexport { projectRouteFuel }\n')
   const { modules: drives } = require('./g4c-fsd-stock.json')
   await fs.writeFile(path.join(path.dirname(socket), 'g4b-fsd-reference.json'), JSON.stringify(drives))
   const text = await fs.readFile(socket, 'utf8')
@@ -132,14 +128,23 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   await fs.writeFile(wishlistPage, wishlistSource)
   const refreshCondition = "if (event.name === 'preferences') {"
   for (const [file, events] of [
-    ['system.js', ['g4aSurveyChanged']],
-    ['route.js', ['g4aRouteChanged', 'g4aSurveyChanged']]
+    ['system.js', ['g4aSurveyChanged']]
   ]) {
     const page = path.join(original, 'src/client/pages/exploration', file)
     const source = await fs.readFile(page, 'utf8')
     if (source.split(refreshCondition).length !== 2) throw Error('Pinned refresh entry point changed: ' + file)
     const conditions = ['preferences', ...events].map(event => 'event.name === ' + JSON.stringify(event))
     await fs.writeFile(page, source.replace(refreshCondition, 'if (' + conditions.join(' || ') + ') {'))
+  }
+  for (const [file, patch] of [
+    ['pages/exploration/route.js', routePage],
+    ['pages/nav/list.js', source => orbitalPage(source, false)],
+    ['pages/nav/map.js', source => orbitalPage(source, true)],
+    ['pages/mining/status.js', miningStatusPage],
+    ['components/panels/mining/mining-status/index.js', miningDashboard]
+  ]) {
+    const target = path.join(original, 'src/client', file)
+    await fs.writeFile(target, patch((await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')))
   }
   const mapObject = path.join(original, 'src/client/components/panels/nav/system-map/system-map-object.js')
   const ringPage = path.join(original, 'src/client/pages/mining/rings.js')

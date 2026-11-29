@@ -373,3 +373,39 @@ func TestRouteIncompleteArrivalClearsPreviousTarget(t *testing.T) {
 		t.Fatal("arrival retained pre-arrival target", v)
 	}
 }
+
+func TestJumpBoostIsConsumedByHyperspaceArrival(t *testing.T) {
+	m := NewModel()
+	session(t, m, "a")
+	m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:02Z","event":"Location","StarSystem":"Fixture Alpha","SystemAddress":101}`))
+	m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:03Z","event":"JetConeBoost","BoostValue":4.000000}`))
+	if got := m.View("a").Boost; got.Kind != "neutron" || got.Multiplier != 4 {
+		t.Fatalf("missing witnessed neutron charge: %+v", got)
+	}
+	m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:04Z","event":"StartJump","JumpType":"Hyperspace"}`))
+	if m.View("a").Boost.Multiplier != 4 {
+		t.Fatal("charge cleared before the jump completed")
+	}
+	m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:05Z","event":"FSDJump","StarSystem":"Fixture Beta","SystemAddress":102}`))
+	if got := m.View("a").Boost; got != (JumpBoost{}) {
+		t.Fatalf("charge survived arrival: %+v", got)
+	}
+}
+
+func TestInjectionIsScopedToTheCurrentSession(t *testing.T) {
+	m := NewModel()
+	session(t, m, "a")
+	m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:02Z","event":"Location","StarSystem":"Fixture","SystemAddress":101}`))
+	m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:03Z","event":"Synthesis","Name":"FSD Injection Standard"}`))
+	if got := m.View("a").Boost; got.Kind != "standard" || got.Multiplier != 1.5 {
+		t.Fatalf("missing witnessed injection: %+v", got)
+	}
+	m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:04Z","event":"JetConeBoost","BoostValue":4}`))
+	if got := m.View("a").Boost; got.Kind != "unknown" || got.Multiplier != 0 {
+		t.Fatalf("overlapping charge exposed a forecast: %+v", got)
+	}
+	session(t, m, "a")
+	if m.View("a").Boost != (JumpBoost{}) {
+		t.Fatal("charge leaked into a new session")
+	}
+}

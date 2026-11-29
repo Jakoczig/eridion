@@ -251,3 +251,15 @@ func TestG2LOlderActiveShipAndEmptyModuleSnapshot(t *testing.T) {
 		t.Fatal("empty snapshot resurrected modules", page, e)
 	}
 }
+
+func TestMiningReceiptRejectsUnattributedCargoFromAFullSnapshot(t *testing.T) {
+	s := operationFixture(t,
+		`{"event":"Cargo","Vessel":"Ship","Count":0,"Inventory":[]}`,
+		`{"event":"Cargo","Vessel":"Ship","Count":1,"Inventory":[{"Name":"gold","Count":1}]}`,
+		`{"event":"MiningRefined","Type":"gold"}`,
+		`{"event":"MarketSell","Type":"gold","Count":1,"TotalSale":500}`)
+	var count int
+	if err := s.reader.QueryRow("SELECT count(*) FROM trade_mining_summary").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("unattributed gold was counted as a mining sale: rows=%d err=%v", count, err)
+	}
+}

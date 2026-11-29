@@ -1,7 +1,9 @@
 package history
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strconv"
 )
@@ -108,4 +110,35 @@ func (s *Store) SaleLinks(fid string) ([]SaleLink, error) {
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// RouteOrganicSaleCounts reports explicitly linked completed samples by source
+// system. The payout remains on the sale receipt, which may span systems.
+func (s *Store) RouteOrganicSaleCounts(ctx context.Context, fid string, addresses []string) (map[string]int, error) {
+	output := map[string]int{}
+	if fid == "" || len(addresses) == 0 || len(addresses) > 2048 {
+		return output, nil
+	}
+	filter, err := json.Marshal(addresses)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.reader.QueryContext(ctx, `SELECT b.system_address, count(DISTINCT b.source_event_id)
+		FROM bio_completed b JOIN sale_item_links l ON l.observation_event_id=b.source_event_id
+		JOIN organic_sales s ON s.source_event_id=l.sale_event_id AND s.commander_fid=b.commander_fid
+		WHERE b.commander_fid=? AND l.confidence='owner_confirmed' AND b.system_address IN (SELECT value FROM json_each(?))
+		GROUP BY b.system_address`, fid, string(filter))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var address string
+		var count int
+		if err := rows.Scan(&address, &count); err != nil {
+			return nil, err
+		}
+		output[address] = count
+	}
+	return output, rows.Err()
 }

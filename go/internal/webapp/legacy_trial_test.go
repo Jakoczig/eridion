@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func TestLegacyRouteFuelEvidenceUsesCurrentFittedDrive(t *testing.T) {
 		}},
 	}
 	evidence := legacyFuelEvidence(view)
-	if evidence["dryMass"] != 204.0 || evidence["availableFuel"] != 10.5 || evidence["optimalMass"] != &optimal || evidence["maxFuelPerJump"] != &maxJump {
+	if evidence["dryMass"] != 204.5 || evidence["availableFuel"] != 10.0 || evidence["optimalMass"] != &optimal || evidence["maxFuelPerJump"] != &maxJump {
 		t.Fatalf("unexpected fuel inputs: %+v", evidence)
 	}
 	view.Modules = append(view.Modules, paritystate.Module{Item: "int_guardianfsdbooster_size5"})
@@ -323,45 +324,6 @@ func (transport routeLookupTransport) RoundTrip(request *http.Request) (*http.Re
 	return transport(request)
 }
 
-func TestLegacyRouteOrbitalLookupUsesConsentRoleAndExactIdentity(t *testing.T) {
-	point := navcontext.Point{Name: "Unvisited Fixture", Address: "9007199254740993", Source: "verified_route"}
-	var requests int
-	manager := community.New("", &http.Client{Transport: routeLookupTransport(func(request *http.Request) (*http.Response, error) {
-		requests++
-		if request.Method != http.MethodGet || request.URL.Host != "www.edsm.net" ||
-			request.URL.Query().Get("systemName") != point.Name || request.URL.Path != "/api-v1/system" {
-			t.Fatalf("unexpected route lookup: %s %s", request.Method, request.URL)
-		}
-		// The provider returned a different adjacent 64-bit address. Never
-		// accept the result or send requests for that system's details.
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
-			`{"name":"Unvisited Fixture","id64":9007199254740992}`))}, nil
-	})})
-	defer manager.Close()
-	server := Server{community: manager}
-	ctx := context.Background()
-	survey := explorestate.ExplorationView{}
-	server.legacyNamedOrbitalView(ctx, "owner", false, &point, survey)
-	if requests != 0 {
-		t.Fatal("provider contacted without consent")
-	}
-	if err := manager.SetEnabled(true); err != nil {
-		t.Fatal(err)
-	}
-	server.legacyNamedOrbitalView(ctx, "viewer", false, &point, survey)
-	server.legacyNamedOrbitalView(ctx, "owner", true, &point, survey)
-	historyPoint := point
-	historyPoint.Source = "journal"
-	server.legacyNamedOrbitalView(ctx, "owner", false, &historyPoint, survey)
-	if requests != 0 {
-		t.Fatal("viewer, cache-only or non-route lookup contacted provider")
-	}
-	server.legacyNamedOrbitalView(ctx, "owner", false, &point, survey)
-	if requests != 1 || manager.View(point.Name, point.Address).Status == "cached" {
-		t.Fatalf("mismatched lookup not rejected: %d requests", requests)
-	}
-}
-
 func TestLegacyRouteOrbitalLookupSharesVerifiedCache(t *testing.T) {
 	point := navcontext.Point{Name: "Unvisited Fixture", Address: "9007199254740993", Source: "verified_route"}
 	var requests int
@@ -388,13 +350,68 @@ func TestLegacyRouteOrbitalLookupSharesVerifiedCache(t *testing.T) {
 	server := Server{community: manager}
 	ctx := context.Background()
 	survey := explorestate.ExplorationView{}
-	server.legacyNamedOrbitalView(ctx, "owner", false, &point, survey)
+	<-manager.Schedule(ctx, "main", point.Name, point.Address, true, nil).Done
 	if count, ok := manager.CachedBodyCount(point.Name, point.Address); requests != 3 || !ok || count != 1 {
 		t.Fatalf("verified route body count not cached: requests=%d count=%d ok=%t", requests, count, ok)
 	}
-	view := server.legacyNamedOrbitalView(ctx, "viewer", false, &point, survey)
+	view := server.legacyOrbitalView(&point, survey)
 	bodies, ok := view["bodies"].([]map[string]any)
 	if requests != 3 || !ok || len(bodies) != 1 || bodies[0]["name"] != "Unvisited Fixture A" {
 		t.Fatalf("viewer did not receive shared cached result: requests=%d result=%+v", requests, view)
+	}
+}
+
+func TestLegacyPairedDisplayCanFillSharedVerifiedRouteCache(t *testing.T) {
+	const identity = `"name":"Fixture Beta","id64":9007199254740994`
+	var calls atomic.Int32
+	client := &http.Client{Transport: routeLookupTransport(func(request *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		if request.URL.Host != "www.edsm.net" || request.URL.Query().Get("systemName") != "Fixture Beta" || request.Header.Get("Authorization") != "" {
+			t.Errorf("unexpected outbound request: %s", request.URL)
+		}
+		data := `,"bodyCount":1,"bodies":[{"bodyId":1,"name":"Fixture Beta A","type":"Star","subType":"G (White-Yellow) Star"}]`
+		if request.URL.Path == "/api-system-v1/stations" {
+			data = `,"stations":[]`
+		}
+		if request.URL.Path == "/api-v1/system" {
+			data = `,"coords":{"x":1,"y":2,"z":3}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{" + identity + data + "}"))}, nil
+	})}
+	server, owner, paired, remoteURL, _ := g2eFixture(t, client)
+	server.legacyTrial = true
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if _, address := server.game.SystemIdentity(); address == "" {
+		t.Fatal("test does not have a verified origin")
+	}
+	dial := func(client *http.Client, origin string) *websocket.Conn {
+		t.Helper()
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(origin, "http")+"/?compat=g4a", &websocket.DialOptions{
+			HTTPClient: client, HTTPHeader: http.Header{"Origin": {origin}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		return conn
+	}
+	viewer := dial(paired, remoteURL)
+	query := map[string]any{"name": "Fixture Beta"}
+	rpcMessage(t, ctx, viewer, "getSystem", query)
+	if calls.Load() != 0 {
+		t.Fatal("paired display initiated a lookup without consent")
+	}
+	if err := server.community.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	if got := rpcMessage(t, ctx, viewer, "getSystem", query); !strings.Contains(string(got["message"]), "Fixture Beta A") {
+		t.Fatalf("paired lookup returned no verified community body: %s (%d outbound requests)", got["message"], calls.Load())
+	}
+	main := dial(owner, server.URL())
+	before := calls.Load()
+	got := rpcMessage(t, ctx, main, "getSystem", map[string]any{"name": "Fixture Beta", "useCache": true})
+	if !strings.Contains(string(got["message"]), "Fixture Beta A") || calls.Load() != before {
+		t.Fatalf("main display did not reuse paired cache: %s (%d outbound requests)", got["message"], calls.Load())
 	}
 }

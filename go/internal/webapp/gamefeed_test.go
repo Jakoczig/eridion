@@ -47,7 +47,12 @@ const fixtureReadyTimeout = 15 * time.Second
 
 func startGameFixture(t *testing.T, dir string, navigation bool, expected string, exploration ...bool) (*Server, *http.Client, *http.Client, string, string) {
 	t.Helper()
-	s, err := StartLocalWithOptions(context.Background(), fixtureFS(), Options{StorageDir: t.TempDir(), JournalDir: dir, EnableJournal: true, EnableNavigation: navigation, EnableExploration: len(exploration) > 0 && exploration[0], EnableDashboard: len(exploration) > 1 && exploration[1], EnableParity: len(exploration) > 2 && exploration[2], Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond})
+	return startGameFixtureWithOptions(t, dir, navigation, expected, nil, exploration...)
+}
+
+func startGameFixtureWithOptions(t *testing.T, dir string, navigation bool, expected string, client *http.Client, exploration ...bool) (*Server, *http.Client, *http.Client, string, string) {
+	t.Helper()
+	s, err := StartLocalWithOptions(context.Background(), fixtureFS(), Options{StorageDir: t.TempDir(), JournalDir: dir, EnableJournal: true, EnableNavigation: navigation, EnableExploration: len(exploration) > 0 && exploration[0], EnableDashboard: len(exploration) > 1 && exploration[1], EnableParity: len(exploration) > 2 && exploration[2], Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond, CommunityClient: client})
 	if err != nil {
 		t.Fatal(err)
 	}

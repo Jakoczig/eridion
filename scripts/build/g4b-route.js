@@ -1,5 +1,4 @@
 import value from '../../service/lib/exploration-value'
-import { projectRouteFuel } from './g4b-route-formula'
 import modules from './g4b-fsd-reference.json'
 
 export function estimateBodies (bodies) {
@@ -56,26 +55,53 @@ export function estimateRoute (view) {
   }
   if (!evidence || !route.inSystemOnRoute) return route
   const current = route.route.findIndex(hop => hop.isCurrentSystem)
-  if (current < 0 || route.route.slice(current + 1).some(hop => !(hop.hopDistance > 0) || !hop.starClass || /^N|^D/.test(hop.starClass))) return route
-  if (/^N|^D/.test(route.route[current].starClass) || (!evidence.scoop && route.route.slice(current + 1).some(hop => hop.isScoopable))) return route
+  if (current < 0) return route
   const stock = modules[evidence.symbol]
-  if (!stock || (evidence.moduleId && String(stock.id) !== evidence.moduleId)) return route
-  const guardianBoosterRange = evidence.booster ? modules[evidence.booster]?.range : 0
-  if (!Number.isFinite(guardianBoosterRange) || (evidence.booster && !(guardianBoosterRange > 0))) return route
+  if (!stock || String(stock.id) !== evidence.moduleId) return route
+  const booster = evidence.booster ? modules[evidence.booster] : null
+  if (evidence.booster && (!booster || String(booster.id) !== evidence.boosterId || !(booster.range > 0))) return route
   const optimalMass = evidence.engineered ? evidence.optimalMass : stock.optimalMass
   const maxFuelPerJump = evidence.engineered ? evidence.maxFuelPerJump : stock.maxFuelPerJump
-  if (![optimalMass, maxFuelPerJump, stock.fuelMultiplier, stock.fuelPower, evidence.dryMass, evidence.fuelCapacity].every(x => x > 0) ||
-    !Number.isFinite(evidence.availableFuel) || evidence.availableFuel < 0) return route
-  return {
-    ...route,
-    ...projectRouteFuel(route.route, {
-      ...evidence,
-      optimalMass,
-      maxFuelPerJump,
-      fuelMultiplier: stock.fuelMultiplier,
-      fuelPower: stock.fuelPower,
-      currentMass: evidence.dryMass + evidence.availableFuel,
-      guardianBoosterRange
-    }, route.currentSystem.name)
+  if (![optimalMass, maxFuelPerJump, stock.fuelMultiplier, stock.fuelPower, evidence.dryMass, evidence.fuelCapacity]
+    .every(x => Number.isFinite(x) && x > 0) ||
+    !Number.isFinite(evidence.availableFuel) || evidence.availableFuel < 0 || evidence.availableFuel > evidence.fuelCapacity) return route
+
+  const rows = route.route.slice()
+  let fuel = evidence.availableFuel
+  const round = quantity => Number(quantity.toFixed(2))
+  rows[current] = { ...rows[current], fuelRemaining: round(fuel) }
+  for (let i = current + 1; i < rows.length; i++) {
+    const previous = rows[i - 1]
+    const row = { ...rows[i] }
+    const distance = row.hopDistance
+    if (!Number.isFinite(distance) || distance <= 0) break
+    // EDSY's single-jump range and proportional fuel model. The booster adds
+    // flat uncharged range. A charge scales range and never raises the fuel cap.
+    const cap = Math.min(fuel, maxFuelPerJump)
+    const baseRange = Math.pow(cap / stock.fuelMultiplier, 1 / stock.fuelPower) * optimalMass / (evidence.dryMass + fuel) + (booster?.range ?? 0)
+    const estimate = multiplier => {
+      const required = cap * Math.pow(distance / (baseRange * multiplier), stock.fuelPower)
+      const reachable = cap > 0 && distance <= baseRange * multiplier && Number.isFinite(required)
+      return { reachable, fuelT: reachable ? round(required) : null, required }
+    }
+    const scenarios = { basic: 1.25, standard: 1.5, premium: 2 }
+    if (evidence.scoop && previous.starClass === 'N') scenarios.neutron = 4
+    row.boostScenarios = Object.fromEntries(Object.entries(scenarios).map(([kind, multiplier]) => {
+      const { reachable, fuelT } = estimate(multiplier)
+      return [kind, { reachable, fuelT }]
+    }))
+    rows[i] = row
+    const boost = i === current + 1 && evidence.boost
+    if (boost && ![1.25, 1.5, 2, 4].includes(boost.multiplier)) break
+    const jump = estimate(boost ? boost.multiplier : 1)
+    if (!jump.reachable) {
+      return { ...route, route: rows, fuelRunOutSystem: previous.system }
+    }
+    fuel = Math.max(0, fuel - jump.required)
+    if (row.isScoopable && evidence.scoop) fuel = evidence.fuelCapacity
+    row.fuelRequiredFromPrevious = jump.fuelT
+    row.fuelRemaining = round(fuel)
+    if (boost) row.witnessedBoost = boost
   }
+  return { ...route, route: rows }
 }

@@ -71,31 +71,37 @@ func searchPoint(t *testing.T, v any) map[string]any {
 func TestAuditSearchMissingCoordinates(t *testing.T) {
 	s, calls := searchServer(t, false, "9007199254740993")
 	ctx := context.Background()
-	if p := searchPoint(t, s.systemView(ctx, "Fixture Coordless", false)); p["coordinates"] != nil || calls.Load() != 0 {
+	if p := searchPoint(t, s.systemView("Fixture Coordless")); p["coordinates"] != nil || calls.Load() != 0 {
 		t.Fatalf("passive read resolved or requested: %v (%d calls)", p, calls.Load())
 	}
-	p := searchPoint(t, s.systemView(ctx, "Fixture Coordless", true))
+	p := searchPoint(t, lookupFixtureSystem(ctx, s, "Fixture Coordless"))
 	coords, _ := p["coordinates"].([]any)
 	if len(coords) != 3 || coords[0] != 3.0 || p["address"] != "9007199254740993" || p["coordinatesSource"] != "EDSM" {
 		t.Fatalf("missing coordinates not resolved for the witnessed identity: %v", p)
 	}
 
 	s, _ = searchServer(t, false, "123456")
-	if p := searchPoint(t, s.systemView(ctx, "Fixture Coordless", true)); p["coordinates"] != nil || p["address"] != "9007199254740993" {
+	if p := searchPoint(t, lookupFixtureSystem(ctx, s, "Fixture Coordless")); p["coordinates"] != nil || p["address"] != "9007199254740993" {
 		t.Fatalf("identity mismatch merged: %v", p)
 	}
 
 	s, calls = searchServer(t, true, "9007199254740993")
-	p = searchPoint(t, s.systemView(ctx, "Fixture Coordless", false))
+	p = searchPoint(t, s.systemView("Fixture Coordless"))
 	coords, _ = p["coordinates"].([]any)
 	if len(coords) != 3 || coords[0] != 7.0 || calls.Load() != 0 {
 		t.Fatalf("witnessed coordinates missing or a lookup was made: %v (%d calls)", p, calls.Load())
 	}
-	p = searchPoint(t, s.systemView(ctx, "Fixture Coordless", true))
+	p = searchPoint(t, lookupFixtureSystem(ctx, s, "Fixture Coordless"))
 	coords, _ = p["coordinates"].([]any)
 	if len(coords) != 3 || coords[0] != 7.0 || p["coordinatesSource"] == "EDSM" {
 		t.Fatalf("witnessed coordinates replaced: %v", p)
 	}
+}
+
+func lookupFixtureSystem(ctx context.Context, server *Server, name string) any {
+	point, _ := server.game.KnownSystem(name)
+	<-server.community.Schedule(ctx, "main", point.Name, point.Address, point.Coordinates == nil, nil).Done
+	return server.systemView(name)
 }
 
 type transportFunc func(*http.Request) (*http.Response, error)

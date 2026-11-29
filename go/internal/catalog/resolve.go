@@ -40,8 +40,9 @@ func ResolveModule(symbol, id string, engineered bool) Resolution {
 		}
 		r := Resolution{Status: StatusExactID, ID: id, Module: Module{Source: "bundled_edcd_fdevids", Name: e.Name, Rating: e.Rating, Class: copyPtr(e.Class)}}
 		if ids[0] == id {
-			r.Module = referenceCopy(modules[key])
+			r.Module = modules[key]
 		}
+		r.Module = withStock(id, r.Module)
 		return r
 	}
 	switch {
@@ -51,12 +52,12 @@ func ResolveModule(symbol, id string, engineered bool) Resolution {
 		}
 		return Resolution{Status: StatusUnknown}
 	case len(ids) == 1:
-		return Resolution{Status: StatusUniqueSymbol, ID: ids[0], Module: referenceCopy(modules[key])}
+		return Resolution{Status: StatusUniqueSymbol, ID: ids[0], Module: withStock(ids[0], modules[key])}
 	case !engineered:
 		// Every reviewed collision is a standard module plus pre-built
 		// variants, which are always engineered; an unengineered
 		// observation is therefore the standard module.
-		return Resolution{Status: StatusStandardUnengineered, ID: ids[0], Module: referenceCopy(modules[key])}
+		return Resolution{Status: StatusStandardUnengineered, ID: ids[0], Module: withStock(ids[0], modules[key])}
 	default:
 		return Resolution{Status: StatusAmbiguous, Candidates: candidateNames(symbol)}
 	}
@@ -74,6 +75,8 @@ func referenceCopy(m Module) Module {
 	m.Class = copyPtr(m.Class)
 	m.MassT = copyPtr(m.MassT)
 	m.PowerMW = copyPtr(m.PowerMW)
+	m.RefineryBins = copyPtr(m.RefineryBins)
+	m.LimpetLimit = copyPtr(m.LimpetLimit)
 	return m
 }
 

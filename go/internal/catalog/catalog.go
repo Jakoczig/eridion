@@ -15,13 +15,14 @@ import (
 	"unicode"
 )
 
-//go:embed *.csv modules.json collisions-reviewed.txt entitlement-review.csv
+//go:embed *.csv modules.json stock-stats.json collisions-reviewed.txt entitlement-review.csv
 var data embed.FS
 
 type Module struct {
 	Source, Name, Rating, Description string
 	Class                             *int
 	MassT, PowerMW                    *float64
+	RefineryBins, LimpetLimit         *int
 }
 
 var once sync.Once
@@ -29,6 +30,14 @@ var once sync.Once
 // modules holds reference data for symbols that identify exactly one module
 // (and, for a shared symbol, its standard module; see ResolveModule).
 var modules map[string]Module
+var stockByID map[string]stockStats
+
+type stockStats struct {
+	Symbol                    string
+	Mass, Power               *float64
+	RefineryBins, LimpetLimit *int
+}
+
 var labels map[string]string
 
 // Entry is one outfitting row, keyed first by its exact numeric ID (Task 16).
@@ -83,16 +92,14 @@ func initData() {
 	for key, ids := range candidates {
 		sort.Slice(ids, func(i, j int) bool { return numericLess(ids[i], ids[j]) })
 		e := entries[ids[0]]
-		modules[key] = Module{Source: "bundled_edcd_coriolis_reference", Name: e.Name, Rating: e.Rating, Class: e.Class}
+		modules[key] = Module{Source: "bundled_edcd_fdevids", Name: e.Name, Rating: e.Rating, Class: e.Class}
 		if len(ids) == 1 {
 			labels[strings.ToLower(e.Symbol)] = e.Name
 		}
 	}
 	b, _ := data.ReadFile("modules.json")
 	var rows []struct {
-		Symbol, Name, Rating, Description string
-		Class                             *int
-		Mass, Power                       *float64
+		Symbol, Name, Description string
 	}
 	if json.Unmarshal(b, &rows) != nil {
 		return
@@ -100,19 +107,27 @@ func initData() {
 	for _, r := range rows {
 		key := moduleKey(r.Symbol)
 		v := modules[key]
-		v.Source = "bundled_edcd_coriolis_reference"
 		if v.Name == "" && r.Name != "" {
 			v.Name = r.Name
+			v.Source = "legacy_display_label"
 		}
-		if r.Class != nil {
-			v.Class = r.Class
-		}
-		v.Rating = r.Rating
-		v.MassT = r.Mass
-		v.PowerMW = r.Power
 		v.Description = r.Description
 		modules[key] = v
 	}
+	var pinned struct{ Modules map[string]stockStats }
+	b, _ = data.ReadFile("stock-stats.json")
+	if json.Unmarshal(b, &pinned) == nil {
+		stockByID = pinned.Modules
+	}
+}
+
+func withStock(id string, m Module) Module {
+	if stats, ok := stockByID[id]; ok && stats.Symbol == strings.ToLower(entries[id].Symbol) {
+		m.Source = "pinned_edcd_coriolis_stock"
+		m.MassT, m.PowerMW = stats.Mass, stats.Power
+		m.RefineryBins, m.LimpetLimit = stats.RefineryBins, stats.LimpetLimit
+	}
+	return referenceCopy(m)
 }
 func copyPtr[T any](p *T) *T {
 	if p == nil {
@@ -135,9 +150,9 @@ func ModuleBySymbol(symbol string) (Module, bool) {
 		m = Module{Name: "Fighter Hangar Mk II", Source: "symbol_display_name_only", Description: "Display name only; class, rating and performance not verified."}
 		ok = true
 	}
-	m.Class = copyPtr(m.Class)
-	m.MassT = copyPtr(m.MassT)
-	m.PowerMW = copyPtr(m.PowerMW)
+	if ids := candidates[moduleKey(symbol)]; len(ids) == 1 {
+		m = withStock(ids[0], m)
+	}
 	return m, ok
 }
 func Label(symbol string) string {

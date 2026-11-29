@@ -1,0 +1,139 @@
+// These edits keep the pinned pages and their existing layout and classes.
+function replace (source, from, to) {
+  if (source.split(from).length !== 2) throw Error('Pinned gameplay template changed: ' + from)
+  return source.replace(from, () => to)
+}
+
+function routePage (source) {
+  source = replace(source, 'const currentSystemRef = useRef(null)', 'const currentSystemRef = useRef(null)\n  const routeRead = useRef(0)')
+  source = replace(source, 'const fetchRoute = async () => {', 'const fetchRoute = async ({ cacheOnly = false, selectedAddress } = {}) => {\n    const read = ++routeRead.current')
+  source = replace(source, "const result = await sendEvent('getExplorationRoute', {", "const result = await sendEvent('getExplorationRoute', {\n      cacheOnly,\n      selectedAddress,")
+  source = replace(source, '    return result\n', '    return read === routeRead.current ? result : undefined\n')
+  source = replace(source, "['Location', 'FSDJump', 'NavRoute', 'NavRouteClear']", "['Location', 'FSDJump', 'NavRoute', 'NavRouteClear', 'JetConeBoost', 'Synthesis', 'Loadout']")
+  source = replace(source, "if (event.name === 'preferences') {", "if (['preferences', 'g4aRouteChanged', 'g4aSurveyChanged', 'g4cRouteEnriched'].includes(event.name)) {")
+  source = replace(source, "  // Refresh when exploration preferences change\n  useEffect(() => eventListener('syncMessage', async (event) => {\n    if (['preferences', 'g4aRouteChanged', 'g4aSurveyChanged', 'g4cRouteEnriched'].includes(event.name)) {\n      const data = await fetchRoute()", "  useEffect(() => eventListener('syncMessage', async (event) => {\n    if (['preferences', 'g4aRouteChanged', 'g4aSurveyChanged', 'g4cRouteEnriched'].includes(event.name)) {\n      const data = await fetchRoute({ cacheOnly: event.name !== 'g4aRouteChanged' })")
+  source = replace(source, '  const route = explorationRoute?.route', `  useEffect(() => eventListener('goCommunityChanged', async () => {
+    const data = await fetchRoute({ cacheOnly: true })
+    if (data) setExplorationRoute(data)
+  }), [])
+
+  const route = explorationRoute?.route`)
+  source = replace(source, 'Refuel before leaving <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> or this route will strand the ship.', 'The next jump from <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> exceeds the estimated range.')
+  source = replace(source, '                              Refuel here', '                              Estimated range exceeded')
+  source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {explorationRoute.communityEnabled && !isPast &&
+                            <button type='button' className='button' onClick={async () => {
+                              const data = await fetchRoute({ selectedAddress: entry.address })
+                              if (data) setExplorationRoute(data)
+                            }}>Look up</button>}
+                          {entry.fuelRunsOutHere &&`)
+  const start = source.indexOf('                          {(() => {\n                            const hasBody')
+  const end = source.indexOf('\n                        </td>', start)
+  if (start < 0 || end < 0) throw Error('Pinned route values changed')
+  source = source.slice(0, start) + `                          {entry.bodyValue > 0 && <div>Cartographic estimate {entry.bodyValue.toLocaleString()} Cr</div>}
+                          {entry.bioValue > 0 && <div title={entry.bioValueCoverage}>
+                            Biology base estimate {entry.bioValue.toLocaleString()} Cr
+                            {entry.bioValueExtracted > 0 && <div>Analysed base {entry.bioValueExtracted.toLocaleString()} Cr</div>}
+                          </div>}
+                          {entry.bioSalesLinked > 0 && <div>{entry.bioSalesLinked} samples linked to sale receipts</div>}
+                          {!entry.bodyValue && !entry.bioValue && !entry.bioSalesLinked && <span className='text-muted'>—</span>}` + source.slice(end)
+  const distanceCell = '                                {entry.distance != null ? `$' + "{entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 })} Ly` : '—'}"
+  return replace(source, distanceCell, `                                {entry.distance != null ? entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' Ly' : '—'}
+                                {entry.fuelRequiredFromPrevious != null && <div>Est. jump fuel {entry.fuelRequiredFromPrevious} t</div>}
+                                {entry.witnessedBoost && <div>Journal boost ×{entry.witnessedBoost.multiplier}</div>}
+                                {entry.boostScenarios && <details>
+                                  <summary>Hypothetical boosts</summary>
+                                  {Object.entries(entry.boostScenarios).map(([kind, scenario]) =>
+                                    <div key={kind}>{kind === 'neutron' ? 'Neutron' : kind + ' injection'} · {scenario.reachable ? scenario.fuelT + ' t' : 'out of range'}</div>)}
+                                </details>}`)
+}
+
+function orbitalPage (source, map) {
+  source = source.replaceAll('{ useCache: false })', '{ useCache: true })')
+    .replaceAll('?.name, useCache: false })\n      // Update system object', '?.name, useCache: true })\n      // Update system object')
+  const current = map ? 'systemRef.current' : 'system'
+  const object = map ? 'systemObjectRef.current' : 'systemObject'
+  return replace(source, "  useEffect(() => eventListener('newLogEntry'", `  useEffect(() => {
+    let mounted = true
+    const refreshCommunity = async (changed) => {
+      const selected = ${current}?.name
+      if (!selected || (changed?.name && selected.toLowerCase() !== changed.name.toLowerCase())) return
+      try {
+        const data = await sendEvent('getSystem', { name: selected, useCache: true })
+        if (mounted && selected === ${current}?.name && data) {
+          setSystem(data)
+          const chosen = ${object}?.name
+          if (chosen) setSystemObject(data.objectsInSystem?.find(entry => entry.name === chosen) ?? null)
+        }
+      } catch {}
+    }
+    const offUpdate = eventListener('g4cSystemChanged', refreshCommunity)
+    const offConsent = eventListener('goCommunityChanged', refreshCommunity)
+    return () => { mounted = false; offUpdate(); offConsent() }
+  }, ${map ? '[]' : '[system?.name, systemObject?.name]'})
+
+  useEffect(() => eventListener('newLogEntry'`)
+}
+
+function miningDashboard (source) {
+  source = replace(source, 'const pipsOk = !weaponPips || weaponPips.isFull', 'const pipsOk = weaponPips?.isFull')
+  source = replace(source, 'const halfPips = weaponPips?.halfPips ?? 8', 'const halfPips = weaponPips?.halfPips')
+  source = replace(source, '{halfPips % 2 === 0 ? halfPips / 2 : (halfPips / 2).toFixed(1)} / 4', "{halfPips == null ? '—' : halfPips / 2} / 4")
+  source = replace(source, 'MiningSessionCard ({ session, refined, limpets, estimatedProfit, className })', 'MiningSessionCard ({ session, refined, limpets, marketEstimate, saleReceipts, className })')
+  const start = source.indexOf('  const profitDisplay =')
+  const end = source.indexOf('  return (', start)
+  if (start < 0 || end < 0) throw Error('Pinned mining estimate changed')
+  source = source.slice(0, start) + source.slice(end)
+  source = replace(source, 'Est. Profit', 'Est. refined output value')
+  source = replace(source, '{profitDisplay ?? <span style={{ opacity: 0.3 }}>—</span>}', `{marketEstimate
+            ? <span title={marketEstimate.source + ' · ' + marketEstimate.station + ' · ' + marketEstimate.observedAt}>{marketEstimate.credits.toLocaleString()} CR</span>
+            : <span style={{ opacity: 0.3 }}>—</span>}`)
+  const receiptRow = `      {saleReceipts?.length > 0 && <div className='mining-panel__stat-row'>
+        <span className='mining-panel__stat-label'>Latest attributed sale</span>
+        <span className='mining-panel__stat-value'>{BigInt(saleReceipts[0]).toLocaleString()} CR</span>
+      </div>}
+`
+  source = replace(source, '  </div>\n  )\n}\n\nfunction MiningRefinedCard', receiptRow + '    </div>\n  )\n}\n\nfunction MiningRefinedCard')
+  source = replace(source, 'MiningRefinedCard ({ refined, className })', 'MiningRefinedCard ({ refined, miningSlots, className })')
+  source = replace(source, "<div className='mining-panel__section-title'>Refined</div>", `<div className='mining-panel__section-title'>Refined</div>
+      {miningSlots?.map(slot => <div className='mining-panel__stat-row' key={slot.slot}>
+        <span className='mining-panel__stat-label' title={slot.slot}>{slot.kind}</span>
+        <span className='mining-panel__stat-value'>
+          {slot.bins != null ? slot.bins + ' bins' : slot.limpetLimit != null ? slot.limpetLimit + ' limit' : '—'}
+          {slot.on === false ? ' · off' : ''}
+        </span>
+      </div>)}`)
+  source = replace(source, 'result={activeProspectors?.[0] ?? null}', 'result={recentProspect ?? null}')
+  source = replace(source, 'cargo, limpets, activeProspectors, session', 'cargo, limpets, recentProspect, session')
+  source = replace(source, 'weaponPips, estimatedProfit } = miningStatus', 'weaponPips, marketEstimate, saleReceipts, miningSlots } = miningStatus')
+  source = replace(source, 'estimatedProfit={estimatedProfit}', 'marketEstimate={marketEstimate}\n              saleReceipts={saleReceipts}')
+  return replace(source, '<MiningRefinedCard\n              refined={refined}', '<MiningRefinedCard\n              refined={refined}\n              miningSlots={miningSlots}')
+}
+
+function miningStatusPage (source) {
+  return replace(source, `  useEffect(() => eventListener('miningStateChange', (status) => {
+    setMiningStatus(status)
+  }), [])`, `  useEffect(() => {
+    if (!connected) return
+    let current = true
+    let read = 0
+    const refresh = async () => {
+      if (document.hidden) return
+      const requested = ++read
+      try {
+        const status = await sendEvent('getMiningStatus')
+        if (current && requested === read) setMiningStatus(status)
+      } catch {}
+    }
+    const unsubscribe = eventListener('miningStateChange', refresh)
+    const timer = window.setInterval(refresh, 15000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      current = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      unsubscribe()
+    }
+  }, [connected])`)
+}
+
+module.exports = { routePage, orbitalPage, miningDashboard, miningStatusPage }

@@ -239,3 +239,82 @@ func TestAuditSearchResolveBindsIdentity(t *testing.T) {
 		t.Fatal("mismatched identity remembered by name", named)
 	}
 }
+
+func TestGameplaySchedulerSharesAFlightAndSkipsObsoleteWork(t *testing.T) {
+	var requests atomic.Int32
+	started, release := make(chan struct{}), make(chan struct{})
+	manager := New("", &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		requests.Add(1)
+		switch r.URL.Path {
+		case "/api-system-v1/bodies":
+			close(started)
+			<-release
+		case "/api-system-v1/stations":
+		default:
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"name":"Fixture","id64":101,"bodyCount":1,"bodies":[],"stations":[]}`))}, nil
+	})})
+	defer manager.Close()
+	if err := manager.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	first := manager.Schedule(ctx, "main", "Fixture", "101", false, nil)
+	<-started
+	second := manager.Schedule(ctx, "paired", "Fixture", "101", false, nil)
+	stale := manager.Schedule(ctx, "paired", "Other", "102", false, func() bool { return false })
+	<-stale.Done
+	close(release)
+	<-first.Done
+	<-second.Done
+	if n, ok := manager.CachedBodyCount("Fixture", "101"); !ok || n != 1 || requests.Load() != 2 {
+		t.Fatalf("cache did not share a single lookup: count=%d ok=%v requests=%d", n, ok, requests.Load())
+	}
+}
+
+func TestGameplaySchedulerGivesEachDisplayItsQueuedTurn(t *testing.T) {
+	firstBody, release := make(chan struct{}), make(chan struct{})
+	bodyReads := make(chan string, 3)
+	addr := map[string]string{"First": "101", "Obsolete": "102", "Second": "103", "Latest": "104"}
+	manager := New("", &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		name := r.URL.Query().Get("systemName")
+		if r.URL.Path == "/api-system-v1/bodies" {
+			bodyReads <- name
+			if name == "First" {
+				close(firstBody)
+				<-release
+			}
+		}
+		data := fmt.Sprintf(`{"name":%q,"id64":%s,"bodyCount":1,"bodies":[],"stations":[]}`, name, addr[name])
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(data))}, nil
+	})})
+	defer manager.Close()
+	manager.cooldown = 20 * time.Millisecond
+	if err := manager.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	manager.Schedule(ctx, "main", "First", addr["First"], false, nil)
+	<-firstBody
+	manager.Schedule(ctx, "paired", "Second", addr["Second"], false, nil)
+	manager.Schedule(ctx, "main", "Obsolete", addr["Obsolete"], false, nil)
+	latest := manager.Schedule(ctx, "main", "Latest", addr["Latest"], false, nil)
+	close(release)
+	select {
+	case <-latest.Done:
+	case <-ctx.Done():
+		t.Fatal("lookups did not complete")
+	}
+	for _, want := range []string{"First", "Second", "Latest"} {
+		select {
+		case got := <-bodyReads:
+			if got != want {
+				t.Fatalf("request order got %q, want %q", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatalf("missing request %q", want)
+		}
+	}
+}

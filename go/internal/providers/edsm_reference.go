@@ -153,6 +153,7 @@ func (m *Manager) normalizeEDSMReference(ctx context.Context, kind, query string
 			return nil, errors.New("Station response exceeds limit")
 		}
 		stationBatch := []history.StationReference{}
+		marketDates := map[string]string{}
 		for _, item := range items {
 			r, _ := item.(map[string]any)
 			market := numberText(r["marketId"])
@@ -182,10 +183,17 @@ func (m *Manager) normalizeEDSMReference(ctx context.Context, kind, query string
 			}
 			dates, _ := r["updateTime"].(map[string]any)
 			v.Observed = text(dates["information"])
+			if at, err := time.Parse("2006-01-02 15:04:05", text(dates["market"])); err == nil && !at.After(now) {
+				marketDates[market] = at.UTC().Format(time.RFC3339)
+			}
 			stationBatch = append(stationBatch, v)
 			add(name, market+" · "+v.Type+" · observed "+v.Observed)
 		}
 		if err = m.history.SaveStations(stationBatch); err != nil {
+			return nil, err
+		}
+		marketData, _ := json.Marshal(marketDates)
+		if err = m.history.SaveReference(ctx, "edsm-market-time", origin.Address, marketData, now, now.Add(time.Hour)); err != nil {
 			return nil, err
 		}
 		return snapshot, nil
@@ -205,9 +213,19 @@ func (m *Manager) normalizeEDSMReference(ctx context.Context, kind, query string
 	if !ok || len(items) > 2048 {
 		return nil, errors.New("Station inventory exceeds limit")
 	}
-	if kind == "market" && len(commander) > 0 {
-		if err := m.history.SaveExternalMarket(commander[0], station, data, fetched, expires); err != nil {
+	if kind == "market" && len(commander) > 0 && commander[0] != "" {
+		raw, err := m.history.CachedReference("edsm-market-time", station.SystemAddress, now)
+		if err != nil {
 			return nil, err
+		}
+		var dates map[string]string
+		if json.Unmarshal(raw, &dates) == nil {
+			at, err := time.Parse(time.RFC3339, dates[station.MarketID])
+			if err == nil && !at.After(now) && now.Before(at.Add(time.Hour)) {
+				if err := m.history.SaveExternalMarket(commander[0], station, data, at, now); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 	for i, item := range items {

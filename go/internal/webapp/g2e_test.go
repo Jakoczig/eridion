@@ -53,7 +53,7 @@ func TestG2EWorkspaceOptInAndViewerAllowlist(t *testing.T) {
 	}
 }
 
-func g2eFixture(t *testing.T) (*Server, *http.Client, *http.Client, string, string) {
+func g2eFixture(t *testing.T, clients ...*http.Client) (*Server, *http.Client, *http.Client, string, string) {
 	dir := t.TempDir()
 	for _, pair := range [][2]string{{"replay.jsonl", "Journal.20260101.01.log"}, {"NavRoute.json", "NavRoute.json"}, {"Status.json", "Status.json"}, {"Cargo.json", "Cargo.json"}} {
 		raw, err := os.ReadFile(filepath.Join("../../../tests/testdata/g2e", pair[0]))
@@ -64,7 +64,11 @@ func g2eFixture(t *testing.T) (*Server, *http.Client, *http.Client, string, stri
 			t.Fatal(err)
 		}
 	}
-	s, o, v, u, d := startGameFixture(t, dir, true, "Fixture Alpha", true, true, true)
+	var client *http.Client
+	if len(clients) != 0 {
+		client = clients[0]
+	}
+	s, o, v, u, d := startGameFixtureWithOptions(t, dir, true, "Fixture Alpha", client, true, true, true)
 	deadline := time.Now().Add(fixtureReadyTimeout)
 	replay, err := os.ReadFile(filepath.Join(dir, "Journal.20260101.01.log"))
 	if err != nil {

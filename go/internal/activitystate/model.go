@@ -96,20 +96,23 @@ type RefinedEvent struct {
 	LocalizedName string `json:"localizedName"`
 }
 type MiningView struct {
-	Evidence        string         `json:"evidence"`
-	System          string         `json:"system"`
-	StartedAt       string         `json:"startedAt"`
-	LastEventAt     string         `json:"lastEventAt"`
-	ElapsedSeconds  float64        `json:"elapsedSeconds"`
-	Prospected      uint64         `json:"prospected"`
-	Cracked         uint64         `json:"cracked"`
-	LimpetsLaunched uint64         `json:"limpetsLaunched"`
-	Truncated       bool           `json:"truncated"`
-	Prospects       []ProspectView `json:"prospects"`
-	Refined         []RefinedView  `json:"refined"`
-	RecentRefined   []RefinedEvent `json:"recentRefined"`
+	Evidence          string         `json:"evidence"`
+	System            string         `json:"system"`
+	StartedAt         string         `json:"startedAt"`
+	LastEventAt       string         `json:"lastEventAt"`
+	ElapsedSeconds    float64        `json:"elapsedSeconds"`
+	Prospected        uint64         `json:"prospected"`
+	Cracked           uint64         `json:"cracked"`
+	LimpetsLaunched   uint64         `json:"limpetsLaunched"`
+	Truncated         bool           `json:"truncated"`
+	RefinedIncomplete bool           `json:"refinedIncomplete"`
+	Prospects         []ProspectView `json:"prospects"`
+	Refined           []RefinedView  `json:"refined"`
+	RecentRefined     []RefinedEvent `json:"recentRefined"`
 }
 type state struct {
+	inMiningRing    bool
+	miningAddress   string
 	v               View
 	verified        bool
 	file, path, fid string
@@ -286,7 +289,6 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 		s.v.Evidence = "journal_last_known"
 		s.v.Commander.Evidence = "journal_last_known"
 		s.v.Commander.Session = SessionView{StartedAt: stamp(e.Timestamp), LastEventAt: stamp(e.Timestamp), GameState: "loaded"}
-		s.v.Mining.StartedAt = stamp(e.Timestamp)
 		return
 	}
 	if !s.verified || m.active != key {
@@ -327,12 +329,18 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 		}
 	}
 	switch e.Type {
-	case "Location", "FSDJump", "StartJump":
-		s.v.Mining.Prospects = []ProspectView{}
-		s.v.Mining.System = ""
-		if e.Type != "StartJump" {
-			s.v.Mining.System = clean(data["StarSystem"])
+	case "Location", "FSDJump", "CarrierJump":
+		if e.Type != "Location" || e.SystemAddress != s.miningAddress {
+			s.v.Mining = empty("unknown").Mining
+			s.inMiningRing = false
 		}
+		s.miningAddress = e.SystemAddress
+		s.v.Mining.System = clean(data["StarSystem"])
+	case "StartJump", "SupercruiseEntry":
+		s.v.Mining.Prospects = []ProspectView{}
+		s.inMiningRing = false
+	case "SupercruiseExit":
+		s.inMiningRing = clean(data["BodyType"]) == "PlanetaryRing"
 	case "ProspectedAsteroid", "MiningRefined", "AsteroidCracked", "LaunchDrone":
 		if e.Timestamp.IsZero() {
 			s.v.Mining.Evidence = "partial"
@@ -569,9 +577,29 @@ func (s *state) mission(e journal.Event, d map[string]any) {
 	}
 	s.publishMissions()
 }
+func miningCommodity(value any) string {
+	return strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(clean(value)), "$"), "_name;")
+}
+
 func (s *state) mining(e journal.Event, d map[string]any) {
 	v := &s.v.Mining
-	v.Evidence = "journal_last_known"
+	if e.Type == "LaunchDrone" {
+		switch clean(d["Type"]) {
+		case "Prospector":
+		case "Collection":
+			if !s.inMiningRing {
+				return
+			}
+		default:
+			return
+		}
+	}
+	if v.StartedAt == "" {
+		v.StartedAt = stamp(e.Timestamp)
+	}
+	if v.Evidence != "partial" {
+		v.Evidence = "journal_last_known"
+	}
 	v.LastEventAt = stamp(e.Timestamp)
 	if v.StartedAt != "" {
 		start, err := time.Parse(time.RFC3339Nano, v.StartedAt)
@@ -582,7 +610,7 @@ func (s *state) mining(e journal.Event, d map[string]any) {
 	switch e.Type {
 	case "ProspectedAsteroid":
 		bump(&v.Prospected, 1)
-		p := ProspectView{At: stamp(e.Timestamp), Content: clean(d["Content"]), ContentLocalized: clean(d["Content_Localised"]), Remaining: num(d["Remaining"], 0, 100), Core: clean(d["MotherlodeMaterial"]), Materials: []MaterialView{}}
+		p := ProspectView{At: stamp(e.Timestamp), Content: clean(d["Content"]), ContentLocalized: clean(d["Content_Localised"]), Remaining: num(d["Remaining"], 0, 100), Core: miningCommodity(d["MotherlodeMaterial"]), Materials: []MaterialView{}}
 		if arr, ok := d["Materials"].([]any); ok {
 			for i, raw := range arr {
 				if i >= 64 {
@@ -594,7 +622,7 @@ func (s *state) mining(e journal.Event, d map[string]any) {
 					v.Evidence = "partial"
 					continue
 				}
-				n := clean(obj["Name"])
+				n := miningCommodity(obj["Name"])
 				if n == "" {
 					v.Evidence = "partial"
 					continue
@@ -610,8 +638,9 @@ func (s *state) mining(e journal.Event, d map[string]any) {
 			v.Truncated = true
 		}
 	case "MiningRefined":
-		name := clean(d["Type"])
+		name := miningCommodity(d["Type"])
 		if name == "" {
+			v.RefinedIncomplete = true
 			v.Evidence = "partial"
 			return
 		}
@@ -622,6 +651,7 @@ func (s *state) mining(e journal.Event, d map[string]any) {
 		}
 		if i == len(v.Refined) {
 			if i >= 64 {
+				v.RefinedIncomplete = true
 				v.Truncated = true
 				return
 			}

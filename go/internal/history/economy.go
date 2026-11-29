@@ -92,9 +92,9 @@ func validateStationSnapshot(tx *sql.Tx, fid string, event int64, kind string, r
 
 // Existing EDSM reference client supplies verified fixed-host, read-consented
 // responses. This persists the selected station only, never initiates a request.
-func (s *Store) SaveExternalMarket(fid string, station StationReference, data map[string]any, fetched, expires string) error {
-	if fid == "" {
-		return errors.New("Commander context required")
+func (s *Store) SaveExternalMarket(fid string, station StationReference, data map[string]any, observed, fetched time.Time) error {
+	if fid == "" || observed.After(fetched) || !fetched.Before(observed.Add(time.Hour)) {
+		return errors.New("Verified commander and fresh market observation required")
 	}
 	items, ok := data["commodities"].([]any)
 	if !ok || len(items) > 2048 {
@@ -103,13 +103,11 @@ func (s *Store) SaveExternalMarket(fid string, station StationReference, data ma
 	out := []any{}
 	for _, item := range items {
 		x, _ := item.(map[string]any)
-		out = append(out, map[string]any{"Name": x["name"], "BuyPrice": x["buyPrice"], "SellPrice": x["sellPrice"], "Demand": x["demand"], "Stock": x["stock"]})
+		out = append(out, map[string]any{"Name": x["id"], "BuyPrice": x["buyPrice"], "SellPrice": x["sellPrice"], "Demand": x["demand"], "Stock": x["stock"]})
 	}
-	// Provider observation time remains distinct; fetch time is not proof of age.
-	if station.Observed == "" {
-		return nil
-	}
-	raw, _ := json.Marshal(map[string]any{"MarketID": station.MarketID, "StarSystem": station.SystemName, "StationName": station.Name, "timestamp": station.Observed, "Items": out})
+	// The station list's market timestamp is independent of station metadata
+	// and of when this commodity payload was fetched.
+	raw, _ := json.Marshal(map[string]any{"MarketID": station.MarketID, "StarSystem": station.SystemName, "StationName": station.Name, "timestamp": observed.UTC().Format(time.RFC3339), "Items": out})
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, e := s.writer.Begin()
@@ -117,7 +115,7 @@ func (s *Store) SaveExternalMarket(fid string, station StationReference, data ma
 		return e
 	}
 	defer tx.Rollback()
-	if e = saveMarket(tx, fid, 0, "Market", raw, "edsm-reference", fetched, expires); e != nil {
+	if e = saveMarket(tx, fid, 0, "Market", raw, "edsm-reference-market", fetched.UTC().Format(time.RFC3339), observed.Add(time.Hour).UTC().Format(time.RFC3339)); e != nil {
 		return e
 	}
 	return tx.Commit()

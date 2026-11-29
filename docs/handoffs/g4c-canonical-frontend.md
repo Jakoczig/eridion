@@ -8,9 +8,13 @@ Install the pinned dependencies with `npm ci`. Build the canonical assets with `
 
 Video is an approved removal. Music and Galnet remain in the canonical frontend.
 
-## Work in progress
+## Gameplay correctness
 
-Live Cargo and Ship Locker changes use narrow invalidation messages and the existing trusted projections. The orbital view combines fresh identity-matched EDSM cache entries with journal bodies, with journal observations winning. The route reads cached body counts using verified hop addresses. These are passive reads of the existing consented cache. Route-wide biological valuation, mining slot attribution, broader catalogue corrections, and performance attribution remain open.
+- Main and authenticated paired displays use the same Go provider paths. The EDSM queue keeps one waiting selection per authenticated display, shares matching work and results, and uses the existing persisted EDSM read budget. Work loses eligibility when its consent, grant, commander, origin or route scope changes. Spansh Powerplay and Frontier goals share identical in-flight requests through the existing provider manager. Provider controls remain in the launcher.
+- The original Exploration Route prioritizes an explicit selection or the next two verified stops. Journal body counts win over fresh EDSM community counts. Biology figures are base subtotals for witnessed species, with analysed data identified separately. Confirmed links to sale receipts are counted independently and the receipt retains its payout. Predictions stay on the BioScan screen and unobserved systems have no biological value estimate.
+- Conventional and ordinary SCO fits use separate pinned attributes. Main fuel supplies hyperspace and reservoir fuel contributes to mass. A journal charge applies to the next hyperspace jump only. The route labels optional neutron and injection scenarios separately. It assumes an enabled scoop fills the tank at later scoopable stops. Incomplete engineering, conflicting charge evidence and unsupported fits keep their corresponding results unknown.
+- The original mining display shows the recent witnessed prospect, fitted refinery and controller slots, verified stock capacities, refined output and rate, and attributed journal sale receipts. Actual controller assignment, live bin contents and active limpet occupancy are unknown where the journal omits those fields. The market estimate covers witnessed output at a single independently identified current-system station with enough demand and market observations less than one hour old. It uses the enabled EDSM reference cache and carries station, source and observation time.
+- The stock-statistics audit and regeneration commands are in the [catalogue provenance](../../go/internal/catalog/PROVENANCE.md). The [acceptance checklist](../testing/g4c-gameplay-acceptance.md) tracks physical checks separately. Windows retirement remains a manual maintainer task.
 
 ## Journal latency sample
 
@@ -18,7 +22,7 @@ On Windows x64, a synthetic journal-reader benchmark measured ten arrivals per c
 
 Run the benchmark with `go -C go test ./internal/journal -run '^$' -bench '^BenchmarkArrivalDispatch$' -benchtime=10x`. The existing reader remains the only ingestion path. Native notifications from pinned fsnotify v1.10.1 wake it early. [fsnotify v1.10.1](https://github.com/fsnotify/fsnotify/releases/tag/v1.10.1)
 
-The original inspector accepts witnessed stellar mass, orbital properties and atmosphere. Unknown stellar mass and atmosphere retain explicit unknown states. Mining fill and refined output rates are available when the corresponding observations are present. Market valuation and slot attribution remain open.
+The original inspector accepts witnessed stellar mass, orbital properties and atmosphere. Unknown stellar mass and atmosphere retain explicit unknown states. Mining fill and refined output rates are available when the corresponding observations are present.
 
 The original BioScan list reads exact species and variant IDs, and observed organisms use the pinned BioScan catalogue base value. Predictions stay separate and suppress exact species duplicates. No discovery bonus is inferred from an observation, and the displayed base estimate does not alter the recorded sale receipts.
 
@@ -35,26 +39,3 @@ Four disposable original-dashboard sessions reached the fitted FSD before sampli
 | Dashboard browser | 251.5 (245-253) | 12.2% (11.4-15%) |
 
 Journal append through browser readiness measured 92 ms median (91-97 ms) with closed handles. The harness samples browser readiness at 75 ms intervals. The reader-only test above separates that delay from native notification. The short idle sample had no configured provider traffic. It cannot establish the cost of an enabled provider workload or a physical paired display.
-
-## Gameplay acceptance
-
-- Verify fresh Cargo and Ship Locker changes on the main and paired displays.
-- Select a journal body and a cached station in the original orbital inspector. Confirm unknown fields remain unknown.
-- Complete a BioScan sample cycle and check the relative radar, distance and disappearance after analysis or departure.
-- Check a known engineered module and ordinary route against the game. Verify that unsupported neutron or injection projections remain unknown.
-- Check mining fill and refinery rates against a known session.
-## Linux development follow-up
-
-The original route now shows catalogue base estimates for observed biological species from the active commander's retained route surveys. System identity uses exact addresses and matching names. The analysed subtotal excludes incomplete samples. Unobserved stops and unsupported species make no estimate, and neither estimate is a sale receipt. An explicit owner lookup of an unvisited verified route stop can populate the existing consented EDSM cache. Cache-only requests and paired viewers cause no provider traffic. Fixture tests checked consent, exact identity, cache sharing and commander isolation.
-
-The devbox catalogue validation passed the upstream lock, numeric identity, inventory review, BioScan and ship-state checks. The public upstream check matched the pinned FDevIDs, EDDN, BioScan and ExploData revisions. The inherited Coriolis stock statistics have no upstream revision and could not be verified against upstream.
-
-A synthetic Linux benchmark over ten arrivals per case measured median append-to-dispatch latency of 346.9 ms with 500 ms polling, 25.85 ms with native notifications and an open writer, and 26.36 ms with notifications and a closing writer. These are reader timings on the devbox. Browser paint and physical game writes remain separate measurements.
-
-Whole-route background EDSM prefetch, complete biological valuation for unobserved stops, verified neutron/injection fuel projections, mining slot and market attribution, and physical gameplay verification remain open.
-
-## Stock fuel reference
-
-The canonical route build reads the generated `scripts/build/g4c-fsd-stock.json`. Regenerate it with `node scripts/build/generate-fsd-reference.cjs /path/to/coriolis-data`; the generator reads two files at the exact EDCD revision recorded in its source. It extracts 30 conventional drives and five Guardian boosters. All 35 IDs match the pinned FDevIDs catalogue, the test checks finite positive numerical fields, and variants without an exact upstream ID remain out of coverage. The reference models stock equipment and does not validate neutron, injection, SCO or pre-engineered fuel projections. Coriolis attributes the underlying game data to Frontier. [Pinned source](https://github.com/EDCD/coriolis-data/tree/0db9234b5b9ce8c939ea84133d7ce336eea88e27) · [Upstream terms](https://github.com/EDCD/coriolis-data/blob/0db9234b5b9ce8c939ea84133d7ce336eea88e27/LICENSE.md)
-
-Paired displays remain passive for EDSM refresh. A future explicit lookup would need fair request budgeting across owner and paired devices while retaining verified route identity, active commander checks, revocation and owner read consent. The shared provider cooldown alone still allows a paired device to monopolize that budget.

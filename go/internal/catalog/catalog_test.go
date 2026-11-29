@@ -4,7 +4,7 @@ import "testing"
 
 func TestBundledReference(t *testing.T) {
 	m, ok := ModuleBySymbol("int_powerplant_size2_class1")
-	if !ok || m.Name != "Power Plant" || m.Class == nil || *m.Class != 2 || m.Source != "bundled_edcd_coriolis_reference" {
+	if !ok || m.Name != "Power Plant" || m.Class == nil || *m.Class != 2 || m.Source != "pinned_edcd_coriolis_stock" {
 		t.Fatalf("missing reference: %+v", m)
 	}
 	if Label("iron") != "Iron" {
@@ -43,5 +43,16 @@ func TestShipLabelsReuseBundledFDevIDsWithoutPerformanceAliases(t *testing.T) {
 	}
 	if _, ok := ModuleBySymbol("unverified_new_module_variant"); ok {
 		t.Fatal("unknown module assigned reference statistics")
+	}
+}
+
+func TestPinnedStockStatisticsUseExactVariant(t *testing.T) {
+	sco := ResolveModule("int_hyperdrive_overcharge_size5_class5", "129030592", false)
+	if sco.Status != StatusExactID || sco.Module.Source != "pinned_edcd_coriolis_stock" || sco.Module.MassT == nil || *sco.Module.MassT != 20 {
+		t.Fatalf("missing exact stock SCO data: %+v", sco)
+	}
+	refinery := ResolveModule("int_refinery_size4_class5", "", false)
+	if refinery.Module.RefineryBins == nil || *refinery.Module.RefineryBins != 10 {
+		t.Fatalf("missing refinery capacity: %+v", refinery)
 	}
 }
