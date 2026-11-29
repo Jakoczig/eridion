@@ -1,0 +1,19 @@
+.page { width: 100%; min-width: 0; padding-bottom: 2rem; overflow-wrap: anywhere; }
+.page h2 { margin-bottom: .75rem; }
+.page h3 { margin-block: .6rem; }
+.card { padding: .75rem 1rem; margin-block: .85rem; border-left: 1px solid currentColor; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .65rem 1rem; margin: .65rem 0; }
+.facts dt { font-size: .9em; }
+.facts dd { margin: .15rem 0; }
+.controls { display: flex; flex-wrap: wrap; gap: .55rem 1rem; align-items: end; margin: .85rem 0; }
+.controls label:not(.checkbox) { display: grid; gap: .3rem; max-width: 100%; }
+.controls button, .page summary { min-height: 2.4rem; }
+.controls input, .controls select { max-width: 100%; min-height: 2rem; }
+.controls textarea { max-width: 100%; }
+.table { overflow-x: auto; margin-block: .75rem; }
+.table table { width: 100%; }
+.table th { text-align: left; }
+.table td { vertical-align: top; }
+.page summary { display: list-item; cursor: pointer; padding-block: .4rem; }
+.page progress { max-width: 100%; accent-color: currentColor; }
+.page button:focus-visible, .page summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

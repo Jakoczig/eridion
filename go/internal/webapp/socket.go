@@ -964,6 +964,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
+		case "getG4DExplorationLog", "getG4DLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide":
+			if !legacyTrial || !s.g2e {
+				response["error"] = "Canonical gameplay data unavailable"
+			} else if value, err := s.g4dRPC(readCtx, request.Name, request.Message, principal.role == "owner"); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = value
+			}
 		case "getGoOperations", "exportGoOperations", "backfillGoOperationsSource":
 			if value, err := s.operationsRPC(readCtx, request.Name, request.Message); err != nil {
 				response["error"] = err.Error()

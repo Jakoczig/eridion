@@ -1,0 +1,69 @@
+package webapp
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+func TestG4DCanonicalDisplayAuthority(t *testing.T) {
+	server, owner, paired, remoteURL, _ := g2eFixture(t)
+	server.legacyTrial = true
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	dial := func(client *http.Client, origin string) *websocket.Conn {
+		t.Helper()
+		socket, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(origin, "http")+"/?compat=g4a", &websocket.DialOptions{
+			HTTPClient: client,
+			HTTPHeader: http.Header{"Origin": {origin}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { socket.CloseNow() })
+		return socket
+	}
+	main := dial(owner, server.URL())
+	viewer := dial(paired, remoteURL)
+	for _, request := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"getG4DExplorationLog", map[string]any{"view": "visits"}, "Fixture Alpha"},
+		{"getG4DLocalActivity", map[string]any{"context": "missions"}, ""},
+	} {
+		t.Run(request.name, func(t *testing.T) {
+			allowed := rpcMessage(t, ctx, main, request.name, request.args)
+			if len(allowed["error"]) != 0 || !strings.Contains(string(allowed["message"]), request.want) {
+				t.Fatalf("main display response %v", allowed)
+			}
+			denied := rpcMessage(t, ctx, viewer, request.name, request.args)
+			if len(denied["message"]) != 0 || !strings.Contains(string(denied["error"]), "main display") {
+				t.Fatalf("paired display response %v", denied)
+			}
+		})
+	}
+	raw := base64.StdEncoding.EncodeToString([]byte(`<Root PresetName="Fixture"><LandingGearToggle><Primary Device="Keyboard" Key="Key_L"/></LandingGearToggle></Root>`))
+	for _, request := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"getG4DSessionEvidence", map[string]any{}},
+		{"getG4DMarketQuotes", map[string]any{"commodity": "gold"}},
+		{"getG4DBindingGuide", map[string]any{"base64": raw}},
+	} {
+		t.Run(request.name, func(t *testing.T) {
+			a := rpcMessage(t, ctx, main, request.name, request.args)
+			b := rpcMessage(t, ctx, viewer, request.name, request.args)
+			if len(a["error"]) != 0 || len(b["error"]) != 0 || string(a["message"]) != string(b["message"]) {
+				t.Fatalf("gameplay reads differ, main %v, paired %v", a, b)
+			}
+		})
+	}
+}
