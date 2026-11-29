@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"strings"
@@ -305,6 +306,16 @@ func legacyOrbitalWithCommunity(p *navcontext.Point, survey explorestate.Explora
 		result["stations"] = stations
 	}
 	return result
+}
+
+// An explicit owner lookup can populate the shared consented cache for an
+// unvisited, journal-verified route stop. Paired and cache-only reads are passive.
+func (s *Server) legacyNamedOrbitalView(ctx context.Context, role string, cacheOnly bool, point *navcontext.Point, survey explorestate.ExplorationView) map[string]any {
+	if role == "owner" && !cacheOnly && s.community != nil && point.Source == "verified_route" &&
+		point.Address != "" && len(survey.Bodies) == 0 {
+		s.community.Resolve(ctx, point.Name, point.Address)
+	}
+	return s.legacyOrbitalView(point, survey)
 }
 
 func (s *Server) legacyOrbitalView(point *navcontext.Point, survey explorestate.ExplorationView) map[string]any {

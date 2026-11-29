@@ -729,7 +729,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					if point.Name == "" {
 						point.Name = query.Name
 					}
-					response["message"] = s.legacyOrbitalView(&point, survey)
+					response["message"] = s.legacyNamedOrbitalView(readCtx, principal.role, query.UseCache != nil && *query.UseCache, &point, survey)
 				} else {
 					response["error"] = "Invalid system name"
 				}

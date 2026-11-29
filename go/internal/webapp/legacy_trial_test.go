@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -313,5 +314,87 @@ func TestLegacyRouteValuesOnlyWitnessedSpecies(t *testing.T) {
 		rows[1]["bioValue"] != nil || rows[1]["bioValueExtracted"] != nil ||
 		rows[2]["bioValue"] != 1471900.0 || rows[2]["bioValueExtracted"] != 0.0 {
 		t.Fatalf("unexpected route estimates: %+v", rows)
+	}
+}
+
+type routeLookupTransport func(*http.Request) (*http.Response, error)
+
+func (transport routeLookupTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return transport(request)
+}
+
+func TestLegacyRouteOrbitalLookupUsesConsentRoleAndExactIdentity(t *testing.T) {
+	point := navcontext.Point{Name: "Unvisited Fixture", Address: "9007199254740993", Source: "verified_route"}
+	var requests int
+	manager := community.New("", &http.Client{Transport: routeLookupTransport(func(request *http.Request) (*http.Response, error) {
+		requests++
+		if request.Method != http.MethodGet || request.URL.Host != "www.edsm.net" ||
+			request.URL.Query().Get("systemName") != point.Name || request.URL.Path != "/api-v1/system" {
+			t.Fatalf("unexpected route lookup: %s %s", request.Method, request.URL)
+		}
+		// The provider returned a different adjacent 64-bit address. Never
+		// accept the result or send requests for that system's details.
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
+			`{"name":"Unvisited Fixture","id64":9007199254740992}`))}, nil
+	})})
+	defer manager.Close()
+	server := Server{community: manager}
+	ctx := context.Background()
+	survey := explorestate.ExplorationView{}
+	server.legacyNamedOrbitalView(ctx, "owner", false, &point, survey)
+	if requests != 0 {
+		t.Fatal("provider contacted without consent")
+	}
+	if err := manager.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	server.legacyNamedOrbitalView(ctx, "viewer", false, &point, survey)
+	server.legacyNamedOrbitalView(ctx, "owner", true, &point, survey)
+	historyPoint := point
+	historyPoint.Source = "journal"
+	server.legacyNamedOrbitalView(ctx, "owner", false, &historyPoint, survey)
+	if requests != 0 {
+		t.Fatal("viewer, cache-only or non-route lookup contacted provider")
+	}
+	server.legacyNamedOrbitalView(ctx, "owner", false, &point, survey)
+	if requests != 1 || manager.View(point.Name, point.Address).Status == "cached" {
+		t.Fatalf("mismatched lookup not rejected: %d requests", requests)
+	}
+}
+
+func TestLegacyRouteOrbitalLookupSharesVerifiedCache(t *testing.T) {
+	point := navcontext.Point{Name: "Unvisited Fixture", Address: "9007199254740993", Source: "verified_route"}
+	var requests int
+	manager := community.New("", &http.Client{Transport: routeLookupTransport(func(request *http.Request) (*http.Response, error) {
+		requests++
+		identity := `"name":"Unvisited Fixture","id64":9007199254740993`
+		var details string
+		switch request.URL.Path {
+		case "/api-v1/system":
+			details = `,"coords":{"x":0,"y":1,"z":2}`
+		case "/api-system-v1/bodies":
+			details = `,"bodyCount":1,"bodies":[{"bodyId":1,"name":"Unvisited Fixture A","type":"Star","subType":"G (White-Yellow) Star"}]`
+		case "/api-system-v1/stations":
+			details = `,"stations":[]`
+		default:
+			t.Fatalf("unexpected endpoint: %s", request.URL.Path)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{" + identity + details + "}"))}, nil
+	})})
+	defer manager.Close()
+	if err := manager.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	server := Server{community: manager}
+	ctx := context.Background()
+	survey := explorestate.ExplorationView{}
+	server.legacyNamedOrbitalView(ctx, "owner", false, &point, survey)
+	if count, ok := manager.CachedBodyCount(point.Name, point.Address); requests != 3 || !ok || count != 1 {
+		t.Fatalf("verified route body count not cached: requests=%d count=%d ok=%t", requests, count, ok)
+	}
+	view := server.legacyNamedOrbitalView(ctx, "viewer", false, &point, survey)
+	bodies, ok := view["bodies"].([]map[string]any)
+	if requests != 3 || !ok || len(bodies) != 1 || bodies[0]["name"] != "Unvisited Fixture A" {
+		t.Fatalf("viewer did not receive shared cached result: requests=%d result=%+v", requests, view)
 	}
 }
