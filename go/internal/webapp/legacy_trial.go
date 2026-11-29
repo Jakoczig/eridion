@@ -5,6 +5,8 @@ import (
 	"math"
 	"strings"
 
+	"github.com/Jakoczig/eridion/go/internal/community"
+
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
@@ -223,21 +225,75 @@ func legacyOrbitalSystem(p *navcontext.Point, survey explorestate.ExplorationVie
 	return system
 }
 
+// Supplement journal observations with an identity-matched, fresh cached
+// community view. The dashboard receives its existing orbital input shape.
+func legacyOrbitalWithCommunity(p *navcontext.Point, survey explorestate.ExplorationView, external community.View) map[string]any {
+	if p == nil || p.Address == "" || external.SystemAddress != p.Address ||
+		!strings.EqualFold(external.SystemName, p.Name) || external.Status != "cached" {
+		return legacyOrbitalSystem(p, survey)
+	}
+	if !strings.EqualFold(survey.SystemName, p.Name) {
+		survey = explorestate.ExplorationView{SystemName: p.Name}
+	}
+	bodies := append([]explorestate.BodyView(nil), survey.Bodies...)
+	seen := make(map[string]bool, len(bodies))
+	for _, body := range bodies {
+		seen[body.BodyID] = true
+	}
+	for _, body := range external.Bodies {
+		if body.BodyID != "" && !seen[body.BodyID] {
+			bodies = append(bodies, body)
+			seen[body.BodyID] = true
+		}
+	}
+	survey.Bodies = bodies
+	result := legacyOrbitalSystem(p, survey)
+	stations := make([]map[string]any, 0, len(external.Stations))
+	for _, station := range external.Stations {
+		if station.Name == "" || station.Type == "" || station.DistanceLS == nil {
+			continue
+		}
+		id := "station:" + station.Name
+		stations = append(stations, map[string]any{"id64": id, "bodyId": id, "name": station.Name, "type": station.Type, "distanceToArrival": station.DistanceLS})
+	}
+	if _, ok := result["bodies"]; ok && len(stations) != 0 {
+		result["stations"] = stations
+	}
+	return result
+}
+
+func (s *Server) legacyOrbitalView(point *navcontext.Point, survey explorestate.ExplorationView) map[string]any {
+	if point == nil || s.community == nil || point.Name == "" {
+		return legacyOrbitalSystem(point, survey)
+	}
+	if point.Address != "" {
+		return legacyOrbitalWithCommunity(point, survey, s.community.View(point.Name, point.Address))
+	}
+	external := s.community.Named(point.Name)
+	if external.Status != "cached" || external.SystemAddress == "" {
+		return legacyOrbitalSystem(nil, explorestate.ExplorationView{})
+	}
+	p := navcontext.Point{Name: external.SystemName, Address: external.SystemAddress, Coordinates: external.Coordinates}
+	return legacyOrbitalWithCommunity(&p, survey, external)
+}
+
 func legacyRoute(n navstate.NavigationView, v navcontext.View) map[string]any {
 	points := make(map[string]navcontext.Point, len(v.Points))
 	for _, p := range v.Points {
-		points[p.Name] = p
+		if p.Address != "" {
+			points[p.Address] = p
+		}
 	}
 	rows := make([]map[string]any, 0, len(n.Hops))
 	var destination any
 	for i, hop := range n.Hops {
-		p := points[hop.Name]
+		p := points[hop.Address]
 		var distance any
 		if p.Coordinates != nil && v.Current != nil && v.Current.Coordinates != nil {
 			a, b := *p.Coordinates, *v.Current.Coordinates
 			distance = math.Hypot(math.Hypot(a[0]-b[0], a[1]-b[1]), a[2]-b[2])
 		}
-		row := map[string]any{"system": hop.Name, "address": p.Address, "position": p.Coordinates, "starClass": hop.StarClass, "distance": distance, "isCurrentSystem": hop.IsCurrent}
+		row := map[string]any{"system": hop.Name, "address": hop.Address, "position": p.Coordinates, "starClass": hop.StarClass, "distance": distance, "isCurrentSystem": hop.IsCurrent}
 		rows = append(rows, row)
 		if i == len(n.Hops)-1 {
 			destination = row
@@ -265,6 +321,19 @@ func legacyExplorationRoute(n navstate.NavigationView, v navcontext.View, survey
 		}
 	}
 	return result
+}
+
+func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) (int, bool)) {
+	for _, row := range route["route"].([]map[string]any) {
+		if row["bodyCount"] != nil {
+			continue
+		}
+		name, _ := row["system"].(string)
+		address, _ := row["address"].(string)
+		if count, ok := lookup(name, address); ok {
+			row["bodyCount"] = count
+		}
+	}
 }
 
 // legacyShip converts only witnessed and catalogue-resolved values. It does not

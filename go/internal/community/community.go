@@ -171,6 +171,21 @@ func (m *Manager) View(name, address string) View {
 	defer m.mu.Unlock()
 	return m.viewLocked(name, address)
 }
+
+// CachedBodyCount exposes route metadata without cloning entire system snapshots.
+func (m *Manager) CachedBodyCount(name, address string) (int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.enabled || exactID(address) == "" {
+		return 0, false
+	}
+	entry, ok := m.cache[key(name, address)]
+	if !ok || !m.now().Before(entry.expires) || entry.view.ReportedBodyCount == nil {
+		return 0, false
+	}
+	return *entry.view.ReportedBodyCount, true
+}
+
 func (m *Manager) Named(name string) View {
 	m.mu.Lock()
 	defer m.mu.Unlock()

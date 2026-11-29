@@ -401,6 +401,18 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 							return false
 						}
 					}
+					if trialMining != nil {
+						if !reflect.DeepEqual(trialMining.Parity.Cargo, p.Workspace.Parity.Cargo) {
+							if sendTopicKeyed("legacyCargo", "gameStateChange", p.Revisions.Workspace, map[string]string{"_changedFile": "Cargo"}) != nil {
+								return false
+							}
+						}
+						if !reflect.DeepEqual(trialMining.Parity.Inventory, p.Workspace.Parity.Inventory) {
+							if sendTopicKeyed("legacyLocker", "gameStateChange", p.Revisions.Workspace, map[string]string{"_changedFile": "ShipLocker"}) != nil {
+								return false
+							}
+						}
+					}
 					trialMining = p.Workspace
 					materials := p.Workspace.Parity.Materials
 					if hasTrialMaterials && !reflect.DeepEqual(materials, trialMaterials) {
@@ -688,6 +700,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			case "getExplorationRoute":
 				survey := s.game.Exploration()
 				route := legacyExplorationRoute(s.game.Navigation(), s.game.NavigationContext(), survey)
+				if s.community != nil {
+					addLegacyRouteBodyCounts(route, s.community.CachedBodyCount)
+				}
 				route["g4bSurvey"] = legacyExploration(survey)
 				route["g4bFuelEvidence"] = legacyFuelEvidence(s.game.Workspace().Parity)
 				response["message"] = route
@@ -707,10 +722,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				if strictDecode(request.Message, &query) != nil {
 					response["error"] = "Invalid system query"
 				} else if query.Name == "" {
-					response["message"] = legacyOrbitalSystem(s.game.NavigationContext().Current, s.game.Exploration())
+					response["message"] = s.legacyOrbitalView(s.game.NavigationContext().Current, s.game.Exploration())
 				} else if cleanSystemName(query.Name) {
 					point, survey := s.game.KnownSystem(query.Name)
-					response["message"] = legacyOrbitalSystem(&point, survey)
+					if point.Name == "" {
+						point.Name = query.Name
+					}
+					response["message"] = s.legacyOrbitalView(&point, survey)
 				} else {
 					response["error"] = "Invalid system name"
 				}

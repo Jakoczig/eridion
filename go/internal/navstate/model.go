@@ -21,6 +21,7 @@ import (
 const MaxHops = 2048
 
 type Hop struct {
+	Address                string   `json:"-"`
 	Name                   string   `json:"name"`
 	StarClass              string   `json:"starClass"`
 	DistanceFromPreviousLY *float64 `json:"distanceFromPreviousLY"`
@@ -309,7 +310,7 @@ func (m *Model) View(key string) NavigationView {
 		index = -1
 	}
 	for i, h := range s.route.hops {
-		hop := Hop{Name: h.name, StarClass: h.class, IsCurrent: i == index}
+		hop := Hop{Name: h.name, Address: h.address, StarClass: h.class, IsCurrent: i == index}
 		if i > 0 {
 			p := s.route.hops[i-1].pos
 			d := math.Sqrt(math.Pow(h.pos[0]-p[0], 2) + math.Pow(h.pos[1]-p[1], 2) + math.Pow(h.pos[2]-p[2], 2))

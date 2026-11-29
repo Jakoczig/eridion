@@ -25,6 +25,11 @@ var compatibilityTrial string
 
 type launcher func(context.Context, string, func()) error
 
+func canonicalFrontend(assets fs.FS) bool {
+	provenance, err := fs.ReadFile(assets, "canonical-frontend.txt")
+	return err == nil && string(provenance) == "06a69635623c5bfacff51785a33fbb5f09948c9d\n"
+}
+
 func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out io.Writer) error {
 	flags := flag.NewFlagSet("eridion", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -110,7 +115,7 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	if modes == 0 || *nativeCompanionSmoke {
 		ctx = desktop.WithController(ctx, controller)
 	}
-	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{LegacyTrial: compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, DesktopCloseMode: controller.SetCloseMode, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
+	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{LegacyTrial: canonicalFrontend(assets) || compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, DesktopCloseMode: controller.SetCloseMode, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
 	if err != nil {
 		return errors.New("cannot start embedded local service")
 	}

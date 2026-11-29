@@ -3,13 +3,17 @@ package webapp
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"github.com/Jakoczig/eridion/go/internal/shipstate"
 	"github.com/coder/websocket"
@@ -189,6 +193,35 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 			}
 		}
 	}
+	cargoStamp := stamp(time.Now().Add(time.Second))
+	if err := os.WriteFile(filepath.Join(dir, "Cargo.json"), []byte(`{"event":"Cargo","Vessel":"Ship","Count":2,"Inventory":[{"Name":"copper","Name_Localised":"Fixture Copper","Count":2,"Stolen":0}],"timestamp":"`+cargoStamp+`"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	writeGameEvent(t, dir, `{"event":"Cargo","Vessel":"Ship","Count":2,"timestamp":"`+cargoStamp+`"}`)
+	waitLegacyInventory := func(display *frames, sidecar, rpc, expected string) {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		for {
+			select {
+			case name := <-display.names:
+				if name != "gameStateChange" {
+					continue
+				}
+				if display.payload(name) == `{"_changedFile":"`+sidecar+`"}` && strings.Contains(string(display.rpc(t, rpc, nil)["message"]), expected) {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("missing scoped %s invalidation and projection (last: %s)", sidecar, display.payload("gameStateChange"))
+			}
+		}
+	}
+	for _, display := range displays {
+		waitLegacyInventory(display, "Cargo", "getShipStatus", "Fixture Copper")
+	}
+	writeGameEvent(t, dir, `{"event":"ShipLocker","timestamp":"`+stamp(time.Now().Add(2*time.Second))+`","Consumables":[{"Name":"healthpack","Name_Localised":"Updated Medkit","Count":7}],"Components":[],"Items":[],"Data":[]}`)
+	for _, display := range displays {
+		waitLegacyInventory(display, "ShipLocker", "getInventory", "Updated Medkit")
+	}
 	unmarked := dialScoped(t, s, "")
 	if resp := rpcMessage(t, ctx, unmarked, "getShipStatus", nil); len(resp["error"]) == 0 {
 		t.Fatal("legacy reads were enabled for the regular frontend")
@@ -202,5 +235,29 @@ func TestLegacyLoadingStatusDistinguishesImportFromReadiness(t *testing.T) {
 		if status["loadingComplete"] != !importing || status["loadingInProgress"] != importing {
 			t.Fatalf("incorrect loading status: %+v", status)
 		}
+	}
+}
+
+func TestLegacyOrbitalCacheKeepsJournalAndVerifiesIdentity(t *testing.T) {
+	point := &navcontext.Point{Name: "Fixture", Address: "9007199254740993"}
+	body := explorestate.BodyView{BodyID: "1", Name: "Observed", Details: &explorestate.BodyDetails{}}
+	local := explorestate.ExplorationView{SystemName: "Fixture", Bodies: []explorestate.BodyView{body}}
+	distance := 18.0
+	external := community.View{
+		Status: "cached", SystemName: point.Name, SystemAddress: point.Address,
+		Bodies: []explorestate.BodyView{
+			{BodyID: "1", Name: "Lower priority", Details: &explorestate.BodyDetails{}},
+			{BodyID: "2", Name: "Cached body", Details: &explorestate.BodyDetails{}},
+		},
+		Stations: []community.Station{{Name: "Fixture station", Type: "Coriolis Starport", DistanceLS: &distance}},
+	}
+	v := legacyOrbitalWithCommunity(point, local, external)
+	bodies := v["bodies"].([]map[string]any)
+	if len(bodies) != 2 || bodies[0]["name"] != "Observed" || bodies[1]["name"] != "Cached body" || len(v["stations"].([]map[string]any)) != 1 {
+		t.Fatalf("orbital input: %+v", v)
+	}
+	external.SystemAddress = "9007199254740992"
+	if v := legacyOrbitalWithCommunity(point, local, external); v["stations"] != nil || len(v["bodies"].([]map[string]any)) != 1 {
+		t.Fatalf("foreign system leaked into orbital input: %+v", v)
 	}
 }

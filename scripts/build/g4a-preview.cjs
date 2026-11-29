@@ -188,6 +188,13 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   const feedMount = 'useEffect(() => { fetchArticles(false) }, [])'
   if (galnetSource.split(feedMount).length !== 2) throw Error('Pinned Galnet request changed')
   await fs.writeFile(galnet, galnetSource.replace(feedMount, 'useEffect(() => { if (connected && ready) fetchArticles(false) }, [connected, ready, fetchArticles])'))
+  for (const [page, sourceName] of [['cargo', 'Cargo'], ['inventory', 'ShipLocker']]) {
+    const file = path.join(original, 'src/client/pages/ship', page + '.js')
+    const source = await fs.readFile(file, 'utf8')
+    const originalFilter = "if (event?._changedFile === 'Status') return"
+    if (source.split(originalFilter).length !== 2) throw Error('Pinned ship state handler changed: ' + page)
+    await fs.writeFile(file, source.replace(originalFilter, "if (event?._changedFile !== '" + sourceName + "') return"))
+  }
   const controlsLog = path.join(original, 'src/client/pages/controls/log.js')
   const controlsLogSource = await fs.readFile(controlsLog, 'utf8')
   await fs.writeFile(controlsLog, controlsLogSource
@@ -226,7 +233,9 @@ function engineeringEvents (callback) {
       if (err.code !== 'ENOENT') throw err
     }
   }
+  await fs.writeFile(path.join(overlay, 'canonical-frontend.txt'), pin + '\n')
   await exportAssets({ sourceDir: overlay, destinationDir: path.join(root, 'go/internal/frontend/dist') })
+  if (process.argv.includes('--assets-only')) return
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const sourceDate = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const info = 'github.com/Jakoczig/eridion/go/internal/buildinfo'
