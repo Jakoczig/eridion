@@ -281,3 +281,22 @@ func TestLegacyBiologyUsesExactBaseValueAndSeparatesPredictions(t *testing.T) {
 		t.Fatalf("unverified reward or species identity: %+v", result)
 	}
 }
+
+func TestLegacyModuleInspectorUsesFinalWitnessedModifiers(t *testing.T) {
+	stock := 4.0
+	final := 5.25
+	mod := paritystate.Module{Slot: "MainEngines", Reference: &paritystate.ModuleReference{MassT: &stock, PowerMW: &stock},
+		Engineering: &paritystate.Engineering{Modifiers: []paritystate.Modifier{{Label: "PowerDraw", Value: &final, OriginalValue: &stock}}},
+	}
+	inspect := func(mod paritystate.Module) map[string]any {
+		projection := legacyShip(paritystate.View{Modules: []paritystate.Module{mod}})
+		return projection["modules"].(map[string]any)[mod.Slot].(map[string]any)
+	}
+	if entry := inspect(mod); entry["mass"] != nil || entry["power"] != &final {
+		t.Fatalf("expected final draw and unknown modified mass: %+v", entry)
+	}
+	mod.Engineering.Truncated = true
+	if entry := inspect(mod); entry["mass"] != nil || entry["power"] != nil {
+		t.Fatalf("incomplete engineering reported performance: %+v", entry)
+	}
+}

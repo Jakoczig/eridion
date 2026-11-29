@@ -7,9 +7,9 @@ import (
 
 	"github.com/Jakoczig/eridion/go/internal/catalog"
 	"github.com/Jakoczig/eridion/go/internal/community"
-
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/navstate"
@@ -35,6 +35,8 @@ func legacyBiology(v map[string]any) map[string]any {
 	organisms := []map[string]any{}
 	samples, _ := v["samples"].([]history.BioSample)
 	spacing, _ := v["liveSpacing"].(fieldops.Spacing)
+	radar, _ := v["legacyRadar"].(gamestate.LegacyBioRadar)
+	hasRadar := false
 	for _, o := range observed {
 		if o.Species == "" {
 			continue
@@ -81,10 +83,24 @@ func legacyBiology(v map[string]any) map[string]any {
 			samples[0].Variant == o.VariantID && samples[0].At == o.LastObservedAt && spacing.AllLocationsKnown && spacing.RemainingM != nil {
 			row["g4bNearestScanDistance"] = spacing.DistanceM
 			row["g4bDistanceRemaining"] = spacing.RemainingM
+			if len(radar.Points) == len(progress) {
+				positions := make([]map[string]float64, 0, len(radar.Points))
+				for _, point := range radar.Points {
+					positions = append(positions, map[string]float64{"lat": point[0], "lon": point[1]})
+				}
+				row["scanPositions"] = positions
+				hasRadar = true
+			}
 		}
 		organisms = append(organisms, row)
 	}
-	return map[string]any{"g4bAuthoritative": true, "bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
+	result := map[string]any{"g4bAuthoritative": true, "bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
+	if hasRadar {
+		result["g4cRelativeRadar"] = true
+		result["planetRadius"] = radar.Radius
+		result["player"] = map[string]float64{"lat": 1, "lon": 0}
+	}
+	return result
 }
 
 // Translate witnessed survey fields. Legacy credit thresholds and species
@@ -389,6 +405,23 @@ func legacyShip(v paritystate.View) map[string]any {
 		if m.Reference != nil {
 			entry["class"], entry["rating"] = m.Reference.Class, m.Reference.Rating
 			entry["mass"], entry["power"], entry["description"] = m.Reference.MassT, m.Reference.PowerMW, m.Reference.Description
+		}
+		if engineering := m.Engineering; engineering != nil {
+			delete(entry, "mass")
+			delete(entry, "power")
+			if !engineering.Truncated {
+				for _, modifier := range engineering.Modifiers {
+					if modifier.Value == nil || *modifier.Value < 0 || math.IsNaN(*modifier.Value) || math.IsInf(*modifier.Value, 0) {
+						continue
+					}
+					switch modifier.Label {
+					case "Mass":
+						entry["mass"] = modifier.Value
+					case "PowerDraw":
+						entry["power"] = modifier.Value
+					}
+				}
+			}
 		}
 		if m.Engineering != nil && m.Engineering.Grade != nil && *m.Engineering.Grade >= 1 && *m.Engineering.Grade <= 5 {
 			modifiers := []map[string]any{}

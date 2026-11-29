@@ -10,14 +10,36 @@ Video is an approved removal. Music and Galnet remain in the canonical frontend.
 
 ## Work in progress
 
-Live Cargo and Ship Locker changes use narrow invalidation messages and the existing trusted projections. The orbital view combines fresh identity-matched EDSM cache entries with journal bodies, with journal observations winning. The route reads cached body counts using verified hop addresses. These are passive reads of the existing consented cache. Route-wide biological valuation, BioScan guidance, mining evidence, catalogue corrections, and performance attribution remain open.
+Live Cargo and Ship Locker changes use narrow invalidation messages and the existing trusted projections. The orbital view combines fresh identity-matched EDSM cache entries with journal bodies, with journal observations winning. The route reads cached body counts using verified hop addresses. These are passive reads of the existing consented cache. Route-wide biological valuation, mining slot attribution, broader catalogue corrections, and performance attribution remain open.
 
 ## Journal latency sample
 
-On Windows x64, a synthetic journal-reader benchmark measured ten arrivals per case. The 500 ms fallback timer produced a 352 ms median (79–499 ms). Native notification plus a 25 ms coalescing delay produced a 26.7 ms median (26.3–33.0 ms) when the writer closed the journal after every append. The median was 349 ms with a continuously open write handle, which continued to use fallback polling. These measurements cover append to Go dispatch. Physical game write behavior, browser paint latency, process-level private working sets and paired-device steady-state utilization remain unverified.
+On Windows x64, a synthetic journal-reader benchmark measured ten arrivals per case. The 500 ms fallback timer produced a 352 ms median (79â€“499 ms). Native notification plus a 25 ms coalescing delay produced a 26.7 ms median (26.3â€“33.0 ms) when the writer closed the journal after every append. The median was 349 ms with a continuously open write handle, which continued to use fallback polling. These measurements cover append to Go dispatch. Physical game write behavior, browser paint latency, process-level private working sets and paired-device steady-state utilization remain unverified.
 
 Run the benchmark with `go -C go test ./internal/journal -run '^$' -bench '^BenchmarkArrivalDispatch$' -benchtime=10x`. The existing reader remains the only ingestion path. Native notifications from pinned fsnotify v1.10.1 wake it early. [fsnotify v1.10.1](https://github.com/fsnotify/fsnotify/releases/tag/v1.10.1)
 
 The original inspector accepts witnessed stellar mass, orbital properties and atmosphere. Unknown stellar mass and atmosphere retain explicit unknown states. Mining fill and refined output rates are available when the corresponding observations are present. Market valuation and slot attribution remain open.
 
 The original BioScan list reads exact species and variant IDs, and observed organisms use the pinned BioScan catalogue base value. Predictions stay separate and suppress exact species duplicates. No discovery bonus is inferred from an observation, and the displayed base estimate does not alter the recorded sale receipts.
+
+The original BioScan exclusion map can use distance-preserving synthetic coordinates for a complete, currently verified sample cycle. The transport omits absolute surface coordinates and hides the coordinate label in that mode. The module inspector reads actual final Mass and PowerDraw modifiers when available. Unverified engineered attributes stay unknown.
+
+## Windows dashboard sample
+
+Four disposable original-dashboard sessions reached the fitted FSD before sampling. Private working sets came from the Windows process performance counters. CPU is a short steady-state sample and has limited resolution. The Go executable and native launcher host share a process. The launcher WebView and outside Edge dashboard have separate process trees.
+
+| Process group | Private MiB, median and range | Idle CPU of one core, median and range |
+| --- | ---: | ---: |
+| Go host | 17.5 (17-18) | 0.0% (0-0%) |
+| Launcher WebView | 96.0 (92-103) | 5.8% (2.9-7.8%) |
+| Dashboard browser | 251.5 (245-253) | 12.2% (11.4-15%) |
+
+Journal append through browser readiness measured 92 ms median (91-97 ms) with closed handles. The harness samples browser readiness at 75 ms intervals. The reader-only test above separates that delay from native notification. The short idle sample had no configured provider traffic. It cannot establish the cost of an enabled provider workload or a physical paired display.
+
+## Gameplay acceptance
+
+- Verify fresh Cargo and Ship Locker changes on the main and paired displays.
+- Select a journal body and a cached station in the original orbital inspector. Confirm unknown fields remain unknown.
+- Complete a BioScan sample cycle and check the relative radar, distance and disappearance after analysis or departure.
+- Check a known engineered module and ordinary route against the game. Verify that unsupported neutron or injection projections remain unknown.
+- Check mining fill and refinery rates against a known session.

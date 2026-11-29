@@ -26,6 +26,9 @@ var compatibilityTrial string
 type launcher func(context.Context, string, func()) error
 
 func canonicalFrontend(assets fs.FS) bool {
+	if assets == nil {
+		return false
+	}
 	provenance, err := fs.ReadFile(assets, "canonical-frontend.txt")
 	return err == nil && string(provenance) == "06a69635623c5bfacff51785a33fbb5f09948c9d\n"
 }

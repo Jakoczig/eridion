@@ -765,7 +765,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["message"] = legacyBiology(nil)
 				break
 			}
-			bio, err := s.game.FieldBio(body, false)
+			bio, err := s.game.LegacyFieldBio(body)
 			if err != nil {
 				response["error"] = "Biological survey unavailable"
 			} else if s.game.CurrentBioBody() == body {

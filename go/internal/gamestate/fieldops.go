@@ -144,7 +144,20 @@ func (s *Service) CurrentBioBody() string {
 // cross the viewer boundary. The service mutex is held only to snapshot the
 // context and to revalidate it: database reads and candidate inference run
 // outside it, and identical concurrent inferences share one computation.
+type LegacyBioRadar struct {
+	Radius float64
+	Points [][2]float64
+}
+
 func (s *Service) FieldBio(body string, owner bool) (map[string]any, error) {
+	return s.fieldBio(body, owner, false)
+}
+
+func (s *Service) LegacyFieldBio(body string) (map[string]any, error) {
+	return s.fieldBio(body, false, true)
+}
+
+func (s *Service) fieldBio(body string, owner, legacyRadar bool) (map[string]any, error) {
 	out := map[string]any{"version": fieldops.BioRuleVersion(), "candidates": []fieldops.Candidate{}, "samples": []history.BioSample{}, "body": body}
 	s.mu.Lock()
 	store := s.store
@@ -194,8 +207,8 @@ func (s *Service) FieldBio(body string, owner bool) (map[string]any, error) {
 			complete := false
 			expected := 0
 			for _, sample := range samples {
-				if sample.Session != samples[0].Session || sample.Genus != samples[0].Genus || sample.Species != samples[0].Species || sample.Variant != samples[0].Variant {
-					continue
+				if sample.Session != samples[0].Session || sample.Source != samples[0].Source || sample.Genus != samples[0].Genus || sample.Species != samples[0].Species || sample.Variant != samples[0].Variant {
+					break
 				}
 				if sample.Stage == "Analyse" {
 					break
@@ -209,7 +222,13 @@ func (s *Service) FieldBio(body string, owner bool) (map[string]any, error) {
 					break
 				}
 			}
-			v["liveSpacing"] = fieldops.LiveSpacing(current, points, fieldops.MinimumDistance(samples[0].Genus), complete)
+			spacing := fieldops.LiveSpacing(current, points, fieldops.MinimumDistance(samples[0].Genus), complete)
+			v["liveSpacing"] = spacing
+			if legacyRadar && spacing.AllLocationsKnown && spacing.RemainingM != nil {
+				if relative, ok := fieldops.RelativeRadarPositions(current, points); ok {
+					v["legacyRadar"] = LegacyBioRadar{Radius: current.Radius, Points: relative}
+				}
+			}
 		}
 	}
 	if !owner {
@@ -229,6 +248,7 @@ func (s *Service) FieldBio(body string, owner bool) (map[string]any, error) {
 	}
 	if now.live != c.live || now.activeSource != c.activeSource {
 		delete(v, "liveSpacing") // the live source changed during the read
+		delete(v, "legacyRadar")
 	}
 	return v, nil
 }

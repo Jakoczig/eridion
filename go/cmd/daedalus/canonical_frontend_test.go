@@ -6,6 +6,9 @@ import (
 )
 
 func TestCanonicalFrontendRequiresPinnedProvenance(t *testing.T) {
+	if canonicalFrontend(nil) {
+		t.Fatal("missing assets cannot select a frontend")
+	}
 	assets := fstest.MapFS{}
 	if canonicalFrontend(assets) {
 		t.Fatal("reference assets selected the canonical frontend transport")

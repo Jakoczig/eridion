@@ -305,6 +305,33 @@ func SurfaceDistance(a, b Position) (float64, bool) {
 	x := math.Pow(math.Sin(dlat/2), 2) + math.Cos(lat1)*math.Cos(lat2)*math.Pow(math.Sin(dlon/2), 2)
 	return 2 * a.Radius * math.Asin(math.Sqrt(math.Max(0, math.Min(1, x)))), true
 }
+
+// RelativeRadarPositions preserves distance and north-relative bearing in a
+// synthetic frame. The published radar cannot disclose surface coordinates.
+func RelativeRadarPositions(current Position, previous []Position) ([][2]float64, bool) {
+	if len(previous) == 0 || len(previous) > 2 {
+		return nil, false
+	}
+	const radians = math.Pi / 180
+	const anchor = radians // synthetic player latitude: 1 degree
+	out := make([][2]float64, 0, len(previous))
+	for _, sample := range previous {
+		distance, ok := SurfaceDistance(current, sample)
+		if !ok || distance > 100000 {
+			return nil, false
+		}
+		latA, latB := current.Latitude*radians, sample.Latitude*radians
+		deltaLon := (sample.Longitude - current.Longitude) * radians
+		bearing := math.Atan2(math.Sin(deltaLon)*math.Cos(latB),
+			math.Cos(latA)*math.Sin(latB)-math.Sin(latA)*math.Cos(latB)*math.Cos(deltaLon))
+		delta := distance / current.Radius
+		latitude := math.Asin(math.Sin(anchor)*math.Cos(delta) + math.Cos(anchor)*math.Sin(delta)*math.Cos(bearing))
+		longitude := math.Atan2(math.Sin(bearing)*math.Sin(delta)*math.Cos(anchor), math.Cos(delta)-math.Sin(anchor)*math.Sin(latitude))
+		out = append(out, [2]float64{latitude / radians, longitude / radians})
+	}
+	return out, true
+}
+
 func StatusPosition(raw []byte, body string, sample, now time.Time) (Position, bool) {
 	var v map[string]any
 	d := json.NewDecoder(bytes.NewReader(raw))

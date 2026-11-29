@@ -164,7 +164,7 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   const mass = 'systemObject.solarMasses.toFixed(2)'
   if (inspectorSource.split(mass).length !== 2) throw Error('Pinned orbital inspector changed')
   await fs.writeFile(inspector, inspectorSource
-    .replace(mass, "systemObject.solarMasses?.toFixed(2) ?? '—'")
+    .replace(mass, "systemObject.solarMasses?.toFixed(2) ?? 'â€”'")
     .replace('>No Atmosphere</p>', ">{systemObject.atmosphereType || 'Unknown'}</p>"))
   const biology = path.join(original, 'src/client/pages/exploration/biologicals.js')
   const inventoryPage = path.join(original, 'src/client/pages/exploration/inventory.js')
@@ -185,7 +185,10 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   if (bioSource.split(spacing).length !== 2) throw Error('Pinned BioScan distance entry point changed')
   const mergeBio = 'if (!prev) return result'
   if (bioSource.split(mergeBio).length !== 2) throw Error('Pinned BioScan response merge changed')
-  await fs.writeFile(biology, bioSource.replace(mergeBio, 'if (!prev || result?.g4bAuthoritative) return result').replace(spacing, `if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
+  await fs.writeFile(biology, bioSource
+    .replace("<div className='bio-tracker__player-info text-muted'>", "<div className='bio-tracker__player-info text-muted' hidden={data.g4cRelativeRadar}>")
+    .replace('if (!prev) return prev\n\n        const nextPlanetRadius', 'if (!prev || prev.g4bAuthoritative) return prev\n\n        const nextPlanetRadius')
+    .replace(mergeBio, 'if (!prev || result?.g4bAuthoritative) return result').replace(spacing, `if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
     nearestScanDist = bio.g4bNearestScanDistance
     distanceRemaining = bio.g4bDistanceRemaining
     isInsideExclusion = distanceRemaining > 0
@@ -205,7 +208,7 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   const miningStatistics = path.join(original, 'src/client/pages/mining/statistics.js')
   const miningStatisticsSource = await fs.readFile(miningStatistics, 'utf8')
   await fs.writeFile(miningStatistics, miningStatisticsSource
-    .replaceAll(/(cargo\?\.(?:current|max|fillPercent)|limpets\?\.(?:remaining|synthed)|refined\?\.totalTons|session\?\.goodRocks) \?\? 0/g, "$1 ?? '—'"))
+    .replaceAll(/(cargo\?\.(?:current|max|fillPercent)|limpets\?\.(?:remaining|synthed)|refined\?\.totalTons|session\?\.goodRocks) \?\? 0/g, "$1 ?? 'â€”'"))
   const controlsLog = path.join(original, 'src/client/pages/controls/log.js')
   const controlsLogSource = await fs.readFile(controlsLog, 'utf8')
   await fs.writeFile(controlsLog, controlsLogSource
