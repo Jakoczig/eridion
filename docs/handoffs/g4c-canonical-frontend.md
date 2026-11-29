@@ -43,3 +43,12 @@ Journal append through browser readiness measured 92 ms median (91-97 ms) with c
 - Complete a BioScan sample cycle and check the relative radar, distance and disappearance after analysis or departure.
 - Check a known engineered module and ordinary route against the game. Verify that unsupported neutron or injection projections remain unknown.
 - Check mining fill and refinery rates against a known session.
+## Linux development follow-up
+
+The original route now shows catalogue base estimates for observed biological species from the active commander's retained route surveys. System identity uses exact addresses and matching names. The analysed subtotal excludes incomplete samples. Unobserved stops and unsupported species make no estimate, and neither estimate is a sale receipt. An explicit owner lookup of an unvisited verified route stop can populate the existing consented EDSM cache. Cache-only requests and paired viewers cause no provider traffic. Fixture tests checked consent, exact identity, cache sharing and commander isolation.
+
+The devbox catalogue validation passed the upstream lock, numeric identity, inventory review, BioScan and ship-state checks. The public upstream check matched the pinned FDevIDs, EDDN, BioScan and ExploData revisions. The inherited Coriolis stock statistics have no upstream revision and could not be verified against upstream.
+
+A synthetic Linux benchmark over ten arrivals per case measured median append-to-dispatch latency of 346.9 ms with 500 ms polling, 25.85 ms with native notifications and an open writer, and 26.36 ms with notifications and a closing writer. These are reader timings on the devbox. Browser paint and physical game writes remain separate measurements.
+
+Whole-route background EDSM prefetch, complete biological valuation for unobserved stops, verified neutron/injection fuel projections, mining slot and market attribution, and physical gameplay verification remain open.
