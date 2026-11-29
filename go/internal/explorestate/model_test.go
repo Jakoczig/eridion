@@ -236,3 +236,24 @@ func TestPerfExplorationRelevanceKeepsCacheOnlyForIrrelevantContinuousEvents(t *
 		t.Fatal("shutdown kept cache")
 	}
 }
+
+func TestRouteSpeciesUsesExactAddressAndCommander(t *testing.T) {
+	model := NewModel()
+	known := &organismState{view: OrganismView{SpeciesID: "species", Complete: true}}
+	partial := &organismState{view: OrganismView{SpeciesID: "species"}}
+	newSystem := func(name string, organisms ...*organismState) *systemState {
+		return &systemState{name: name, bodies: map[string]*bodyState{"5": {organisms: organisms}}}
+	}
+	model.systems[systemKey{"A", "9007199254740993"}] = newSystem("Visited", partial, known)
+	model.systems[systemKey{"B", "9007199254740992"}] = newSystem("Visited", known)
+	model.systems[systemKey{"A", "777"}] = newSystem("Different name", known)
+	result := model.RouteSpeciesByAddress("A", map[string]string{
+		"9007199254740993": "visited",
+		"9007199254740992": "Visited",
+		"777":              "Wrong name",
+	})
+	match := result["9007199254740993"]
+	if len(result) != 1 || len(match) != 1 || match[0] != (RouteSpecies{"species", true}) {
+		t.Fatalf("unexpected route evidence: %+v", result)
+	}
+}

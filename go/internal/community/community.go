@@ -66,13 +66,17 @@ type Manager struct {
 	generation     uint64
 	cancel         context.CancelFunc
 	now            func() time.Time
+	cooldown       time.Duration
+	pending        []*lookup
+	activeLookup   *lookup
+	lookupTimer    *time.Timer
 }
 
 func New(profile string, client *http.Client) *Manager {
 	if client == nil {
 		client = &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, MaxIdleConns: 2, MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect rejected") }}
 	}
-	m := &Manager{profile: profile, client: client, positions: map[string]View{}, cache: map[string]entry{}, now: time.Now}
+	m := &Manager{profile: profile, client: client, positions: map[string]View{}, cache: map[string]entry{}, now: time.Now, cooldown: time.Minute}
 	if profile != "" {
 		raw, err := privatefs.Read(profile, "community.json")
 		if err == nil {
@@ -110,6 +114,7 @@ func (m *Manager) SetEnabled(enabled bool) error {
 		}
 	}
 	m.generation++
+	m.clearLookupsLocked()
 	if m.cancel != nil {
 		m.cancel()
 	}
@@ -118,13 +123,13 @@ func (m *Manager) SetEnabled(enabled bool) error {
 	m.cache = map[string]entry{}
 	m.positions = map[string]View{}
 	m.order = nil
-	m.next = time.Time{}
 	return nil
 }
 func (m *Manager) Close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.generation++
+	m.clearLookupsLocked()
 	m.enabled = false
 	if m.cancel != nil {
 		m.cancel()
@@ -171,6 +176,21 @@ func (m *Manager) View(name, address string) View {
 	defer m.mu.Unlock()
 	return m.viewLocked(name, address)
 }
+
+// CachedBodyCount exposes route metadata without cloning entire system snapshots.
+func (m *Manager) CachedBodyCount(name, address string) (int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.enabled || exactID(address) == "" {
+		return 0, false
+	}
+	entry, ok := m.cache[key(name, address)]
+	if !ok || !m.now().Before(entry.expires) || entry.view.ReportedBodyCount == nil {
+		return 0, false
+	}
+	return *entry.view.ReportedBodyCount, true
+}
+
 func (m *Manager) Named(name string) View {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -220,8 +240,13 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 		m.mu.Unlock()
 		return v
 	}
+	if m.history != nil && m.history.AuthorizeRead("edsm", "system", m.now()) != nil {
+		m.next = m.now().Add(m.cooldown)
+		m.mu.Unlock()
+		return v
+	}
 	m.busy = true
-	m.next = m.now().Add(time.Minute)
+	m.next = m.now().Add(m.cooldown)
 	gen := m.generation
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	m.cancel = cancel
@@ -254,12 +279,14 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 		loaded, err = m.load(ctx, name, address)
 		loaded.Coordinates = coords
 	}
+	obsolete := checkLookup(ctx) != nil
 	cancel()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.busy = false
 	m.cancel = nil
-	if !m.enabled || m.generation != gen {
+	m.wakeLookupsLocked()
+	if obsolete || !m.enabled || m.generation != gen {
 		return m.viewLocked(name, address)
 	}
 	if err != nil {
@@ -288,6 +315,9 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	return clone(loaded)
 }
 func (m *Manager) get(ctx context.Context, path, name string, out any) error {
+	if err := checkLookup(ctx); err != nil {
+		return err
+	}
 	params := url.Values{"systemName": {name}}
 	if path == "api-v1/system" {
 		params.Set("showCoordinates", "1")

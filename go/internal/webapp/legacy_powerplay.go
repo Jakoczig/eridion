@@ -59,7 +59,7 @@ func powerplaySources(scenario, power string, large bool, systems []providers.Po
 	return out
 }
 
-func (s *Server) nearbyPowerplay(ctx context.Context, power string) (*legacyPowerplaySources, error) {
+func (s *Server) nearbyPowerplay(ctx context.Context, display, power string) (*legacyPowerplaySources, error) {
 	name, address := s.game.SystemIdentity()
 	current := s.game.NavigationContext().Current
 	if s.providers == nil || power == "" || name == "" || address == "" || current == nil || current.Name != name || current.Address != address || current.Powerplay == "" || len(current.Powers) == 0 {
@@ -82,7 +82,7 @@ func (s *Server) nearbyPowerplay(ctx context.Context, power string) (*legacyPowe
 	ship := strings.ToLower(s.game.Ship().ShipType)
 	large := slices.Contains([]string{"anaconda", "federation_corvette", "cutter", "type7", "type8", "type9", "type9_military", "orca", "belugaliner", "empire_trader"}, ship)
 	data, _ := json.Marshal(query)
-	snapshot, err := s.providers.Read(ctx, "spansh", "powerplay-nearby", string(data))
+	snapshot, err := s.providers.ReadGameplay(ctx, display, s.game.FieldCommander(), "spansh", "powerplay-nearby", string(data))
 	if err != nil {
 		return nil, err
 	}

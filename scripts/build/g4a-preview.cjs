@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
+const { routePage, orbitalPage, miningDashboard, miningStatusPage } = require('./g4c-view-patches.cjs')
 const { exportAssets } = require('./export-go-assets.cjs')
 
 const pin = '06a69635623c5bfacff51785a33fbb5f09948c9d'
@@ -13,7 +14,9 @@ function npm (args, cwd) {
 }
 
 async function main () {
-  const stagingRoot = path.join(root, 'temp')
+  const stagingRoot = process.env.ERIDION_BUILD_STAGING
+    ? path.resolve(process.env.ERIDION_BUILD_STAGING)
+    : path.join(root, 'temp')
   await fs.mkdir(stagingRoot, { recursive: true })
   const stage = await fs.mkdtemp(path.join(stagingRoot, 'eridion-g4a-'))
   const original = path.join(stage, 'original')
@@ -47,19 +50,7 @@ async function main () {
   await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-wishlist.js'), path.join(path.dirname(socket), 'g4b-wishlist.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-route.js'), path.join(path.dirname(socket), 'g4b-route.js'))
-  const routeHandler = await fs.readFile(path.join(original, 'src/service/lib/event-handlers/exploration.js'), 'utf8')
-  const formulaStart = routeHandler.indexOf('function getJumpFuelUse (')
-  const formulaEnd = routeHandler.indexOf('// Colony exclusion radius', formulaStart)
-  if (formulaStart < 0 || formulaEnd <= formulaStart) throw Error('Pinned fuel formula changed')
-  await fs.writeFile(path.join(path.dirname(socket), 'g4b-route-formula.js'), routeHandler.slice(formulaStart, formulaEnd) + '\nexport { projectRouteFuel }\n')
-  const catalogue = JSON.parse(await fs.readFile(path.join(original, 'src/service/data/edcd/coriolis/modules.json'), 'utf8'))
-  const drives = Object.fromEntries(catalogue.filter(item => item.symbol && (item.grp === 'fsd' || item.symbol.toLowerCase().includes('guardianfsdbooster'))).map(item => [item.symbol.toLowerCase(), {
-    optimalMass: item.properties?.['Optimal Mass'],
-    maxFuelPerJump: item.maxfuel,
-    fuelMultiplier: item.fuelmul,
-    fuelPower: item.fuelpower,
-    range: item.range
-  }]))
+  const { modules: drives } = require('./g4c-fsd-stock.json')
   await fs.writeFile(path.join(path.dirname(socket), 'g4b-fsd-reference.json'), JSON.stringify(drives))
   const text = await fs.readFile(socket, 'utf8')
   const start = 'socket = new WebSocket(\'ws://\' + window.location.host)'
@@ -137,14 +128,23 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   await fs.writeFile(wishlistPage, wishlistSource)
   const refreshCondition = "if (event.name === 'preferences') {"
   for (const [file, events] of [
-    ['system.js', ['g4aSurveyChanged']],
-    ['route.js', ['g4aRouteChanged', 'g4aSurveyChanged']]
+    ['system.js', ['g4aSurveyChanged']]
   ]) {
     const page = path.join(original, 'src/client/pages/exploration', file)
     const source = await fs.readFile(page, 'utf8')
     if (source.split(refreshCondition).length !== 2) throw Error('Pinned refresh entry point changed: ' + file)
     const conditions = ['preferences', ...events].map(event => 'event.name === ' + JSON.stringify(event))
     await fs.writeFile(page, source.replace(refreshCondition, 'if (' + conditions.join(' || ') + ') {'))
+  }
+  for (const [file, patch] of [
+    ['pages/exploration/route.js', routePage],
+    ['pages/nav/list.js', source => orbitalPage(source, false)],
+    ['pages/nav/map.js', source => orbitalPage(source, true)],
+    ['pages/mining/status.js', miningStatusPage],
+    ['components/panels/mining/mining-status/index.js', miningDashboard]
+  ]) {
+    const target = path.join(original, 'src/client', file)
+    await fs.writeFile(target, patch((await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')))
   }
   const mapObject = path.join(original, 'src/client/components/panels/nav/system-map/system-map-object.js')
   const ringPage = path.join(original, 'src/client/pages/mining/rings.js')
@@ -159,6 +159,13 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   const distance = '`$' + '{systemObject.distanceToArrival.toFixed(0)} Ls`'
   if (mapSource.split(distance).length !== 3) throw Error('Pinned map distance entry points changed')
   await fs.writeFile(mapObject, mapSource.replaceAll(distance, `(Number.isFinite(systemObject.distanceToArrival) ? ${distance} : '')`))
+  const inspector = path.join(original, 'src/client/components/panels/nav/navigation-inspector-panel.js')
+  const inspectorSource = await fs.readFile(inspector, 'utf8')
+  const mass = 'systemObject.solarMasses.toFixed(2)'
+  if (inspectorSource.split(mass).length !== 2) throw Error('Pinned orbital inspector changed')
+  await fs.writeFile(inspector, inspectorSource
+    .replace(mass, "systemObject.solarMasses?.toFixed(2) ?? '—'")
+    .replace('>No Atmosphere</p>', ">{systemObject.atmosphereType || 'Unknown'}</p>"))
   const biology = path.join(original, 'src/client/pages/exploration/biologicals.js')
   const inventoryPage = path.join(original, 'src/client/pages/exploration/inventory.js')
   let inventorySource = await fs.readFile(inventoryPage, 'utf8')
@@ -178,7 +185,10 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   if (bioSource.split(spacing).length !== 2) throw Error('Pinned BioScan distance entry point changed')
   const mergeBio = 'if (!prev) return result'
   if (bioSource.split(mergeBio).length !== 2) throw Error('Pinned BioScan response merge changed')
-  await fs.writeFile(biology, bioSource.replace(mergeBio, 'if (!prev || result?.g4bAuthoritative) return result').replace(spacing, `if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
+  await fs.writeFile(biology, bioSource
+    .replace("<div className='bio-tracker__player-info text-muted'>", "<div className='bio-tracker__player-info text-muted' hidden={data.g4cRelativeRadar}>")
+    .replace('if (!prev) return prev\n\n        const nextPlanetRadius', 'if (!prev || prev.g4bAuthoritative) return prev\n\n        const nextPlanetRadius')
+    .replace(mergeBio, 'if (!prev || result?.g4bAuthoritative) return result').replace(spacing, `if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
     nearestScanDist = bio.g4bNearestScanDistance
     distanceRemaining = bio.g4bDistanceRemaining
     isInsideExclusion = distanceRemaining > 0
@@ -188,6 +198,17 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   const feedMount = 'useEffect(() => { fetchArticles(false) }, [])'
   if (galnetSource.split(feedMount).length !== 2) throw Error('Pinned Galnet request changed')
   await fs.writeFile(galnet, galnetSource.replace(feedMount, 'useEffect(() => { if (connected && ready) fetchArticles(false) }, [connected, ready, fetchArticles])'))
+  for (const [page, sourceName] of [['cargo', 'Cargo'], ['inventory', 'ShipLocker']]) {
+    const file = path.join(original, 'src/client/pages/ship', page + '.js')
+    const source = await fs.readFile(file, 'utf8')
+    const originalFilter = "if (event?._changedFile === 'Status') return"
+    if (source.split(originalFilter).length !== 2) throw Error('Pinned ship state handler changed: ' + page)
+    await fs.writeFile(file, source.replace(originalFilter, "if (event?._changedFile !== '" + sourceName + "') return"))
+  }
+  const miningStatistics = path.join(original, 'src/client/pages/mining/statistics.js')
+  const miningStatisticsSource = await fs.readFile(miningStatistics, 'utf8')
+  await fs.writeFile(miningStatistics, miningStatisticsSource
+    .replaceAll(/(cargo\?\.(?:current|max|fillPercent)|limpets\?\.(?:remaining|synthed)|refined\?\.totalTons|session\?\.goodRocks) \?\? 0/g, "$1 ?? '—'"))
   const controlsLog = path.join(original, 'src/client/pages/controls/log.js')
   const controlsLogSource = await fs.readFile(controlsLog, 'utf8')
   await fs.writeFile(controlsLog, controlsLogSource
@@ -226,7 +247,9 @@ function engineeringEvents (callback) {
       if (err.code !== 'ENOENT') throw err
     }
   }
+  await fs.writeFile(path.join(overlay, 'canonical-frontend.txt'), pin + '\n')
   await exportAssets({ sourceDir: overlay, destinationDir: path.join(root, 'go/internal/frontend/dist') })
+  if (process.argv.includes('--assets-only')) return
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const sourceDate = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const info = 'github.com/Jakoczig/eridion/go/internal/buildinfo'

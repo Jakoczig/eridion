@@ -103,8 +103,8 @@ func (s *Store) Operations(ctx context.Context, fid string, q OperationQuery) (O
 		query = `SELECT cast(event_id AS TEXT),market_id,action,observed_at,CASE WHEN gross_spread IS NULL THEN 'gross_receipts_or_expenditure_cost_basis_unknown' ELSE 'game_reported_basis_gross_spread_excludes_overheads' END,commodity,json_object('units',units,'unitPrice',unit_price,'totalCredits',total_credits,'avgPricePaid',avg_price_paid,'grossSpread',gross_spread,'marketId',market_id,'systemAddress',system_address,'flags',json(flags),'source',source) FROM trade_ledger WHERE commander_fid=? AND event_id<cast(? AS INTEGER) AND (?='' OR commodity=?) AND (?='' OR market_id=?) ORDER BY event_id DESC LIMIT ?`
 		args = []any{fid, before, q.Commodity, q.Commodity, q.Market, q.Market, q.Limit + 1}
 	case "mining-sales":
-		query = `SELECT cast(event_id AS TEXT),commodity,'Attributed mining sale',observed_at,'gross_receipts_cost_basis_unknown',commodity,json_object('units',units,'receipts',receipts,'session',session_id,'evidence',evidence) FROM trade_mining_summary WHERE commander_fid=? AND event_id<cast(? AS INTEGER) AND (?='' OR commodity=?) ORDER BY event_id DESC LIMIT ?`
-		args = []any{fid, before, q.Commodity, q.Commodity, q.Limit + 1}
+		query = `SELECT cast(event_id AS TEXT),commodity,'Attributed mining sale',observed_at,CASE WHEN evidence=? THEN 'gross_receipts_cost_basis_unknown' ELSE 'historical_attribution_before_cargo_audit' END,commodity,json_object('units',units,'receipts',receipts,'session',session_id,'evidence',evidence) FROM trade_mining_summary WHERE commander_fid=? AND event_id<cast(? AS INTEGER) AND (?='' OR commodity=?) ORDER BY event_id DESC LIMIT ?`
+		args = []any{miningReceiptEvidence, fid, before, q.Commodity, q.Commodity, q.Limit + 1}
 	case "mining":
 		query = `SELECT cast(event_id AS TEXT),system_address,'MiningRefined',observed_at,'one_witnessed_refined_tonne_not_a_sale',commodity,json_object('units','1','session',session_id) FROM mining_refined WHERE commander_fid=? AND event_id<cast(? AS INTEGER) AND (?='' OR commodity=?) ORDER BY event_id DESC LIMIT ?`
 		args = []any{fid, before, q.Commodity, q.Commodity, q.Limit + 1}

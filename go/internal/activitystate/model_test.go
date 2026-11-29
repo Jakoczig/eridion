@@ -265,3 +265,27 @@ func TestEngineerMalformedAndBounds(t *testing.T) {
 		t.Fatal("malformed snapshot")
 	}
 }
+
+func TestMiningTracksMiningLimpetTypesAndStartsWithActivity(t *testing.T) {
+	m := NewModel()
+	load(t, m)
+	apply(t, m, 2, `"event":"Location","StarSystem":"Fixture","SystemAddress":101`)
+	apply(t, m, 3, `"event":"LaunchDrone","Type":"Hatchbreaker"`)
+	apply(t, m, 4, `"event":"LaunchDrone","Type":"Collection"`)
+	if got := m.View("key").Mining; got.LimpetsLaunched != 0 || got.StartedAt != "" {
+		t.Fatalf("non-mining launches started a mining session: %+v", got)
+	}
+	apply(t, m, 5, `"event":"LaunchDrone","Type":"Prospector"`)
+	refined := event(t, 6, `"event":"MiningRefined","Type":"$Platinum_Name;"`)
+	refined.Timestamp = refined.Timestamp.Add(1_000_000_000)
+	m.ApplyEvent("key", refined)
+	if got := m.View("key").Mining; got.LimpetsLaunched != 1 || got.ElapsedSeconds != 1 || got.Refined[0].Name != "platinum" {
+		t.Fatalf("unexpected mining evidence: %+v", got)
+	}
+	jump := event(t, 7, `"event":"FSDJump","StarSystem":"Other","SystemAddress":102`)
+	jump.Timestamp = refined.Timestamp.Add(1_000_000_000)
+	m.ApplyEvent("key", jump)
+	if got := m.View("key").Mining; got.System != "Other" || len(got.Refined) != 0 || got.LimpetsLaunched != 0 {
+		t.Fatalf("previous system's activity carried into arrival: %+v", got)
+	}
+}

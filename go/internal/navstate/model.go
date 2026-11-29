@@ -21,6 +21,7 @@ import (
 const MaxHops = 2048
 
 type Hop struct {
+	Address                string   `json:"-"`
 	Name                   string   `json:"name"`
 	StarClass              string   `json:"starClass"`
 	DistanceFromPreviousLY *float64 `json:"distanceFromPreviousLY"`
@@ -28,15 +29,16 @@ type Hop struct {
 	IsNext                 bool     `json:"isNext"`
 }
 type NavigationView struct {
-	CurrentSystem          string `json:"currentSystem"`
-	TargetSystem           string `json:"targetSystem"`
-	DestinationSystem      string `json:"destinationSystem"`
-	RouteState             string `json:"routeState"`
-	TargetEvidence         string `json:"targetEvidence"`
-	RemainingJumps         *int   `json:"remainingJumps"`
-	ReportedRemainingJumps *int   `json:"reportedRemainingJumps"`
-	Hops                   []Hop  `json:"hops"`
-	Truncated              bool   `json:"truncated"`
+	Boost                  JumpBoost `json:"-"`
+	CurrentSystem          string    `json:"currentSystem"`
+	TargetSystem           string    `json:"targetSystem"`
+	DestinationSystem      string    `json:"destinationSystem"`
+	RouteState             string    `json:"routeState"`
+	TargetEvidence         string    `json:"targetEvidence"`
+	RemainingJumps         *int      `json:"remainingJumps"`
+	ReportedRemainingJumps *int      `json:"reportedRemainingJumps"`
+	Hops                   []Hop     `json:"hops"`
+	Truncated              bool      `json:"truncated"`
 }
 type routeHop struct {
 	name, class, address string
@@ -51,6 +53,7 @@ type route struct {
 	epoch       uint64
 }
 type sessionState struct {
+	boost                                                  JumpBoost
 	verified                                               bool
 	epoch                                                  uint64
 	reset, marker, barrier                                 time.Time
@@ -111,6 +114,7 @@ func (m *Model) ApplyEventPhase(key string, e journal.Event, phase journal.Phase
 	if e.Position.Sequence != 0 {
 		if s.sequence != 0 && (e.Position.FileID != s.sourceFile || e.Position.Sequence != s.sequence+1) {
 			s.verified = false
+			s.boost = JumpBoost{}
 			s.route = nil
 			s.marker = time.Time{}
 			s.currentName = ""
@@ -123,7 +127,12 @@ func (m *Model) ApplyEventPhase(key string, e journal.Event, phase journal.Phase
 		defer func() { s.sequence = e.Position.Sequence; s.sourceFile = e.Position.FileID }()
 	}
 	switch e.Type {
+	case "JetConeBoost", "Synthesis":
+		s.observeBoost(e)
+	case "ShipyardSwap", "ShipyardNew", "Died", "Resurrect", "JoinACrew", "QuitACrew":
+		s.boost = JumpBoost{Kind: "unknown"}
 	case "Shutdown":
+		s.boost = JumpBoost{}
 		s.verified = false
 		s.targetName = ""
 		s.targetAddress = ""
@@ -154,6 +163,7 @@ func (m *Model) ApplyEventPhase(key string, e journal.Event, phase journal.Phase
 		s.route = nil
 		m.correlate(key, s)
 	case "Location", "FSDJump", "CarrierJump":
+		s.boost = JumpBoost{}
 		s.targetName = ""
 		s.targetAddress = ""
 		s.reported = nil
@@ -263,6 +273,7 @@ func (m *Model) View(key string) NavigationView {
 	if s == nil {
 		return v
 	}
+	v.Boost = s.boost
 	v.CurrentSystem = s.currentName
 	v.RouteState = s.state
 	v.Truncated = m.overflow
@@ -309,7 +320,7 @@ func (m *Model) View(key string) NavigationView {
 		index = -1
 	}
 	for i, h := range s.route.hops {
-		hop := Hop{Name: h.name, StarClass: h.class, IsCurrent: i == index}
+		hop := Hop{Name: h.name, Address: h.address, StarClass: h.class, IsCurrent: i == index}
 		if i > 0 {
 			p := s.route.hops[i-1].pos
 			d := math.Sqrt(math.Pow(h.pos[0]-p[0], 2) + math.Pow(h.pos[1]-p[1], 2) + math.Pow(h.pos[2]-p[2], 2))

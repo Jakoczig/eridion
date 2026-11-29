@@ -91,7 +91,9 @@ async function main () {
     await c.call('Page.navigate', { url: host.url + '/eng/blueprints' })
     const blueprint = 'Array.from(document.querySelectorAll("tr[tabindex]")).find(row => row.innerText.toUpperCase().includes("LONG RANGE"))'
     await waitFor(() => evalValue('!!(' + blueprint + ')'))
-    await evalValue('(' + blueprint + ').focus()')
+    const point = await evalValue('(() => { const row = (' + blueprint + '); row.scrollIntoView({ block: "center" }); const bounds = row.getBoundingClientRect(); return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 } })()')
+    await c.call('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point })
+    await c.call('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point })
     await waitFor(() => evalValue('new URLSearchParams(location.search).has("symbol")'))
     await screenshot('engineering-blueprint')
     report.originalBlueprintSelection = true

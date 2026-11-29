@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"context"
 	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/perfstats"
@@ -57,25 +56,13 @@ func (m *navContextMemo) get(src navContextSource, epoch uint64) (navcontext.Vie
 	m.epoch, m.set = epoch, true
 	return m.value, m.until
 }
-func (s *Server) systemView(ctx context.Context, name string, lookup bool) any {
+func (s *Server) systemView(name string) any {
 	p, local := s.game.KnownSystem(name)
 	var external community.View
-	if lookup {
-		if p.Address != "" && p.Coordinates == nil {
-			// Task 4 / F05: a witnessed system without StarPos resolves its
-			// coordinates through the consented lookup, bound to its address.
-			external = s.community.Resolve(ctx, p.Name, p.Address)
-		} else if p.Address != "" {
-			external = s.community.Refresh(ctx, p.Name, p.Address)
-		} else {
-			external = s.community.Lookup(ctx, name)
-		}
+	if p.Address != "" {
+		external = s.community.View(p.Name, p.Address)
 	} else {
-		if p.Address != "" {
-			external = s.community.View(p.Name, p.Address)
-		} else {
-			external = s.community.Named(name)
-		}
+		external = s.community.Named(name)
 	}
 	// Fill only missing coordinates, and only for the same identity; witnessed
 	// coordinates are never replaced. Passive reads use cached data only.

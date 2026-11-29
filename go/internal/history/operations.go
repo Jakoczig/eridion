@@ -13,7 +13,7 @@ import (
 var operationsSchema string
 
 func operationKind(k string) bool {
-	return k == "Cargo" || k == "CollectCargo" || k == "EjectCargo" || k == "CargoTransfer" || k == "CargoDepot" || k == "MissionCompleted" || operationCategory(k) != "" || k == "Loadout" || k == "SetUserShipName" || k == "StoredShips" || k == "StoredModules" || strings.HasPrefix(k, "Shipyard") || strings.HasPrefix(k, "Module") || k == "MassModuleStore" || k == "FetchRemoteModule" || k == "SellShipOnRebuy" || k == "MarketBuy" || k == "MarketSell" || k == "MiningRefined"
+	return k == "Died" || k == "JoinACrew" || k == "QuitACrew" || k == "Cargo" || k == "CollectCargo" || k == "EjectCargo" || k == "CargoTransfer" || k == "CargoDepot" || k == "MissionCompleted" || operationCategory(k) != "" || k == "Loadout" || k == "SetUserShipName" || k == "StoredShips" || k == "StoredModules" || strings.HasPrefix(k, "Shipyard") || strings.HasPrefix(k, "Module") || k == "MassModuleStore" || k == "FetchRemoteModule" || k == "SellShipOnRebuy" || k == "MarketBuy" || k == "MarketSell" || k == "MiningRefined"
 }
 func operationCategory(k string) string {
 	if strings.HasPrefix(k, "Module") || k == "MassModuleStore" || k == "FetchRemoteModule" {
@@ -103,7 +103,10 @@ func normalizeOperations(tx *sql.Tx, id int64, fid, session, system, kind, at st
 	if kind == "Cargo" || kind == "CollectCargo" || kind == "EjectCargo" || kind == "CargoTransfer" || kind == "CargoDepot" || kind == "MissionCompleted" || kind == "MarketBuy" || kind == "MarketSell" || kind == "MiningRefined" {
 		module = "economy"
 	}
-	if !moduleEnabled(tx, module) {
+	miningBoundary := kind == "ShipyardSwap" || kind == "ShipyardNew" || kind == "Died" || kind == "JoinACrew" || kind == "QuitACrew"
+	moduleOn := moduleEnabled(tx, module)
+	miningOn := module == "economy" && moduleOn || miningBoundary && moduleEnabled(tx, "economy")
+	if !moduleOn && !miningOn {
 		return nil
 	}
 	// Membership is a full snapshot, independent of per-goal additive history.
@@ -132,8 +135,13 @@ func normalizeOperations(tx *sql.Tx, id int64, fid, session, system, kind, at st
 	if n == 0 {
 		return nil
 	}
-	if e = normalizeMining(tx, id, fid, session, kind, at, v); e != nil {
-		return e
+	if miningOn {
+		if e = normalizeMining(tx, id, fid, session, kind, at, v); e != nil {
+			return e
+		}
+	}
+	if !moduleOn {
+		return nil
 	}
 	if e = normalizeFleet(tx, id, fid, kind, at, v); e != nil {
 		return e

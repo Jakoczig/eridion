@@ -2,14 +2,20 @@ package webapp
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"github.com/Jakoczig/eridion/go/internal/shipstate"
 	"github.com/coder/websocket"
@@ -29,7 +35,7 @@ func TestLegacyRouteFuelEvidenceUsesCurrentFittedDrive(t *testing.T) {
 		}},
 	}
 	evidence := legacyFuelEvidence(view)
-	if evidence["dryMass"] != 204.0 || evidence["availableFuel"] != 10.5 || evidence["optimalMass"] != &optimal || evidence["maxFuelPerJump"] != &maxJump {
+	if evidence["dryMass"] != 204.5 || evidence["availableFuel"] != 10.0 || evidence["optimalMass"] != &optimal || evidence["maxFuelPerJump"] != &maxJump {
 		t.Fatalf("unexpected fuel inputs: %+v", evidence)
 	}
 	view.Modules = append(view.Modules, paritystate.Module{Item: "int_guardianfsdbooster_size5"})
@@ -189,6 +195,35 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 			}
 		}
 	}
+	cargoStamp := stamp(time.Now().Add(time.Second))
+	if err := os.WriteFile(filepath.Join(dir, "Cargo.json"), []byte(`{"event":"Cargo","Vessel":"Ship","Count":2,"Inventory":[{"Name":"copper","Name_Localised":"Fixture Copper","Count":2,"Stolen":0}],"timestamp":"`+cargoStamp+`"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	writeGameEvent(t, dir, `{"event":"Cargo","Vessel":"Ship","Count":2,"timestamp":"`+cargoStamp+`"}`)
+	waitLegacyInventory := func(display *frames, sidecar, rpc, expected string) {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		for {
+			select {
+			case name := <-display.names:
+				if name != "gameStateChange" {
+					continue
+				}
+				if display.payload(name) == `{"_changedFile":"`+sidecar+`"}` && strings.Contains(string(display.rpc(t, rpc, nil)["message"]), expected) {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("missing scoped %s invalidation and projection (last: %s)", sidecar, display.payload("gameStateChange"))
+			}
+		}
+	}
+	for _, display := range displays {
+		waitLegacyInventory(display, "Cargo", "getShipStatus", "Fixture Copper")
+	}
+	writeGameEvent(t, dir, `{"event":"ShipLocker","timestamp":"`+stamp(time.Now().Add(2*time.Second))+`","Consumables":[{"Name":"healthpack","Name_Localised":"Updated Medkit","Count":7}],"Components":[],"Items":[],"Data":[]}`)
+	for _, display := range displays {
+		waitLegacyInventory(display, "ShipLocker", "getInventory", "Updated Medkit")
+	}
 	unmarked := dialScoped(t, s, "")
 	if resp := rpcMessage(t, ctx, unmarked, "getShipStatus", nil); len(resp["error"]) == 0 {
 		t.Fatal("legacy reads were enabled for the regular frontend")
@@ -202,5 +237,181 @@ func TestLegacyLoadingStatusDistinguishesImportFromReadiness(t *testing.T) {
 		if status["loadingComplete"] != !importing || status["loadingInProgress"] != importing {
 			t.Fatalf("incorrect loading status: %+v", status)
 		}
+	}
+}
+
+func TestLegacyOrbitalCacheKeepsJournalAndVerifiesIdentity(t *testing.T) {
+	point := &navcontext.Point{Name: "Fixture", Address: "9007199254740993"}
+	body := explorestate.BodyView{BodyID: "1", Name: "Observed", Details: &explorestate.BodyDetails{}}
+	local := explorestate.ExplorationView{SystemName: "Fixture", Bodies: []explorestate.BodyView{body}}
+	distance := 18.0
+	external := community.View{
+		Status: "cached", SystemName: point.Name, SystemAddress: point.Address,
+		Bodies: []explorestate.BodyView{
+			{BodyID: "1", Name: "Lower priority", Details: &explorestate.BodyDetails{}},
+			{BodyID: "2", Name: "Cached body", Details: &explorestate.BodyDetails{}},
+		},
+		Stations: []community.Station{{Name: "Fixture station", Type: "Coriolis Starport", DistanceLS: &distance}},
+	}
+	v := legacyOrbitalWithCommunity(point, local, external)
+	bodies := v["bodies"].([]map[string]any)
+	if len(bodies) != 2 || bodies[0]["name"] != "Observed" || bodies[1]["name"] != "Cached body" || len(v["stations"].([]map[string]any)) != 1 {
+		t.Fatalf("orbital input: %+v", v)
+	}
+	external.SystemAddress = "9007199254740992"
+	if v := legacyOrbitalWithCommunity(point, local, external); v["stations"] != nil || len(v["bodies"].([]map[string]any)) != 1 {
+		t.Fatalf("foreign system leaked into orbital input: %+v", v)
+	}
+}
+
+func TestLegacyBiologyUsesExactBaseValueAndSeparatesPredictions(t *testing.T) {
+	const species = "$Codex_Ent_Cone_Name;"
+	v := map[string]any{
+		"confirmed": []explorestate.OrganismView{{GenusID: species, SpeciesID: species, Species: "Observed Bark Mound", Complete: true}},
+		"candidates": []fieldops.Candidate{
+			{Genus: species, Symbol: species, Name: "Bark Mound", Inference: fieldops.Possible},
+			{Symbol: "UnknownSpecies", Name: "Unknown", Inference: fieldops.Unknown},
+		},
+	}
+	result := legacyBiology(v)
+	if len(result["predictions"].([]map[string]any)) != 0 {
+		t.Fatal("an observed or unresolved species appeared as a prediction")
+	}
+	body := result["organisms"].([]map[string]any)[0]
+	value, ok := body["reward"].(*float64)
+	if !ok || value == nil || *value != 1471900 || body["speciesId"] != species || result["isFirstFootfall"] != nil {
+		t.Fatalf("unverified reward or species identity: %+v", result)
+	}
+}
+
+func TestLegacyModuleInspectorUsesFinalWitnessedModifiers(t *testing.T) {
+	stock := 4.0
+	final := 5.25
+	mod := paritystate.Module{Slot: "MainEngines", Reference: &paritystate.ModuleReference{MassT: &stock, PowerMW: &stock},
+		Engineering: &paritystate.Engineering{Modifiers: []paritystate.Modifier{{Label: "PowerDraw", Value: &final, OriginalValue: &stock}}},
+	}
+	inspect := func(mod paritystate.Module) map[string]any {
+		projection := legacyShip(paritystate.View{Modules: []paritystate.Module{mod}})
+		return projection["modules"].(map[string]any)[mod.Slot].(map[string]any)
+	}
+	if entry := inspect(mod); entry["mass"] != nil || entry["power"] != &final {
+		t.Fatalf("expected final draw and unknown modified mass: %+v", entry)
+	}
+	mod.Engineering.Truncated = true
+	if entry := inspect(mod); entry["mass"] != nil || entry["power"] != nil {
+		t.Fatalf("incomplete engineering reported performance: %+v", entry)
+	}
+}
+
+func TestLegacyRouteValuesOnlyWitnessedSpecies(t *testing.T) {
+	const barkMound = "$Codex_Ent_Cone_Name;"
+	rows := []map[string]any{{"address": "1"}, {"address": "2"}, {"address": "3"}}
+	addLegacyRouteBioValue(map[string]any{"route": rows}, map[string][]explorestate.RouteSpecies{
+		"1": {{SpeciesID: barkMound, Complete: true}, {SpeciesID: barkMound}},
+		"2": {{SpeciesID: "unsupported", Complete: true}},
+		"3": {{SpeciesID: barkMound}},
+	})
+	if rows[0]["bioValue"] != 2943800.0 || rows[0]["bioValueExtracted"] != 1471900.0 ||
+		rows[1]["bioValue"] != nil || rows[1]["bioValueExtracted"] != nil ||
+		rows[2]["bioValue"] != 1471900.0 || rows[2]["bioValueExtracted"] != 0.0 {
+		t.Fatalf("unexpected route estimates: %+v", rows)
+	}
+}
+
+type routeLookupTransport func(*http.Request) (*http.Response, error)
+
+func (transport routeLookupTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return transport(request)
+}
+
+func TestLegacyRouteOrbitalLookupSharesVerifiedCache(t *testing.T) {
+	point := navcontext.Point{Name: "Unvisited Fixture", Address: "9007199254740993", Source: "verified_route"}
+	var requests int
+	manager := community.New("", &http.Client{Transport: routeLookupTransport(func(request *http.Request) (*http.Response, error) {
+		requests++
+		identity := `"name":"Unvisited Fixture","id64":9007199254740993`
+		var details string
+		switch request.URL.Path {
+		case "/api-v1/system":
+			details = `,"coords":{"x":0,"y":1,"z":2}`
+		case "/api-system-v1/bodies":
+			details = `,"bodyCount":1,"bodies":[{"bodyId":1,"name":"Unvisited Fixture A","type":"Star","subType":"G (White-Yellow) Star"}]`
+		case "/api-system-v1/stations":
+			details = `,"stations":[]`
+		default:
+			t.Fatalf("unexpected endpoint: %s", request.URL.Path)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{" + identity + details + "}"))}, nil
+	})})
+	defer manager.Close()
+	if err := manager.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	server := Server{community: manager}
+	ctx := context.Background()
+	survey := explorestate.ExplorationView{}
+	<-manager.Schedule(ctx, "main", point.Name, point.Address, true, nil).Done
+	if count, ok := manager.CachedBodyCount(point.Name, point.Address); requests != 3 || !ok || count != 1 {
+		t.Fatalf("verified route body count not cached: requests=%d count=%d ok=%t", requests, count, ok)
+	}
+	view := server.legacyOrbitalView(&point, survey)
+	bodies, ok := view["bodies"].([]map[string]any)
+	if requests != 3 || !ok || len(bodies) != 1 || bodies[0]["name"] != "Unvisited Fixture A" {
+		t.Fatalf("viewer did not receive shared cached result: requests=%d result=%+v", requests, view)
+	}
+}
+
+func TestLegacyPairedDisplayCanFillSharedVerifiedRouteCache(t *testing.T) {
+	const identity = `"name":"Fixture Beta","id64":9007199254740994`
+	var calls atomic.Int32
+	client := &http.Client{Transport: routeLookupTransport(func(request *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		if request.URL.Host != "www.edsm.net" || request.URL.Query().Get("systemName") != "Fixture Beta" || request.Header.Get("Authorization") != "" {
+			t.Errorf("unexpected outbound request: %s", request.URL)
+		}
+		data := `,"bodyCount":1,"bodies":[{"bodyId":1,"name":"Fixture Beta A","type":"Star","subType":"G (White-Yellow) Star"}]`
+		if request.URL.Path == "/api-system-v1/stations" {
+			data = `,"stations":[]`
+		}
+		if request.URL.Path == "/api-v1/system" {
+			data = `,"coords":{"x":1,"y":2,"z":3}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{" + identity + data + "}"))}, nil
+	})}
+	server, owner, paired, remoteURL, _ := g2eFixture(t, client)
+	server.legacyTrial = true
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if _, address := server.game.SystemIdentity(); address == "" {
+		t.Fatal("test does not have a verified origin")
+	}
+	dial := func(client *http.Client, origin string) *websocket.Conn {
+		t.Helper()
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(origin, "http")+"/?compat=g4a", &websocket.DialOptions{
+			HTTPClient: client, HTTPHeader: http.Header{"Origin": {origin}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		return conn
+	}
+	viewer := dial(paired, remoteURL)
+	query := map[string]any{"name": "Fixture Beta"}
+	rpcMessage(t, ctx, viewer, "getSystem", query)
+	if calls.Load() != 0 {
+		t.Fatal("paired display initiated a lookup without consent")
+	}
+	if err := server.community.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	if got := rpcMessage(t, ctx, viewer, "getSystem", query); !strings.Contains(string(got["message"]), "Fixture Beta A") {
+		t.Fatalf("paired lookup returned no verified community body: %s (%d outbound requests)", got["message"], calls.Load())
+	}
+	main := dial(owner, server.URL())
+	before := calls.Load()
+	got := rpcMessage(t, ctx, main, "getSystem", map[string]any{"name": "Fixture Beta", "useCache": true})
+	if !strings.Contains(string(got["message"]), "Fixture Beta A") || calls.Load() != before {
+		t.Fatalf("main display did not reuse paired cache: %s (%d outbound requests)", got["message"], calls.Load())
 	}
 }

@@ -84,6 +84,25 @@ func MinimumDistance(genus string) *float64 {
 // presentation fallback only; identity is always the symbol.
 func GenusName(genus string) string { return pack.genus[genus].Name }
 
+var bioBaseValues = func() map[string]float64 {
+	values := make(map[string]float64, len(pack.Species))
+	for _, species := range pack.Species {
+		if species.Symbol != "" && species.Value > 0 {
+			values[species.Symbol] = species.Value
+		}
+	}
+	return values
+}()
+
+// BioBaseValue is the published base value of an exact species symbol. It
+// carries no discovery multiplier and is independent of recorded sale receipts.
+func BioBaseValue(speciesID string) *float64 {
+	if value, ok := bioBaseValues[speciesID]; ok {
+		return &value
+	}
+	return nil
+}
+
 var legacyState = map[string]string{Possible: "possible by known criteria", Excluded: "excluded by a witnessed condition", Unknown: "unknown criteria"}
 
 // Infer evaluates the body's Scan fields alone (no system context), kept for
@@ -286,6 +305,33 @@ func SurfaceDistance(a, b Position) (float64, bool) {
 	x := math.Pow(math.Sin(dlat/2), 2) + math.Cos(lat1)*math.Cos(lat2)*math.Pow(math.Sin(dlon/2), 2)
 	return 2 * a.Radius * math.Asin(math.Sqrt(math.Max(0, math.Min(1, x)))), true
 }
+
+// RelativeRadarPositions preserves distance and north-relative bearing in a
+// synthetic frame. The published radar cannot disclose surface coordinates.
+func RelativeRadarPositions(current Position, previous []Position) ([][2]float64, bool) {
+	if len(previous) == 0 || len(previous) > 2 {
+		return nil, false
+	}
+	const radians = math.Pi / 180
+	const anchor = radians // synthetic player latitude: 1 degree
+	out := make([][2]float64, 0, len(previous))
+	for _, sample := range previous {
+		distance, ok := SurfaceDistance(current, sample)
+		if !ok || distance > 100000 {
+			return nil, false
+		}
+		latA, latB := current.Latitude*radians, sample.Latitude*radians
+		deltaLon := (sample.Longitude - current.Longitude) * radians
+		bearing := math.Atan2(math.Sin(deltaLon)*math.Cos(latB),
+			math.Cos(latA)*math.Sin(latB)-math.Sin(latA)*math.Cos(latB)*math.Cos(deltaLon))
+		delta := distance / current.Radius
+		latitude := math.Asin(math.Sin(anchor)*math.Cos(delta) + math.Cos(anchor)*math.Sin(delta)*math.Cos(bearing))
+		longitude := math.Atan2(math.Sin(bearing)*math.Sin(delta)*math.Cos(anchor), math.Cos(delta)-math.Sin(anchor)*math.Sin(latitude))
+		out = append(out, [2]float64{latitude / radians, longitude / radians})
+	}
+	return out, true
+}
+
 func StatusPosition(raw []byte, body string, sample, now time.Time) (Position, bool) {
 	var v map[string]any
 	d := json.NewDecoder(bytes.NewReader(raw))

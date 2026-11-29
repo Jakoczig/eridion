@@ -51,6 +51,7 @@ type Options struct {
 	Directory       string
 	Discovery       journal.DiscoveryOptions
 	PollInterval    time.Duration
+	watchJournal    bool
 	ConfigError     string
 }
 type SourceDetails struct {
@@ -119,6 +120,7 @@ type Service struct {
 func NewService(opts Options) (*Service, error) {
 	if opts.PollInterval <= 0 {
 		opts.PollInterval = 500 * time.Millisecond
+		opts.watchJournal = true
 	}
 	initialStage := ""
 	if opts.StorageDir != "" {
@@ -420,7 +422,7 @@ func (s *Service) Run(ctx context.Context) error {
 						s.mu.Unlock()
 					}()
 				}
-				reader, _ = journal.NewReader(directory, journal.ReaderOptions{PollInterval: opts.PollInterval, Durable: durable, HistoryReordered: reordered})
+				reader, _ = journal.NewReader(directory, journal.ReaderOptions{PollInterval: opts.PollInterval, NotifyChanges: opts.watchJournal, Durable: durable, HistoryReordered: reordered})
 				snapshots, _ = sidecar.NewReader(directory, sidecar.Options{StationData: s.store != nil})
 				if reader != nil {
 					readerCtx, cancel := context.WithCancel(ctx)

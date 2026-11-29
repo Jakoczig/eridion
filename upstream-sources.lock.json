@@ -111,13 +111,40 @@
       "status": "unpinned",
       "license": "Coriolis distinguishes Frontier-owned game data from MIT-licensed code; the derived stock module statistics are game data. Not refreshed in G3I.",
       "attribution": "Module reference statistics derived from EDCD Coriolis data.",
-      "notes": "go/internal/catalog/modules.json was derived from the repository's inherited resources/data/edcd/coriolis copy (see PROVENANCE.md); its upstream revision was never recorded. Stock statistics only; catalogue identification does not imply Coriolis/EDSY calculation parity.",
+      "notes": "Inherited module labels and descriptions only. The historical revision is unknown. G4C stopped using the embedded numerical fields.",
       "files": [
         {
           "path": "modules.json (derived)",
           "sha256": "0e11dc81d726e2a672fe88826d3e0c6ec45af7f03d73d7668c540640036e9470",
           "bundled": [
             "go/internal/catalog/modules.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "coriolis-stock-facts",
+      "repository": "https://github.com/EDCD/coriolis-data",
+      "revision": "0db9234b5b9ce8c939ea84133d7ce336eea88e27",
+      "observedHead": "0db9234b5b9ce8c939ea84133d7ce336eea88e27",
+      "checkedAt": "2026-11-29",
+      "status": "current",
+      "license": "Frontier Developments game data. Coriolis MIT terms cover code only. The generated files select numeric gameplay facts and identifiers and do not vendor upstream JSON or descriptions.",
+      "attribution": "Frontier Developments and EDCD Coriolis data contributors.",
+      "notes": "Derived outputs. Regenerate from the exact Git revision using scripts/build/generate-fsd-reference.cjs and scripts/build/generate-stock-catalogue.cjs. See go/internal/catalog/PROVENANCE.md.",
+      "files": [
+        {
+          "path": "stock-stats.json (derived)",
+          "sha256": "2e15231da0bfa5e4324a462a54f6e4ec700d4b7bdc1620b6cb954c1a66bd64d4",
+          "bundled": [
+            "go/internal/catalog/stock-stats.json"
+          ]
+        },
+        {
+          "path": "g4c-fsd-stock.json (derived)",
+          "sha256": "e892a8b73b6e608f5e0e9031ac17a81aaee0da0f3c388d7ada99d910e278c88c",
+          "bundled": [
+            "scripts/build/g4c-fsd-stock.json"
           ]
         }
       ]

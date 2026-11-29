@@ -519,3 +519,35 @@ func (m *Model) CachedSystem(key, address string) ExplorationView {
 	copy.sessions = map[string]*contextState{key: {verified: true, arrived: true, continuous: true, name: state.name, address: address}}
 	return copy.buildView(key, address)
 }
+
+// RouteSpecies is a compact journal observation for the legacy route estimate.
+type RouteSpecies struct {
+	SpeciesID string
+	Complete  bool
+}
+
+// RouteSpeciesByAddress snapshots retained, commander-scoped survey evidence.
+// It does not clone full bodies or enumerate systems outside the given route.
+func (m *Model) RouteSpeciesByAddress(commander string, hops map[string]string) map[string][]RouteSpecies {
+	result := make(map[string][]RouteSpecies)
+	if commander == "" {
+		return result
+	}
+	for key, system := range m.systems {
+		if key.commander != commander || key.address == "" || system.name == "" || !strings.EqualFold(system.name, hops[key.address]) {
+			continue
+		}
+		for _, body := range system.bodies {
+			species := make(map[string]bool)
+			for _, organism := range body.organisms {
+				if id := organism.view.SpeciesID; id != "" {
+					species[id] = species[id] || organism.view.Complete
+				}
+			}
+			for id, complete := range species {
+				result[key.address] = append(result[key.address], RouteSpecies{SpeciesID: id, Complete: complete})
+			}
+		}
+	}
+	return result
+}

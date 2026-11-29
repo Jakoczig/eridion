@@ -1,8 +1,6 @@
 # Bundled reference data
 
-These are static reference facts selected from data already committed in this
-repository. They describe stock modules and item names, not measured player ship
-statistics. The runtime never opens resource directories or personal game files.
+These bundled references describe item identities, stock equipment and historical labels. G4C uses the pinned numerical facts documented below. The catalogue loads embedded data.
 
 - `shipyard.csv`, `outfitting.csv`, `material.csv`, `microresources.csv`, `commodity.csv` are exact
   copies of the corresponding `resources/data/edcd/fdevids/` source files.
@@ -10,9 +8,7 @@ statistics. The runtime never opens resource directories or personal game files.
   `power`, and `ukDiscript` (as `description`) from every JSON file under
   `resources/data/edcd/coriolis/modules/`. Missing values remain null. Generation
   used the repository's existing bundled data; no network source was fetched.
-- The public provenance label is `bundled_edcd_coriolis_reference`. The reference
-  catalog's `massT` and `powerMW` describe stock modules. Observed engineering
-  modifiers remain separate, and are not silently applied to these values.
+- The historical `bundled_edcd_coriolis_reference` label predates G4C. Identified modules with pinned statistics now carry `pinned_edcd_coriolis_stock`. Journal engineering values remain separate from stock statistics.
 
 The bundled snapshots may omit newer modules or labels. Unknown item symbols are
 preserved; absent reference fields remain unknown.
@@ -39,3 +35,19 @@ rows: SCO frame shift drives sizes 2-7, ratings E-A, ordinary (Frontier Update
 18.02 notes, https://www.elitedangerous.com/update-notes/4-0-18-02); Guardian
 Nanite Torpedo Pylons and the Experimental Weapon Stabiliser excluded
 (technology broker unlocks). Every other newer ID is unverified until reviewed.
+
+## G4C stock-statistics audit (29 November 2026)
+
+The Go catalogue uses `stock-stats.json` for 908 exact-ID module records. The generator compares the Coriolis journal symbol and numeric ID with the pinned FDevIDs row. It skips unmatched rows and IDs with conflicting numerical facts. The file covers 20 refinery bin capacities and 51 dedicated or multi-limpet controller capacities. An absent measurement stays unknown. Catalogue labels can still resolve through FDevIDs, and the inherited unpinned file supplies legacy descriptions and fallback labels only.
+
+The route uses the independently generated `scripts/build/g4c-fsd-stock.json`. It contains 30 conventional drives, 30 regular SCO drives and five Guardian FSD boosters. The runtime verifies the resolved numeric ID with the symbol before using any figures. Size 8, prototype and pre-engineered variants without a verified matching stock record stay unknown. The pinned Coriolis source identifies underlying game data as Frontier intellectual property. The MIT license applies to the Coriolis code. G4C extracts numeric gameplay facts and identifiers and retains upstream attribution. [Coriolis revision](https://github.com/EDCD/coriolis-data/tree/0db9234b5b9ce8c939ea84133d7ce336eea88e27) · [Upstream licensing](https://github.com/EDCD/coriolis-data/blob/0db9234b5b9ce8c939ea84133d7ce336eea88e27/LICENSE.md)
+
+Generate both files from the repository root and compare their SHA-256 digests to `upstream-sources.lock.json`. The generators use `git show` at the exact revision, so checkout branch changes do not affect the result.
+
+```sh
+node scripts/build/generate-fsd-reference.cjs /path/to/coriolis-data
+node scripts/build/generate-stock-catalogue.cjs /path/to/coriolis-data
+go -C go test ./internal/catalog -run TestUpstreamLockConformance
+```
+
+The range model uses EDSY's proportional fuel estimate and EDDI's documented Guardian and supercharge composition. Frontier's journal defines the event evidence and EDDI supplies a captured 4× neutron event and independent conventional/SCO data. Fuel forecasts remain estimates. Journal final engineering values take precedence. A missing final engineered FSD attribute leaves its forecast unknown. [EDSY model](https://github.com/taleden/EDSY/blob/bee2ebab24fd563b637c56a0a192a8b450887686/edsy.js#L818-L829) · [EDDI range model](https://github.com/EDCD/EDDI/blob/a3572ab7a3a541c4b1834738d1d85c6f69dd4202/DataDefinitions/Ship.cs#L728-L765) · [EDDI FSD attributes](https://github.com/EDCD/EDDI/blob/a3572ab7a3a541c4b1834738d1d85c6f69dd4202/DataDefinitions/Module.cs#L211-L298) · [Frontier journal](https://hosting.zaonce.net/community/journal/v37/Journal_Manual_v37.pdf)

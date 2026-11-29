@@ -51,7 +51,7 @@ func (s *Service) captureLegacyTransitionLocked(e journal.Event, phase journal.P
 			return
 		}
 		transition.BodyType = "PlanetaryRing"
-	case "Loadout", "Scan", "SAASignalsFound", "SellExplorationData", "MultiSellExplorationData", "SellOrganicData", "ScanOrganic", "SAAScanComplete", "Powerplay", "PowerplayMerits", "PowerplayRank", "PowerplayJoin", "PowerplayLeave", "PowerplayDefect":
+	case "Loadout", "JetConeBoost", "Synthesis", "Scan", "SAASignalsFound", "SellExplorationData", "MultiSellExplorationData", "SellOrganicData", "ScanOrganic", "SAAScanComplete", "Powerplay", "PowerplayMerits", "PowerplayRank", "PowerplayJoin", "PowerplayLeave", "PowerplayDefect":
 		// Typed notification only. Consumers fetch the current scoped DTO.
 	default:
 		return

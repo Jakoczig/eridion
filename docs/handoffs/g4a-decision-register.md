@@ -54,3 +54,14 @@ Navigation Galaxy Map is the only allowed future destination outside those place
 | Galnet | Reuse the original reader and Frontier's public JSON feed. Cache server-side without sending account context. |
 | Controls | Reuse the original preset selector and log panels. The compatible log carries gameplay event names and times only. Broader raw event inspection or device capture needs a separate security and data-scope decision. |
 | Video | Explicitly removed with maintainer approval. The canonical build drops the route, navigation and video-only styles. Galnet and Music remain. |
+
+## G4C gameplay decisions
+
+| Decision | Evidence and scope |
+| --- | --- |
+| Equal display lookup access | Main and paired gameplay use the same verified scope. EDSM replacement keeps the display's waiting position, duplicates share in-flight work, and provider-wide cooldown survives consent toggles. The launcher owns configuration. |
+| Route coverage | Enrich a selected stop or the two next verified stops. Journal counts, EDSM counts, witnessed biological base estimates, prediction candidates and sale links retain independent provenance. |
+| Fuel model | Apply a witnessed charge to the first pending hyperspace jump. Show separately labelled single-hop scenarios. Unsupported numerical inputs or ambiguous engineering stay unknown. |
+| Mining | Fitted capacities describe the hardware. The journal supplies actual prospect and refine activity. Provider estimates require a fresh quote and sufficient demand at one verified station. Mining sale attribution requires a reconciled cargo trail. Historical attributions recorded before the cargo audit remain marked as historical. |
+| Catalogue | Use exact-ID pinned numerical matches and final journal engineering attributes. Inherited unpinned data supplies descriptive text only. |
+| Milestone boundary | The existing DAEDALUS screens and Go backend carry the batch. Physical gameplay checks and Windows retirement remain maintainer tasks. Galaxy Map integration and Coming Soon pages remain outside G4C. |

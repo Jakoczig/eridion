@@ -22,6 +22,10 @@ func (m *Manager) Layers() Layers {
 	return v
 }
 func (m *Manager) Read(ctx context.Context, id, kind, query string, pages ...int) (*Snapshot, error) {
+	return m.read(ctx, id, kind, query, nil, pages...)
+}
+
+func (m *Manager) read(ctx context.Context, id, kind, query string, expected *gameplayReadKey, pages ...int) (*Snapshot, error) {
 	page := 1
 	if len(pages) > 0 {
 		page = pages[0]
@@ -48,6 +52,10 @@ func (m *Manager) Read(ctx context.Context, id, kind, query string, pages ...int
 		return nil, errors.New("Choose a commander in the launcher before provider access")
 	}
 	s := m.states[id]
+	if expected != nil && (ctx.Err() != nil || s == nil || s.generation != expected.generation || m.fid != expected.fid) {
+		m.mu.Unlock()
+		return nil, context.Canceled
+	}
 	cap := m.cap(id)
 	if m.closed || (m.opts.RequireHistory && m.history == nil) || s == nil || !s.config.Read || s.config.Paused || cap.Gate != "" || !slices.Contains(cap.Read, kind) {
 		m.mu.Unlock()
@@ -266,7 +274,11 @@ func (m *Manager) Read(ctx context.Context, id, kind, query string, pages ...int
 			return nil, err
 		}
 		parsed.FetchedAt = snapshot.FetchedAt
-		parsed.ExpiresAt = now.Add(6 * time.Hour).UTC().Format(time.RFC3339)
+		lifetime := 6 * time.Hour
+		if kind == "market" || kind == "stations" {
+			lifetime = time.Hour
+		}
+		parsed.ExpiresAt = now.Add(lifetime).UTC().Format(time.RFC3339)
 		snapshot = parsed
 	}
 	add := func(name string, value any) {

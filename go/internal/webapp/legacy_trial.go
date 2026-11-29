@@ -5,8 +5,11 @@ import (
 	"math"
 	"strings"
 
+	"github.com/Jakoczig/eridion/go/internal/catalog"
+	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/navstate"
@@ -14,20 +17,26 @@ import (
 )
 
 func legacyBiology(v map[string]any) map[string]any {
+	observed, _ := v["confirmed"].([]explorestate.OrganismView)
+	seen := make(map[string]bool, len(observed))
+	for _, organism := range observed {
+		seen[organism.SpeciesID] = true
+	}
 	predictions := []map[string]any{}
 	candidates, _ := v["candidates"].([]fieldops.Candidate)
 	for _, c := range candidates {
-		if c.Inference != fieldops.Possible {
+		if c.Inference != fieldops.Possible || seen[c.Symbol] {
 			continue
 		}
 		predictions = append(predictions, map[string]any{
-			"genus": c.Genus, "species": c.Name, "reward": c.BaseValue, "colonyDistance": c.MinimumM,
+			"genus": fieldops.GenusName(c.Genus), "genusId": c.Genus, "species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "colonyDistance": c.MinimumM,
 		})
 	}
 	organisms := []map[string]any{}
-	observed, _ := v["confirmed"].([]explorestate.OrganismView)
 	samples, _ := v["samples"].([]history.BioSample)
 	spacing, _ := v["liveSpacing"].(fieldops.Spacing)
+	radar, _ := v["legacyRadar"].(gamestate.LegacyBioRadar)
+	hasRadar := false
 	for _, o := range observed {
 		if o.Species == "" {
 			continue
@@ -67,15 +76,31 @@ func legacyBiology(v map[string]any) map[string]any {
 		}
 		row := map[string]any{"genus": o.Genus, "species": o.Species, "variant": o.Variant,
 			"isComplete": o.Complete, "scanProgress": progress, "scanPositions": []any{},
-			"colonyDistance": fieldops.MinimumDistance(o.GenusID)}
+			"colonyDistance": fieldops.MinimumDistance(o.GenusID),
+			"genusId":        o.GenusID, "speciesId": o.SpeciesID, "variantId": o.VariantID,
+			"reward": fieldops.BioBaseValue(o.SpeciesID)}
 		if !o.Complete && len(progress) > 0 && len(samples) > 0 && samples[0].Species == o.SpeciesID &&
 			samples[0].Variant == o.VariantID && samples[0].At == o.LastObservedAt && spacing.AllLocationsKnown && spacing.RemainingM != nil {
 			row["g4bNearestScanDistance"] = spacing.DistanceM
 			row["g4bDistanceRemaining"] = spacing.RemainingM
+			if len(radar.Points) == len(progress) {
+				positions := make([]map[string]float64, 0, len(radar.Points))
+				for _, point := range radar.Points {
+					positions = append(positions, map[string]float64{"lat": point[0], "lon": point[1]})
+				}
+				row["scanPositions"] = positions
+				hasRadar = true
+			}
 		}
 		organisms = append(organisms, row)
 	}
-	return map[string]any{"g4bAuthoritative": true, "bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
+	result := map[string]any{"g4bAuthoritative": true, "bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
+	if hasRadar {
+		result["g4cRelativeRadar"] = true
+		result["planetRadius"] = radar.Radius
+		result["player"] = map[string]float64{"lat": 1, "lon": 0}
+	}
+	return result
 }
 
 // Translate witnessed survey fields. Legacy credit thresholds and species
@@ -109,7 +134,7 @@ func legacyFuelEvidence(v paritystate.View) map[string]any {
 		return nil
 	}
 	var drive *paritystate.Module
-	var booster string
+	var booster, boosterID string
 	scoop := false
 	for i := range v.Modules {
 		m := &v.Modules[i]
@@ -119,7 +144,7 @@ func legacyFuelEvidence(v paritystate.View) map[string]any {
 				return nil
 			}
 			if *m.On {
-				booster = item
+				booster, boosterID = item, m.ModuleID
 			}
 		}
 		if strings.Contains(item, "fuelscoop") && m.On != nil && *m.On {
@@ -132,21 +157,21 @@ func legacyFuelEvidence(v paritystate.View) map[string]any {
 			drive = m
 		}
 	}
-	if drive == nil || !strings.HasPrefix(strings.ToLower(drive.Item), "int_hyperdrive_size") {
+	if drive == nil || drive.Identity == "ambiguous_variant" || drive.Identity == "unknown" || !strings.HasPrefix(strings.ToLower(drive.Item), "int_hyperdrive_") {
 		return nil
 	}
 	input := map[string]any{
-		"symbol": strings.ToLower(drive.Item), "scoop": scoop, "engineered": drive.Engineering != nil,
-		"booster": booster,
-		"dryMass": *ship.UnladenMassT + *status.CargoT, "fuelCapacity": ship.FuelCapacityT,
-		"availableFuel": *status.FuelMainT + *status.FuelReservoirT,
+		"symbol": strings.ToLower(drive.Item), "moduleId": drive.ModuleID, "scoop": scoop, "engineered": drive.Engineering != nil,
+		"booster": booster, "boosterId": boosterID,
+		"dryMass": *ship.UnladenMassT + *status.CargoT + *status.FuelReservoirT, "fuelCapacity": ship.FuelCapacityT,
+		"availableFuel": *status.FuelMainT,
 	}
 	if eng := drive.Engineering; eng != nil && !eng.Truncated {
 		for _, mod := range eng.Modifiers {
 			switch mod.Label {
 			case "FSDOptimalMass":
 				input["optimalMass"] = mod.Value
-			case "FSDMaxFuelPerJump":
+			case "MaxFuelPerJump", "FSDMaxFuelPerJump":
 				input["maxFuelPerJump"] = mod.Value
 			}
 		}
@@ -209,7 +234,29 @@ func legacyOrbitalSystem(p *navcontext.Point, survey explorestate.ExplorationVie
 			"type": kind, "subType": b.Kind, "parents": parents, "radius": d.RadiusKM,
 			"distanceToArrival": b.DistanceLS, "isLandable": b.Landable,
 			"gravity": b.GravityG, "surfaceTemperature": d.TemperatureK,
+			"solarMasses": d.MassSolar, "luminosity": d.Luminosity,
+			"orbitalPeriod": d.OrbitalDays, "axialTilt": d.AxialTiltDegrees,
+			"semiMajorAxis": d.SemiMajorAU, "argOfPeriapsis": nil,
+			"atmosphereType": b.Atmosphere, "surfacePressure": d.PressureATM,
+			"volcanismType": b.Volcanism, "biologicalGenuses": b.Genuses,
 			"signals": map[string]any{"biological": b.BioSignals, "geological": b.GeoSignals},
+		}
+		if b.DSSMapped {
+			body["mapped"] = true
+		}
+		if b.Terraformable != nil {
+			if *b.Terraformable {
+				body["terraformingState"] = "Terraformable"
+			} else {
+				body["terraformingState"] = "Not terraformable"
+			}
+		}
+		if len(d.AtmosphereComposition) != 0 {
+			gases := make(map[string]float64, len(d.AtmosphereComposition))
+			for _, gas := range d.AtmosphereComposition {
+				gases[gas.Name] = gas.Percent
+			}
+			body["atmosphereComposition"] = gases
 		}
 		if d.IsStar && d.RadiusKM != nil {
 			body["solarRadius"] = *d.RadiusKM / 696340
@@ -223,21 +270,75 @@ func legacyOrbitalSystem(p *navcontext.Point, survey explorestate.ExplorationVie
 	return system
 }
 
+// Supplement journal observations with an identity-matched, fresh cached
+// community view. The dashboard receives its existing orbital input shape.
+func legacyOrbitalWithCommunity(p *navcontext.Point, survey explorestate.ExplorationView, external community.View) map[string]any {
+	if p == nil || p.Address == "" || external.SystemAddress != p.Address ||
+		!strings.EqualFold(external.SystemName, p.Name) || external.Status != "cached" {
+		return legacyOrbitalSystem(p, survey)
+	}
+	if !strings.EqualFold(survey.SystemName, p.Name) {
+		survey = explorestate.ExplorationView{SystemName: p.Name}
+	}
+	bodies := append([]explorestate.BodyView(nil), survey.Bodies...)
+	seen := make(map[string]bool, len(bodies))
+	for _, body := range bodies {
+		seen[body.BodyID] = true
+	}
+	for _, body := range external.Bodies {
+		if body.BodyID != "" && !seen[body.BodyID] {
+			bodies = append(bodies, body)
+			seen[body.BodyID] = true
+		}
+	}
+	survey.Bodies = bodies
+	result := legacyOrbitalSystem(p, survey)
+	stations := make([]map[string]any, 0, len(external.Stations))
+	for _, station := range external.Stations {
+		if station.Name == "" || station.Type == "" || station.DistanceLS == nil {
+			continue
+		}
+		id := "station:" + station.Name
+		stations = append(stations, map[string]any{"id64": id, "bodyId": id, "name": station.Name, "type": station.Type, "distanceToArrival": station.DistanceLS})
+	}
+	if _, ok := result["bodies"]; ok && len(stations) != 0 {
+		result["stations"] = stations
+	}
+	return result
+}
+
+func (s *Server) legacyOrbitalView(point *navcontext.Point, survey explorestate.ExplorationView) map[string]any {
+	if point == nil || s.community == nil || point.Name == "" {
+		return legacyOrbitalSystem(point, survey)
+	}
+	if point.Address != "" {
+		return legacyOrbitalWithCommunity(point, survey, s.community.View(point.Name, point.Address))
+	}
+	external := s.community.Named(point.Name)
+	if external.Status != "cached" || external.SystemAddress == "" {
+		return legacyOrbitalSystem(nil, explorestate.ExplorationView{})
+	}
+	p := navcontext.Point{Name: external.SystemName, Address: external.SystemAddress, Coordinates: external.Coordinates}
+	return legacyOrbitalWithCommunity(&p, survey, external)
+}
+
 func legacyRoute(n navstate.NavigationView, v navcontext.View) map[string]any {
 	points := make(map[string]navcontext.Point, len(v.Points))
 	for _, p := range v.Points {
-		points[p.Name] = p
+		if p.Address != "" {
+			points[p.Address] = p
+		}
 	}
 	rows := make([]map[string]any, 0, len(n.Hops))
 	var destination any
 	for i, hop := range n.Hops {
-		p := points[hop.Name]
+		p := points[hop.Address]
 		var distance any
 		if p.Coordinates != nil && v.Current != nil && v.Current.Coordinates != nil {
 			a, b := *p.Coordinates, *v.Current.Coordinates
 			distance = math.Hypot(math.Hypot(a[0]-b[0], a[1]-b[1]), a[2]-b[2])
 		}
-		row := map[string]any{"system": hop.Name, "address": p.Address, "position": p.Coordinates, "starClass": hop.StarClass, "distance": distance, "isCurrentSystem": hop.IsCurrent}
+		row := map[string]any{"system": hop.Name, "address": hop.Address, "position": p.Coordinates, "starClass": hop.StarClass, "distance": distance, "isCurrentSystem": hop.IsCurrent}
 		rows = append(rows, row)
 		if i == len(n.Hops)-1 {
 			destination = row
@@ -257,7 +358,17 @@ func legacyExplorationRoute(n navstate.NavigationView, v navcontext.View, survey
 		row["bodyStatus"] = "unknown"
 		if hop.IsCurrent && hop.Name == survey.SystemName && survey.ReportedBodyCount != nil {
 			row["bodyCount"] = survey.ReportedBodyCount
+			row["bodyCountSource"] = "journal"
 			row["scanProgress"] = survey.FSSProgress
+			signals := 0
+			for _, body := range survey.Bodies {
+				if body.BioSignals != nil {
+					signals += *body.BioSignals
+				}
+			}
+			if signals > 0 {
+				row["valuableBiologicals"] = signals
+			}
 			if len(survey.Bodies) > 0 {
 				row["bodyStatus"] = "partial"
 				row["bodyStatusText"] = "Survey data available"
@@ -265,6 +376,48 @@ func legacyExplorationRoute(n navstate.NavigationView, v navcontext.View, survey
 		}
 	}
 	return result
+}
+
+// The original route compares estimated base value with the estimated base
+// value already analysed. Sale receipts and discovery bonuses are distinct.
+func addLegacyRouteBioValue(route map[string]any, observations map[string][]explorestate.RouteSpecies) {
+	for _, row := range route["route"].([]map[string]any) {
+		address, _ := row["address"].(string)
+		var observed, analysed float64
+		known := 0
+		for _, species := range observations[address] {
+			value := fieldops.BioBaseValue(species.SpeciesID)
+			if value == nil {
+				continue
+			}
+			known++
+			observed += *value
+			if species.Complete {
+				analysed += *value
+			}
+		}
+		if observed > 0 {
+			row["bioValue"] = observed
+			row["bioValueExtracted"] = analysed
+			row["bioValueCoverage"] = fmt.Sprintf("%d of %d witnessed observations", known, len(observations[address]))
+		}
+	}
+}
+
+func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) (int, bool)) {
+	for _, row := range route["route"].([]map[string]any) {
+		if row["bodyCount"] != nil {
+			continue
+		}
+		name, _ := row["system"].(string)
+		address, _ := row["address"].(string)
+		if count, ok := lookup(name, address); ok {
+			row["bodyCount"] = count
+			row["bodyCountSource"] = "EDSM community record"
+			row["bodyStatus"] = "partial"
+			row["bodyStatusText"] = fmt.Sprintf("%d bodies reported by EDSM", count)
+		}
+	}
 }
 
 // legacyShip converts only witnessed and catalogue-resolved values. It does not
@@ -292,6 +445,23 @@ func legacyShip(v paritystate.View) map[string]any {
 			entry["class"], entry["rating"] = m.Reference.Class, m.Reference.Rating
 			entry["mass"], entry["power"], entry["description"] = m.Reference.MassT, m.Reference.PowerMW, m.Reference.Description
 		}
+		if engineering := m.Engineering; engineering != nil {
+			delete(entry, "mass")
+			delete(entry, "power")
+			if !engineering.Truncated {
+				for _, modifier := range engineering.Modifiers {
+					if modifier.Value == nil || *modifier.Value < 0 || math.IsNaN(*modifier.Value) || math.IsInf(*modifier.Value, 0) {
+						continue
+					}
+					switch modifier.Label {
+					case "Mass":
+						entry["mass"] = modifier.Value
+					case "PowerDraw":
+						entry["power"] = modifier.Value
+					}
+				}
+			}
+		}
 		if m.Engineering != nil && m.Engineering.Grade != nil && *m.Engineering.Grade >= 1 && *m.Engineering.Grade <= 5 {
 			modifiers := []map[string]any{}
 			for _, mod := range m.Engineering.Modifiers {
@@ -305,7 +475,7 @@ func legacyShip(v paritystate.View) map[string]any {
 		}
 		modules[m.Slot] = entry
 	}
-	shipType := v.Ship.ShipType
+	shipType := catalog.ShipDisplayName(v.Ship.ShipType)
 	if shipType == "" {
 		shipType = "Unknown"
 	}
@@ -365,4 +535,40 @@ func legacyStatus(v paritystate.StatusView) any {
 		status["Pips"] = []float64{p.Sys * 2, p.Eng * 2, p.Wep * 2}
 	}
 	return map[string]any{"_changedFile": "Status", "Status": status}
+}
+
+// Only the selected route system or the next two plotted stops may trigger
+// enrichment. Later route rows can still use cached data.
+func legacyRouteLookupPoints(route navstate.NavigationView, navigation navcontext.View, selected string) []navcontext.Point {
+	if !navigation.Fresh || navigation.Current == nil || route.RemainingJumps == nil {
+		return nil
+	}
+	var points []navcontext.Point
+	for _, hop := range route.Hops {
+		if selected != "" && hop.Address == selected {
+			for _, point := range navigation.Points {
+				if point.Address == hop.Address && point.Name == hop.Name {
+					return []navcontext.Point{point}
+				}
+			}
+			return []navcontext.Point{{Name: hop.Name, Address: hop.Address, Source: "verified_route"}}
+		}
+	}
+	if selected != "" {
+		return nil
+	}
+	for _, hop := range route.Hops {
+		if hop.IsNext || len(points) > 0 {
+			for _, point := range navigation.Points {
+				if point.Source == "verified_route" && point.Address == hop.Address && point.Name == hop.Name {
+					points = append(points, point)
+					break
+				}
+			}
+		}
+		if len(points) == 2 {
+			break
+		}
+	}
+	return points
 }
