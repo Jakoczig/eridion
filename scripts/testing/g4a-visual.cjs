@@ -178,7 +178,7 @@ async function main () {
     await waitFor(() => evalValue('document.querySelector(".galnet-panel__reader-body")?.textContent.includes("Synthetic Galnet article")'))
     await screenshot('media-galnet')
     report.originalGalnetReader = true
-    if (await evalValue(`!!document.querySelector('a[href="/media/video"]')`)) throw Error('Removed Video navigation entry still exists')
+    if (await evalValue('!!document.querySelector(\'a[href="/media/video"]\')')) throw Error('Removed Video navigation entry still exists')
     const video = await fetch(host.url + '/media/video')
     if (video.ok) throw Error('Removed Video route is still served')
     report.videoRouteRemoved = true
