@@ -13,7 +13,9 @@ function npm (args, cwd) {
 }
 
 async function main () {
-  const stagingRoot = path.join(root, 'temp')
+  const stagingRoot = process.env.ERIDION_BUILD_STAGING
+    ? path.resolve(process.env.ERIDION_BUILD_STAGING)
+    : path.join(root, 'temp')
   await fs.mkdir(stagingRoot, { recursive: true })
   const stage = await fs.mkdtemp(path.join(stagingRoot, 'eridion-g4a-'))
   const original = path.join(stage, 'original')
@@ -52,14 +54,7 @@ async function main () {
   const formulaEnd = routeHandler.indexOf('// Colony exclusion radius', formulaStart)
   if (formulaStart < 0 || formulaEnd <= formulaStart) throw Error('Pinned fuel formula changed')
   await fs.writeFile(path.join(path.dirname(socket), 'g4b-route-formula.js'), routeHandler.slice(formulaStart, formulaEnd) + '\nexport { projectRouteFuel }\n')
-  const catalogue = JSON.parse(await fs.readFile(path.join(original, 'src/service/data/edcd/coriolis/modules.json'), 'utf8'))
-  const drives = Object.fromEntries(catalogue.filter(item => item.symbol && (item.grp === 'fsd' || item.symbol.toLowerCase().includes('guardianfsdbooster'))).map(item => [item.symbol.toLowerCase(), {
-    optimalMass: item.properties?.['Optimal Mass'],
-    maxFuelPerJump: item.maxfuel,
-    fuelMultiplier: item.fuelmul,
-    fuelPower: item.fuelpower,
-    range: item.range
-  }]))
+  const { modules: drives } = require('./g4c-fsd-stock.json')
   await fs.writeFile(path.join(path.dirname(socket), 'g4b-fsd-reference.json'), JSON.stringify(drives))
   const text = await fs.readFile(socket, 'utf8')
   const start = 'socket = new WebSocket(\'ws://\' + window.location.host)'

@@ -40,3 +40,23 @@ test('body estimates use pinned rules and require witnessed mass and terraformab
   assert.equal(estimateBodies([{ ...body, g4bMass: null }])[0].mappedValue, undefined)
   assert.equal(estimateBodies([{ ...body, isTerraformable: null }])[0].mappedValue, undefined)
 })
+
+test('stock forecast catalogue covers exact standard FSD and Guardian booster identities', () => {
+  const { revision } = require('../../scripts/build/generate-fsd-reference.cjs')
+  const catalogue = require('../../scripts/build/g4c-fsd-stock.json')
+  assert.equal(catalogue.revision, revision)
+  const fdevRows = new Map(fs.readFileSync('go/internal/catalog/outfitting.csv', 'utf8')
+    .trim().split(/\r?\n/).slice(1).map(row => {
+      const [id, symbol] = row.split(',')
+      return [id, symbol.toLowerCase()]
+    }))
+  assert.equal(Object.keys(catalogue.modules).length, 35)
+  for (const [symbol, entry] of Object.entries(catalogue.modules)) {
+    assert.equal(fdevRows.get(String(entry.id)), symbol)
+    for (const quantity of Object.values(entry)) assert.ok(Number.isFinite(quantity) && quantity > 0)
+  }
+  const drive = catalogue.modules.int_hyperdrive_size5_class5
+  assert.equal(drive.id, 128064122)
+  assert.equal(drive.maxFuelPerJump, 5)
+  assert.equal(catalogue.modules.int_guardianfsdbooster_size5.range, 10.5)
+})

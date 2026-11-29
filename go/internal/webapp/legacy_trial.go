@@ -158,11 +158,11 @@ func legacyFuelEvidence(v paritystate.View) map[string]any {
 			drive = m
 		}
 	}
-	if drive == nil || !strings.HasPrefix(strings.ToLower(drive.Item), "int_hyperdrive_size") {
+	if drive == nil || drive.Identity == "ambiguous_variant" || drive.Identity == "unknown" || !strings.HasPrefix(strings.ToLower(drive.Item), "int_hyperdrive_size") {
 		return nil
 	}
 	input := map[string]any{
-		"symbol": strings.ToLower(drive.Item), "scoop": scoop, "engineered": drive.Engineering != nil,
+		"symbol": strings.ToLower(drive.Item), "moduleId": drive.ModuleID, "scoop": scoop, "engineered": drive.Engineering != nil,
 		"booster": booster,
 		"dryMass": *ship.UnladenMassT + *status.CargoT, "fuelCapacity": ship.FuelCapacityT,
 		"availableFuel": *status.FuelMainT + *status.FuelReservoirT,

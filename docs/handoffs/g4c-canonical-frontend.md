@@ -52,3 +52,9 @@ The devbox catalogue validation passed the upstream lock, numeric identity, inve
 A synthetic Linux benchmark over ten arrivals per case measured median append-to-dispatch latency of 346.9 ms with 500 ms polling, 25.85 ms with native notifications and an open writer, and 26.36 ms with notifications and a closing writer. These are reader timings on the devbox. Browser paint and physical game writes remain separate measurements.
 
 Whole-route background EDSM prefetch, complete biological valuation for unobserved stops, verified neutron/injection fuel projections, mining slot and market attribution, and physical gameplay verification remain open.
+
+## Stock fuel reference
+
+The canonical route build reads the generated `scripts/build/g4c-fsd-stock.json`. Regenerate it with `node scripts/build/generate-fsd-reference.cjs /path/to/coriolis-data`; the generator reads two files at the exact EDCD revision recorded in its source. It extracts 30 conventional drives and five Guardian boosters. All 35 IDs match the pinned FDevIDs catalogue, the test checks finite positive numerical fields, and variants without an exact upstream ID remain out of coverage. The reference models stock equipment and does not validate neutron, injection, SCO or pre-engineered fuel projections. Coriolis attributes the underlying game data to Frontier. [Pinned source](https://github.com/EDCD/coriolis-data/tree/0db9234b5b9ce8c939ea84133d7ce336eea88e27) · [Upstream terms](https://github.com/EDCD/coriolis-data/blob/0db9234b5b9ce8c939ea84133d7ce336eea88e27/LICENSE.md)
+
+Paired displays remain passive for EDSM refresh. A future explicit lookup would need fair request budgeting across owner and paired devices while retaining verified route identity, active commander checks, revocation and owner read consent. The shared provider cooldown alone still allows a paired device to monopolize that budget.

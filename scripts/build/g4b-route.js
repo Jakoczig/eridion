@@ -59,7 +59,7 @@ export function estimateRoute (view) {
   if (current < 0 || route.route.slice(current + 1).some(hop => !(hop.hopDistance > 0) || !hop.starClass || /^N|^D/.test(hop.starClass))) return route
   if (/^N|^D/.test(route.route[current].starClass) || (!evidence.scoop && route.route.slice(current + 1).some(hop => hop.isScoopable))) return route
   const stock = modules[evidence.symbol]
-  if (!stock) return route
+  if (!stock || (evidence.moduleId && String(stock.id) !== evidence.moduleId)) return route
   const guardianBoosterRange = evidence.booster ? modules[evidence.booster]?.range : 0
   if (!Number.isFinite(guardianBoosterRange) || (evidence.booster && !(guardianBoosterRange > 0))) return route
   const optimalMass = evidence.engineered ? evidence.optimalMass : stock.optimalMass
