@@ -476,13 +476,15 @@ jobs:
 
       - name: Generate canonical preview identity
         id: canonical_identity
-        run: node scripts/build/go-build-identity.cjs --milestone g4c
+        run: node scripts/build/go-build-identity.cjs --milestone g4d
       - name: Build canonical original frontend and desktop
         run: |
           npm run build:go-assets
           go -C go build -buildvcs=true -ldflags "${{ steps.canonical_identity.outputs.ldflags }}" -o bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/daedalus
           go -C go build -o bin/g2d-visual-fixture${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/visual-fixture
           node scripts/testing/g4a-visual.cjs
+      - name: Exercise the 16 restored original pages
+        run: node scripts/testing/g4d-visual.cjs
       - name: Allow the Linux compatibility executable to create WebKit sandbox namespaces
         if: runner.os == 'Linux'
         run: |
@@ -506,10 +508,10 @@ jobs:
           fi
       - name: Hash canonical preview
         run: |
-          mkdir -p build/g4c-preview
-          cp go/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} build/g4c-preview/
-          cp docs/handoffs/g4c-canonical-frontend.md build/g4c-preview/README.md
-          cd build/g4c-preview
+          mkdir -p build/g4d-preview
+          cp go/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} build/g4d-preview/
+          cp docs/handoffs/g4d-original-placeholder-pages.md build/g4d-preview/README.md
+          cd build/g4d-preview
           ./eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} --build-info > BUILD-IDENTITY.json
           sha256sum eridion-canonical* BUILD-IDENTITY.json > SHA256SUMS
           sha256sum -c SHA256SUMS
@@ -518,7 +520,9 @@ jobs:
         with:
           name: eridion-canonical-unsigned-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
           path: |
-            build/g4c-preview/
+            build/g4d-preview/
             temp/g4a-visual/*.png
             temp/g4a-visual/*.json
+            temp/g4d-visual/*.png
+            temp/g4d-visual/*.json
           if-no-files-found: error

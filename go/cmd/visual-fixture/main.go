@@ -138,15 +138,22 @@ func main() {
 		if *stage != "G2E" || filepath.Base(*fixture) != "g2l" {
 			panic("Frontier fixture requires explicit G2L synthetic journal")
 		}
-		frontierClock.Store(time.Now().Unix())
+		clockStart := time.Now()
+		frontierClock.Store(clockStart.Unix())
 		fixtureRoot, e := filepath.Abs(filepath.Join(*fixture, "../../..", "go/internal/providers/testdata"))
 		if e != nil {
 			panic(e)
 		}
-		providerOptions = frontierFixtureOptions(fixtureRoot, func() time.Time { return time.Unix(frontierClock.Load(), 0) })
+		providerOptions = frontierFixtureOptions(fixtureRoot, func() time.Time {
+			if os.Getenv("ERIDION_VISUAL_G4D") == "1" {
+				return time.Now().Add(time.Duration(frontierClock.Load()-clockStart.Unix()) * time.Second)
+			}
+			return time.Unix(frontierClock.Load(), 0)
+		})
 	}
-	legacyTrial := os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
-	if legacyTrial {
+	g4d := os.Getenv("ERIDION_VISUAL_G4D") == "1" && filepath.Base(*fixture) == "g2l"
+	legacyTrial := g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
+	if legacyTrial && !*frontierFixture {
 		providerOptions.Client = &http.Client{Transport: legacyFeedTransport{}}
 	}
 	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
@@ -155,12 +162,32 @@ func main() {
 	}
 	go func() {
 		var marketAt string
+		var g4dMarket []byte
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
 			if !legacyTrial && filepath.Base(*fixture) != "g2g" && filepath.Base(*fixture) != "g2h" && filepath.Base(*fixture) != "g2k" && filepath.Base(*fixture) != "g2l" {
 				continue
 			}
 			kind := scanner.Text()
+			if g4d && (kind == "g4d-buy-market" || kind == "g4d-sell-market") {
+				var e error
+				if kind == "g4d-buy-market" {
+					g4dMarket, e = markG4DMarket(journalDir, "Fixture Alpha", "Fixture Buy Port", 9007199254740993, 40, 35)
+				} else {
+					g4dMarket, e = markG4DMarket(journalDir, "Fixture Beta", "Fixture Sell Port", 9007199254740994, 80, 70)
+				}
+				if e != nil {
+					panic(e)
+				}
+				continue
+			}
+			if g4d && kind == "g4d-market-file" && g4dMarket != nil {
+				if err := os.WriteFile(filepath.Join(journalDir, "Market.json"), g4dMarket, 0600); err != nil {
+					panic(err)
+				}
+				g4dMarket = nil
+				continue
+			}
 			if *frontierFixture && kind == "frontier-tick" {
 				frontierClock.Add(61)
 				fmt.Println("FRONTIER_TICKED")

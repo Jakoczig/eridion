@@ -65,3 +65,13 @@ Navigation Galaxy Map is the only allowed future destination outside those place
 | Mining | Fitted capacities describe the hardware. The journal supplies actual prospect and refine activity. Provider estimates require a fresh quote and sufficient demand at one verified station. Mining sale attribution requires a reconciled cargo trail. Historical attributions recorded before the cargo audit remain marked as historical. |
 | Catalogue | Use exact-ID pinned numerical matches and final journal engineering attributes. Inherited unpinned data supplies descriptive text only. |
 | Milestone boundary | The existing DAEDALUS screens and Go backend carry the batch. Physical gameplay checks and Windows retirement remain maintainer tasks. Galaxy Map integration and Coming Soon pages remain outside G4C. |
+
+## G4D original placeholder decisions
+
+| Decision | Scope |
+| --- | --- |
+| Canonical route inventory | Replace the 16 pinned placeholders within their original Layout and Panel wrappers. The separate frontend export can supply launcher HTML and static assets only. Galaxy Map remains G4E. |
+| Private history and local activity | The new canonical typed exploration history and BGS views require the local owner. The existing paired BGS RPC retains its earlier D1 behavior. Any pairing grant for the new private views needs an explicit maintainer decision. |
+| Button Pane | Inspect detected presets or parse a user-selected file through the existing bounded XML parser. Game input and macros require a supported and approved executor. |
+| Trade and community | Use fresh exact-station market observations and proven large-pad access for volume. Present a two-market estimate. FCOC and PTN are explicit public links. Live feeds require a supported provider. |
+| Ship plans | Preserve the journal’s final engineered attributes. Unknown stock or engineered performance stays unknown. Spansh itinerary import uses the existing progress store, with full planner integration deferred. |

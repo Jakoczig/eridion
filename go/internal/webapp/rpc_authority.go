@@ -32,6 +32,7 @@ var gameplayRPC = setOf(
 	"getGoWorkspace", "getGoShip", "getGoShipName", "getGoNavigation", "getGoExploration", "getGoEngineeredStatistics",
 	"getGoNavigationContext", "getGoSystem", "lookupGoSystem", "getGoGalaxyLayers", "getGoSpatialView", "getGoAtlasView",
 	"getGoCommunity", "refreshGoCommunity", "refreshGoCommunityGoals", "getGoProviderGameplay",
+	"getG4DExplorationLog", "getG4DLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide",
 	"getGoCommanderOverview", "getGoOperations", "exportGoOperations",
 	"getGoFieldView", "getGoBioScan", "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest",
 	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "exportGoItinerary",
