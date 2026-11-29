@@ -21,12 +21,75 @@ async function main () {
   const overlay = path.join(stage, 'overlay')
   await fs.mkdir(original)
   run('git', ['archive', '--output=' + archive, pin], root)
-  run('tar', ['-xf', archive, '-C', original], root)
+  const sourceArchive = await fs.open(archive, 'r')
+  try {
+    // Git for Windows can put GNU tar first. A drive-qualified archive name
+    // would be treated as a remote host; stdin works with GNU tar and bsdtar.
+    execFileSync('tar', ['-xf', '-'], { cwd: original, stdio: [sourceArchive.fd, 'inherit', 'inherit'] })
+  } finally {
+    await sourceArchive.close()
+  }
+  await fs.unlink(archive)
+  // Video is an approved removal from the canonical dashboard.
+  const navigation = path.join(original, 'src/client/lib/navigation-items.js')
+  const navSource = await fs.readFile(navigation, 'utf8')
+  const videoLink = /[ \t]*\{\s*name: 'Video',\s*icon: 'sound',\s*url: '\/media\/video'\s*\},\r?\n/
+  if (!videoLink.test(navSource)) throw Error('Pinned Video navigation entry changed')
+  await fs.writeFile(navigation, navSource.replace(videoLink, ''))
+  const css = path.join(original, 'src/client/css/main.css')
+  const cssSource = await fs.readFile(css, 'utf8')
+  const videoStyle = '@import "panels/video-panel.css";'
+  if (!cssSource.includes(videoStyle)) throw Error('Pinned Video stylesheet import changed')
+  await fs.writeFile(css, cssSource.replace(videoStyle, ''))
+  await fs.unlink(path.join(original, 'src/client/css/panels/video-panel.css'))
+  await fs.unlink(path.join(original, 'src/client/pages/media/video.js'))
   const socket = path.join(original, 'src/client/lib/socket.js')
+  await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
+  await fs.copyFile(path.join(__dirname, 'g4b-wishlist.js'), path.join(path.dirname(socket), 'g4b-wishlist.js'))
+  await fs.copyFile(path.join(__dirname, 'g4b-route.js'), path.join(path.dirname(socket), 'g4b-route.js'))
+  const routeHandler = await fs.readFile(path.join(original, 'src/service/lib/event-handlers/exploration.js'), 'utf8')
+  const formulaStart = routeHandler.indexOf('function getJumpFuelUse (')
+  const formulaEnd = routeHandler.indexOf('// Colony exclusion radius', formulaStart)
+  if (formulaStart < 0 || formulaEnd <= formulaStart) throw Error('Pinned fuel formula changed')
+  await fs.writeFile(path.join(path.dirname(socket), 'g4b-route-formula.js'), routeHandler.slice(formulaStart, formulaEnd) + '\nexport { projectRouteFuel }\n')
+  const catalogue = JSON.parse(await fs.readFile(path.join(original, 'src/service/data/edcd/coriolis/modules.json'), 'utf8'))
+  const drives = Object.fromEntries(catalogue.filter(item => item.symbol && (item.grp === 'fsd' || item.symbol.toLowerCase().includes('guardianfsdbooster'))).map(item => [item.symbol.toLowerCase(), {
+    optimalMass: item.properties?.['Optimal Mass'],
+    maxFuelPerJump: item.maxfuel,
+    fuelMultiplier: item.fuelmul,
+    fuelPower: item.fuelpower,
+    range: item.range
+  }]))
+  await fs.writeFile(path.join(path.dirname(socket), 'g4b-fsd-reference.json'), JSON.stringify(drives))
   const text = await fs.readFile(socket, 'utf8')
   const start = 'socket = new WebSocket(\'ws://\' + window.location.host)'
   if (text.split(start).length !== 2) throw Error('Pinned socket entry point changed')
-  await fs.writeFile(socket, text.replace('function connect (', 'let authenticating = false\nasync function connect (').replace(start, `
+  const decode = '({ requestId, name, message } = JSON.parse(event.data))'
+  if (text.split(decode).length !== 2) throw Error('Pinned socket decode entry point changed')
+  const transport = text.replace('function sendEvent (', 'function sendRPC (').replace('socket.onclose = (e) => {', 'socket.onclose = (e) => {\n    resetWishlist()\n    if (isEngineering()) window.location.reload()').replace(decode, `const envelope = JSON.parse(event.data)
+      if (envelope.name === 'getSystem' && envelope.message?.g4bOrbitalInput) {
+        const input = envelope.message
+        envelope.message = { ...input, ...new SystemMap(input) }
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
+      if (envelope.message?.g4bEngineering && Object.hasOwn(engineeringContracts, envelope.name)) {
+        envelope.message = engineeringContracts[envelope.name](envelope.message.data)
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
+      if (envelope.name === 'getExplorationSystem' && envelope.message?.bodies) {
+        envelope.message.bodies = estimateBodies(envelope.message.bodies)
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
+      if (envelope.name === 'getExplorationRoute' && envelope.message?.route) {
+        envelope.message = estimateRoute(envelope.message)
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
+      if (envelope.name === 'getExplorationInventory' && envelope.message?.g4bInventoryBodies) {
+        envelope.message = explorationInventory(envelope.message.g4bInventoryBodies)
+        event = new MessageEvent('message', { data: JSON.stringify(envelope) })
+      }
+      ;({ requestId, name, message } = envelope)`)
+  await fs.writeFile(socket, "import SystemMap from '../../service/lib/system-map'\nimport { engineeringContracts } from './g4b-engineering'\nimport { hydrateWishlist, refreshWishlist, resetWishlist, setWishlistTransport } from './g4b-wishlist'\nimport { estimateBodies, estimateRoute, explorationInventory } from './g4b-route'\n" + transport.replace('function connect (', 'let authenticating = false\nasync function connect (').replace(start, `
   if (authenticating) return
   authenticating = true
   try {
@@ -42,12 +105,110 @@ async function main () {
     return
   } finally {
     authenticating = false
-  }`))
-  const systemPage = path.join(original, 'src/client/pages/exploration/system.js')
-  const systemSource = await fs.readFile(systemPage, 'utf8')
+  }`) + `
+const isEngineering = () => typeof window !== 'undefined' && /^\\/eng\\/(wishlist|material-planner)/.test(window.location.pathname)
+function sendEvent (name, message, timeout) {
+  if (name !== 'getShipStatus' || !isEngineering()) return sendRPC(name, message, timeout)
+  return Promise.all([sendRPC(name, message, timeout), hydrateWishlist(socket, sendRPC)])
+    .then(([ship, shipId]) => ({ ...ship, shipId }))
+}
+setWishlistTransport(sendRPC)
+if (typeof window !== 'undefined') window.setInterval(() => {
+  if (isEngineering() && !document.hidden) refreshWishlist(socket)
+}, 2000)
+`)
+  for (const file of ['src/client/lib/wishlist.js', 'src/client/pages/eng/wishlist.js']) {
+    const target = path.join(original, file)
+    const source = await fs.readFile(target, 'utf8')
+    await fs.writeFile(target, "import { wishlistStorage } from 'lib/g4b-wishlist'\n" + source.replaceAll('window.localStorage', 'wishlistStorage'))
+  }
+  const wishlistPage = path.join(original, 'src/client/pages/eng/wishlist.js')
+  let wishlistSource = (await fs.readFile(wishlistPage, 'utf8')).replaceAll('\r\n', '\n')
+  const persist = 'if (!shipId) return\n    setWishlist(shipId, wishlist)'
+  if (wishlistSource.split(persist).length !== 2) throw Error('Pinned wishlist persistence hook changed')
+  wishlistSource = wishlistSource.replace(persist, 'if (!shipId || !wishlistEdited.current) return\n    wishlistEdited.current = false\n    setWishlist(shipId, wishlist)')
+  const effect = '  // Persist full wishlist whenever it changes'
+  wishlistSource = wishlistSource.replace(effect, '  const wishlistEdited = useRef(false)\n\n' + effect)
+  for (const mutation of ['(slot, newGoal)', '(item)', '(id)', '(id, changes)']) {
+    const handler = 'useCallback(' + mutation + ' => {'
+    if (wishlistSource.split(handler).length !== 2) throw Error('Pinned wishlist edit hook changed: ' + mutation)
+    wishlistSource = wishlistSource.replace(handler, handler + '\n    wishlistEdited.current = true')
+  }
+  await fs.writeFile(wishlistPage, wishlistSource)
   const refreshCondition = "if (event.name === 'preferences') {"
-  if (systemSource.split(refreshCondition).length !== 2) throw Error('Pinned survey refresh entry point changed')
-  await fs.writeFile(systemPage, systemSource.replace(refreshCondition, "if (event.name === 'preferences' || event.name === 'g4aSurveyChanged') {"))
+  for (const [file, events] of [
+    ['system.js', ['g4aSurveyChanged']],
+    ['route.js', ['g4aRouteChanged', 'g4aSurveyChanged']]
+  ]) {
+    const page = path.join(original, 'src/client/pages/exploration', file)
+    const source = await fs.readFile(page, 'utf8')
+    if (source.split(refreshCondition).length !== 2) throw Error('Pinned refresh entry point changed: ' + file)
+    const conditions = ['preferences', ...events].map(event => 'event.name === ' + JSON.stringify(event))
+    await fs.writeFile(page, source.replace(refreshCondition, 'if (' + conditions.join(' || ') + ') {'))
+  }
+  const mapObject = path.join(original, 'src/client/components/panels/nav/system-map/system-map-object.js')
+  const ringPage = path.join(original, 'src/client/pages/mining/rings.js')
+  const ringSource = await fs.readFile(ringPage, 'utf8')
+  const ringRead = "setMiningStatus(await sendEvent('getMiningStatus'))"
+  if (ringSource.split(ringRead).length !== 2) throw Error('Pinned ring read changed')
+  await fs.writeFile(ringPage, ringSource.replace(ringRead, "setMiningStatus(await sendEvent('getMiningRings'))")
+    .replace(/useEffect\(\(\) => eventListener\('miningStateChange',[\s\S]*?\}\), \[\]\)/, `useEffect(() => eventListener('newLogEntry', async (log) => {
+    if (['Scan', 'SAASignalsFound', 'Location', 'FSDJump'].includes(log.event)) setMiningStatus(await sendEvent('getMiningRings'))
+  }), [])`))
+  const mapSource = await fs.readFile(mapObject, 'utf8')
+  const distance = '`$' + '{systemObject.distanceToArrival.toFixed(0)} Ls`'
+  if (mapSource.split(distance).length !== 3) throw Error('Pinned map distance entry points changed')
+  await fs.writeFile(mapObject, mapSource.replaceAll(distance, `(Number.isFinite(systemObject.distanceToArrival) ? ${distance} : '')`))
+  const biology = path.join(original, 'src/client/pages/exploration/biologicals.js')
+  const inventoryPage = path.join(original, 'src/client/pages/exploration/inventory.js')
+  let inventorySource = await fs.readFile(inventoryPage, 'utf8')
+  for (const [source, replacement] of [
+    ['system.unsoldValue.toLocaleString()', "system.unsoldValue?.toLocaleString() ?? '—'"],
+    ['totals.unsoldValue.toLocaleString()', "totals.unsoldValue?.toLocaleString() ?? '—'"],
+    ['totals.unsoldExplorationValue.toLocaleString()', "totals.unsoldExplorationValue?.toLocaleString() ?? '—'"]
+  ]) {
+    if (inventorySource.split(source).length !== 2) throw Error('Pinned inventory amount changed: ' + source)
+    inventorySource = inventorySource.replace(source, replacement)
+  }
+  inventorySource = inventorySource.replace('<span className=\'text-primary\'>Unsold</span>', "<span className='text-primary'>{organic.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>")
+    .replace('<span className=\'text-primary\'>Unsold</span>', "<span className='text-primary'>{body.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>")
+  await fs.writeFile(inventoryPage, inventorySource)
+  const bioSource = await fs.readFile(biology, 'utf8')
+  const spacing = 'if (isScanned && player?.lat && planetRadius && bio.scanPositions?.length > 0) {'
+  if (bioSource.split(spacing).length !== 2) throw Error('Pinned BioScan distance entry point changed')
+  const mergeBio = 'if (!prev) return result'
+  if (bioSource.split(mergeBio).length !== 2) throw Error('Pinned BioScan response merge changed')
+  await fs.writeFile(biology, bioSource.replace(mergeBio, 'if (!prev || result?.g4bAuthoritative) return result').replace(spacing, `if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
+    nearestScanDist = bio.g4bNearestScanDistance
+    distanceRemaining = bio.g4bDistanceRemaining
+    isInsideExclusion = distanceRemaining > 0
+  } else ${spacing}`))
+  const galnet = path.join(original, 'src/client/pages/media/galnet.js')
+  const galnetSource = await fs.readFile(galnet, 'utf8')
+  const feedMount = 'useEffect(() => { fetchArticles(false) }, [])'
+  if (galnetSource.split(feedMount).length !== 2) throw Error('Pinned Galnet request changed')
+  await fs.writeFile(galnet, galnetSource.replace(feedMount, 'useEffect(() => { if (connected && ready) fetchArticles(false) }, [connected, ready, fetchArticles])'))
+  const controlsLog = path.join(original, 'src/client/pages/controls/log.js')
+  const controlsLogSource = await fs.readFile(controlsLog, 'utf8')
+  await fs.writeFile(controlsLog, controlsLogSource
+    .replace("sendEvent('getLogEntries', { count: 100 })", "sendEvent('getLegacyGameplayLog')")
+    .replace('setLogEntries(prevState => [newLogEntry, ...prevState])', 'if (!newLogEntry.timestamp || !newLogEntry._checksum) return\n    setLogEntries(prevState => [newLogEntry, ...prevState].slice(0, 100))'))
+  const materialEvents = "'Materials', 'MaterialCollected', 'MaterialDiscarded', 'MaterialTrade', 'EngineerCraft'"
+  for (const file of ['blueprints', 'raw-materials', 'encoded-materials', 'manufactured-materials', 'xeno-materials', 'material-planner', 'wishlist']) {
+    const page = path.join(original, 'src/client/pages/eng', file + '.js')
+    const source = await fs.readFile(page, 'utf8')
+    if (!source.includes(materialEvents)) throw Error('Pinned material refresh contract changed: ' + file)
+    const bridge = `
+function engineeringEvents (callback) {
+  const stopJournal = eventListener('newLogEntry', callback)
+  const stopProjection = eventListener('syncMessage', event => {
+    if (event.name === 'g4bMaterialsChanged') callback({ event: 'G4BMaterialsChanged' })
+  })
+  return () => { stopJournal(); stopProjection() }
+}
+`
+    await fs.writeFile(page, source.replaceAll("eventListener('newLogEntry',", 'engineeringEvents(').replace(materialEvents, materialEvents + ", 'G4BMaterialsChanged'") + bridge)
+  }
   npm(['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--loglevel=error'], original)
   npm(['run', 'build:client'], original)
   // The G3L launcher stays available for secure account/pairing management.
@@ -57,12 +218,21 @@ async function main () {
     if (entry === 'launcher' || entry === 'launcher.html') continue
     await fs.cp(path.join(original, 'build/client', entry), path.join(overlay, entry), { recursive: true, force: true })
   }
+  for (const page of ['media/video.html', 'media/video/index.html']) {
+    try {
+      await fs.access(path.join(overlay, page))
+      throw Error('Video is present in the canonical export')
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err
+    }
+  }
   await exportAssets({ sourceDir: overlay, destinationDir: path.join(root, 'go/internal/frontend/dist') })
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const sourceDate = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const info = 'github.com/Jakoczig/eridion/go/internal/buildinfo'
-  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4a', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=2.2.0-g4a+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
-  run('go', ['-C', 'go', 'build', '-ldflags=' + flags.join(' '), '-o', 'bin/eridion-g4a.exe', './cmd/daedalus'], root)
-  console.log('Unsigned Windows compatibility trial: go/bin/eridion-g4a.exe')
+  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4b', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=2.2.0-g4b+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
+  const executable = 'bin/eridion-g4a' + (process.platform === 'win32' ? '.exe' : '')
+  run('go', ['-C', 'go', 'build', '-ldflags=' + flags.join(' '), '-o', executable, './cmd/daedalus'], root)
+  console.log('Unsigned compatibility preview: go/' + executable)
 }
 main().catch(err => { console.error(err.message); process.exitCode = 1 })

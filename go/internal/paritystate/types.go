@@ -135,6 +135,7 @@ type StatusFlags2 struct {
 	FSDHyperdriveCharging bool `json:"fsdHyperdriveCharging"`
 }
 type StatusFlags struct {
+	HasSurfacePosition bool `json:"-"`
 	Docked             bool `json:"docked"`
 	Landed             bool `json:"landed"`
 	ShieldsUp          bool `json:"shieldsUp"`

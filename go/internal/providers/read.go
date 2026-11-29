@@ -29,6 +29,18 @@ func (m *Manager) Read(ctx context.Context, id, kind, query string, pages ...int
 	if page < 1 || page > 10 {
 		return nil, errors.New("Page must be 1 through 10")
 	}
+	var powerplayQuery PowerplaySearch
+	var powerplayBody []byte
+	if id == "spansh" && kind == "powerplay-nearby" {
+		if page != 1 || len(query) > 1024 || json.Unmarshal([]byte(query), &powerplayQuery) != nil {
+			return nil, errors.New("Invalid Powerplay lookup")
+		}
+		var err error
+		powerplayBody, err = powerplayQuery.request()
+		if err != nil {
+			return nil, err
+		}
+	}
 	cacheKey := fmt.Sprintf("%s/%s/%d", kind, query, page)
 	m.mu.Lock()
 	if m.blocked {
@@ -136,6 +148,10 @@ func (m *Manager) Read(ctx context.Context, id, kind, query string, pages ...int
 			return nil, err
 		}
 	case "spansh":
+		if kind == "powerplay-nearby" {
+			endpoint, method, ct, body = powerplayEndpoint, http.MethodPost, "application/json", powerplayBody
+			break
+		}
 		var err error
 		endpoint, err = referenceEndpoint(id, kind, query)
 		if err != nil {
@@ -214,7 +230,13 @@ func (m *Manager) Read(ctx context.Context, id, kind, query string, pages ...int
 		return nil, errors.New("Provider did not authorize or return the requested data")
 	}
 	snapshot := &Snapshot{Source: id + " / " + kind, FetchedAt: now.UTC().Format(time.RFC3339), ExpiresAt: now.Add(5 * time.Minute).UTC().Format(time.RFC3339), Facts: []Fact{}}
-	if id == "spansh" {
+	if id == "spansh" && kind == "powerplay-nearby" {
+		snapshot.PowerplaySystems, err = decodePowerplay(powerplayQuery, raw)
+		if err != nil {
+			return nil, err
+		}
+		snapshot.ExpiresAt = now.Add(15 * time.Minute).UTC().Format(time.RFC3339)
+	} else if id == "spansh" {
 		parsed, err := normalizeSpansh(kind, query, raw)
 		if err != nil {
 			return nil, err

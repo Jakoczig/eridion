@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
+	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"github.com/Jakoczig/eridion/go/internal/perfstats"
 	"net/http"
@@ -17,9 +18,9 @@ import (
 	"github.com/coder/websocket"
 )
 
-func (s *Server) loadingStatus() map[string]any {
+func (s *Server) loadingStatus(importing bool) map[string]any {
 	marker := s.prototype()
-	return map[string]any{"loadingComplete": true, "loadingInProgress": false, "numberOfFiles": 0, "numberOfEventsImported": 0, "numberOfLogLines": 0, "logSizeInBytes": 0, "offline": marker["offline"], "stage": marker["stage"]}
+	return map[string]any{"loadingComplete": !importing, "loadingInProgress": importing, "numberOfFiles": 0, "numberOfEventsImported": 0, "numberOfLogLines": 0, "logSizeInBytes": 0, "offline": marker["offline"], "stage": marker["stage"]}
 }
 
 func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
@@ -105,6 +106,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		}
 	}()
 	var writeMu sync.Mutex
+	var wishlistFID string
 	var journalRequested atomic.Bool
 	var providerRequested atomic.Bool
 	var contextRequested atomic.Bool
@@ -146,7 +148,8 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		recordFrame(map[string]any{"name": name}, len(frame))
 		return conn.Write(ctx, websocket.MessageText, frame)
 	}
-	if send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus()}) != nil {
+	initialImport := legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress
+	if send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(initialImport)}) != nil {
 		return
 	}
 	// Account epoch: every connection learns the epoch it was opened under.
@@ -289,6 +292,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		go func() {
 			// A hidden display (declared visible=false) receives no summary
 			// updates; the latest one is sent when it is visible again.
+			importing := initialImport
+			sendLegacyProgress := func(summary gamestate.Summary) error {
+				if !legacyTrial || importing == summary.ImportInProgress || s.account.current() != connEpoch {
+					return nil
+				}
+				importing = summary.ImportInProgress
+				return send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(importing)})
+			}
 			var held *gamestate.Summary
 			for {
 				select {
@@ -298,7 +309,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					if d := s.connDemand(conn); held != nil && (!d.declared || d.visible) {
 						summary := *held
 						held = nil
-						if send(map[string]any{"name": "journalSummaryChanged", "message": summary}) != nil {
+						if sendLegacyProgress(summary) != nil || send(map[string]any{"name": "journalSummaryChanged", "message": summary}) != nil {
 							conn.CloseNow()
 							return
 						}
@@ -312,7 +323,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						continue
 					}
 					held = nil
-					if send(map[string]any{"name": "journalSummaryChanged", "message": summary}) != nil {
+					if sendLegacyProgress(summary) != nil || send(map[string]any{"name": "journalSummaryChanged", "message": summary}) != nil {
 						conn.CloseNow()
 						return
 					}
@@ -333,7 +344,11 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		go func() {
 			var latest *gamestate.Projections
 			var sent gamestate.Revisions
-			var trialFlight, trialSurvey uint64
+			var trialFlight, trialSurvey, trialNavigation uint64
+			var trialTransition uint64
+			var trialMaterials paritystate.MaterialView
+			var hasTrialMaterials bool
+			var trialMining *gamestate.WorkspaceView
 			first := true
 			// sendTopic sends a domain value encoded once for every connection.
 			sendTopicKeyed := func(key, name string, revision uint64, value any) error {
@@ -358,11 +373,19 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					return d.allows(t) && requested
 				}
 				changed := func(cur, last uint64) bool { return first || cur != last || !s.g2e }
-				if legacyTrial && (!d.declared || d.visible) && p.Revisions.Exploration != trialSurvey && s.account.current() == connEpoch {
-					if !first && sendTopicKeyed("legacySurvey", "syncMessage", p.Revisions.Exploration, map[string]string{"name": "g4aSurveyChanged"}) != nil {
+				if legacyTrial && (!d.declared || d.visible) && s.account.current() == connEpoch {
+					if transition := p.LegacyTransition; transition.Sequence > trialTransition {
+						if !first && sendTopic("newLogEntry", transition.Sequence, transition) != nil {
+							return false
+						}
+						trialTransition = transition.Sequence
+					}
+				}
+				if legacyTrial && (!d.declared || d.visible) && (p.Revisions.Exploration != trialSurvey || p.Revisions.Navigation != trialNavigation) && s.account.current() == connEpoch {
+					if !first && send(map[string]any{"name": "syncMessage", "message": map[string]string{"name": "g4aSurveyChanged"}}) != nil {
 						return false
 					}
-					trialSurvey = p.Revisions.Exploration
+					trialSurvey, trialNavigation = p.Revisions.Exploration, p.Revisions.Navigation
 				}
 				if legacyTrial && (!d.declared || d.visible) && p.Workspace != nil && changed(p.Revisions.Flight, trialFlight) && s.account.current() == connEpoch {
 					if status := legacyStatus(p.Workspace.Parity.Status); status != nil {
@@ -371,6 +394,21 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						}
 					}
 					trialFlight = p.Revisions.Flight
+				}
+				if legacyTrial && (!d.declared || d.visible) && p.Workspace != nil && s.account.current() == connEpoch {
+					if trialMining != nil && (!reflect.DeepEqual(trialMining.Activity.Mining, p.Workspace.Activity.Mining) || !reflect.DeepEqual(trialMining.Parity.Cargo, p.Workspace.Parity.Cargo)) {
+						if sendTopic("miningStateChange", p.Revisions.Workspace, legacyMining(*p.Workspace)) != nil {
+							return false
+						}
+					}
+					trialMining = p.Workspace
+					materials := p.Workspace.Parity.Materials
+					if hasTrialMaterials && !reflect.DeepEqual(materials, trialMaterials) {
+						if sendTopicKeyed("legacyMaterials", "syncMessage", p.Revisions.Workspace, map[string]string{"name": "g4bMaterialsChanged"}) != nil {
+							return false
+						}
+					}
+					trialMaterials, hasTrialMaterials = materials, true
 				}
 				if want(topicNavigation, true) && changed(p.Revisions.Navigation, sent.Navigation) {
 					if sendTopic("goNavigationChanged", p.Revisions.Navigation, p.Navigation) != nil {
@@ -496,12 +534,163 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			continue
 		}
 		switch request.Name {
-		case "getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem":
+		case "galnetGetArticles", "galnetRefresh":
+			if !legacyTrial || s.providers == nil {
+				response["error"] = "Galnet unavailable"
+				break
+			}
+			articles, err := s.providers.Galnet(readCtx, request.Name == "galnetRefresh")
+			if err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = articles
+			}
+		case "getLegacyGameplayLog":
+			if !legacyTrial || s.game == nil {
+				response["error"] = "Compatibility gameplay log unavailable"
+				break
+			}
+			db, _ := s.game.History()
+			if db == nil {
+				response["error"] = "History unavailable"
+				break
+			}
+			entries, err := db.RecentLegacyGameplayLog(readCtx, s.game.FieldCommander())
+			if err != nil {
+				response["error"] = "Gameplay log unavailable"
+			} else {
+				response["message"] = entries
+			}
+		case "getKeybindFiles", "getKeybinds":
+			if !legacyTrial || !s.g2e {
+				response["error"] = "Compatibility bindings unavailable"
+				break
+			}
+			bindings, err := legacyKeybinds(request.Name, request.Message)
+			if err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = bindings
+			}
+		case "getSystemMediaSession", "systemMediaTransport":
+			if !legacyTrial || !s.g2e {
+				response["error"] = "Compatibility media unavailable"
+				break
+			}
+			state, err := legacyMedia(readCtx, request.Name, request.Message)
+			if err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = state
+			}
+		case "getPowerplay", "getPowerplayNearbySources":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility Powerplay unavailable"
+				break
+			}
+			db, _ := s.game.History()
+			if db == nil {
+				response["error"] = "History unavailable"
+				break
+			}
+			pledge, err := db.LegacyPledge(readCtx, s.game.FieldCommander())
+			if err != nil {
+				response["error"] = "Powerplay unavailable"
+				break
+			}
+			if request.Name == "getPowerplayNearbySources" {
+				if !pledge.Pledged {
+					response["message"] = nil
+					break
+				}
+				sources, err := s.nearbyPowerplay(readCtx, pledge.Power)
+				if err != nil {
+					response["error"] = err.Error()
+				} else {
+					response["message"] = sources
+				}
+				break
+			}
+			var system any
+			if current := s.game.NavigationContext().Current; current != nil {
+				system = map[string]any{"name": current.Name, "position": current.Coordinates, "powers": current.Powers, "powerState": current.Powerplay}
+			}
+			response["message"] = struct {
+				history.LegacyPledge
+				CurrentSystem any `json:"currentSystem"`
+			}{pledge, system}
+		case "getExplorationInventory":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility exploration inventory unavailable"
+				break
+			}
+			db, _ := s.game.History()
+			if db == nil {
+				response["error"] = "History unavailable"
+				break
+			}
+			bodies, err := db.ExplorationInventory(readCtx, s.game.FieldCommander())
+			if err != nil {
+				response["error"] = "Exploration inventory unavailable"
+			} else {
+				response["message"] = map[string]any{"g4bInventoryBodies": bodies}
+			}
+		case "getMiningRings":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility ring read unavailable"
+				break
+			}
+			rings, err := s.legacyMiningRings(readCtx)
+			if err != nil {
+				response["error"] = "Ring survey unavailable"
+			} else {
+				response["message"] = rings
+			}
+		case "getMiningStatus":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility mining read unavailable"
+				break
+			}
+			response["message"] = legacyMining(s.game.Workspace())
+		case "getEngineeringWishlist", "saveEngineeringWishlist":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility wishlist unavailable"
+				break
+			}
+			if request.Name == "getEngineeringWishlist" {
+				view, fid, err := s.game.ReadEngineeringWishlist(readCtx)
+				if err != nil || (wishlistFID != "" && wishlistFID != fid) {
+					response["error"] = "Wishlist commander unavailable"
+					break
+				}
+				wishlistFID = fid
+				response["message"] = view
+				break
+			}
+			var value history.Wishlist
+			if strictDecode(request.Message, &value) != nil {
+				response["error"] = "Invalid wishlist change"
+				break
+			}
+			if err := s.game.SaveEngineeringWishlist(readCtx, wishlistFID, value); err != nil {
+				response["error"] = "Wishlist was not saved. Reload the current plan before retrying."
+			} else {
+				response["message"] = map[string]int64{"revision": value.Revision + 1}
+			}
+		case "getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute", "getInventory":
 			if !legacyTrial || s.game == nil || !s.g2e {
 				response["error"] = "Compatibility read unavailable"
 				break
 			}
 			switch request.Name {
+			case "getInventory":
+				response["message"] = legacyLocker(s.game.Workspace().Parity.Inventory)
+			case "getExplorationRoute":
+				survey := s.game.Exploration()
+				route := legacyExplorationRoute(s.game.Navigation(), s.game.NavigationContext(), survey)
+				route["g4bSurvey"] = legacyExploration(survey)
+				route["g4bFuelEvidence"] = legacyFuelEvidence(s.game.Workspace().Parity)
+				response["message"] = route
 			case "getExplorationSystem":
 				response["message"] = legacyExploration(s.game.Exploration())
 			case "getShipStatus":
@@ -518,16 +707,53 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				if strictDecode(request.Message, &query) != nil {
 					response["error"] = "Invalid system query"
 				} else if query.Name == "" {
-					response["message"] = legacySystem(s.game.NavigationContext().Current)
+					response["message"] = legacyOrbitalSystem(s.game.NavigationContext().Current, s.game.Exploration())
 				} else if cleanSystemName(query.Name) {
-					point, _ := s.game.KnownSystem(query.Name)
-					response["message"] = legacySystem(&point)
+					point, survey := s.game.KnownSystem(query.Name)
+					response["message"] = legacyOrbitalSystem(&point, survey)
 				} else {
 					response["error"] = "Invalid system name"
 				}
 			case "getPreferences":
 				// No legacy provider credentials or settings are exported.
 				response["message"] = map[string]any{}
+			}
+		case "getMaterials", "getEngineers", "getBlueprints", "getMaterialTraders", "getMaterialSources", "getEngineerPrerequisites", "getEngineerUnlockStations":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility read unavailable"
+				break
+			}
+			message := map[string]any{"g4bEngineering": true}
+			switch request.Name {
+			case "getMaterials", "getEngineers", "getBlueprints":
+				view := s.game.Workspace()
+				switch request.Name {
+				case "getMaterials":
+					message["data"] = view.Parity.Materials
+				case "getEngineers":
+					message["data"] = view.Activity.Commander.Engineers
+				case "getBlueprints":
+					message["data"] = map[string]any{"materials": view.Parity.Materials, "engineers": view.Activity.Commander.Engineers, "ship": legacyShip(view.Parity)}
+				}
+			}
+			response["message"] = message
+		case "getExplorationBiologicals":
+			if !legacyTrial || s.game == nil || !s.g2e {
+				response["error"] = "Compatibility read unavailable"
+				break
+			}
+			body := s.game.CurrentBioBody()
+			if body == "" {
+				response["message"] = legacyBiology(nil)
+				break
+			}
+			bio, err := s.game.FieldBio(body, false)
+			if err != nil {
+				response["error"] = "Biological survey unavailable"
+			} else if s.game.CurrentBioBody() == body {
+				response["message"] = legacyBiology(bio)
+			} else {
+				response["message"] = legacyBiology(nil)
 			}
 		case "setGoDemand":
 			d, err := parseDemand(request.Message)
@@ -552,7 +778,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 			}
 		case "getLoadingStatus":
-			response["message"] = s.loadingStatus()
+			response["message"] = s.loadingStatus(legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress)
 		case "hostInfo":
 			response["message"] = map[string]any{"urls": []string{principal.url}}
 		case "getGoAccountGate":

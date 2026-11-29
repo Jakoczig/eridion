@@ -35,7 +35,6 @@ function render (page, role, firstState) {
     if (name === 'lib/socket') return { useSocket: () => ({ role, connected: true, ready: true }), sendEvent: () => { throw new Error('Unexpected RPC during render') }, eventListener: () => () => {} }
     if (name === 'components/layout' || name === 'components/panel') return ({ children }) => React.createElement('div', null, children)
     if (name === 'lib/navigation-items') return { MediaPanelNavItems: () => [] }
-    if (name === 'lib/video-playback') return require('../../src/client/lib/video-playback')
     return require(name)
   }
   mod._compile(compiled, filename)
@@ -61,8 +60,11 @@ test('GalNet remains readable for viewers with forced refresh disabled', () => {
   assert.match(render('galnet', 'owner', articles), /<button title="Refresh articles"/)
 })
 
-test('viewer video page offers browsing and explains the local-download boundary', () => {
-  const html = render('video', 'viewer')
-  assert.match(html, /Search YouTube or paste a link/)
-  assert.match(html, /Downloads are managed on the PC/)
+test('the removed Video page has no source route or Media navigation entry', () => {
+  const client = path.resolve(__dirname, '../../src/client')
+  assert.equal(fs.existsSync(path.join(client, 'pages/media/video.js')), false)
+  const navigation = fs.readFileSync(path.join(client, 'lib/navigation-items.js'), 'utf8')
+  assert.doesNotMatch(navigation, /['"]\/media\/video['"]/)
+  assert.match(navigation, /['"]\/media\/music['"]/)
+  assert.match(navigation, /['"]\/media\/galnet['"]/)
 })

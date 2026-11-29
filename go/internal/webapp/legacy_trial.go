@@ -6,25 +6,174 @@ import (
 	"strings"
 
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
+
+func legacyBiology(v map[string]any) map[string]any {
+	predictions := []map[string]any{}
+	candidates, _ := v["candidates"].([]fieldops.Candidate)
+	for _, c := range candidates {
+		if c.Inference != fieldops.Possible {
+			continue
+		}
+		predictions = append(predictions, map[string]any{
+			"genus": c.Genus, "species": c.Name, "reward": c.BaseValue, "colonyDistance": c.MinimumM,
+		})
+	}
+	organisms := []map[string]any{}
+	observed, _ := v["confirmed"].([]explorestate.OrganismView)
+	samples, _ := v["samples"].([]history.BioSample)
+	spacing, _ := v["liveSpacing"].(fieldops.Spacing)
+	for _, o := range observed {
+		if o.Species == "" {
+			continue
+		}
+		progress := []map[string]any{}
+		var session, source string
+		for _, sample := range samples {
+			if sample.Species != o.SpeciesID || sample.Variant != o.VariantID || sample.Session == "" {
+				continue
+			}
+			if session == "" {
+				if sample.At != o.LastObservedAt {
+					break
+				}
+				session, source = sample.Session, sample.Source
+			}
+			if sample.Session != session || sample.Source != source {
+				break
+			}
+			progress = append(progress, map[string]any{"scanType": sample.Stage, "timestamp": sample.At})
+			if sample.Stage == "Log" || len(progress) == 3 {
+				break
+			}
+		}
+		if len(progress) > 0 && progress[len(progress)-1]["scanType"] != "Log" {
+			progress = nil
+		}
+		for i, j := 0, len(progress)-1; i < j; i, j = i+1, j-1 {
+			progress[i], progress[j] = progress[j], progress[i]
+		}
+		expectedStages := []string{"Log", "Sample", "Analyse"}
+		for i, observation := range progress {
+			if observation["scanType"] != expectedStages[i] {
+				progress = nil
+				break
+			}
+		}
+		row := map[string]any{"genus": o.Genus, "species": o.Species, "variant": o.Variant,
+			"isComplete": o.Complete, "scanProgress": progress, "scanPositions": []any{},
+			"colonyDistance": fieldops.MinimumDistance(o.GenusID)}
+		if !o.Complete && len(progress) > 0 && len(samples) > 0 && samples[0].Species == o.SpeciesID &&
+			samples[0].Variant == o.VariantID && samples[0].At == o.LastObservedAt && spacing.AllLocationsKnown && spacing.RemainingM != nil {
+			row["g4bNearestScanDistance"] = spacing.DistanceM
+			row["g4bDistanceRemaining"] = spacing.RemainingM
+		}
+		organisms = append(organisms, row)
+	}
+	return map[string]any{"g4bAuthoritative": true, "bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
+}
 
 // Translate witnessed survey fields. Legacy credit thresholds and species
 // predictions have distinct semantics and are left to a separate adapter.
 func legacyExploration(v explorestate.ExplorationView) map[string]any {
 	bodies := make([]map[string]any, 0, len(v.Bodies))
 	for _, b := range v.Bodies {
+		var mass *float64
+		if b.Details != nil {
+			mass = b.Details.MassEarths
+			if b.Details.IsStar {
+				mass = b.Details.MassSolar
+			}
+		}
 		bodies = append(bodies, map[string]any{
 			"bodyId": b.BodyID, "name": b.Name, "subType": b.Kind,
+			"g4bMass":    mass,
 			"isStar":     b.Details != nil && b.Details.IsStar,
 			"isLandable": b.Landable, "isTerraformable": b.Terraformable,
 			"gravity": b.GravityG, "volcanismType": b.Volcanism,
-			"bioSignals": b.BioSignals, "wasMapped": b.PreviouslyMapped,
+			"bioSignals": b.BioSignals, "wasMapped": b.DSSMapped,
 		})
 	}
 	return map[string]any{"name": v.SystemName, "bodies": bodies, "bodyCount": v.ReportedBodyCount, "bodiesFound": len(bodies)}
+}
+
+func legacyFuelEvidence(v paritystate.View) map[string]any {
+	status, ship := v.Status, v.Ship
+	if status.State != "known" || status.Flags == nil || !status.Flags.InMainShip || status.FuelMainT == nil ||
+		status.FuelReservoirT == nil || status.CargoT == nil || ship.UnladenMassT == nil || ship.FuelCapacityT == nil || v.ModulesState != "journal_last_known" {
+		return nil
+	}
+	var drive *paritystate.Module
+	var booster string
+	scoop := false
+	for i := range v.Modules {
+		m := &v.Modules[i]
+		item := strings.ToLower(m.Item)
+		if strings.Contains(item, "guardianfsdbooster") {
+			if m.Reference == nil || m.On == nil || booster != "" {
+				return nil
+			}
+			if *m.On {
+				booster = item
+			}
+		}
+		if strings.Contains(item, "fuelscoop") && m.On != nil && *m.On {
+			scoop = true
+		}
+		if m.Slot == "FrameShiftDrive" && m.On != nil && *m.On && m.Reference != nil {
+			if drive != nil {
+				return nil
+			}
+			drive = m
+		}
+	}
+	if drive == nil || !strings.HasPrefix(strings.ToLower(drive.Item), "int_hyperdrive_size") {
+		return nil
+	}
+	input := map[string]any{
+		"symbol": strings.ToLower(drive.Item), "scoop": scoop, "engineered": drive.Engineering != nil,
+		"booster": booster,
+		"dryMass": *ship.UnladenMassT + *status.CargoT, "fuelCapacity": ship.FuelCapacityT,
+		"availableFuel": *status.FuelMainT + *status.FuelReservoirT,
+	}
+	if eng := drive.Engineering; eng != nil && !eng.Truncated {
+		for _, mod := range eng.Modifiers {
+			switch mod.Label {
+			case "FSDOptimalMass":
+				input["optimalMass"] = mod.Value
+			case "FSDMaxFuelPerJump":
+				input["maxFuelPerJump"] = mod.Value
+			}
+		}
+	}
+	return input
+}
+
+func legacyLocker(v paritystate.InventoryView) map[string]any {
+	if v.ShipLockerState != "known" && v.ShipLockerState != "partial" {
+		return map[string]any{}
+	}
+	items := []map[string]any{}
+	counts := map[string]int{}
+	types := map[string]string{"consumables": "Consumable", "items": "Goods", "components": "Component", "data": "Data"}
+	for _, item := range v.Items {
+		if item.Location != "shiplocker" || types[item.Category] == "" {
+			continue
+		}
+		name := item.Label
+		if name == "" {
+			name = item.Name
+		}
+		items = append(items, map[string]any{"name": name, "count": item.Count, "type": types[item.Category]})
+		counts[item.Category] += item.Count
+	}
+	counts["goods"] = counts["items"]
+	return map[string]any{"items": items, "counts": counts}
 }
 
 func legacySystem(p *navcontext.Point) map[string]any {
@@ -34,6 +183,44 @@ func legacySystem(p *navcontext.Point) map[string]any {
 	// Omit stars until a verified orbital hierarchy can be supplied. The
 	// original component uses its telemetry-unavailable state for this shape.
 	return map[string]any{"name": p.Name, "position": p.Coordinates, "security": p.Security, "objectsInSystem": []any{}}
+}
+
+func legacyOrbitalSystem(p *navcontext.Point, survey explorestate.ExplorationView) map[string]any {
+	system := legacySystem(p)
+	if p == nil || !strings.EqualFold(p.Name, survey.SystemName) {
+		return system
+	}
+	bodies := make([]map[string]any, 0, len(survey.Bodies))
+	for _, b := range survey.Bodies {
+		if b.Details == nil || b.BodyID == "" {
+			continue
+		}
+		d := b.Details
+		kind := "Planet"
+		if d.IsStar {
+			kind = "Star"
+		}
+		parents := make([]map[string]string, 0, len(d.Parents))
+		for _, parent := range d.Parents {
+			parents = append(parents, map[string]string{parent.Kind: parent.BodyID})
+		}
+		body := map[string]any{
+			"name": b.Name, "bodyId": b.BodyID, "id64": "journal-" + b.BodyID,
+			"type": kind, "subType": b.Kind, "parents": parents, "radius": d.RadiusKM,
+			"distanceToArrival": b.DistanceLS, "isLandable": b.Landable,
+			"gravity": b.GravityG, "surfaceTemperature": d.TemperatureK,
+			"signals": map[string]any{"biological": b.BioSignals, "geological": b.GeoSignals},
+		}
+		if d.IsStar && d.RadiusKM != nil {
+			body["solarRadius"] = *d.RadiusKM / 696340
+		}
+		bodies = append(bodies, body)
+	}
+	if len(bodies) > 0 {
+		system["g4bOrbitalInput"] = true
+		system["bodies"] = bodies
+	}
+	return system
 }
 
 func legacyRoute(n navstate.NavigationView, v navcontext.View) map[string]any {
@@ -57,6 +244,27 @@ func legacyRoute(n navstate.NavigationView, v navcontext.View) map[string]any {
 		}
 	}
 	return map[string]any{"currentSystem": legacySystem(v.Current), "destination": destination, "jumpsToDestination": n.RemainingJumps, "route": rows, "inSystemOnRoute": n.RemainingJumps != nil}
+}
+
+func legacyExplorationRoute(n navstate.NavigationView, v navcontext.View, survey explorestate.ExplorationView) map[string]any {
+	result := legacyRoute(n, v)
+	rows := result["route"].([]map[string]any)
+	for i, row := range rows {
+		hop := n.Hops[i]
+		row["jumpNumber"] = i
+		row["hopDistance"] = hop.DistanceFromPreviousLY
+		row["isScoopable"] = len(hop.StarClass) == 1 && strings.Contains("OBAFGKM", hop.StarClass)
+		row["bodyStatus"] = "unknown"
+		if hop.IsCurrent && hop.Name == survey.SystemName && survey.ReportedBodyCount != nil {
+			row["bodyCount"] = survey.ReportedBodyCount
+			row["scanProgress"] = survey.FSSProgress
+			if len(survey.Bodies) > 0 {
+				row["bodyStatus"] = "partial"
+				row["bodyStatusText"] = "Survey data available"
+			}
+		}
+	}
+	return result
 }
 
 // legacyShip converts only witnessed and catalogue-resolved values. It does not
@@ -105,13 +313,21 @@ func legacyShip(v paritystate.View) map[string]any {
 	if p := v.Status.Pips; p != nil {
 		pips["systems"], pips["engines"], pips["weapons"] = p.Sys*2, p.Eng*2, p.Wep*2
 	}
+	cargo := []map[string]any{}
+	for _, item := range v.Cargo.Items {
+		name := item.Label
+		if name == "" {
+			name = item.Name
+		}
+		cargo = append(cargo, map[string]any{"name": name, "count": item.Count, "mission": item.Mission, "stolen": item.Stolen != nil && *item.Stolen > 0})
+	}
 	return map[string]any{
 		"type": shipType, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
 		"modules": modules, "pips": pips, "fuelLevel": v.Status.FuelMainT,
 		"fuelReservoir": v.Status.FuelReservoirT, "fuelCapacity": v.Ship.FuelCapacityT,
 		"maxJumpRange": v.Ship.MaxJumpRangeLY, "rebuy": v.Ship.RebuyCredits,
 		"onBoard": v.Status.Flags != nil && v.Status.Flags.InMainShip,
-		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": []any{}},
+		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": cargo},
 	}
 }
 
@@ -129,7 +345,7 @@ func legacyStatus(v paritystate.StatusView) any {
 		{f.Supercruise, 16}, {f.FlightAssistOff, 32}, {f.HardpointsDeployed, 64},
 		{f.LightsOn, 256}, {f.CargoScoopDeployed, 512}, {f.SilentRunning, 1024},
 		{f.ScoopingFuel, 2048}, {f.FSDMassLocked, 65536}, {f.FSDCharging, 131072},
-		{f.FSDCooldown, 262144}, {f.LowFuel, 524288}, {f.Overheating, 1048576},
+		{f.FSDCooldown, 262144}, {f.LowFuel, 524288}, {f.Overheating, 1048576}, {f.HasSurfacePosition, 2097152},
 		{f.InDanger, 4194304}, {f.BeingInterdicted, 8388608}, {f.InMainShip, 16777216},
 		{f.InFighter, 33554432}, {f.InSRV, 67108864}, {f.AnalysisMode, 134217728},
 		{f.NightVision, 268435456}, {f.FSDJump, 1073741824},

@@ -114,6 +114,31 @@ func (s *Service) bioContextLocked(body string) (bioContext, bool) {
 	return c, false
 }
 
+// CurrentBioBody identifies the body from a fresh Status tied to the displayed
+// live commander. It exposes no surface coordinates.
+func (s *Service) CurrentBioBody() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fid := s.displayFIDLocked()
+	if fid == "" || fid != s.active || s.stopped || s.summary.SourceState != "live" {
+		return ""
+	}
+	var status struct{ BodyName string }
+	if json.Unmarshal(s.bioStatus, &status) != nil {
+		return ""
+	}
+	now := time.Now()
+	if _, ok := fieldops.StatusPosition(s.bioStatus, status.BodyName, now, now); !ok {
+		return ""
+	}
+	for _, body := range s.views.exploration.View(fid, s.commanders[fid].systemAddress).Bodies {
+		if body.Name == status.BodyName {
+			return body.BodyID
+		}
+	}
+	return ""
+}
+
 // FieldBio returns the BioScan view for a body of the displayed commander's
 // current system. Private normalized scans and commander identity never
 // cross the viewer boundary. The service mutex is held only to snapshot the

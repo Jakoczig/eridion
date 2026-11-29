@@ -2,6 +2,10 @@
 
 ## Existing destinations and open contracts
 
+The [G4B restoration status](g4b-functional-restoration.md) records restored routes and the approved shared, commander-scoped SQLite wishlist. Old browser-local plans remain outside the migration.
+
+The same ledger records the final-batch decisions on verified Guardian fitting, BioScan context resets, scoped ring and sale evidence, and the maintainer's approval for paired music controls. The later media scope supersedes the video-download approval.
+
 The [G4A.3 feasibility assessment](g4a3-feasibility.md) distinguishes the original browser-local wishlist implementation from the missing scoped ship identity and catalogue inputs.
 
 The [G4A.2 contract inventory](g4a2-compatibility.md) records the new current-system read and the remaining live, orbital, biology and engineering contracts.
@@ -40,3 +44,13 @@ All remain original pages in G4A. The earlier audit classified the reusable impl
 | `/trade/ptn` | External reference only |
 
 Navigation Galaxy Map is the only allowed future destination outside those placeholders. The trial leaves that integration for a separate milestone. Full restoration would require verified data and state adapters, especially for legacy biology, celestial hierarchy and planning. This trial does not establish that those adapters require a frontend rewrite.
+
+## G4B closure decisions
+
+| Decision | Existing destination and boundary |
+| --- | --- |
+| Confirmed organic receipt payout | Reuse the existing Exploration Inventory reward slot. Exact line rewards require a unique owner-confirmed match. Keep ambiguous receipts and aggregate cartographic totals unallocated. |
+| Nearby Powerplay | Reuse the original Powerplay card and Spansh read consent. The sender derives the reference system from live journal evidence. No new provider control or automatic write. |
+| Galnet | Reuse the original reader and Frontier's public JSON feed. Cache server-side without sending account context. |
+| Controls | Reuse the original preset selector and log panels. The compatible log carries gameplay event names and times only. Broader raw event inspection or device capture needs a separate security and data-scope decision. |
+| Video | Explicitly removed with maintainer approval. The canonical build drops the route, navigation and video-only styles. Galnet and Music remain. |

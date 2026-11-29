@@ -23,6 +23,16 @@ import (
 	"time"
 )
 
+type legacyFeedTransport struct{}
+
+func (legacyFeedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method != http.MethodGet || r.URL.Host != "cms.zaonce.net" {
+		return nil, fmt.Errorf("unexpected legacy fixture request")
+	}
+	const article = `{"data":[{"id":"fixture-galnet","type":"node--galnet_article","attributes":{"title":"Fixture Galnet Bulletin","field_galnet_date":"01 Jan 3312","body":{"value":"<p>Synthetic Galnet article for the original reader.</p>"}}}]}`
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(article)), Header: make(http.Header)}, nil
+}
+
 type overlay struct {
 	fs.FS
 	reference string
@@ -136,6 +146,9 @@ func main() {
 		providerOptions = frontierFixtureOptions(fixtureRoot, func() time.Time { return time.Unix(frontierClock.Load(), 0) })
 	}
 	legacyTrial := os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
+	if legacyTrial {
+		providerOptions.Client = &http.Client{Transport: legacyFeedTransport{}}
+	}
 	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
@@ -217,16 +230,29 @@ func main() {
 				fmt.Println("STATUS_WRITTEN=" + at)
 				continue
 			}
-			if kind == "charge" {
+			if kind == "charge" || kind == "cancel-charge" {
 				// Synthetic Status: main ship with the FSD charging for a
 				// hyperspace jump (Flags FSDCharging plus Flags2
 				// FSDHyperdriveCharging), the navigation context's charge input.
 				at := time.Now().UTC().Format(time.RFC3339Nano)
-				raw, _ := json.Marshal(map[string]any{"event": "Status", "timestamp": at, "Flags": 16777216 | 131072, "Flags2": 524288, "Fuel": map[string]any{"FuelMain": 16, "FuelReservoir": 0.5}, "Cargo": 0})
+				flags, flags2 := 16777216, 0
+				if kind == "charge" {
+					flags, flags2 = flags|131072, 524288
+				}
+				raw, _ := json.Marshal(map[string]any{"event": "Status", "timestamp": at, "Flags": flags, "Flags2": flags2, "Fuel": map[string]any{"FuelMain": 16, "FuelReservoir": 0.5}, "Cargo": 0})
 				if err := os.WriteFile(filepath.Join(journalDir, "Status.json"), raw, 0600); err != nil {
 					panic(err)
 				}
 				fmt.Println("STATUS_WRITTEN=" + at)
+				continue
+			}
+			if kind == "bio-surface" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				at := time.Now().UTC().Format(time.RFC3339Nano)
+				raw, _ := json.Marshal(map[string]any{"event": "Status", "timestamp": at, "Flags": 2097152, "Flags2": 1,
+					"BodyName": "Fixture Alpha 1", "Latitude": 24.0, "Longitude": 10.0, "PlanetRadius": 1000000})
+				if err := os.WriteFile(filepath.Join(journalDir, "Status.json"), raw, 0600); err != nil {
+					panic(err)
+				}
 				continue
 			}
 			if kind == "load" && *deferJournal {
@@ -247,7 +273,21 @@ func main() {
 			}
 			at := time.Now().UTC().Format(time.RFC3339Nano)
 			var e any
-			if kind == "empty-system" {
+			if kind == "approach-body" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "ApproachBody", "timestamp": at, "SystemAddress": uint64(9007199254740993), "Body": "Fixture Alpha 1", "BodyID": uint64(9007199254740997)}
+			} else if kind == "leave-body" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "LeaveBody", "timestamp": at, "SystemAddress": uint64(9007199254740993), "Body": "Fixture Alpha 1", "BodyID": uint64(9007199254740997)}
+			} else if kind == "prospect-platinum" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "ProspectedAsteroid", "timestamp": at, "Content": "High", "Remaining": 90,
+					"Materials": []map[string]any{{"Name": "platinum", "Name_Localised": "Platinum", "Proportion": 32.5}}}
+			} else if kind == "survey-ring" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "SAASignalsFound", "timestamp": at, "SystemAddress": uint64(9007199254740993), "BodyID": 29, "BodyName": "Fixture Alpha 1 Ring",
+					"Signals": []map[string]any{{"Type": "Platinum", "Count": 2}}}
+			} else if kind == "sell-exploration" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "SellExplorationData", "timestamp": at, "Systems": []string{"Fixture Alpha"}, "TotalEarnings": 1800}
+			} else if kind == "collect-iron" && os.Getenv("ERIDION_VISUAL_G4A") == "1" {
+				e = map[string]any{"event": "MaterialCollected", "timestamp": at, "Category": "Raw", "Name": "iron", "Count": 2}
+			} else if kind == "empty-system" {
 				e = map[string]any{"event": "Location", "timestamp": at, "StarSystem": "Fixture Empty", "SystemAddress": uint64(9007199254740995)}
 			} else if kind == "clear-route" {
 				e = map[string]any{"event": "NavRouteClear", "timestamp": at}

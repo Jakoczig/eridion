@@ -21,7 +21,14 @@ CREATE INDEX requests_provider_time ON provider_requests(provider,id DESC);
 CREATE INDEX station_coordinates ON station_reference(x,y,z);
 CREATE INDEX external_type_entity ON external_snapshots(provider,entity_type,entity_id,id DESC);`}
 
-func init() { migrations = append(migrations, fieldSchema, operationsSchema, chronologySchema) }
+func init() {
+	migrations = append(migrations, fieldSchema, operationsSchema, chronologySchema, `
+CREATE TABLE engineering_wishlist (
+	commander_fid TEXT PRIMARY KEY REFERENCES commander(fid),
+	revision INTEGER NOT NULL CHECK(revision > 0),
+	data_json TEXT NOT NULL CHECK(json_valid(data_json))
+); `)
+}
 
 func migrate(db *sql.DB, dir string) error {
 	var count int

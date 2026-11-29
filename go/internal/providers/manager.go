@@ -24,6 +24,7 @@ import (
 )
 
 type Manager struct {
+	galnet galnetCache
 	accountFID, pinnedAccount string
 	// blocked is the explicit "no commander chosen yet" state: no account
 	// namespace, observation, upload, read or authorization runs until the
