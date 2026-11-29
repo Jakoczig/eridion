@@ -3,6 +3,7 @@ package gamestate
 import (
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
+	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/perfstats"
 	"strings"
 	"time"
@@ -61,6 +62,26 @@ func (s *Service) navigationContextLocked(now time.Time) navcontext.View {
 
 	return v
 }
+
+// ExplorationRouteSnapshot keeps route and survey attribution on the same
+// commander even if an account switch races a compatibility read.
+func (s *Service) ExplorationRouteSnapshot() (navstate.NavigationView, navcontext.View, explorestate.ExplorationView, map[string][]explorestate.RouteSpecies) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fid := s.displayFIDLocked()
+	navigation := s.navigationDomainLocked(fid)
+	survey := s.explorationDomainLocked(fid)
+	if s.cachedImportLocked() {
+		projection := s.projectionLocked()
+		navigation, survey = projection.Navigation, projection.Exploration
+	}
+	hops := make(map[string]string, len(navigation.Hops))
+	for _, hop := range navigation.Hops {
+		hops[hop.Address] = hop.Name
+	}
+	return navigation, s.navigationContextLocked(time.Now()), survey, s.views.exploration.RouteSpeciesByAddress(fid, hops)
+}
+
 func (s *Service) KnownSystem(name string) (navcontext.Point, explorestate.ExplorationView) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

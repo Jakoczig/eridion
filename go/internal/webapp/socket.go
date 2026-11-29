@@ -698,8 +698,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			case "getInventory":
 				response["message"] = legacyLocker(s.game.Workspace().Parity.Inventory)
 			case "getExplorationRoute":
-				survey := s.game.Exploration()
-				route := legacyExplorationRoute(s.game.Navigation(), s.game.NavigationContext(), survey)
+				navigation, navContext, survey, species := s.game.ExplorationRouteSnapshot()
+				route := legacyExplorationRoute(navigation, navContext, survey)
+				addLegacyRouteBioValue(route, species)
 				if s.community != nil {
 					addLegacyRouteBodyCounts(route, s.community.CachedBodyCount)
 				}

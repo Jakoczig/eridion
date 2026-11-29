@@ -300,3 +300,18 @@ func TestLegacyModuleInspectorUsesFinalWitnessedModifiers(t *testing.T) {
 		t.Fatalf("incomplete engineering reported performance: %+v", entry)
 	}
 }
+
+func TestLegacyRouteValuesOnlyWitnessedSpecies(t *testing.T) {
+	const barkMound = "$Codex_Ent_Cone_Name;"
+	rows := []map[string]any{{"address": "1"}, {"address": "2"}, {"address": "3"}}
+	addLegacyRouteBioValue(map[string]any{"route": rows}, map[string][]explorestate.RouteSpecies{
+		"1": {{SpeciesID: barkMound, Complete: true}, {SpeciesID: barkMound}},
+		"2": {{SpeciesID: "unsupported", Complete: true}},
+		"3": {{SpeciesID: barkMound}},
+	})
+	if rows[0]["bioValue"] != 2943800.0 || rows[0]["bioValueExtracted"] != 1471900.0 ||
+		rows[1]["bioValue"] != nil || rows[1]["bioValueExtracted"] != nil ||
+		rows[2]["bioValue"] != 1471900.0 || rows[2]["bioValueExtracted"] != 0.0 {
+		t.Fatalf("unexpected route estimates: %+v", rows)
+	}
+}

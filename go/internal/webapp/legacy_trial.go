@@ -368,6 +368,29 @@ func legacyExplorationRoute(n navstate.NavigationView, v navcontext.View, survey
 	return result
 }
 
+// The original route compares estimated base value with the estimated base
+// value already analysed. Sale receipts and discovery bonuses are distinct.
+func addLegacyRouteBioValue(route map[string]any, observations map[string][]explorestate.RouteSpecies) {
+	for _, row := range route["route"].([]map[string]any) {
+		address, _ := row["address"].(string)
+		var observed, analysed float64
+		for _, species := range observations[address] {
+			value := fieldops.BioBaseValue(species.SpeciesID)
+			if value == nil {
+				continue
+			}
+			observed += *value
+			if species.Complete {
+				analysed += *value
+			}
+		}
+		if observed > 0 {
+			row["bioValue"] = observed
+			row["bioValueExtracted"] = analysed
+		}
+	}
+}
+
 func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) (int, bool)) {
 	for _, row := range route["route"].([]map[string]any) {
 		if row["bodyCount"] != nil {
