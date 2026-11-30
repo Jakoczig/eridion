@@ -61,7 +61,7 @@ func writeG4FExploration(dir, kind string) bool {
 	case "g4f-surface-zero", "g4f-surface-move":
 		longitude := 0.0
 		if kind == "g4f-surface-move" {
-			longitude = 0.02
+			longitude = 0.04
 		}
 		raw, err := json.Marshal(map[string]any{"event": "Status", "timestamp": at, "Flags": 2097152, "Flags2": 1, "BodyName": "Fixture Alpha 9",
 			"PlanetRadius": 1_000_000, "Latitude": 0, "Longitude": longitude, "Heading": 90})

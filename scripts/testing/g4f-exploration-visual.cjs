@@ -76,14 +76,22 @@ async function main () {
     send('g4f-surface-zero')
     await delay(800)
     send('g4f-organic-log')
-    const refresh = setInterval(() => send('g4f-surface-move'), 700)
+    const refresh = setInterval(() => send('g4f-surface-zero'), 700)
     try {
       await visit(remote, lan, '/exploration/biologicals')
       await has(remote, 'Fixture New Bacterium')
+      await has(remote, 'Lat 0.0000° Lon 0.0000° Hdg 90°')
+      await has(remote, 'Move 500 m to clear zone')
+    } finally { clearInterval(refresh) }
+    const movement = setInterval(() => send('g4f-surface-move'), 700)
+    try {
+      send('g4f-surface-move')
+      await has(remote, 'Lat 0.0000° Lon 0.0400° Hdg 90°')
+      await has(remote, '198 m beyond exclusion')
       await waitFor(() => evaluate(remote, '!!document.querySelector(".bio-radar__svg")'))
       await screenshot(remote, 'lan-biological-radar')
-      report.realSurfaceRadar = true
-    } finally { clearInterval(refresh) }
+      report.realSurfaceRadar = { headingDegrees: 90, movementDegrees: 0.04, outsideExclusionM: 198 }
+    } finally { clearInterval(movement) }
     const disconnected = await ownerRemote('disable')
     assert.equal(disconnected.enabled, false)
     await waitFor(async () => {
