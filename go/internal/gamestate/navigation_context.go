@@ -30,11 +30,56 @@ func (s *Service) navigationContextLocked(now time.Time) navcontext.View {
 			seen[p.Address] = true
 		}
 	}
+	fid := s.displayFIDLocked()
+	positions := s.views.navigation.VerifiedPositions(fid)
+	hops := s.views.navigation.View(fid).Hops
+	currentIndex := -1
+	for i, h := range hops {
+		if h.IsCurrent {
+			currentIndex = i
+			break
+		}
+	}
 	if v.Current != nil {
+		if v.Current.Coordinates == nil && currentIndex >= 0 && currentIndex < len(positions) {
+			position := positions[currentIndex]
+			if position.Address == v.Current.Address {
+				v.Current.Coordinates = &position.Coordinates
+				v.Current.CoordinatesSource = "verified_route"
+			}
+		}
 		add(*v.Current)
 	}
-	positions := s.views.navigation.VerifiedPositions(s.displayFIDLocked())
-	hops := s.views.navigation.View(s.displayFIDLocked()).Hops
+	if len(positions) > 0 {
+		const overlayLimit = 192
+		const historyLimit = 16
+		last := positions[len(positions)-1]
+		start := max(currentIndex-historyLimit, 0)
+		end := min(start+overlayLimit, len(positions))
+		firstRemaining := max(currentIndex, 0)
+		index := -1
+		if currentIndex >= 0 {
+			index = currentIndex - start
+		}
+		first := positions[firstRemaining].Coordinates
+		r := &navcontext.GalaxyRoute{
+			Destination:  navcontext.Point{Name: last.Name, Address: last.Address, Coordinates: &last.Coordinates, Source: "verified_route"},
+			CurrentIndex: index,
+			Bounds:       [2][3]float64{first, first},
+			Positions:    make([][3]float64, 0, end-start),
+			Truncated:    end < len(positions),
+		}
+		for i := start; i < end; i++ {
+			r.Positions = append(r.Positions, positions[i].Coordinates)
+		}
+		for _, stop := range positions[firstRemaining:] {
+			for axis, value := range stop.Coordinates {
+				r.Bounds[0][axis] = min(r.Bounds[0][axis], value)
+				r.Bounds[1][axis] = max(r.Bounds[1][axis], value)
+			}
+		}
+		v.GalaxyRoute = r
+	}
 	start := 0
 	for i, h := range hops {
 		if h.IsCurrent {

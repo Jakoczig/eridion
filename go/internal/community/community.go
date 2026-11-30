@@ -53,7 +53,7 @@ type entry struct {
 type Manager struct {
 	history        *history.Store
 	requireHistory bool
-	positions      map[string]View
+	addresses      map[string]string
 	mu             sync.Mutex
 	profile        string
 	client         *http.Client
@@ -76,7 +76,7 @@ func New(profile string, client *http.Client) *Manager {
 	if client == nil {
 		client = &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, MaxIdleConns: 2, MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect rejected") }}
 	}
-	m := &Manager{profile: profile, client: client, positions: map[string]View{}, cache: map[string]entry{}, now: time.Now, cooldown: time.Minute}
+	m := &Manager{profile: profile, client: client, addresses: map[string]string{}, cache: map[string]entry{}, now: time.Now, cooldown: time.Minute}
 	if profile != "" {
 		raw, err := privatefs.Read(profile, "community.json")
 		if err == nil {
@@ -121,7 +121,7 @@ func (m *Manager) SetEnabled(enabled bool) error {
 	m.enabled = enabled
 	m.notice = ""
 	m.cache = map[string]entry{}
-	m.positions = map[string]View{}
+	m.addresses = map[string]string{}
 	m.order = nil
 	return nil
 }
@@ -194,11 +194,15 @@ func (m *Manager) CachedBodyCount(name, address string) (int, bool) {
 func (m *Manager) Named(name string) View {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	p, ok := m.positions[strings.ToLower(name)]
+	return m.namedLocked(name)
+}
+
+func (m *Manager) namedLocked(name string) View {
+	address, ok := m.addresses[strings.ToLower(name)]
 	if !ok || !m.enabled {
 		return View{Enabled: m.enabled, Status: "not_cached", SystemName: name}
 	}
-	return m.viewLocked(p.SystemName, p.SystemAddress)
+	return m.viewLocked(name, address)
 }
 func (m *Manager) Lookup(ctx context.Context, name string) View {
 	return m.refresh(ctx, name, "", true, "")
@@ -221,8 +225,8 @@ func (m *Manager) Resolve(ctx context.Context, name, expectedAddress string) Vie
 func (m *Manager) refresh(ctx context.Context, name, address string, resolve bool, expected string) View {
 	m.mu.Lock()
 	if resolve && expected == "" {
-		if known, ok := m.positions[strings.ToLower(name)]; ok {
-			address = known.SystemAddress
+		if known, ok := m.addresses[strings.ToLower(name)]; ok {
+			address = known
 		}
 	}
 	v := m.viewLocked(name, address)
@@ -261,12 +265,13 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 		}
 		err = m.get(ctx, "api-v1/system", name, &resolved)
 		if err == nil {
-			if !strings.EqualFold(resolved.Name, name) || exactID(resolved.ID64.String()) == "" {
+			resolvedAddress := exactID(resolved.ID64.String())
+			if !strings.EqualFold(resolved.Name, name) || resolvedAddress == "" || resolvedAddress == "0" {
 				err = errors.New("system identity unavailable")
-			} else if expected != "" && exactID(resolved.ID64.String()) != expected {
+			} else if expected != "" && resolvedAddress != expected {
 				err = errors.New("system identity mismatch")
 			} else {
-				address = exactID(resolved.ID64.String())
+				address = resolvedAddress
 				name = resolved.Name
 				if resolved.Coords != nil && number(resolved.Coords.X, -1e6, 1e6) != nil && number(resolved.Coords.Y, -1e6, 1e6) != nil && number(resolved.Coords.Z, -1e6, 1e6) != nil {
 					coords = &[3]float64{*resolved.Coords.X, *resolved.Coords.Y, *resolved.Coords.Z}
@@ -295,10 +300,6 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 		v.Notice = "EDSM unavailable or identity not verified. Local observations remain usable; retry after one minute."
 		return v
 	}
-	if len(m.order) >= 16 {
-		delete(m.cache, m.order[0])
-		m.order = m.order[1:]
-	}
 	k := key(name, address)
 	for i, x := range m.order {
 		if x == k {
@@ -306,12 +307,18 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 			break
 		}
 	}
+	if len(m.order) >= 16 {
+		old := m.cache[m.order[0]].view
+		oldName := strings.ToLower(old.SystemName)
+		if m.addresses[oldName] == old.SystemAddress {
+			delete(m.addresses, oldName)
+		}
+		delete(m.cache, m.order[0])
+		m.order = m.order[1:]
+	}
 	m.order = append(m.order, k)
 	m.cache[k] = entry{loaded, m.now().Add(ttl)}
-	if len(m.positions) >= 16 {
-		m.positions = map[string]View{}
-	}
-	m.positions[strings.ToLower(name)] = clone(loaded)
+	m.addresses[strings.ToLower(name)] = address
 	return clone(loaded)
 }
 func (m *Manager) get(ctx context.Context, path, name string, out any) error {

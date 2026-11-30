@@ -152,7 +152,8 @@ func main() {
 		})
 	}
 	g4d := os.Getenv("ERIDION_VISUAL_G4D") == "1" && filepath.Base(*fixture) == "g2l"
-	legacyTrial := g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
+	g4e := os.Getenv("ERIDION_VISUAL_G4E") == "1" && (filepath.Base(*fixture) == "g2g" || filepath.Base(*fixture) == "g2h")
+	legacyTrial := g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
 	if legacyTrial && !*frontierFixture {
 		providerOptions.Client = &http.Client{Transport: legacyFeedTransport{}}
 	}
@@ -169,6 +170,9 @@ func main() {
 				continue
 			}
 			kind := scanner.Text()
+			if g4e && strings.HasPrefix(kind, "g4e-") && writeG4EJournal(journalDir, kind) {
+				continue
+			}
 			if g4d && (kind == "g4d-buy-market" || kind == "g4d-sell-market") {
 				var e error
 				if kind == "g4d-buy-market" {

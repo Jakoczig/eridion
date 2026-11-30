@@ -56,3 +56,20 @@ export function adjustAxis (frame, axis, direction) {
   const next = Math.max(20, Math.min(axis === 'y' ? 600 : 1200, span + direction * step))
   return { ...frame, [axis]: [(a + b - next) / 2, (a + b + next) / 2] }
 }
+
+// The canonical host provides one atomic route snapshot. Bounds cover the
+// entire remaining route even when the renderer only receives nearby legs.
+export function verifiedGalaxyRoute (context) {
+  const plan = context?.galaxyRoute
+  if (!plan?.positions?.length) return null
+  const point = coordinates => ({ coordinates })
+  const rawPoints = plan.positions.slice(Math.max(0, plan.currentIndex + 1)).map(point)
+  return {
+    destination: plan.destination,
+    remaining: { rawPoints, points: rawPoints.filter(coordinates), complete: true },
+    bounds: plan.bounds.map(point),
+    path: plan.positions.map(point),
+    currentIndex: plan.currentIndex,
+    truncated: plan.truncated
+  }
+}

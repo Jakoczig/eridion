@@ -32,6 +32,7 @@ test('search is local first and never requests external data with disabled conse
     calls.length = 0; await h.exports.searchSystem(async name => { calls.push(name); return { point: { name: 'Known' }, community: { enabled: true } } }, 'Known', 'owner'); assert.deepEqual(calls, ['getGoSystem', 'lookupGoSystem'])
     calls.length = 0; await h.exports.searchSystem(async name => { calls.push(name); return { point: { name: 'Known' }, community: { enabled: false } } }, 'Known', 'viewer'); assert.deepEqual(calls, ['getGoSystem'])
     calls.length = 0; await h.exports.searchSystem(async name => { calls.push(name); return { point: { name: 'Known', coordinates: [1, 2, 3] }, community: { enabled: true } } }, 'Known', 'owner'); assert.deepEqual(calls, ['getGoSystem'])
+    calls.length = 0; await h.exports.searchSystem(send, 'Superseded', 'viewer', () => false); assert.deepEqual(calls, ['getGoSystem'])
     assert.match(h.html(), />Search<\/button>/)
     assert.doesNotMatch(h.html(), /Lookup with enabled EDSM|Search local \/ cached/)
   } finally { h.unmount() }

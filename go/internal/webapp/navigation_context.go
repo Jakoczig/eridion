@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"github.com/Jakoczig/eridion/go/internal/community"
+	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/perfstats"
 	"strings"
@@ -56,7 +57,15 @@ func (m *navContextMemo) get(src navContextSource, epoch uint64) (navcontext.Vie
 	m.epoch, m.set = epoch, true
 	return m.value, m.until
 }
-func (s *Server) systemView(name string) any {
+
+type systemLookupView struct {
+	Point        navcontext.Point             `json:"point"`
+	Local        explorestate.ExplorationView `json:"local"`
+	Community    community.View               `json:"community"`
+	Availability string                       `json:"availability"`
+}
+
+func (s *Server) systemView(name string) systemLookupView {
 	p, local := s.game.KnownSystem(name)
 	var external community.View
 	if p.Address != "" {
@@ -79,7 +88,7 @@ func (s *Server) systemView(name string) any {
 	} else if len(external.Bodies) > 0 {
 		availability = "community_cached"
 	}
-	return map[string]any{"point": p, "local": local, "community": external, "availability": availability}
+	return systemLookupView{Point: p, Local: local, Community: external, Availability: availability}
 }
 func cleanSystemName(name string) bool {
 	return name != "" && len(name) <= 128 && !strings.ContainsAny(name, "\r\n\x00")
