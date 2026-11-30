@@ -46,6 +46,7 @@ type AstronomyRecord struct {
 	Address, Name, Provider, FetchedAt string
 	UpdatedAt                          string                  `json:"updatedAt,omitempty"`
 	Coordinates                        *[3]float64             `json:"coordinates,omitempty"`
+	BodyCountSource                    string                  `json:"bodyCountSource,omitempty"`
 	BodyCount                          *int                    `json:"bodyCount,omitempty"`
 	Truncated                          bool                    `json:"truncated,omitempty"`
 	Bodies                             []explorestate.BodyView `json:"-"`
@@ -96,16 +97,21 @@ func (s *Store) Astronomy(ctx context.Context, address, name string) (AstronomyR
 	return out, rows.Err()
 }
 
-func (s *Store) AstronomyCoverage(ctx context.Context, address, name string) (*int, string, error) {
+type AstronomyCoverage struct {
+	Count             *int
+	Source, FetchedAt string
+}
+
+func (s *Store) AstronomyCoverage(ctx context.Context, address, name string) (AstronomyCoverage, error) {
+	out := AstronomyCoverage{}
 	var count sql.NullInt32
-	var at string
-	err := s.reader.QueryRowContext(ctx, `SELECT json_extract(metadata,'$.bodyCount'),fetched_at
-		FROM astronomy_system WHERE address=? AND name=? COLLATE NOCASE`, address, name).Scan(&count, &at)
-	if !count.Valid {
-		return nil, at, err
+	err := s.reader.QueryRowContext(ctx, `SELECT json_extract(metadata,'$.bodyCount'),coalesce(json_extract(metadata,'$.bodyCountSource'),provider),fetched_at
+		FROM astronomy_system WHERE address=? AND name=? COLLATE NOCASE`, address, name).Scan(&count, &out.Source, &out.FetchedAt)
+	if count.Valid {
+		n := int(count.Int32)
+		out.Count = &n
 	}
-	n := int(count.Int32)
-	return &n, at, err
+	return out, err
 }
 
 func (s *Store) SaveAstronomy(ctx context.Context, r AstronomyRecord, protected []string) error {

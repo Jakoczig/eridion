@@ -474,18 +474,26 @@ func addLegacyRouteBioValue(route map[string]any, observations map[string][]expl
 	}
 }
 
-func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) (int, bool)) {
+func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) (history.AstronomyCoverage, bool)) {
 	for _, row := range route["route"].([]map[string]any) {
 		if row["bodyCount"] != nil {
 			continue
 		}
 		name, _ := row["system"].(string)
 		address, _ := row["address"].(string)
-		if count, ok := lookup(name, address); ok {
-			row["bodyCount"] = count
-			row["bodyCountSource"] = "EDSM community record"
+		if coverage, stale := lookup(name, address); coverage.Count != nil {
+			source := "EDSM"
+			if coverage.Source == "spansh" {
+				source = "Spansh"
+			}
+			row["bodyCount"] = *coverage.Count
+			row["bodyCountSource"] = source + " community record"
 			row["bodyStatus"] = "partial"
-			row["bodyStatusText"] = fmt.Sprintf("%d bodies reported by EDSM", count)
+			label := fmt.Sprintf("%d bodies reported by %s", *coverage.Count, source)
+			if stale {
+				label += " (stale cache)"
+			}
+			row["bodyStatusText"] = label
 		}
 	}
 }

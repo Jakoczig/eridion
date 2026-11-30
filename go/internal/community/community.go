@@ -35,6 +35,7 @@ type Station struct {
 type View struct {
 	Source            string                  `json:"source,omitempty"`
 	ProviderUpdatedAt string                  `json:"providerUpdatedAt,omitempty"`
+	BodyCountSource   string                  `json:"bodyCountSource,omitempty"`
 	ReportedBodyCount *int                    `json:"reportedBodyCount"`
 	Coordinates       *[3]float64             `json:"coordinates,omitempty"`
 	Enabled           bool                    `json:"enabled"`
@@ -194,7 +195,7 @@ func astronomyView(record history.AstronomyRecord, now time.Time) View {
 	}
 	return View{Enabled: true, Status: status, Source: record.Provider, SystemName: record.Name, SystemAddress: record.Address,
 		FetchedAt: record.FetchedAt, ProviderUpdatedAt: record.UpdatedAt, ExpiresAt: at.Add(ttl).Format(time.RFC3339),
-		ReportedBodyCount: record.BodyCount, Coordinates: record.Coordinates, Bodies: record.Bodies, Truncated: record.Truncated}
+		ReportedBodyCount: record.BodyCount, BodyCountSource: record.BodyCountSource, Coordinates: record.Coordinates, Bodies: record.Bodies, Truncated: record.Truncated}
 }
 
 // Revision identifies the current consent state: it changes on every
@@ -216,22 +217,27 @@ func (m *Manager) View(name, address string) View {
 
 // CachedBodyCount exposes route metadata without cloning entire system snapshots.
 func (m *Manager) CachedBodyCount(name, address string) (int, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !m.enabled || exactID(address) == "" {
+	coverage, _ := m.CachedBodyReport(name, address)
+	if coverage.Count == nil {
 		return 0, false
 	}
-	entry, ok := m.cache[key(name, address)]
-	if ok && entry.view.ReportedBodyCount != nil {
-		return *entry.view.ReportedBodyCount, true
+	return *coverage.Count, true
+}
+
+func (m *Manager) CachedBodyReport(name, address string) (history.AstronomyCoverage, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var coverage history.AstronomyCoverage
+	if !m.enabled || exactID(address) == "" {
+		return coverage, false
 	}
-	if m.history != nil {
-		count, _, _ := m.history.AstronomyCoverage(context.Background(), address, name)
-		if count != nil {
-			return *count, true
-		}
+	if e, ok := m.cache[key(name, address)]; ok {
+		coverage = history.AstronomyCoverage{Count: e.view.ReportedBodyCount, Source: e.view.BodyCountSource, FetchedAt: e.view.FetchedAt}
+	} else if m.history != nil {
+		coverage, _ = m.history.AstronomyCoverage(context.Background(), address, name)
 	}
-	return 0, false
+	fetched, _ := time.Parse(time.RFC3339, coverage.FetchedAt)
+	return coverage, !fetched.IsZero() && !m.now().Before(fetched.Add(ttl))
 }
 
 func (m *Manager) Named(name string) View {
@@ -374,12 +380,13 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 		if prior, err := m.history.Astronomy(context.Background(), address, name); err == nil {
 			if loaded.ReportedBodyCount == nil {
 				loaded.ReportedBodyCount = prior.BodyCount
+				loaded.BodyCountSource = prior.BodyCountSource
 			}
 			loaded.Bodies = combineAstronomicalBodies(loaded.Bodies, prior.Bodies)
 		}
 		_ = m.history.SaveAstronomy(context.Background(), history.AstronomyRecord{
 			Address: loaded.SystemAddress, Name: loaded.SystemName, Provider: loaded.Source,
-			FetchedAt: loaded.FetchedAt, UpdatedAt: loaded.ProviderUpdatedAt, Coordinates: loaded.Coordinates, BodyCount: loaded.ReportedBodyCount,
+			FetchedAt: loaded.FetchedAt, UpdatedAt: loaded.ProviderUpdatedAt, Coordinates: loaded.Coordinates, BodyCount: loaded.ReportedBodyCount, BodyCountSource: loaded.BodyCountSource,
 			Bodies: loaded.Bodies, Truncated: loaded.Truncated,
 		}, m.protected)
 	}
@@ -595,6 +602,7 @@ func (m *Manager) normalizeBodies(raw astronomyReply, name, address, provider st
 	if raw.BodyCount != nil && *raw.BodyCount >= 0 && *raw.BodyCount <= 100000 {
 		count := *raw.BodyCount
 		v.ReportedBodyCount = &count
+		v.BodyCountSource = provider
 	}
 	if len(raw.Bodies) > 256 {
 		raw.Bodies = raw.Bodies[:256]
@@ -804,7 +812,8 @@ func (m *Manager) AstronomyStatus(name, address string) string {
 	if e, ok := m.cache[key(name, address)]; ok {
 		at, count = e.view.FetchedAt, e.view.ReportedBodyCount
 	} else if m.history != nil {
-		count, at, _ = m.history.AstronomyCoverage(context.Background(), address, name)
+		coverage, _ := m.history.AstronomyCoverage(context.Background(), address, name)
+		count, at = coverage.Count, coverage.FetchedAt
 	}
 	if at != "" {
 		fetched, _ := time.Parse(time.RFC3339, at)

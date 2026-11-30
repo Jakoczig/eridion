@@ -806,7 +806,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				if s.community != nil {
 					revision, enabled := s.community.Revision()
 					communityBase.Store(revision + 1)
-					addLegacyRouteBodyCounts(route, s.community.CachedBodyCount)
+					addLegacyRouteBodyCounts(route, s.community.CachedBodyReport)
 					route["communityEnabled"] = enabled
 					if progress := s.routeEnrichment; progress != nil {
 						if enabled && !query.CacheOnly && query.Selected != "" {
