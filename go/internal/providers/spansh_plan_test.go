@@ -12,6 +12,7 @@ import (
 
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/journal"
 )
 
 func TestSpanshNativeModeContracts(t *testing.T) {
@@ -87,6 +88,27 @@ func setupSpanshManager(t *testing.T, call transportFunc) (*Manager, *history.St
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	src := journal.Source{ID: "spansh-planner-fixture", Identity: "synthetic"}
+	cp, err := db.Resume(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records []journal.Record
+	for i, raw := range []string{
+		`{"event":"Fileheader","gameversion":"4.1","build":"fixture"}`,
+		`{"event":"LoadGame","FID":"SYNTHETIC-A","Commander":"Fixture"}`,
+	} {
+		e, err := journal.ParseLine([]byte(raw), journal.SourcePosition{FileID: src.ID, Sequence: uint64(i + 1), Offset: int64(i * 100), Length: 100})
+		if err != nil {
+			t.Fatal(err)
+		}
+		records = append(records, journal.Record{Event: e, Phase: journal.Live})
+	}
+	cp.Offset, cp.Sequence = 200, 2
+	if err := db.Commit(context.Background(), cp, records, nil); err != nil {
+		t.Fatal(err)
+	}
+
 	m := New(context.Background(), t.TempDir(), Options{Client: &http.Client{Transport: call}, Vault: &testVault{}, Manual: true, RequireHistory: true})
 	t.Cleanup(m.Close)
 	if err := m.AttachHistory(db, history.ProviderSeed{FID: "SYNTHETIC-A"}); err != nil {

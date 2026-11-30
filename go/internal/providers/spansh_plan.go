@@ -229,6 +229,12 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 		if method == http.MethodPost {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
+		if method == http.MethodGet {
+			if err := m.history.RecordNestedRead("spansh", "planner-poll", m.opts.Now()); err != nil {
+				finish("rate_limited", "Spansh polling is in cooldown")
+				return
+			}
+		}
 		raw, code, err := m.providerRequest(req)
 		if err != nil {
 			finish("failed", "Spansh request outcome could not be verified")

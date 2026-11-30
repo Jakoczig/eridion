@@ -48,8 +48,8 @@ var predicateSupport = map[string]PredicateSupport{
 	"bodies":               {Support: SupportNative, Evidence: "body Scans; FSSAllBodiesFound for exclusion"},
 	"guardian":             {Support: SupportNative, Evidence: "system StarPos", Note: "bundled guardian zone table"},
 	"tuber":                {Support: SupportNative, Evidence: "system StarPos", Note: "bundled tuber zone table"},
-	"nebula":               {Support: SupportPartial, Evidence: "system name", Note: "nebula sector names only; reference-star distances not bundled"},
-	"regions":              {Support: SupportUnsupported, Evidence: "galactic region", Note: "region map not bundled"},
+	"nebula":               {Support: SupportNative, Evidence: "system name or verified galactic position", Note: "pinned sector names and large/planetary nebula coordinates"},
+	"regions":              {Support: SupportNative, Evidence: "verified galactic position", Note: "pinned local region raster and BioScan region groups"},
 	"region":               {Support: SupportUnsupported, Evidence: "galactic region", Note: "upstream ignores the singular key (always passes); native keeps the restriction unknown"},
 }
 

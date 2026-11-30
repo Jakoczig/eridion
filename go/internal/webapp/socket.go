@@ -47,6 +47,7 @@ type socketPrincipal struct {
 	valid                             func() bool
 	remote                            *remoteManager
 	epoch                             uint64
+	lan                               bool
 }
 
 func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal socketPrincipal) {
@@ -58,7 +59,10 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	if principal.remote != nil {
 		m := principal.remote
 		m.mu.Lock()
-		_, valid := m.findLocked(principal.token)
+		valid := principal.lan
+		if !principal.lan {
+			_, valid = m.findLocked(principal.token)
+		}
 		count := 0
 		for _, id := range m.connections {
 			if id == principal.deviceID {
@@ -226,6 +230,21 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			}
 		}
 	}()
+	if legacyTrial && s.routeEnrichment != nil {
+		go func() {
+			for {
+				_, changed := s.routeEnrichment.view()
+				select {
+				case <-readCtx.Done():
+					return
+				case <-changed:
+					if send(map[string]any{"name": "syncMessage", "epoch": connEpoch, "message": map[string]string{"name": "g4cRouteEnriched"}}) != nil {
+						return
+					}
+				}
+			}
+		}()
+	}
 	contextResync := make(chan struct{}, 1)
 	// The context this connection last received, by push or by an explicit
 	// getGoNavigationContext reply; the push loop never resends it.
@@ -789,7 +808,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					communityBase.Store(revision + 1)
 					addLegacyRouteBodyCounts(route, s.community.CachedBodyCount)
 					route["communityEnabled"] = enabled
-					if enabled && !query.CacheOnly {
+					if progress := s.routeEnrichment; progress != nil {
+						if enabled && !query.CacheOnly && query.Selected != "" {
+							progress.selectStop(query.Selected)
+						}
+						state, _ := progress.view()
+						state.Enabled = enabled
+						route["g4fCommunityProgress"] = state
+					} else if enabled && !query.CacheOnly {
 						ctx := newLookup()
 						points := legacyRouteLookupPoints(navigation, navContext, query.Selected)
 						if len(points) > 0 {
@@ -830,7 +856,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				response["message"] = route
 			case "getExplorationSystem":
-				response["message"] = legacyExploration(s.game.Exploration())
+				survey := s.game.Exploration()
+				view := legacyExploration(survey)
+				if s.community != nil {
+					name, address := s.game.SystemIdentity()
+					addCommunitySurveySignals(view, s.community.View(name, address), name, address)
+				}
+				legacySurveyBiology(view, survey, s.game.LegacyBioSurvey(readCtx, survey))
+				response["message"] = view
 			case "getShipStatus":
 				response["message"] = legacyShip(s.game.Workspace().Parity)
 			case "getCmdrStatus":
@@ -1006,19 +1039,29 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["message"] = v
 			}
 		case "getGoFieldView":
-			response["message"] = s.fieldView(true)
+			response["message"] = s.fieldView(!principal.lan)
 		case "getGoBioScan":
 			var req struct {
 				Body string `json:"body"`
 			}
 			if s.game == nil || strictDecode(request.Message, &req) != nil || len(req.Body) > 20 {
 				response["error"] = "Invalid BioScan body"
-			} else if v, e := s.game.FieldBio(req.Body, true); e != nil {
+			} else if v, e := s.game.FieldBio(req.Body, !principal.lan); e != nil {
 				response["error"] = "BioScan unavailable"
 			} else {
 				response["message"] = v
 			}
 		case "getGoBuiltinModules", "setGoBuiltinModule", "importGoItinerary", "deleteGoItinerary", "getGoItinerary", "editGoItinerary", "copyGoItineraryNext", "exportGoItinerary", "getGoBGSTally", "exportGoBGSTally":
+			if principal.lan && request.Name == "getGoItinerary" {
+				var req struct {
+					ID string `json:"id"`
+				}
+				progress, err := s.game.FieldProgress(false)
+				if strictDecode(request.Message, &req) != nil || err != nil || req.ID == "" || req.ID != progress.Progress.Plan.ID {
+					response["error"] = "Active itinerary required"
+					break
+				}
+			}
 			if v, e := s.fieldRPC(readCtx, request.Name, request.Message); e != nil {
 				response["error"] = e.Error()
 			} else {
@@ -1204,6 +1247,37 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			response["message"] = s.launcherView()
 			if request.Name == "getGoLauncher" {
 				s.launcherOnce.Do(func() { close(s.launcherReady) })
+			}
+		case "getG4FAstronomyCache", "setG4FAstronomyCache":
+			if s.community == nil {
+				response["error"] = "System cache unavailable"
+				break
+			}
+			if request.Name == "setG4FAstronomyCache" {
+				var q struct {
+					MaxBytes    *int64 `json:"maxBytes"`
+					Clear       bool   `json:"clear"`
+					Acknowledge bool   `json:"acknowledge"`
+				}
+				if strictDecode(request.Message, &q) != nil || !q.Acknowledge || (q.Clear == (q.MaxBytes != nil)) ||
+					(q.MaxBytes != nil && *q.MaxBytes != 0 && *q.MaxBytes != 1_000_000_000 && *q.MaxBytes != 5_000_000_000 && *q.MaxBytes != 20_000_000_000) {
+					response["error"] = "Select a cache size or explicitly confirm clearing"
+					break
+				}
+				var size int64
+				if q.MaxBytes != nil {
+					size = *q.MaxBytes
+				}
+				v, err := s.community.ChangeCache(readCtx, size, q.Clear)
+				if err != nil {
+					response["error"] = "System cache change failed"
+				} else {
+					response["message"] = v
+				}
+			} else if v, err := s.community.CacheUsage(readCtx); err != nil {
+				response["error"] = "System cache unavailable"
+			} else {
+				response["message"] = v
 			}
 		case "getGoCommunity", "refreshGoCommunity", "setGoCommunityEnabled":
 			if s.community != nil {

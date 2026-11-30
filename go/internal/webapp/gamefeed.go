@@ -17,6 +17,8 @@ import (
 
 type Options struct {
 	LegacyTrial       bool
+	LANRemote         bool
+	FixtureWholeRoute bool
 	ProviderOptions   providers.Options
 	OpenAuthorization func(string) error
 	DesktopAction     func(string) error
@@ -27,6 +29,7 @@ type Options struct {
 	GameInput         func([]string) gamecontrol.Input
 	// CommunityClient is injectable for offline tests; no endpoint is browser-configurable.
 	CommunityClient   *http.Client
+	CommunityNow      func() time.Time
 	StorageDir        string
 	EnableJournal     bool
 	EnableNavigation  bool
@@ -107,6 +110,7 @@ func (s *Server) startGame(ctx context.Context, opts Options) {
 	}, EnableParity: s.g2e, LegacyTrial: s.legacyTrial, Directory: directory, Discovery: opts.Discovery, ConfigError: configError, PollInterval: opts.PollInterval})
 	gameCtx, cancel := context.WithCancel(ctx)
 	s.gameCancel = cancel
+	s.gameContext = gameCtx
 	s.gameDone = make(chan struct{})
 	s.profile = opts.StorageDir
 	go func() { defer close(s.gameDone); _ = s.game.Run(gameCtx) }()

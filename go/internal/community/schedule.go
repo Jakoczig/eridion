@@ -26,6 +26,8 @@ func (s subscriber) current() bool {
 type lookup struct {
 	name, address string
 	resolve       bool
+	astronomy     bool
+	coordinates   *[3]float64
 	done          chan struct{}
 	subscribers   []subscriber
 }
@@ -39,6 +41,14 @@ func (l *lookup) matches(name, address string, resolve bool) bool {
 // An explicit search can resolve a name alone. Journal-backed calls supply
 // the witnessed address so a differing provider identity is rejected.
 func (m *Manager) Schedule(ctx context.Context, display, name, address string, resolve bool, valid func() bool) Ticket {
+	return m.schedule(ctx, display, name, address, resolve, false, nil, valid)
+}
+
+func (m *Manager) ScheduleAstronomy(ctx context.Context, display, name, address string, coords *[3]float64, valid func() bool) Ticket {
+	return m.schedule(ctx, display, name, address, false, true, coords, valid)
+}
+
+func (m *Manager) schedule(ctx context.Context, display, name, address string, resolve, astronomy bool, coords *[3]float64, valid func() bool) Ticket {
 	sub := subscriber{display, ctx, valid}
 	finished := make(chan struct{})
 	close(finished)
@@ -111,7 +121,7 @@ findSlot:
 	if len(m.pending) >= maxPendingLookups {
 		return Ticket{Done: finished}
 	}
-	job := &lookup{name: name, address: address, resolve: resolve, done: make(chan struct{}), subscribers: []subscriber{sub}}
+	job := &lookup{name: name, address: address, resolve: resolve, astronomy: astronomy, coordinates: coords, done: make(chan struct{}), subscribers: []subscriber{sub}}
 	if m.activeLookup == nil && len(m.pending) == 0 && !m.busy && !m.now().Before(m.next) {
 		m.startLookupLocked(job)
 		return Ticket{job.done, true}
@@ -164,7 +174,28 @@ func (m *Manager) startLookupLocked(job *lookup) {
 	go func() {
 		if guard() {
 			ctx := context.WithValue(context.Background(), lookupGuardKey{}, guard)
+			if job.astronomy {
+				ctx = context.WithValue(ctx, astronomyOnlyKey{}, astronomyQuery{coordinates: job.coordinates})
+			}
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			go func() {
+				timer := time.NewTicker(200 * time.Millisecond)
+				defer timer.Stop()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-timer.C:
+						if !guard() {
+							cancel()
+							return
+						}
+					}
+				}
+			}()
 			m.refresh(ctx, job.name, job.address, job.resolve, job.address)
+			cancel()
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -191,3 +222,6 @@ func checkLookup(ctx context.Context) error {
 	}
 	return ctx.Err()
 }
+
+type astronomyOnlyKey struct{}
+type astronomyQuery struct{ coordinates *[3]float64 }

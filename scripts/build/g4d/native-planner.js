@@ -135,7 +135,7 @@ export function NativePlanner () {
               <div className={styles.controls}>
                 <button
                   type='button' disabled={!readyToImport} onClick={async () => {
-                    const loaded = await action.run('activateGoSpanshPlan', { id: job.id, name: 'Spansh ' + (job.mode || 'planned') + ' itinerary', acknowledge: true })
+                    const loaded = await action.run('activateGoSpanshPlan', { id: job.id, name: ['Spansh', job.mode, job.destination || job.origin, job.id.slice(0, 8)].filter(Boolean).join(' · '), acknowledge: true })
                     if (loaded) router.push('/nav/route')
                   }}
                 >Import and follow

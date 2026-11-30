@@ -46,7 +46,7 @@ var launcherRPC = setOf(
 	"getGoLauncher", "setGoCompanion", "desktopAction",
 	"getGoAccounts", "setGoAccounts", "setGoAvatar", "chooseGoAvatar",
 	"getGoProviders", "configureGoProvider", "setGoProviderCredential", "disconnectGoProvider", "readGoProvider", "connectGoFrontier", "completeGoFrontierReturn", "setGoFrontierClient", "previewGoHistorical", "confirmGoHistorical",
-	"getGoBuiltinModules", "setGoBuiltinModule", "setGoCommunityEnabled",
+	"getGoBuiltinModules", "setGoBuiltinModule", "setGoCommunityEnabled", "getG4FAstronomyCache", "setG4FAstronomyCache",
 	"backfillGoOperationsSource", "getGoSourceFacts", "getGoDataStatus", "queryGoHistory", "backupGoHistory", "exportGoHistory", "stageGoRestore", "rebuildGoHistory", "reimportGoSource", "getGoPublicationPolicy", "setGoPublicationPolicy", "setGoPublicationException",
 	"getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial",
 	"getGoAtlasStatus", "configureGoAtlas", "checkGoAtlas", "installGoAtlas", "rollbackGoAtlas", "clearGoAtlasDetails", "clearGoAtlas",
@@ -60,9 +60,18 @@ func setOf(names ...string) map[string]bool {
 	return out
 }
 
+var lanPrivateRPC = setOf(
+	"runG4FGameAction", "confirmGoOrganicSale", "saveEngineeringWishlist",
+	"exportGoOperations", "exportGoItinerary", "exportGoBGSTally", "exportG4FLocalActivity",
+	"getGoBGSTally", "getGoSaleLinks", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "setGoRouteLifecycle",
+)
+
 // rpcAllowed reports whether principal may call name. Unknown names fall
 // through to the dispatcher, which rejects them.
 func rpcAllowed(principal socketPrincipal, name string) bool {
+	if principal.lan {
+		return gameplayRPC[name] && !lanPrivateRPC[name]
+	}
 	if launcherRPC[name] {
 		return principal.role == "owner" && principal.scope == scopeLauncher
 	}

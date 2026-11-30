@@ -729,8 +729,18 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 		if m.hostCooldown == nil {
 			m.hostCooldown = map[string]time.Time{}
 		}
-		m.hostCooldown[req.URL.Host] = m.opts.Now().Add(wait)
+		limit := m.opts.Now().Add(wait)
+		m.hostCooldown[req.URL.Host] = limit
+		store := m.history
 		m.mu.Unlock()
+		if store != nil {
+			switch req.URL.Host {
+			case "spansh.co.uk":
+				_ = store.RecordReadBackoff("spansh", limit)
+			case "www.edsm.net":
+				_ = store.RecordReadBackoff("edsm", limit)
+			}
+		}
 	}
 
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))

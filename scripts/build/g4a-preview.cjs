@@ -172,6 +172,15 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   await fs.writeFile(inspector, inspectorSource
     .replace(mass, "systemObject.solarMasses?.toFixed(2) ?? '—'")
     .replace('>No Atmosphere</p>', ">{systemObject.atmosphereType || 'Unknown'}</p>"))
+  const explorationSystem = path.join(original, 'src/client/pages/exploration/system.js')
+  const systemSource = await fs.readFile(explorationSystem, 'utf8')
+  await fs.writeFile(explorationSystem, systemSource
+    .replace("{species.reward.toLocaleString()} Cr", "{Number.isFinite(species.reward) ? species.reward.toLocaleString() + ' Cr' : '—'}")
+    .replace("{species.isConfirmed ? '100' : species.probability}%", "{species.isScanned ? 'Analysed' : species.isConfirmed ? (Number.isFinite(species.samples) ? species.samples + ' / 3' : 'Observed') : species.evidenceState === 'possible' ? 'Plausible' : 'Uncertain'}")
+    .replace("if (sp.reward >= minBioValue)", "if (sp.isConfirmed && sp.reward >= minBioValue)")
+    .replace("{body.bioSignals > 0", "{Number.isInteger(body.bioSignals)")
+    .replace("<span className='text-success'>{body.bioSignals}</span>", "<span className='text-success' title={body.bioSignalSource || 'Journal'}>{body.bioSignals}{body.bioSignalSource ? ' · ' + body.bioSignalSource : ''}</span>")
+    .replace('event.name === "g4aSurveyChanged"', "['g4aSurveyChanged', 'g4cRouteEnriched'].includes(event.name)"))
   const biology = path.join(original, 'src/client/pages/exploration/biologicals.js')
   const inventoryPage = path.join(original, 'src/client/pages/exploration/inventory.js')
   let inventorySource = await fs.readFile(inventoryPage, 'utf8')
@@ -192,13 +201,20 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   const mergeBio = 'if (!prev) return result'
   if (bioSource.split(mergeBio).length !== 2) throw Error('Pinned BioScan response merge changed')
   await fs.writeFile(biology, bioSource
-    .replace("<div className='bio-tracker__player-info text-muted'>", "<div className='bio-tracker__player-info text-muted' hidden={data.g4cRelativeRadar}>")
+    .replace('if (!player?.lat || !planetRadius) return null', 'if (!Number.isFinite(rawPlayer?.lat) || !Number.isFinite(rawPlayer?.lon) || !Number.isFinite(player?.lat) || !Number.isFinite(player?.lon) || !planetRadius) return null')
+    .replace('<BioRadarMap\n', '<BioRadarMap key={data.bodyName}\n')
+    .replace('const ringStep = maxRange > 2000 ? 1000 : maxRange > 500 ? 250 : maxRange > 200 ? 100 : 50', 'const ringStep = Math.max(maxRange > 2000 ? 1000 : maxRange > 500 ? 250 : maxRange > 200 ? 100 : 50, Math.ceil(maxRange / 12 / 50) * 50)')
+    .replace('const lonD = t.lon - c.lon', 'const lonD = (t.lon - c.lon + 540) % 360 - 180')
+    .replace('c.lon += lonD * k', 'c.lon = (c.lon + lonD * k + 540) % 360 - 180')
+    .replace('dist + org.colonyDistance', 'dist + (org.colonyDistance || 0)')
+    .replace('org.colonyDistance * 1.5', '(org.colonyDistance || 0) * 1.5')
+    .replace('org => !org.isComplete', 'org => !org.isComplete && Number.isFinite(org.colonyDistance)')
     .replace('if (!prev) return prev\n\n        const nextPlanetRadius', 'if (!prev || prev.g4bAuthoritative) return prev\n\n        const nextPlanetRadius')
     .replace(mergeBio, 'if (!prev || result?.g4bAuthoritative) return result').replace(spacing, `if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
     nearestScanDist = bio.g4bNearestScanDistance
     distanceRemaining = bio.g4bDistanceRemaining
     isInsideExclusion = distanceRemaining > 0
-  } else ${spacing}`))
+  } else ${spacing.replace("player?.lat", "Number.isFinite(player?.lat)")}`))
   const galnet = path.join(original, 'src/client/pages/media/galnet.js')
   const galnetSource = await fs.readFile(galnet, 'utf8')
   const feedMount = 'useEffect(() => { fetchArticles(false) }, [])'

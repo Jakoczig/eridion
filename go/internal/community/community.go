@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +33,8 @@ type Station struct {
 	UpdatedAt  string   `json:"updatedAt"`
 }
 type View struct {
+	Source            string                  `json:"source,omitempty"`
+	ProviderUpdatedAt string                  `json:"providerUpdatedAt,omitempty"`
 	ReportedBodyCount *int                    `json:"reportedBodyCount"`
 	Coordinates       *[3]float64             `json:"coordinates,omitempty"`
 	Enabled           bool                    `json:"enabled"`
@@ -70,13 +73,23 @@ type Manager struct {
 	pending        []*lookup
 	activeLookup   *lookup
 	lookupTimer    *time.Timer
+	protected      []string
+	outcomes       map[string]lookupOutcome
+	preferred      func(context.Context, string) ([]byte, error)
 }
 
 func New(profile string, client *http.Client) *Manager {
+	return NewWithClock(profile, client, time.Now)
+}
+
+func NewWithClock(profile string, client *http.Client, now func() time.Time) *Manager {
+	if now == nil {
+		now = time.Now
+	}
 	if client == nil {
 		client = &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, MaxIdleConns: 2, MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect rejected") }}
 	}
-	m := &Manager{profile: profile, client: client, addresses: map[string]string{}, cache: map[string]entry{}, now: time.Now, cooldown: time.Minute}
+	m := &Manager{profile: profile, client: client, addresses: map[string]string{}, cache: map[string]entry{}, now: now, cooldown: time.Minute}
 	if profile != "" {
 		raw, err := privatefs.Read(profile, "community.json")
 		if err == nil {
@@ -120,6 +133,7 @@ func (m *Manager) SetEnabled(enabled bool) error {
 	}
 	m.enabled = enabled
 	m.notice = ""
+	m.outcomes = nil
 	m.cache = map[string]entry{}
 	m.addresses = map[string]string{}
 	m.order = nil
@@ -158,10 +172,29 @@ func (m *Manager) viewLocked(name, address string) View {
 		v.Enabled = true
 		if !m.now().Before(e.expires) {
 			v.Status = "stale"
+			v.Stations = nil
+			v.StationsFetchedAt = ""
 		}
 		return v
 	}
+	if m.history != nil {
+		record, err := m.history.Astronomy(context.Background(), address, name)
+		if err == nil {
+			return astronomyView(record, m.now())
+		}
+	}
 	return v
+}
+
+func astronomyView(record history.AstronomyRecord, now time.Time) View {
+	at, _ := time.Parse(time.RFC3339, record.FetchedAt)
+	status := "cached"
+	if !now.Before(at.Add(ttl)) {
+		status = "stale"
+	}
+	return View{Enabled: true, Status: status, Source: record.Provider, SystemName: record.Name, SystemAddress: record.Address,
+		FetchedAt: record.FetchedAt, ProviderUpdatedAt: record.UpdatedAt, ExpiresAt: at.Add(ttl).Format(time.RFC3339),
+		ReportedBodyCount: record.BodyCount, Coordinates: record.Coordinates, Bodies: record.Bodies, Truncated: record.Truncated}
 }
 
 // Revision identifies the current consent state: it changes on every
@@ -174,7 +207,11 @@ func (m *Manager) Revision() (uint64, bool) {
 func (m *Manager) View(name, address string) View {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.viewLocked(name, address)
+	v := m.viewLocked(name, address)
+	if v.FetchedAt != "" && m.history != nil {
+		m.history.TouchAstronomy(context.Background(), address)
+	}
+	return v
 }
 
 // CachedBodyCount exposes route metadata without cloning entire system snapshots.
@@ -185,10 +222,16 @@ func (m *Manager) CachedBodyCount(name, address string) (int, bool) {
 		return 0, false
 	}
 	entry, ok := m.cache[key(name, address)]
-	if !ok || !m.now().Before(entry.expires) || entry.view.ReportedBodyCount == nil {
-		return 0, false
+	if ok && entry.view.ReportedBodyCount != nil {
+		return *entry.view.ReportedBodyCount, true
 	}
-	return *entry.view.ReportedBodyCount, true
+	if m.history != nil {
+		count, _, _ := m.history.AstronomyCoverage(context.Background(), address, name)
+		if count != nil {
+			return *count, true
+		}
+	}
+	return 0, false
 }
 
 func (m *Manager) Named(name string) View {
@@ -199,6 +242,12 @@ func (m *Manager) Named(name string) View {
 
 func (m *Manager) namedLocked(name string) View {
 	address, ok := m.addresses[strings.ToLower(name)]
+	if !ok && m.enabled && m.history != nil {
+		record, err := m.history.Astronomy(context.Background(), "", name)
+		if err == nil {
+			return astronomyView(record, m.now())
+		}
+	}
 	if !ok || !m.enabled {
 		return View{Enabled: m.enabled, Status: "not_cached", SystemName: name}
 	}
@@ -225,8 +274,8 @@ func (m *Manager) Resolve(ctx context.Context, name, expectedAddress string) Vie
 func (m *Manager) refresh(ctx context.Context, name, address string, resolve bool, expected string) View {
 	m.mu.Lock()
 	if resolve && expected == "" {
-		if known, ok := m.addresses[strings.ToLower(name)]; ok {
-			address = known
+		if known := m.namedLocked(name); known.SystemAddress != "" {
+			address = known.SystemAddress
 		}
 	}
 	v := m.viewLocked(name, address)
@@ -244,18 +293,17 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 		m.mu.Unlock()
 		return v
 	}
-	if m.history != nil && m.history.AuthorizeRead("edsm", "system", m.now()) != nil {
-		m.next = m.now().Add(m.cooldown)
-		m.mu.Unlock()
-		return v
-	}
+	requests := &lookupRequests{db: m.history}
 	m.busy = true
 	m.next = m.now().Add(m.cooldown)
 	gen := m.generation
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	m.cancel = cancel
 	m.mu.Unlock()
-	var coords *[3]float64
+	ctx = context.WithValue(ctx, lookupRequestsKey{}, requests)
+	query, astronomy := ctx.Value(astronomyOnlyKey{}).(astronomyQuery)
+	coords := query.coordinates
+	var loaded View
 	var err error
 	if resolve {
 		var resolved struct {
@@ -279,10 +327,13 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 			}
 		}
 	}
-	var loaded View
 	if err == nil {
-		loaded, err = m.load(ctx, name, address)
-		loaded.Coordinates = coords
+		loaded, err = m.load(ctx, name, address, astronomy)
+		if coords != nil {
+			loaded.Coordinates = coords
+		} else if loaded.Coordinates == nil && v.Coordinates != nil {
+			loaded.Coordinates = v.Coordinates
+		}
 	}
 	obsolete := checkLookup(ctx) != nil
 	cancel()
@@ -296,11 +347,44 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	}
 	if err != nil {
 		v = m.viewLocked(name, address)
-		v.Status = "unavailable"
-		v.Notice = "EDSM unavailable or identity not verified. Local observations remain usable; retry after one minute."
+		status, delay := "unavailable", 5*time.Minute
+		var failure providerFailure
+		if errors.As(err, &failure) {
+			switch failure.status {
+			case http.StatusNotFound, http.StatusNoContent:
+				status, delay = "not_recorded", 24*time.Hour
+			case http.StatusTooManyRequests:
+				status, delay = "rate_limited", failure.retry
+				if delay <= 0 {
+					delay = time.Minute
+				}
+				if until := m.now().Add(delay); until.After(m.next) {
+					m.next = until
+				}
+			}
+		}
+		m.saveOutcomeLocked(key(name, address), status, delay)
+		if v.Status != "stale" {
+			v.Status = status
+		}
+		v.Notice = "EDSM did not return fresh verified bodies."
 		return v
 	}
+	if m.history != nil {
+		if prior, err := m.history.Astronomy(context.Background(), address, name); err == nil {
+			if loaded.ReportedBodyCount == nil {
+				loaded.ReportedBodyCount = prior.BodyCount
+			}
+			loaded.Bodies = combineAstronomicalBodies(loaded.Bodies, prior.Bodies)
+		}
+		_ = m.history.SaveAstronomy(context.Background(), history.AstronomyRecord{
+			Address: loaded.SystemAddress, Name: loaded.SystemName, Provider: loaded.Source,
+			FetchedAt: loaded.FetchedAt, UpdatedAt: loaded.ProviderUpdatedAt, Coordinates: loaded.Coordinates, BodyCount: loaded.ReportedBodyCount,
+			Bodies: loaded.Bodies, Truncated: loaded.Truncated,
+		}, m.protected)
+	}
 	k := key(name, address)
+	delete(m.outcomes, k)
 	for i, x := range m.order {
 		if x == k {
 			m.order = append(m.order[:i], m.order[i+1:]...)
@@ -321,6 +405,13 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	m.addresses[strings.ToLower(name)] = address
 	return clone(loaded)
 }
+
+type lookupRequestsKey struct{}
+type lookupRequests struct {
+	db       *history.Store
+	admitted bool
+}
+
 func (m *Manager) get(ctx context.Context, path, name string, out any) error {
 	if err := checkLookup(ctx); err != nil {
 		return err
@@ -336,13 +427,42 @@ func (m *Manager) get(ctx context.Context, path, name string, out any) error {
 	}
 	req.Header.Set("User-Agent", "ERIDION-Go-Preview/1 (read-only system lookup)")
 	req.Header.Set("Accept", "application/json")
+	account, _ := ctx.Value(lookupRequestsKey{}).(*lookupRequests)
+	if account != nil && account.db != nil {
+		var err error
+		if account.admitted {
+			err = account.db.RecordNestedRead("edsm", path, m.now())
+		} else {
+			err = account.db.AuthorizeRead("edsm", path, m.now())
+			account.admitted = err == nil
+		}
+		if errors.Is(err, history.ErrProviderCooldown) {
+			return providerFailure{status: http.StatusTooManyRequests, retry: time.Minute}
+		}
+		if err != nil {
+			return err
+		}
+	}
 	res, err := m.client.Do(req)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return errors.New("provider unavailable")
+	if res.StatusCode != http.StatusOK {
+		retry := retryAfter(res.Header.Get("Retry-After"), m.now())
+		if res.StatusCode == http.StatusTooManyRequests {
+			retry = max(time.Minute, retry)
+			until := m.now().Add(retry)
+			if account != nil && account.db != nil {
+				_ = account.db.RecordReadBackoff("edsm", until)
+			}
+			m.mu.Lock()
+			if until.After(m.next) {
+				m.next = until
+			}
+			m.mu.Unlock()
+		}
+		return providerFailure{status: res.StatusCode, retry: retry}
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxPayload+1))
 	if err != nil || len(raw) > maxPayload {
@@ -384,7 +504,16 @@ func scale(p *float64, f float64) *float64 {
 }
 
 type providerBody struct {
-	BodyID              json.Number `json:"bodyId"`
+	BodyID                json.Number `json:"bodyId"`
+	ID64                  json.Number `json:"id64"`
+	UpdateTime            string
+	AtmosphereComposition map[string]float64
+	SolidComposition      map[string]float64
+	Materials             map[string]float64
+	Signals               struct {
+		Counts  map[string]int `json:"signals"`
+		Updated string         `json:"updateTime"`
+	}
 	Name                string
 	Type                string
 	SubType             string
@@ -414,22 +543,55 @@ type providerBody struct {
 	}
 }
 
-func (m *Manager) load(ctx context.Context, name, address string) (View, error) {
-	var raw struct {
-		ID        json.Number
-		Name      string
-		ID64      json.Number
-		Bodies    []providerBody
-		BodyCount *int
+type astronomyReply struct {
+	Date      string
+	ID        json.Number
+	Name      string
+	ID64      json.Number
+	Bodies    []providerBody
+	BodyCount *int
+	Coords    *struct{ X, Y, Z *float64 }
+}
+
+func (m *Manager) SetPreferredAstronomy(load func(context.Context, string) ([]byte, error)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.preferred = load
+}
+
+func (m *Manager) load(ctx context.Context, name, address string, astronomy bool) (View, error) {
+	if astronomy && m.preferred != nil && checkLookup(ctx) == nil {
+		if bytes, err := m.preferred(ctx, address); err == nil {
+			var dump struct{ System astronomyReply }
+			if json.Unmarshal(bytes, &dump) == nil && dump.System.Bodies != nil &&
+				history.EqualAstronomyIdentity(name, address, dump.System.Name, exactID(dump.System.ID64.String())) {
+				return m.normalizeBodies(dump.System, name, address, "spansh"), nil
+			}
+		}
 	}
+	var raw astronomyReply
 	if err := m.get(ctx, "api-system-v1/bodies", name, &raw); err != nil {
 		return View{}, err
 	}
-	if !strings.EqualFold(raw.Name, name) || exactID(raw.ID64.String()) != address {
+	if raw.Name == "" && raw.ID64 == "" && raw.Bodies == nil && raw.BodyCount == nil {
+		return View{}, providerFailure{status: http.StatusNotFound}
+	}
+	if !history.EqualAstronomyIdentity(name, address, raw.Name, exactID(raw.ID64.String())) {
 		return View{}, errors.New("system identity mismatch")
 	}
+	v := m.normalizeBodies(raw, name, address, "edsm")
+	if astronomy {
+		return v, nil
+	}
+	return m.loadStations(ctx, name, address, raw.ID, v), nil
+}
+
+func (m *Manager) normalizeBodies(raw astronomyReply, name, address, provider string) View {
 	at := m.now().UTC()
-	v := View{Enabled: true, Status: "cached", SystemName: name, SystemAddress: address, FetchedAt: at.Format(time.RFC3339), ExpiresAt: at.Add(ttl).Format(time.RFC3339)}
+	v := View{Enabled: true, Status: "cached", Source: provider, ProviderUpdatedAt: providerTimestamp(raw.Date), SystemName: name, SystemAddress: address, FetchedAt: at.Format(time.RFC3339), ExpiresAt: at.Add(ttl).Format(time.RFC3339)}
+	if raw.Coords != nil && number(raw.Coords.X, -1e6, 1e6) != nil && number(raw.Coords.Y, -1e6, 1e6) != nil && number(raw.Coords.Z, -1e6, 1e6) != nil {
+		v.Coordinates = &[3]float64{*raw.Coords.X, *raw.Coords.Y, *raw.Coords.Z}
+	}
 	if raw.BodyCount != nil && *raw.BodyCount >= 0 && *raw.BodyCount <= 100000 {
 		count := *raw.BodyCount
 		v.ReportedBodyCount = &count
@@ -445,7 +607,17 @@ func (m *Manager) load(ctx context.Context, name, address string) (View, error) 
 			continue
 		}
 		ids[id] = true
-		d := &explorestate.BodyDetails{IsStar: r.Type == "Star", RadiusKM: number(r.Radius, 0, 1e12), TemperatureK: number(r.SurfaceTemperature, 0, 1e12), PressureATM: number(r.SurfacePressure, 0, 1e12), MassEarths: number(r.EarthMasses, 0, 1e12), MassSolar: number(r.SolarMasses, 0, 1e12), OrbitalDays: number(r.OrbitalPeriod, 0, 1e12), RotationHours: scale(r.RotationalPeriod, 24), SemiMajorAU: number(r.SemiMajorAxis, 0, 1e12), Eccentricity: number(r.OrbitalEccentricity, 0, 1), AxialTiltDegrees: number(r.AxialTilt, -360, 360)}
+		d := &explorestate.BodyDetails{IsStar: r.Type == "Star", RadiusKM: number(r.Radius, 0, 1e12), TemperatureK: number(r.SurfaceTemperature, 0, 1e12), PressureATM: number(r.SurfacePressure, 0, 1e12), MassEarths: number(r.EarthMasses, 0, 1e12), MassSolar: number(r.SolarMasses, 0, 1e12), OrbitalDays: number(r.OrbitalPeriod, 0, 1e12), RotationHours: signedRotation(r.RotationalPeriod), SemiMajorAU: number(r.SemiMajorAxis, 0, 1e12), Eccentricity: number(r.OrbitalEccentricity, 0, 1), AxialTiltDegrees: number(r.AxialTilt, -360, 360)}
+		d.AtmosphereComposition = fractions(r.AtmosphereComposition)
+		d.Composition = fractions(r.SolidComposition)
+		d.Materials = fractions(r.Materials)
+		d.Provider = provider
+		d.ProviderBodyID = exactID(r.ID64.String())
+		d.ProviderUpdatedAt = providerTimestamp(r.UpdateTime)
+		d.ProviderSignalsAt = providerTimestamp(r.Signals.Updated)
+		if len(r.Signals.Counts) > 0 {
+			d.SignalProvider = provider
+		}
 		if d.IsStar && d.RadiusKM == nil {
 			d.RadiusKM = scale(r.SolarRadius, 695700)
 		}
@@ -468,8 +640,12 @@ func (m *Manager) load(ctx context.Context, name, address string) (View, error) 
 			}
 			d.Rings = append(d.Rings, explorestate.RingView{Name: clean(x.Name), Class: clean(x.Type), InnerKM: number(x.InnerRadius, 0, 1e12), OuterKM: number(x.OuterRadius, 0, 1e12)})
 		}
-		v.Bodies = append(v.Bodies, explorestate.BodyView{BodyID: id, Name: clean(r.Name), Kind: clean(r.SubType), Landable: r.IsLandable, DistanceLS: number(r.DistanceToArrival, 0, 1e12), GravityG: number(r.Gravity, 0, 1e9), Atmosphere: clean(r.AtmosphereType), Volcanism: clean(r.VolcanismType), Details: d})
+		v.Bodies = append(v.Bodies, explorestate.BodyView{BodyID: id, Name: clean(r.Name), Kind: clean(r.SubType), Landable: r.IsLandable, DistanceLS: number(r.DistanceToArrival, 0, 1e12), GravityG: number(r.Gravity, 0, 1e9), Atmosphere: clean(r.AtmosphereType), Volcanism: clean(r.VolcanismType), BioSignals: signal(r.Signals.Counts, "$SAA_SignalType_Biological;"), GeoSignals: signal(r.Signals.Counts, "$SAA_SignalType_Geological;"), Details: d})
 	}
+	return v
+}
+
+func (m *Manager) loadStations(ctx context.Context, name, address string, id json.Number, v View) View {
 	// Stations are independently timestamped and may fail without discarding bodies.
 	var stations struct {
 		ID       json.Number
@@ -482,7 +658,7 @@ func (m *Manager) load(ctx context.Context, name, address string) (View, error) 
 			UpdateTime        struct{ Information string }
 		}
 	}
-	if err := m.get(ctx, "api-system-v1/stations", name, &stations); err == nil && strings.EqualFold(stations.Name, name) && ((stations.ID64 != "" && exactID(stations.ID64.String()) == address) || (stations.ID64 == "" && exactID(raw.ID.String()) != "" && exactID(stations.ID.String()) == exactID(raw.ID.String()))) {
+	if err := m.get(ctx, "api-system-v1/stations", name, &stations); err == nil && strings.EqualFold(stations.Name, name) && ((stations.ID64 != "" && exactID(stations.ID64.String()) == address) || (stations.ID64 == "" && exactID(id.String()) != "" && exactID(stations.ID.String()) == exactID(id.String()))) {
 		v.StationsFetchedAt = m.now().UTC().Format(time.RFC3339)
 		if len(stations.Stations) > 64 {
 			stations.Stations = stations.Stations[:64]
@@ -496,7 +672,189 @@ func (m *Manager) load(ctx context.Context, name, address string) (View, error) 
 	} else {
 		v.Notice = "Community stations unavailable; body lookup succeeded."
 	}
-	return v, nil
+	return v
+}
+
+func combineAstronomicalBodies(recent, old []explorestate.BodyView) []explorestate.BodyView {
+	byID := make(map[string]int, len(recent))
+	for i, b := range recent {
+		byID[b.BodyID] = i
+	}
+	for _, prev := range old {
+		i, exists := byID[prev.BodyID]
+		if !exists {
+			if len(recent) < 512 {
+				recent = append(recent, prev)
+			}
+			continue
+		}
+		b := &recent[i]
+		if !strings.EqualFold(b.Name, prev.Name) {
+			continue
+		}
+		if b.Details == nil {
+			b.Details = prev.Details
+		}
+		if b.Details != nil && prev.Details != nil {
+			if b.Details.ProviderSignalsAt == "" && prev.Details.ProviderSignalsAt != "" {
+				b.BioSignals, b.GeoSignals = prev.BioSignals, prev.GeoSignals
+				b.Details.ProviderSignalsAt = prev.Details.ProviderSignalsAt
+				b.Details.SignalProvider = prev.Details.SignalProvider
+			}
+			if len(b.Details.Materials) == 0 {
+				b.Details.Materials = prev.Details.Materials
+			}
+			if len(b.Details.AtmosphereComposition) == 0 {
+				b.Details.AtmosphereComposition = prev.Details.AtmosphereComposition
+			}
+		}
+	}
+	return recent
+}
+
+func signedRotation(days *float64) *float64 {
+	hours := number(days, -1e12, 1e12)
+	if hours != nil {
+		*hours *= 24
+	}
+	return hours
+}
+
+func providerTimestamp(s string) string {
+	for _, format := range []string{time.RFC3339Nano, "2006-01-02 15:04:05"} {
+		if at, err := time.Parse(format, s); err == nil {
+			return at.UTC().Format(time.RFC3339)
+		}
+	}
+	return ""
+}
+
+func signal(counts map[string]int, key string) *int {
+	if n, ok := counts[key]; ok && n >= 0 && n <= 1000 {
+		return &n
+	}
+	return nil
+}
+
+func fractions(raw map[string]float64) []explorestate.FractionView {
+	if len(raw) > 64 {
+		return nil
+	}
+	out := make([]explorestate.FractionView, 0, len(raw))
+	for k, v := range raw {
+		if clean(k) == k && k != "" && number(&v, 0, 100) != nil {
+			out = append(out, explorestate.FractionView{Name: k, Percent: v})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+type providerFailure struct {
+	status int
+	retry  time.Duration
+}
+
+func (e providerFailure) Error() string { return "EDSM request unavailable" }
+
+func retryAfter(value string, now time.Time) time.Duration {
+	if seconds, err := strconv.ParseUint(value, 10, 31); err == nil {
+		return min(24*time.Hour, time.Duration(seconds)*time.Second)
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return min(24*time.Hour, max(0, at.Sub(now)))
+	}
+	return 0
+}
+
+type lookupOutcome struct {
+	status string
+	until  time.Time
+}
+
+func (m *Manager) saveOutcomeLocked(key, status string, duration time.Duration) {
+	if m.outcomes == nil {
+		m.outcomes = make(map[string]lookupOutcome)
+	}
+	if len(m.outcomes) >= 4096 {
+		for id, entry := range m.outcomes {
+			if !m.now().Before(entry.until) {
+				delete(m.outcomes, id)
+			}
+			if len(m.outcomes) < 4096 {
+				break
+			}
+		}
+		if len(m.outcomes) >= 4096 {
+			return
+		}
+	}
+	m.outcomes[key] = lookupOutcome{status, m.now().Add(duration)}
+}
+
+// AstronomyStatus reads only compact progress metadata, including for old route stops.
+func (m *Manager) AstronomyStatus(name, address string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.enabled {
+		return "disabled"
+	}
+	at := ""
+	var count *int
+	if e, ok := m.cache[key(name, address)]; ok {
+		at, count = e.view.FetchedAt, e.view.ReportedBodyCount
+	} else if m.history != nil {
+		count, at, _ = m.history.AstronomyCoverage(context.Background(), address, name)
+	}
+	if at != "" {
+		fetched, _ := time.Parse(time.RFC3339, at)
+		if m.now().Before(fetched.Add(ttl)) {
+			if count == nil {
+				return "partial"
+			}
+			return "cached"
+		}
+	}
+	if state, ok := m.outcomes[key(name, address)]; ok && m.now().Before(state.until) {
+		return state.status
+	}
+	if at != "" {
+		return "stale"
+	}
+	return "not_cached"
+}
+
+func (m *Manager) ProtectRoute(addresses []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.protected = append(m.protected[:0], addresses...)
+}
+
+func (m *Manager) CacheUsage(ctx context.Context) (history.AstronomyUsage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.history == nil {
+		return history.AstronomyUsage{}, errors.New("Database not ready")
+	}
+	return m.history.AstronomyUsage(ctx)
+}
+
+func (m *Manager) ChangeCache(ctx context.Context, maxBytes int64, clear bool) (history.AstronomyUsage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.history == nil {
+		return history.AstronomyUsage{}, errors.New("Database not ready")
+	}
+	if err := m.history.ChangeAstronomy(ctx, maxBytes, clear, m.protected); err != nil {
+		return history.AstronomyUsage{}, err
+	}
+	m.generation++
+	m.clearLookupsLocked()
+	if m.cancel != nil {
+		m.cancel()
+	}
+	m.cache, m.addresses, m.order = map[string]entry{}, map[string]string{}, nil
+	return m.history.AstronomyUsage(ctx)
 }
 
 func (m *Manager) RequireHistory() {

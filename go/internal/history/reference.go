@@ -50,6 +50,18 @@ func (s *Store) SaveReference(ctx context.Context, provider, key string, raw jso
 	return tx.Commit()
 }
 func (s *Store) AuthorizeRead(provider, kind string, now time.Time) error {
+	return s.recordReferenceRead(provider, kind, now, true)
+}
+
+// RecordNestedRead counts each extra HTTP request within an admitted lookup.
+// The logical lookup cooldown already reserved the group.
+func (s *Store) RecordNestedRead(provider, kind string, now time.Time) error {
+	return s.recordReferenceRead(provider, kind, now, false)
+}
+
+var ErrProviderCooldown = errors.New("Persistent provider cooldown active")
+
+func (s *Store) recordReferenceRead(provider, kind string, now time.Time, first bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.writer.Begin()
@@ -57,13 +69,23 @@ func (s *Store) AuthorizeRead(provider, kind string, now time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	var last string
-	err = tx.QueryRow("SELECT requested_at FROM provider_requests WHERE provider=? ORDER BY id DESC LIMIT 1", provider).Scan(&last)
+	var backoff string
+	err = tx.QueryRow("SELECT until_at FROM provider_read_backoff WHERE provider=?", provider).Scan(&backoff)
 	if err != nil && err != sql.ErrNoRows {
 		return err
 	}
-	if at, e := time.Parse(time.RFC3339Nano, last); e == nil && now.Before(at.Add(time.Minute)) {
-		return errors.New("Persistent provider cooldown active")
+	if until, err := time.Parse(time.RFC3339Nano, backoff); err == nil && now.Before(until) {
+		return ErrProviderCooldown
+	}
+	if first {
+		var last string
+		err = tx.QueryRow("SELECT requested_at FROM provider_requests WHERE provider=? ORDER BY id DESC LIMIT 1", provider).Scan(&last)
+		if err != nil && err != sql.ErrNoRows {
+			return err
+		}
+		if at, err := time.Parse(time.RFC3339Nano, last); err == nil && now.Before(at.Add(time.Minute)) {
+			return ErrProviderCooldown
+		}
 	}
 	if _, err = tx.Exec("INSERT INTO provider_requests(provider,kind,requested_at,outcome) VALUES(?,?,?,'requested')", provider, kind, now.UTC().Format(time.RFC3339Nano)); err != nil {
 		return err
@@ -72,6 +94,15 @@ func (s *Store) AuthorizeRead(provider, kind string, now time.Time) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *Store) RecordReadBackoff(provider string, until time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	const precise = "2006-01-02T15:04:05.000000000Z"
+	_, err := s.writer.Exec(`INSERT INTO provider_read_backoff VALUES(?,?)
+		ON CONFLICT(provider) DO UPDATE SET until_at=excluded.until_at WHERE excluded.until_at>provider_read_backoff.until_at`, provider, until.UTC().Format(precise))
+	return err
 }
 
 type StationReference struct {

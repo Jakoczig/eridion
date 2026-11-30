@@ -85,3 +85,14 @@ Navigation Galaxy Map is the only allowed future destination outside those place
 | Flight switch | The original socket and router follow one fresh Go flight episode for eligible displays. Manual navigation dismisses that episode. Existing non-map switching remains authoritative outside it. |
 | Atlas and search | The pinned signed atlas and download permissions are unchanged. Named system lookup is local-first with consented fallback through the shared provider scheduler. Paired displays share the existing authorized gameplay scope. |
 | Next batch | Carry Button Pane execution, native Spansh planning and other approved G4D follow-ups into G4F. Preserve the recorded private-history permission boundaries pending maintainer decision. |
+
+## G4F native integrations and priority corrections
+
+| Decision | Scope |
+| --- | --- |
+| Planned routing | Supported Spansh jobs use shared provider and commander stores. The game NavRoute, planned itinerary and native game-input confirmation are separate. Website/CSV covers incomplete contracts. |
+| Docking | The original visual uses supported layouts and fresh DockingGranted evidence. Unknown layouts retain the assigned pad. |
+| LAN server | The priority correction supersedes the earlier pairing workflow for the canonical launcher. Network scope uses the selected private subnet and same-origin checks. Old trust material remains available to the legacy compatibility build. Native input, private history, exports and management are local-only in the canonical LAN workflow. |
+| System cache | The existing database owns normalized astronomical systems, exact body IDs, retention settings and local eviction. Network enrichment remains consented. Unattended production whole-route activation requires provider confirmation. |
+| Exploration | Journal observation takes precedence. Candidate and community evidence retain uncertainty and independent provenance. The native astronomy criteria and witnessed live tracker feed the original views. |
+| Overlay and community | LandingPad is the approved overlay behavior. Additional Modern Overlay presentation, native trade route contracts and community feeds remain conditional on scope or provider evidence. |

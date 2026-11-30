@@ -274,8 +274,9 @@ func TestLegacyBiologyUsesExactBaseValueAndSeparatesPredictions(t *testing.T) {
 		},
 	}
 	result := legacyBiology(v)
-	if len(result["predictions"].([]map[string]any)) != 0 {
-		t.Fatal("an observed or unresolved species appeared as a prediction")
+	predictions := result["predictions"].([]map[string]any)
+	if len(predictions) != 1 || predictions[0]["speciesId"] != "UnknownSpecies" || predictions[0]["evidenceState"] != fieldops.Unknown {
+		t.Fatal("expected only the explicitly uncertain prediction")
 	}
 	body := result["organisms"].([]map[string]any)[0]
 	value, ok := body["reward"].(*float64)

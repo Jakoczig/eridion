@@ -103,6 +103,9 @@ func (s *Server) gameControlRPC(ctx context.Context, name string, raw json.RawMe
 	}
 	switch name {
 	case "getG4FGameControls":
+		if principal.lan {
+			return gamecontrol.View{Reason: "Game input is available only on the main display"}, nil
+		}
 		return s.gameControls.View(), nil
 	case "getG4FGameSettings":
 		return s.gameControlSettings(), nil

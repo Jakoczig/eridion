@@ -42,9 +42,7 @@ func (s *Server) fieldView(owner bool) map[string]any {
 	out["gameTarget"] = v.Target
 	out["currentSystem"] = v.Current
 	out["evidence"] = v.Evidence
-	if owner {
-		out["plan"] = p
-	}
+	out["plan"] = p
 	return out
 }
 func safeExportCell(v string) string {

@@ -27,7 +27,7 @@ CREATE TABLE engineering_wishlist (
 	commander_fid TEXT PRIMARY KEY REFERENCES commander(fid),
 	revision INTEGER NOT NULL CHECK(revision > 0),
 	data_json TEXT NOT NULL CHECK(json_valid(data_json))
-); `, routeSchema)
+); `, routeSchema, astronomySchema)
 }
 
 func migrate(db *sql.DB, dir string) error {

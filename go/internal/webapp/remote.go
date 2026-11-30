@@ -37,25 +37,33 @@ type remoteManager struct {
 	connections   map[*websocket.Conn]string
 	closed, fault bool
 	legacyGrants  bool
+	lan           bool
 	notice        string
 	attempts      int
 	attemptStart  time.Time
 }
 
-func newRemote(s *Server, assets fs.FS, dir string) (*remoteManager, error) {
+func newRemote(s *Server, assets fs.FS, dir string, lan bool) (*remoteManager, error) {
 	release, err := privatefs.Lock(dir)
 	if err != nil {
 		return nil, err
 	}
-	m := &remoteManager{server: s, assets: NewStaticHandler(assets), dir: dir, release: release, now: time.Now, connections: map[*websocket.Conn]string{}}
-	err = m.load()
+	m := &remoteManager{server: s, assets: NewStaticHandler(assets), dir: dir, release: release, now: time.Now, lan: lan, connections: map[*websocket.Conn]string{}}
+	if lan {
+		err = m.loadLAN()
+	} else {
+		err = m.load()
+	}
 	if err != nil {
 		// The profile lock remains held. Optional remote corruption must not
 		// prevent a local owner from reading recovery instructions, and must
 		// never be overwritten on shutdown or trusted for viewer recovery.
 		m.fault = true
 		m.state = remoteState{Version: 1}
-		m.notice = "Remote displays disabled: configuration or TLS identity is missing, damaged or has unsafe permissions. Local desktop remains available. Close ERIDION, back up the dedicated Go profile, then repair its remote.json/TLS files and permissions from a trusted backup or follow the documented explicit profile-reset procedure. Restart and pair devices again after repair. Damaged files have not been replaced."
+		m.notice = "Remote display configuration requires repair. The local dashboard is available and existing files are preserved."
+		if !lan {
+			m.notice = "Remote displays disabled: configuration or TLS identity is missing, damaged or has unsafe permissions. Local desktop remains available. Close ERIDION, back up the dedicated Go profile, then repair its remote.json/TLS files and permissions from a trusted backup or follow the documented explicit profile-reset procedure. Restart and pair devices again after repair. Damaged files have not been replaced."
+		}
 	}
 	return m, nil
 }
@@ -72,6 +80,9 @@ func (m *remoteManager) enableLocked(address string, port int) error {
 	}
 	if m.http != nil {
 		return errors.New("disable remote displays before changing the address")
+	}
+	if m.lan {
+		return m.enableLANLocked(address, port)
 	}
 	if m.state.Address != "" || len(m.bundle.CAPEM) > 0 {
 		if err := remotetls.ValidateStored(m.dir, m.now()); err != nil {
@@ -212,6 +223,10 @@ func (m *remoteManager) statusLocked() map[string]any {
 			}
 		}
 	}
+	if m.lan {
+		return map[string]any{"lan": true, "enabled": m.http != nil && !m.fault, "recoveryRequired": m.fault, "url": m.url,
+			"address": m.state.Address, "addresses": addresses, "port": m.state.Port, "notice": m.notice}
+	}
 	devices := make([]map[string]any, 0, len(m.state.Devices))
 	for _, d := range m.state.Devices {
 		devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "expires": d.Expires, "active": d.Account == m.state.Account && !(m.legacyGrants && m.state.Account == ""), "requiresPairing": d.Account == "" && (m.legacyGrants || m.state.Account != "")})
@@ -243,6 +258,10 @@ func (s *Server) ownerRemote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Remote settings unavailable; restart and pair again", 503)
 		return
 	}
+	if m.lan && request.Action != "status" && request.Action != "enable" && request.Action != "disable" {
+		http.Error(w, "Remote display operation unavailable", http.StatusBadRequest)
+		return
+	}
 	var err error
 	switch request.Action {
 	case "status":
@@ -251,7 +270,9 @@ func (s *Server) ownerRemote(w http.ResponseWriter, r *http.Request) {
 	case "disable":
 		m.state.Enabled = false
 		m.state.Active = false
-		m.state.Devices = nil
+		if !m.lan {
+			m.state.Devices = nil
+		}
 		m.pairing = nil
 		if err = m.saveLocked(); err != nil {
 			m.failLocked()

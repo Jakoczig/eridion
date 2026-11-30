@@ -351,11 +351,18 @@ func (e *evaluator) predicate(key string, want any) (outcome, string) {
 			return fail, ""
 		}
 		return pass, ""
-	case "region", "regions":
-		// Upstream ignores the singular key (Brain Tree), letting the
-		// species pass anywhere. A stated restriction that cannot be
-		// checked stays unknown here (intentional divergence, G3J review).
-		return unknown, "galactic region map not bundled"
+	case "region":
+		// The pinned rules do not define semantics for the singular alias.
+		return unknown, "singular region rule has no upstream semantics"
+	case "regions":
+		if e.env.Coords == nil {
+			return unknown, "system coordinates unknown"
+		}
+		id := GalacticRegion(*e.env.Coords)
+		if id == 0 {
+			return unknown, "position outside the local region map"
+		}
+		return regionMatches(id, want)
 	case "guardian":
 		if b, ok := want.(bool); ok && !b {
 			return pass, ""
@@ -388,7 +395,16 @@ func (e *evaluator) predicate(key string, want any) (outcome, string) {
 				return pass, ""
 			}
 		}
-		return unknown, "nebula reference-star distances not bundled"
+		if e.env.Coords == nil {
+			return unknown, "system coordinates unknown"
+		}
+		if want != "large" && want != "all" {
+			return unknown, "unrecognized nebula scope"
+		}
+		if nearNebula(*e.env.Coords, pack.LargeNebulae, 150) || want == "all" && nearNebula(*e.env.Coords, pack.PlanetaryNebulae, 100) {
+			return pass, ""
+		}
+		return fail, ""
 	case "bodies":
 		for _, p := range e.env.Planets {
 			if containsString(want, p.Class) {

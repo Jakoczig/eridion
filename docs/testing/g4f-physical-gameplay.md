@@ -1,0 +1,13 @@
+# G4F physical gameplay checklist
+
+Use the exact-head Windows preview from the draft PR. Record the platform, executable build identity and whether one or two displays were connected. Keep profile details, credentials and private journal lines out of shared evidence.
+
+- [ ] Plot a verified route with more than 100 systems. Check cached counts, eligible current/selected refreshes, offline records after restart and the progress panel. Exercise whole-route downloads only after the provider contract is approved.
+- [ ] In an atmospheric landable system, identify a body from orbit, scan it and check plausible or uncertain System predictions without landing. Map it and compare Route, System and Biologicals with journal and community provenance. Verify an empty provider reply remains unknown.
+- [ ] Track Log, Sample and Analyse on a supported genus. Cross latitude or longitude zero. Rotate in place, move toward and beyond the exclusion radius, switch body or genus, leave and return. Confirm stale positions disappear and a state interruption does not borrow old sample distances.
+- [ ] Enable the LAN server on a selected private interface. Use the actual host URL on another device. Verify live exploration and the radar, then disable the server and verify the connection ends. Verify launcher and game actions are inaccessible from that URL.
+- [ ] Review and import a Spansh itinerary. Verify the original Route panel and dashed Galaxy Map path. Suspend it and check that the observed game NavRoute is still present. Try cancellation, commander switch and UI reconnection while a calculation is active.
+- [ ] Request docking at a starport, fleet carrier, squadron carrier and colonisation ship. Verify pad diagram and orientation. Check pad-only handling at an unverified outpost/settlement and clearing after cancellation, timeout, docking and departure.
+- [ ] Start with host input disabled. On Windows choose the actual Elite bindings, enable it explicitly and deliberately send landing gear from the local display. Verify foreground checks, forced cancellation, the release of the binding key and confirmation from Status. Check that copied next targets require manual in-game selection and plotting and that exact NavRoute alone confirms the result.
+- [ ] Compare an observed mission completion, bounty, sale, merits update and construction contribution in the appropriate tally. Check UTC versus verified tick and ensure LAN displays cannot export the private tally.
+- [ ] Confirm the original landing and flight switching behavior, atlas controls, Galnet, Music, mining ledger and witnessed sale totals.

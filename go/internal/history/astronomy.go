@@ -1,0 +1,230 @@
+package history
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/Jakoczig/eridion/go/internal/explorestate"
+)
+
+const DefaultAstronomyBytes int64 = 5_000_000_000
+
+const astronomySchema = `
+CREATE TABLE astronomy_system (
+	address TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL,
+	fetched_at TEXT NOT NULL, accessed_at TEXT NOT NULL,
+	metadata TEXT NOT NULL CHECK(json_valid(metadata)), bytes INTEGER NOT NULL
+);
+CREATE INDEX astronomy_by_name ON astronomy_system(name COLLATE NOCASE);
+CREATE INDEX astronomy_lru ON astronomy_system(accessed_at,address);
+CREATE TABLE astronomy_body (
+	address TEXT NOT NULL REFERENCES astronomy_system(address) ON DELETE CASCADE,
+	body_id TEXT NOT NULL, data TEXT NOT NULL CHECK(json_valid(data)),
+	PRIMARY KEY(address,body_id)
+) WITHOUT ROWID;
+CREATE TABLE astronomy_policy (
+	id INTEGER PRIMARY KEY CHECK(id=1), max_bytes INTEGER NOT NULL, used_bytes INTEGER NOT NULL
+);
+INSERT INTO astronomy_policy VALUES(1,5000000000,0);
+CREATE TABLE provider_read_backoff (
+	provider TEXT PRIMARY KEY, until_at TEXT NOT NULL
+);
+CREATE TRIGGER astronomy_insert AFTER INSERT ON astronomy_system BEGIN
+	UPDATE astronomy_policy SET used_bytes=used_bytes+new.bytes;
+END;
+CREATE TRIGGER astronomy_update AFTER UPDATE OF bytes ON astronomy_system BEGIN
+	UPDATE astronomy_policy SET used_bytes=used_bytes+new.bytes-old.bytes;
+END;
+CREATE TRIGGER astronomy_delete AFTER DELETE ON astronomy_system BEGIN
+	UPDATE astronomy_policy SET used_bytes=used_bytes-old.bytes;
+END;`
+
+type AstronomyRecord struct {
+	Address, Name, Provider, FetchedAt string
+	UpdatedAt                          string                  `json:"updatedAt,omitempty"`
+	Coordinates                        *[3]float64             `json:"coordinates,omitempty"`
+	BodyCount                          *int                    `json:"bodyCount,omitempty"`
+	Truncated                          bool                    `json:"truncated,omitempty"`
+	Bodies                             []explorestate.BodyView `json:"-"`
+}
+
+type AstronomyUsage struct {
+	MaxBytes  int64 `json:"maxBytes"`
+	UsedBytes int64 `json:"usedBytes"`
+	Systems   int   `json:"systems"`
+}
+
+func (s *Store) Astronomy(ctx context.Context, address, name string) (AstronomyRecord, error) {
+	out := AstronomyRecord{}
+	q := `SELECT address,name,provider,fetched_at,metadata FROM astronomy_system WHERE address=? AND name=? COLLATE NOCASE`
+	args := []any{address, name}
+	if address == "" {
+		q = `SELECT min(address),name,provider,fetched_at,metadata FROM astronomy_system WHERE name=? COLLATE NOCASE GROUP BY name COLLATE NOCASE HAVING count(*)=1`
+		args = []any{name}
+	}
+	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback()
+	var metadata string
+	if err := tx.QueryRowContext(ctx, q, args...).Scan(&out.Address, &out.Name, &out.Provider, &out.FetchedAt, &metadata); err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal([]byte(metadata), &out); err != nil {
+		return out, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT data FROM astronomy_body WHERE address=? ORDER BY length(body_id),body_id`, out.Address)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		var b explorestate.BodyView
+		if err := rows.Scan(&raw); err != nil {
+			return out, err
+		}
+		if err := json.Unmarshal([]byte(raw), &b); err != nil {
+			return out, err
+		}
+		out.Bodies = append(out.Bodies, b)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) AstronomyCoverage(ctx context.Context, address, name string) (*int, string, error) {
+	var count sql.NullInt32
+	var at string
+	err := s.reader.QueryRowContext(ctx, `SELECT json_extract(metadata,'$.bodyCount'),fetched_at
+		FROM astronomy_system WHERE address=? AND name=? COLLATE NOCASE`, address, name).Scan(&count, &at)
+	if !count.Valid {
+		return nil, at, err
+	}
+	n := int(count.Int32)
+	return &n, at, err
+}
+
+func (s *Store) SaveAstronomy(ctx context.Context, r AstronomyRecord, protected []string) error {
+	if identifier(r.Address) == "" || r.Address == "0" || text(r.Name) != r.Name || r.Name == "" || (r.Provider != "edsm" && r.Provider != "spansh") || r.FetchedAt == "" || len(r.Bodies) > 512 {
+		return errors.New("invalid astronomical record")
+	}
+	at := utc()
+	metadata, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	size := int64(len(metadata) + len(r.Address) + len(r.Name) + len(r.Provider) + len(r.FetchedAt) + len(at))
+	bodies := make([][]byte, len(r.Bodies))
+	for i, b := range r.Bodies {
+		if identifier(b.BodyID) == "" || b.Name == "" {
+			return errors.New("invalid astronomical body identity")
+		}
+		bodies[i], err = json.Marshal(b)
+		if err != nil {
+			return err
+		}
+		size += int64(len(r.Address) + len(b.BodyID) + len(bodies[i]))
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var limit int64
+	if err := tx.QueryRowContext(ctx, `SELECT max_bytes FROM astronomy_policy`).Scan(&limit); err != nil {
+		return err
+	}
+	if limit > 0 && size > limit {
+		return nil
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO astronomy_system VALUES(?,?,?,?,?,?,?)
+		ON CONFLICT(address) DO UPDATE SET name=excluded.name,provider=excluded.provider,
+		fetched_at=excluded.fetched_at,accessed_at=excluded.accessed_at,metadata=excluded.metadata,bytes=excluded.bytes`,
+		r.Address, r.Name, r.Provider, r.FetchedAt, at, string(metadata), size)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM astronomy_body WHERE address=?`, r.Address); err != nil {
+		return err
+	}
+	for i, b := range r.Bodies {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO astronomy_body VALUES(?,?,?)`, r.Address, b.BodyID, string(bodies[i])); err != nil {
+			return err
+		}
+	}
+	if err := trimAstronomy(ctx, tx, protected); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func trimAstronomy(ctx context.Context, tx *sql.Tx, protected []string) error {
+	var limit, used int64
+	if err := tx.QueryRowContext(ctx, `SELECT max_bytes,used_bytes FROM astronomy_policy`).Scan(&limit, &used); err != nil {
+		return err
+	}
+	if limit == 0 || used <= limit {
+		return nil
+	}
+	exempt, err := json.Marshal(protected)
+	if err != nil {
+		return err
+	}
+	// Remove ordinary LRU entries before active route entries. The size limit still applies if the route itself is larger.
+	_, err = tx.ExecContext(ctx, `WITH candidates AS (
+		SELECT address,bytes,coalesce(sum(bytes) OVER (
+			ORDER BY address IN (SELECT value FROM json_each(?)),accessed_at,address
+			ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS ahead
+		FROM astronomy_system)
+		DELETE FROM astronomy_system WHERE address IN (SELECT address FROM candidates WHERE ahead<?)`, string(exempt), used-limit)
+	return err
+}
+
+func (s *Store) TouchAstronomy(ctx context.Context, address string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, _ = s.writer.ExecContext(ctx, `UPDATE astronomy_system SET accessed_at=? WHERE address=? AND substr(accessed_at,1,13)<>?`,
+		utc(), address, utc()[:13])
+}
+
+func (s *Store) AstronomyUsage(ctx context.Context) (AstronomyUsage, error) {
+	out := AstronomyUsage{}
+	err := s.reader.QueryRowContext(ctx, `SELECT max_bytes,used_bytes,(SELECT count(*) FROM astronomy_system) FROM astronomy_policy`).Scan(&out.MaxBytes, &out.UsedBytes, &out.Systems)
+	return out, err
+}
+
+func (s *Store) ChangeAstronomy(ctx context.Context, bytes int64, clear bool, protected []string) error {
+	if bytes < 0 {
+		return errors.New("invalid astronomical cache size")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	q := `UPDATE astronomy_policy SET max_bytes=?`
+	args := []any{bytes}
+	if clear {
+		q, args = `DELETE FROM astronomy_system`, nil
+	}
+	if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+		return err
+	}
+	if err := trimAstronomy(ctx, tx, protected); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// EqualAstronomyIdentity checks the provider name and exact decimal address without floating-point conversion.
+func EqualAstronomyIdentity(name, address, otherName, otherAddress string) bool {
+	return address != "" && address != "0" && address == otherAddress && strings.EqualFold(name, otherName)
+}

@@ -1,0 +1,207 @@
+package webapp
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/Jakoczig/eridion/go/internal/navcontext"
+	"github.com/Jakoczig/eridion/go/internal/navstate"
+)
+
+type routeEnrichment struct {
+	mu           sync.Mutex
+	progress     map[string]string
+	points       []navcontext.Point
+	change       chan struct{}
+	reprioritize chan struct{}
+	selected     string
+	bulk         bool
+}
+
+type routeEnrichmentView struct {
+	Total       int  `json:"total"`
+	Available   int  `json:"available"`
+	Partial     int  `json:"partial"`
+	Queued      int  `json:"queued"`
+	NotRecorded int  `json:"notRecorded"`
+	Unavailable int  `json:"unavailable"`
+	RateLimited int  `json:"rateLimited"`
+	Bulk        bool `json:"bulk"`
+	Enabled     bool `json:"enabled"`
+}
+
+func enrichmentPoints(route navstate.NavigationView, current *navcontext.Point, selected string) []navcontext.Point {
+	if current == nil {
+		return nil
+	}
+	points := []navcontext.Point{}
+	seen := map[string]bool{}
+	add := func(point navcontext.Point) {
+		if point.Address != "" && point.Name != "" && !seen[point.Address] {
+			seen[point.Address] = true
+			points = append(points, point)
+		}
+	}
+	add(*current)
+	if route.RouteState != "verified" && route.RouteState != "verified_last_known" {
+		return points
+	}
+	index := slices.IndexFunc(route.Hops, func(hop navstate.Hop) bool { return hop.Address == current.Address })
+	appendHop := func(hop navstate.Hop) {
+		add(navcontext.Point{Name: hop.Name, Address: hop.Address, Source: "verified_route"})
+	}
+	if selected != "" {
+		if n := slices.IndexFunc(route.Hops, func(hop navstate.Hop) bool { return hop.Address == selected }); n >= 0 {
+			appendHop(route.Hops[n])
+		}
+	}
+	for i := index + 1; i < len(route.Hops); i++ {
+		appendHop(route.Hops[i])
+	}
+	for i := 0; i < index; i++ {
+		appendHop(route.Hops[i])
+	}
+	return points
+}
+
+func (r *routeEnrichment) selectStop(address string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if address == r.selected {
+		return
+	}
+	if slices.ContainsFunc(r.points, func(p navcontext.Point) bool { return p.Address == address }) {
+		r.selected = address
+		select {
+		case r.reprioritize <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (r *routeEnrichment) view() (routeEnrichmentView, <-chan struct{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	view := routeEnrichmentView{Total: len(r.points), Bulk: r.bulk}
+	for _, p := range r.points {
+		switch r.progress[p.Address] {
+		case "cached", "stale":
+			view.Available++
+		case "partial":
+			view.Partial++
+		case "not_recorded":
+			view.NotRecorded++
+		case "unavailable":
+			view.Unavailable++
+		case "rate_limited":
+			view.RateLimited++
+		case "queued":
+			view.Queued++
+		}
+	}
+	return view, r.change
+}
+
+func (r *routeEnrichment) status(address, status string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.progress[address] != status {
+		r.progress[address] = status
+		close(r.change)
+		r.change = make(chan struct{})
+	}
+}
+
+func (s *Server) startRouteEnrichment(ctx context.Context, bulk bool) {
+	r := &routeEnrichment{progress: make(map[string]string), change: make(chan struct{}), reprioritize: make(chan struct{}, 1), bulk: bulk}
+	s.routeEnrichment = r
+	go s.runRouteEnrichment(ctx, r)
+}
+
+func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
+	var commander string
+	var routeCtx context.Context
+	var cancel context.CancelFunc = func() {}
+	defer func() { cancel() }()
+	for ctx.Err() == nil {
+		_, navChanged := s.game.NavigationContextSignal()
+		_, enabled := s.community.Revision()
+		fid := s.game.FieldCommander()
+		nav := s.game.NavigationContext()
+		r.mu.Lock()
+		selected := r.selected
+		if fid != commander {
+			selected, r.selected = "", ""
+		}
+		r.mu.Unlock()
+		var points []navcontext.Point
+		if fid != "" && nav.Fresh {
+			points = enrichmentPoints(s.game.Navigation(), nav.Current, selected)
+		}
+		r.mu.Lock()
+		replaced := fid != commander || !slices.EqualFunc(points, r.points, func(a, b navcontext.Point) bool { return a.Address == b.Address && a.Name == b.Name })
+		if replaced || routeCtx == nil {
+			cancel()
+			routeCtx, cancel = context.WithCancel(ctx)
+			addresses := make([]string, len(points))
+			for i, p := range points {
+				addresses[i] = p.Address
+			}
+			s.community.ProtectRoute(addresses)
+			r.points = points
+			r.progress = make(map[string]string, len(points))
+			for i, p := range points {
+				status := s.community.AstronomyStatus(p.Name, p.Address)
+				if status == "not_cached" && (r.bulk || i == 0 || p.Address == selected) {
+					status = "queued"
+				}
+				r.progress[p.Address] = status
+			}
+			close(r.change)
+			r.change = make(chan struct{})
+			commander = fid
+		}
+		r.mu.Unlock()
+		var pending <-chan struct{}
+		if enabled {
+			for i, p := range points {
+				if !r.bulk && i > 0 && p.Address != selected {
+					continue
+				}
+				r.mu.Lock()
+				last := r.progress[p.Address]
+				r.mu.Unlock()
+				status := s.community.AstronomyStatus(p.Name, p.Address)
+				if status == "cached" || status == "partial" || status == "not_recorded" || status == "rate_limited" || status == "unavailable" {
+					r.status(p.Address, status)
+					continue
+				}
+				if last == "rate_limited" || last == "unavailable" || last == "not_recorded" {
+					r.status(p.Address, "queued")
+				}
+				if status != "stale" {
+					r.status(p.Address, "queued")
+				}
+				addr, name := p.Address, p.Name
+				active := routeCtx
+				ticket := s.community.ScheduleAstronomy(routeCtx, "host-route", name, addr, p.Coordinates, func() bool {
+					return s.game.FieldCommander() == fid && active.Err() == nil
+				})
+				pending = ticket.Done
+				break
+			}
+		}
+		// Consent changes and retry expiry are independent of any open display.
+		timer := time.NewTimer(5 * time.Second)
+		select {
+		case <-ctx.Done():
+		case <-navChanged:
+		case <-r.reprioritize:
+		case <-pending:
+		case <-timer.C:
+		}
+		timer.Stop()
+	}
+}

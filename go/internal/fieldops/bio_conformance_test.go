@@ -197,7 +197,7 @@ func TestBioStellarAndSystemPredicates(t *testing.T) {
 		t.Error("Radicoida Unicus only in HIP 87621")
 	}
 	if o, _ := ev.predicate("regions", []any{"orion-cygnus"}); o != unknown {
-		t.Error("regions are not bundled: unknown")
+		t.Error("no coordinates for region: unknown")
 	}
 	if o, _ := ev.predicate("region", []any{"brain-tree"}); o != unknown {
 		t.Error("singular 'region' (ignored upstream) is a restriction that stays unknown")
@@ -245,7 +245,7 @@ func TestBioBodiesZonesAndNebula(t *testing.T) {
 		t.Error("nebula sector name")
 	}
 	if o, _ := newEvaluator(Environment{SystemName: "Fixture Sys"}).predicate("nebula", "large"); o != unknown {
-		t.Error("nebula reference stars are not bundled: unknown")
+		t.Error("no coordinates for nebula distance: unknown")
 	}
 }
 
@@ -312,5 +312,25 @@ func TestBioProvisionalColour(t *testing.T) {
 	c = inference(t, env, "$Codex_Ent_Aleoids_Genus_Name;", "Aleoida Arcus")
 	if len(c.Variants) != 1 || c.Variants[0] != "Teal" || strings.Contains(strings.Join(c.Evidence, ","), "provisional") {
 		t.Fatalf("parent A decides the colour once scanned: %+v", c)
+	}
+}
+
+func TestLocalGalacticRegionAndNebulaPredicates(t *testing.T) {
+	sol, far := [3]float64{}, [3]float64{90000, 0, 70000}
+	if id := GalacticRegion(sol); id != 18 {
+		t.Fatalf("Sol region %d", id)
+	}
+	if id := GalacticRegion(far); id != 0 {
+		t.Fatalf("outside map returned %d", id)
+	}
+	if len(pack.LargeNebulae) < 100 || len(pack.PlanetaryNebulae) < 100 {
+		t.Fatal("reference coordinates missing")
+	}
+	near := pack.LargeNebulae[0]
+	if o, _ := newEvaluator(Environment{Coords: &near}).predicate("nebula", "large"); o != pass {
+		t.Fatal("reference centre should pass")
+	}
+	if o, _ := newEvaluator(Environment{Coords: &far}).predicate("nebula", "all"); o != fail {
+		t.Fatal("distant location should fail")
 	}
 }

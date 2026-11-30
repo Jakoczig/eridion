@@ -77,7 +77,7 @@ func TestG3MRouteMigrationPreservesProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if s.Stats().Schema != 9 {
+	if s.Stats().Schema != schemaVersion {
 		t.Fatal("not migrated")
 	}
 	p, err := s.Itinerary("SYNTHETIC-A", "")
