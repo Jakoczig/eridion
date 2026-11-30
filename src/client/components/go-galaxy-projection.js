@@ -80,12 +80,13 @@ export function Projection ({ axes, current, destination, searched, route = [], 
             <g className='go-galaxy-route' pointerEvents='none'>
               {(routeSegments || [null]).map((segment, i) => {
                 const completed = segment?.completed === true
+                const planned = segment?.planned === true
                 const pairs = Array.isArray(segment) ? segment : segment?.points
                 const line = linePoints(pairs ? pairs.map(coordinates => position({ coordinates })) : route.map(position))
                 return (
-                  <g key={i} data-route-leg={completed ? 'completed' : 'upcoming'}>
+                  <g key={i} data-route-leg={planned ? 'planned' : completed ? 'completed' : 'upcoming'}>
                     <polyline points={line} fill='none' stroke='#000' strokeOpacity='.45' strokeWidth='2.8' vectorEffect='non-scaling-stroke' />
-                    <polyline points={line} fill='none' stroke='#9fb8c9' strokeOpacity={completed ? '.32' : '.65'} strokeDasharray={completed ? '3 3' : undefined} strokeWidth='1.1' vectorEffect='non-scaling-stroke' />
+                    <polyline points={line} fill='none' stroke={planned ? '#ffad44' : '#9fb8c9'} strokeOpacity={completed ? '.32' : '.65'} strokeDasharray={planned ? '5 4' : completed ? '3 3' : undefined} strokeWidth='1.1' vectorEffect='non-scaling-stroke' />
                   </g>
                 )
               })}

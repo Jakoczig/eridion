@@ -358,3 +358,15 @@ func StatusPosition(raw []byte, body string, sample, now time.Time) (Position, b
 	return p, a && b && c && validPosition(p)
 }
 func stringValue(v any) string { s, _ := v.(string); return s }
+
+// SpeciesName returns the pinned English species name for a Codex species
+// symbol, or "" when the symbol is not in the pack (G3M: Spansh exobiology
+// landmarks are matched by stable symbol, never by localized journal text).
+func SpeciesName(symbol string) string {
+	for _, s := range pack.Species {
+		if s.Symbol == symbol {
+			return s.Name
+		}
+	}
+	return ""
+}

@@ -24,6 +24,7 @@ import (
 )
 
 type Manager struct {
+	spanshPlan                *spanshPlanRun
 	gameplayReads             map[gameplayReadKey]*gameplayRead
 	gameplayWaiters           map[gameplayDisplayKey]bool
 	gameplayGoals             *Snapshot
@@ -683,13 +684,20 @@ func (m *Manager) request(ctx context.Context, method, endpoint, ct string, body
 	if !allowedEndpoint(req.URL) {
 		return nil, 0, errors.New("unapproved provider endpoint")
 	}
-	req.Header.Set("User-Agent", software+"/"+version)
 	if ct != "" {
 		req.Header.Set("Content-Type", ct)
 	}
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
+	return m.providerRequest(req)
+}
+
+// providerRequest is shared transport; callers must validate the endpoint
+// and construct the request before entering it.
+func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
+	req.Header.Set("User-Agent", software+"/"+version)
+	ctx := req.Context()
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}

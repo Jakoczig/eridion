@@ -3,6 +3,8 @@ const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { routePage, orbitalPage, miningDashboard, miningStatusPage } = require('./g4c-view-patches.cjs')
 const { stagePages, overlayExports } = require('./g4d-stage.cjs')
+const { stageLandingPad } = require('./g4f-landing-stage.cjs')
+const { stageFieldIntegrations } = require('./g4f-stage.cjs')
 const { stageGalaxy } = require('./g4e-stage.cjs')
 const { stageFlightSwitch } = require('./g4e-flight-stage.cjs')
 const { exportAssets } = require('./export-go-assets.cjs')
@@ -236,6 +238,8 @@ function engineeringEvents (callback) {
   }
   await stagePages(path.join(original, 'src/client'), root)
   await stageGalaxy(path.join(original, 'src/client'), root)
+  await stageFieldIntegrations(path.join(original, 'src/client'))
+  await stageLandingPad(path.join(original, 'src/client'))
   npm(['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--loglevel=error'], original)
   npm(['run', 'build:client'], original)
   await overlayExports(path.join(original, 'build/client'), path.join(root, 'build/client'), overlay)
@@ -255,7 +259,7 @@ function engineeringEvents (callback) {
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const sourceDate = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const info = 'github.com/Jakoczig/eridion/go/internal/buildinfo'
-  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4e', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=2.2.0-g4e+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
+  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4f', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=2.2.0-g4f+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
   const executable = 'bin/eridion-g4a' + (process.platform === 'win32' ? '.exe' : '')
   run('go', ['-C', 'go', 'build', '-ldflags=' + flags.join(' '), '-o', executable, './cmd/daedalus'], root)
   console.log('Unsigned compatibility preview: go/' + executable)

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/journal"
@@ -23,6 +24,7 @@ type Options struct {
 	SaveFieldCSV      func(string, string) error
 	ChooseAvatar      func() ([]byte, error)
 	DesktopCloseMode  func(string)
+	GameInput         func([]string) gamecontrol.Input
 	// CommunityClient is injectable for offline tests; no endpoint is browser-configurable.
 	CommunityClient   *http.Client
 	StorageDir        string

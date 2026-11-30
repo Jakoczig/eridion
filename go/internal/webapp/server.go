@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/atlas"
 	"github.com/Jakoczig/eridion/go/internal/community"
+	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 	"io/fs"
@@ -27,6 +28,7 @@ type Server struct {
 	accountMu                 sync.Mutex
 	accountConfirmed          atomic.Bool
 	copyWaypoint              func(string) error
+	gameControls              *gamecontrol.Service
 	saveFieldCSV              func(string, string) error
 	chooseAvatar              func() ([]byte, error)
 	providers                 *providers.Manager
@@ -125,6 +127,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 		server.startGame(ctx, opts)
 		if server.g2e {
 			server.initCompanion(opts)
+			server.initGameControls(opts)
 		}
 		// Normal mode with no display: prepare no view-only projections.
 		server.recomputeDemand()
@@ -165,6 +168,9 @@ func (s *Server) JournalClientReady() <-chan struct{}    { return s.journalReady
 func (s *Server) NavigationClientReady() <-chan struct{} { return s.navigationReady }
 func (s *Server) Close(ctx context.Context) error {
 	s.once.Do(func() {
+		if s.gameControls != nil {
+			s.gameControls.Cancel()
+		}
 		if s.atlas != nil {
 			s.atlas.Close()
 		}

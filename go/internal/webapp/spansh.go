@@ -1,0 +1,81 @@
+package webapp
+
+import (
+	"encoding/json"
+	"errors"
+
+	"github.com/Jakoczig/eridion/go/internal/providers"
+)
+
+func (s *Server) spanshRPC(method string, raw json.RawMessage) (any, error) {
+	if s.game == nil || s.accountChoiceRequired() || s.game.FieldCommander() == "" {
+		if method == "getGoSpanshPlan" {
+			return providers.SpanshPlanView{State: "idle"}, nil
+		}
+		return nil, errors.New("Choose a verified commander to use routes")
+	}
+	fid := s.game.FieldCommander()
+	if method == "setGoRouteLifecycle" {
+		var r struct {
+			ID          string `json:"id"`
+			Revision    int64  `json:"revision"`
+			Action      string `json:"action"`
+			Acknowledge bool   `json:"acknowledge"`
+		}
+		db, _ := s.game.History()
+		if len(raw) > 4096 || strictDecode(raw, &r) != nil || !r.Acknowledge || r.ID == "" || len(r.ID) > 32 {
+			return nil, errors.New("Review the current route and confirm its change")
+		}
+		if db == nil || !db.BuiltinEnabled("itinerary") {
+			return nil, errors.New("Route history is unavailable")
+		}
+		if _, err := db.SetRouteLifecycleIfRevision(fid, r.ID, r.Action, r.Revision); err != nil {
+			return nil, err
+		}
+		return s.fieldView(true), nil
+	}
+	if s.providers == nil {
+		if method == "getGoSpanshPlan" {
+			return providers.SpanshPlanView{State: "idle"}, nil
+		}
+		return nil, errors.New("Spansh planner unavailable")
+	}
+	if len(raw) > 4096 {
+		return nil, errors.New("Spansh request exceeds its limit")
+	}
+	switch method {
+	case "getGoSpanshPlan":
+		return s.providers.SpanshPlan(fid)
+	case "startGoSpanshPlan":
+		var r struct {
+			providers.SpanshPlanRequest
+			Acknowledge bool `json:"acknowledge"`
+		}
+		if strictDecode(raw, &r) != nil || !r.Acknowledge {
+			return nil, errors.New("Confirm the itinerary inputs to send them to Spansh")
+		}
+		return s.providers.StartSpanshPlan(fid, r.SpanshPlanRequest)
+	case "cancelGoSpanshPlan":
+		var r struct {
+			ID string `json:"id"`
+		}
+		if strictDecode(raw, &r) != nil || len(r.ID) != 32 {
+			return nil, errors.New("Select a current planner job")
+		}
+		return s.providers.CancelSpanshPlan(fid, r.ID)
+	case "activateGoSpanshPlan":
+		var r struct {
+			ID          string `json:"id"`
+			Name        string `json:"name"`
+			Acknowledge bool   `json:"acknowledge"`
+		}
+		if strictDecode(raw, &r) != nil || len(r.ID) != 32 || !r.Acknowledge {
+			return nil, errors.New("Review the planner preview and confirm its import")
+		}
+		if err := s.providers.ActivateSpanshPlan(fid, r.ID, r.Name); err != nil {
+			return nil, err
+		}
+		return s.fieldView(true), nil
+	}
+	return nil, errors.New("Unknown planner operation")
+}

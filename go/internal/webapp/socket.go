@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/Jakoczig/eridion/go/internal/community"
+	"github.com/Jakoczig/eridion/go/internal/docking"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
@@ -127,6 +128,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	var providerRequested atomic.Bool
 	var contextRequested atomic.Bool
 	var spatialRequested atomic.Bool
+	var landingPadRequested atomic.Bool
 	// communityBase is the consent revision (+1; 0 = never requested) this
 	// connection last observed; set when community data are served.
 	var communityBase atomic.Uint64
@@ -392,6 +394,8 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			var sent gamestate.Revisions
 			var trialFlight, trialSurvey, trialNavigation uint64
 			var trialTransition uint64
+			var sentLandingPad docking.Assignment
+			landingPadPushed := false
 			var trialMaterials paritystate.MaterialView
 			var hasTrialMaterials bool
 			var trialMining *gamestate.WorkspaceView
@@ -419,6 +423,16 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					return d.allows(t) && requested
 				}
 				changed := func(cur, last uint64) bool { return first || cur != last || !s.g2e }
+				if landingPadRequested.Load() && (!d.declared || d.visible) && s.account.current() == connEpoch && (!landingPadPushed || p.LandingPad != sentLandingPad) {
+					pad := s.game.LandingPad()
+					if s.account.current() == connEpoch && (!landingPadPushed || pad != sentLandingPad) {
+						if send(map[string]any{"name": "goLandingPadChanged", "message": pad}) != nil {
+							return false
+						}
+						sentLandingPad = pad
+						landingPadPushed = true
+					}
+				}
 				if legacyTrial && (!d.declared || d.visible) && s.account.current() == connEpoch {
 					if transition := p.LegacyTransition; transition.Sequence > trialTransition {
 						if !first && sendTopic("newLogEntry", transition.Sequence, transition) != nil {
@@ -965,7 +979,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getG4DExplorationLog", "getG4DLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide":
+		case "getG4FGameControls", "runG4FGameAction", "getG4FGameSettings", "setG4FGameSettings", "cancelG4FGameAction":
+			if value, err := s.gameControlRPC(readCtx, request.Name, request.Message, principal, epoch); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = value
+			}
+		case "getG4DExplorationLog", "getG4DLocalActivity", "exportG4FLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide":
 			if !legacyTrial || !s.g2e {
 				response["error"] = "Canonical gameplay data unavailable"
 			} else if value, err := s.g4dRPC(readCtx, request.Name, request.Message, principal.role == "owner"); err != nil {
@@ -978,6 +998,12 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = err.Error()
 			} else {
 				response["message"] = value
+			}
+		case "getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle":
+			if v, err := s.spanshRPC(request.Name, request.Message); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = v
 			}
 		case "getGoFieldView":
 			response["message"] = s.fieldView(true)
@@ -1018,6 +1044,19 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = err.Error()
 			} else {
 				response["message"] = value
+			}
+		case "getGoLandingPad":
+			if s.game == nil || !s.g2e {
+				response["error"] = "LandingPad unavailable"
+			} else {
+				landingPadRequested.Store(true)
+				response["message"] = s.game.LandingPad()
+				// Synchronize the notifier's held value with the initial read,
+				// including when the grant already existed at subscription time.
+				select {
+				case resync <- struct{}{}:
+				default:
+				}
 			}
 		case "getGoNavigationContext":
 			if !s.g2e || s.game == nil {

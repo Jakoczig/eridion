@@ -153,9 +153,13 @@ func main() {
 	}
 	g4d := os.Getenv("ERIDION_VISUAL_G4D") == "1" && filepath.Base(*fixture) == "g2l"
 	g4e := os.Getenv("ERIDION_VISUAL_G4E") == "1" && (filepath.Base(*fixture) == "g2g" || filepath.Base(*fixture) == "g2h")
-	legacyTrial := g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
+	g4fSpansh := os.Getenv("ERIDION_VISUAL_G4F") == "1" && filepath.Base(*fixture) == "g2l"
+	legacyTrial := g4fSpansh || g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
 	if legacyTrial && !*frontierFixture {
 		providerOptions.Client = &http.Client{Transport: legacyFeedTransport{}}
+	}
+	if g4fSpansh {
+		providerOptions.Client = &http.Client{Transport: &g4fSpanshTransport{}}
 	}
 	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
@@ -170,6 +174,9 @@ func main() {
 				continue
 			}
 			kind := scanner.Text()
+			if legacyTrial && os.Getenv("ERIDION_VISUAL_G4F_LANDING") == "1" && filepath.Base(*fixture) == "g2e" && writeLandingFixture(journalDir, kind) {
+				continue
+			}
 			if g4e && strings.HasPrefix(kind, "g4e-") && writeG4EJournal(journalDir, kind) {
 				continue
 			}

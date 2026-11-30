@@ -35,7 +35,7 @@ export function searchNotice (result, point) {
 export function adjustSlice (frame, camera, axis, direction) {
   return { selection: adjustAxis(frame, axis, direction), camera: camera || mapCameraFrame(frame) }
 }
-export default function GoGalaxy ({ context, route, sendEvent, role, policy = {}, compact = false, canonical = false, inspection, onInspection, onReturn, onViewSystem }) {
+export default function GoGalaxy ({ context, route, sendEvent, role, policy = {}, compact = false, canonical = false, itinerary, inspection, onInspection, onReturn, onViewSystem }) {
   const router = useRouter()
   const [manualFrame, setManualFrame] = useState(inspection?.frame || null); const [manualCamera, setManualCamera] = useState(inspection?.camera || null); const [forcedMode, setForcedMode] = useState(inspection?.mode || null)
   const [query, setQuery] = useState(inspection?.query || ''); const [searched, setSearched] = useState(inspection?.searched || null); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false)
@@ -72,12 +72,15 @@ export default function GoGalaxy ({ context, route, sendEvent, role, policy = {}
   const verified = canonical ? verifiedGalaxyRoute(context) : null
   const remaining = verified?.remaining || remainingRoute(context, route)
   const destination = verified?.destination || (context?.points || []).find(p => p.name === route?.destinationSystem)
-  const routeFrame = automaticFrame(current, verified ? { points: verified.bounds } : remaining, atlasExtents)
+  const itineraryStops = itinerary?.stops || itinerary?.waypoints || []
+  const planned = itineraryStops.slice(0, 192).map(stop => ({ coordinates: stop.coordinates }))
+  const plannedKnown = planned.some(coordinates)
+  const routeFrame = automaticFrame(current, verified ? { points: verified.bounds } : plannedKnown && !remaining.rawPoints.length ? { points: planned } : remaining, atlasExtents)
   const frame = manualFrame || routeFrame
   const frameKey = JSON.stringify(frame)
   const manualKey = JSON.stringify(manualFrame); const cameraKey = JSON.stringify(manualCamera)
   useEffect(() => { onInspection?.({ frame: manualFrame, camera: manualCamera, mode: forcedMode, query, searched, searchedQuery }) }, [manualKey, cameraKey, forcedMode, query, JSON.stringify(searched), searchedQuery, onInspection])
-  const knownCenter = !!coordinates(current) || !!manualFrame || remaining.points.length > 0
+  const knownCenter = !!coordinates(current) || !!manualFrame || remaining.points.length > 0 || plannedKnown
   const wantsLocal = localEnabled && knownCenter && (forcedMode === 'local' || (!forcedMode && remaining.complete && localScale(frame, previousMode.current)))
   const q = { low: 'xyz'.split('').map(a => frame[a][0]), high: 'xyz'.split('').map(a => frame[a][1]), route: remaining.points.slice(0, 5).map(coordinates) }
   const spatialKey = JSON.stringify(q)
@@ -179,7 +182,8 @@ export default function GoGalaxy ({ context, route, sendEvent, role, policy = {}
         ...spatialSegments(path.slice(Math.max(0, verified.currentIndex)), displayFrame).map(points => ({ points, completed: false }))
       ]
     : spatialSegments(path, frame)
-  const projectionProps = { current, destination, searched, route: path.filter(coordinates), onSelect: point => { setSearched(point); setSearchedQuery(null) }, frame: displayFrame, onPan, localGeometry: false, clipSelection: false, selectionFrame: frame, routeSegments, keepNavigation: canonical, atlas: galaxyEnabled && !local ? atlas : null, spatial: local ? spatial.points || [] : null }
+  const plannedSegments = spatialSegments(planned, displayFrame).map(points => ({ points, planned: true }))
+  const projectionProps = { current, destination, searched, route: path.filter(coordinates), onSelect: point => { setSearched(point); setSearchedQuery(null) }, frame: displayFrame, onPan, localGeometry: false, clipSelection: false, selectionFrame: frame, routeSegments: [...routeSegments, ...plannedSegments], keepNavigation: canonical, atlas: galaxyEnabled && !local ? atlas : null, spatial: local ? spatial.points || [] : null }
   const selectedDistance = distance(current?.coordinates, searched?.coordinates)
   return (
     <section className={`go-page go-galaxy go-g3d ${compact ? 'is-compact' : ''}`} aria-label='Galaxy map' data-mode={mode}>
@@ -191,6 +195,7 @@ export default function GoGalaxy ({ context, route, sendEvent, role, policy = {}
         <div className='go-galaxy-mode'><button aria-label='Galaxy zoom out' onClick={() => zoom(2)}>Zoom −</button><button aria-label='Galaxy zoom in' onClick={() => zoom(0.5)}>Zoom +</button></div>
         {wantsLocal && <div className='go-galaxy-axes'>{'xyz'.split('').map((axis, i) => <div key={axis}><span>{axis.toUpperCase()} {Math.round(spans[i])} LY</span><button aria-label={`Decrease ${axis.toUpperCase()} extent`} onClick={() => { const next = adjustSlice(frame, manualCamera, axis, -1); setManualCamera(next.camera); setManualFrame(next.selection) }}>−</button><button aria-label={`Increase ${axis.toUpperCase()} extent`} onClick={() => { const next = adjustSlice(frame, manualCamera, axis, 1); setManualCamera(next.camera); setManualFrame(next.selection) }}>+</button></div>)}</div>}
         {localStatus && <p className='go-galaxy-local-status' role='status'>{localStatus}</p>}
+        {itinerary?.name && <p>Planned itinerary · {itinerary.name}{plannedKnown ? '' : ' · coordinates unavailable'}{itineraryStops.length > planned.length ? ' · first ' + planned.length + ' stops shown' : ''}</p>}
         <p>{current?.name || 'Current galactic position unknown'}</p><p>{coordinates(current) ? current.coordinates.map((v, i) => `${'XYZ'[i]} ${v}`).join(' · ') + ' LY' : 'No coordinates reported'}</p>
         {searched && <><p>{searched.name}</p><p>Distance {selectedDistance === null ? 'Unknown' : `${selectedDistance.toFixed(1)} LY`}</p><button onClick={() => { onViewSystem?.(); router.push({ pathname: '/nav/map', query: { system: searched.systemName || searched.name } }) }}>View System</button></>}
         <div role='status'>{!galaxyEnabled && !localEnabled ? 'Map renderers disabled' : wantsLocal && !local && !localLoading ? (galaxyEnabled ? 'Local detail unavailable; showing available overview' : 'Local detail unavailable; Galaxy Map disabled') : !remaining.complete ? 'Some route coordinates are unknown' : verified?.truncated ? 'Showing nearby legs of a longer verified route' : ''}{!local && galaxyEnabled && atlasNotice && <p>{atlasNotice}</p>}{busy && !notice && <p>Searching system data…</p>}{notice && <p>{notice}</p>}</div>

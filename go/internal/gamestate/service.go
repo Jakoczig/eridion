@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Jakoczig/eridion/go/internal/docking"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
@@ -72,6 +73,7 @@ type maintenanceRequest struct {
 }
 type Service struct {
 	legacyTransition    LegacyTransition
+	landingPad          docking.Model
 	startup             journal.Startup
 	needsStartupRebuild bool
 	accounts            AccountSettings
@@ -659,6 +661,7 @@ func (s *Service) applyEventLocked(event journal.Event, phase journal.Phase) {
 	}
 	s.applyProjectionsLocked(event, phase)
 	s.captureLegacyTransitionLocked(event, phase)
+	s.observeLandingPadLocked(event, phase)
 	state := s.unknown
 	if s.active != "" {
 		state = s.commanders[s.active]

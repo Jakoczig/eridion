@@ -349,6 +349,39 @@
           ]
         }
       ]
+    },
+    {
+      "id": "bgol-landing-pad",
+      "repository": "https://github.com/bgol/LandingPad",
+      "revision": "3029c0a4c9eda80fc32da7aaa56f308463d2e7d6",
+      "observedHead": "3029c0a4c9eda80fc32da7aaa56f308463d2e7d6",
+      "checkedAt": "2026-11-30",
+      "status": "current",
+      "license": "GPL v2 license file at selected revision. Reference only, with no code or assets bundled.",
+      "attribution": "Bernd Lohmüller and LandingPad contributors",
+      "notes": "v2.6.0 release. Journal behavior and game layout facts guide the native reducer and canonical DAEDALUS overlay. See docs/integrations/landing-pad.md for evidence and unsupported geometry.",
+      "files": [
+        {
+          "path": "load.py",
+          "sha256": "d312f9fc37ef77c5941c838a1fa00a40ac68f60d1682ab42fa60fd96daa28595",
+          "bundled": []
+        },
+        {
+          "path": "lpads/fleetcarrier.py",
+          "sha256": "ec3ca7cf22a238e2cfbc69604155bc3a68cc39a93eb9eed7ad4d2930ca53401b",
+          "bundled": []
+        },
+        {
+          "path": "lpads/starport.py",
+          "sha256": "bfb510f2f2e382de0ce0a136a7c65881d8459ca6eef06118709849de372b56a8",
+          "bundled": []
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "ead06c5e9b243275923928f60659a759507ab7ce56abebdefbcf6fcd22dba96c",
+          "bundled": []
+        }
+      ]
     }
   ]
 }

@@ -40,9 +40,12 @@ func (s *Server) g4dRPC(ctx context.Context, name string, raw json.RawMessage, o
 			return nil, errors.New("Invalid exploration log request")
 		}
 		return db.GameplayExplorationLog(ctx, fid, q.View, q.Before)
-	case "getG4DLocalActivity":
+	case "getG4DLocalActivity", "exportG4FLocalActivity":
 		if !owner {
 			return nil, errors.New("Private BGS activity is available on the main display")
+		}
+		if name == "exportG4FLocalActivity" {
+			return s.fieldRPC(ctx, "exportGoBGSTally", raw)
 		}
 		return s.fieldRPC(ctx, "getGoBGSTally", raw)
 	case "getG4DMarketQuotes":

@@ -1,0 +1,299 @@
+package providers
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"github.com/Jakoczig/eridion/go/internal/history"
+)
+
+const spanshJobTimeout = 2 * time.Minute
+const spanshPollInterval = 3 * time.Second
+
+var spanshJobID = regexp.MustCompile(`^[A-Za-z0-9-]{1,96}$`)
+
+type SpanshPlanView struct {
+	Available   bool            `json:"available"`
+	Mode        string          `json:"mode,omitempty"`
+	ID          string          `json:"id,omitempty"`
+	State       string          `json:"state"`
+	Origin      string          `json:"origin,omitempty"`
+	Destination string          `json:"destination,omitempty"`
+	Error       string          `json:"error,omitempty"`
+	RouteID     string          `json:"routeId,omitempty"`
+	Stops       []fieldops.Stop `json:"stops,omitempty"`
+}
+
+type spanshPlanRun struct {
+	fid, id    string
+	generation uint64
+	cancel     context.CancelFunc
+}
+
+func newPlannerID() (string, error) {
+	var b [16]byte
+	_, err := rand.Read(b[:])
+	return hex.EncodeToString(b[:]), err
+}
+
+func planPending(state string) bool {
+	return state == "submitting" || state == "queued" || state == "running"
+}
+
+func (m *Manager) spanshPlanEnabledLocked(fid string) bool {
+	owner := m.accountFID
+	if owner == "" {
+		owner = m.fid
+	}
+	p := m.states["spansh"]
+	return !m.closed && !m.blocked && m.history != nil && fid != "" && fid == owner &&
+		(m.pinnedAccount == "" || fid == m.pinnedAccount) && p.config.Read && !p.config.Paused && m.cap("spansh").Gate == "" &&
+		m.history.BuiltinEnabled("itinerary")
+}
+
+func plannerView(j history.PlannerJob, available bool) SpanshPlanView {
+	view := SpanshPlanView{Available: available, Mode: j.Family, ID: j.ID, State: j.State, Error: j.Reason, RouteID: j.RouteID}
+	if view.State == "" {
+		view.State = "idle"
+	}
+	var q SpanshPlanRequest
+	if json.Unmarshal(j.Input, &q) == nil {
+		view.Origin, view.Destination = q.Origin, q.Destination
+	}
+	if view.State == "completed" {
+		if json.Unmarshal(j.Result, &view.Stops) != nil || len(view.Stops) == 0 {
+			view.State, view.Error = "failed", "Stored planner preview is invalid"
+		}
+	}
+	return view
+}
+
+func (m *Manager) SpanshPlan(fid string) (SpanshPlanView, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.spanshPlanEnabledLocked(fid) {
+		return plannerView(history.PlannerJob{}, false), nil
+	}
+	j, err := m.currentSpanshJobLocked(fid)
+	return plannerView(j, true), err
+}
+
+// currentSpanshJobLocked marks interrupted jobs without resubmitting an
+// operation whose provider outcome is uncertain.
+func (m *Manager) currentSpanshJobLocked(fid string) (history.PlannerJob, error) {
+	j, err := m.history.LatestPlannerJob(fid)
+	if err == nil && planPending(j.State) && (m.spanshPlan == nil || j.ID != m.spanshPlan.id) {
+		j.State, j.Reason = "expired", "Planning was interrupted. Start a new calculation to continue."
+		err = m.history.FinishPlannerStep(fid, j, m.opts.Now())
+	}
+	return j, err
+}
+
+func (m *Manager) StartSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanView, error) {
+	if q.Mode == "" {
+		q.Mode = "neutron"
+	}
+	if q.Mode == "neutron" && q.SuperchargeMultiplier == 0 {
+		q.SuperchargeMultiplier = 4
+	}
+	q.Origin, q.Destination = strings.TrimSpace(q.Origin), strings.TrimSpace(q.Destination)
+	for i, v := range q.Vias {
+		q.Vias[i] = strings.TrimSpace(v)
+	}
+	path, values, err := q.submission()
+	if err != nil {
+		return SpanshPlanView{}, err
+	}
+	raw, err := json.Marshal(q)
+	if err != nil {
+		return SpanshPlanView{}, err
+	}
+	h := sha256.Sum256(raw)
+	hash := hex.EncodeToString(h[:])
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.spanshPlanEnabledLocked(fid) {
+		return SpanshPlanView{}, errors.New("Enable Spansh reads in the launcher and choose a verified commander")
+	}
+	j, err := m.currentSpanshJobLocked(fid)
+	if err != nil {
+		return SpanshPlanView{}, err
+	}
+	if j.Hash == hash && (planPending(j.State) || j.State == "completed") {
+		return plannerView(j, true), nil
+	}
+	now := m.opts.Now()
+	p := m.states["spansh"]
+	if m.spanshPlan != nil || p.busy || now.Before(p.next) || now.Before(m.hostCooldown["spansh.co.uk"]) {
+		return SpanshPlanView{}, errors.New("Spansh is running a calculation or is in cooldown")
+	}
+	id, err := newPlannerID()
+	if err != nil {
+		return SpanshPlanView{}, err
+	}
+	if err := m.history.AuthorizeRead("spansh", "planner-"+q.Mode, now); err != nil {
+		return SpanshPlanView{}, err
+	}
+	j = history.PlannerJob{ID: id, Family: q.Mode, Hash: hash, Input: raw, State: "submitting"}
+	if err := m.history.BeginPlannerJob(fid, p.generation, j, now); err != nil {
+		return SpanshPlanView{}, err
+	}
+	ctx, cancel := context.WithTimeout(p.ctx, spanshJobTimeout)
+	run := &spanshPlanRun{fid: fid, id: j.ID, generation: p.generation, cancel: cancel}
+	m.spanshPlan = run
+	p.busy, p.next = true, now.Add(time.Minute)
+	m.wg.Add(1)
+	go m.runSpanshPlan(ctx, run, j, q, path, values.Encode())
+	return plannerView(j, true), nil
+}
+
+func (m *Manager) CancelSpanshPlan(fid, id string) (SpanshPlanView, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.spanshPlanEnabledLocked(fid) {
+		return SpanshPlanView{}, errors.New("Spansh planner unavailable")
+	}
+	j, err := m.currentSpanshJobLocked(fid)
+	if err != nil {
+		return SpanshPlanView{}, err
+	}
+	if j.ID != id || id == "" {
+		return SpanshPlanView{}, errors.New("This planner job changed")
+	}
+	if planPending(j.State) {
+		j.State, j.Reason = "cancelled", "Local polling was cancelled"
+		if err := m.history.FinishPlannerStep(fid, j, m.opts.Now()); err != nil {
+			return SpanshPlanView{}, err
+		}
+		if m.spanshPlan != nil && m.spanshPlan.id == id {
+			m.spanshPlan.cancel()
+		}
+	}
+	return plannerView(j, true), nil
+}
+
+func (m *Manager) ActivateSpanshPlan(fid, id, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.spanshPlanEnabledLocked(fid) {
+		return errors.New("Spansh planner unavailable")
+	}
+	_, err := m.history.ActivatePlannerRoute(fid, id, name)
+	return err
+}
+
+func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j history.PlannerJob, q SpanshPlanRequest, path, form string) {
+	defer m.wg.Done()
+	defer run.cancel()
+	defer func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.states["spansh"].busy = false
+		m.spanshPlan = nil
+	}()
+	finish := func(state, reason string) bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		q := m.states["spansh"]
+		if q.generation != run.generation || !m.spanshPlanEnabledLocked(run.fid) || ctx.Err() == context.Canceled {
+			state, reason = "cancelled", "Planning context changed"
+			j.Result = nil
+		} else if ctx.Err() == context.DeadlineExceeded {
+			state, reason = "expired", "Spansh did not complete within the planning window"
+			j.Result = nil
+		}
+		j.State, j.Reason = state, reason
+		if err := m.history.FinishPlannerStep(run.fid, j, m.opts.Now()); err != nil {
+			q.lastError = "Spansh job status could not be saved"
+			return false
+		}
+		return planPending(state)
+	}
+	method := http.MethodPost
+	endpoint := spanshPlannerHost + path
+	for {
+		req, err := http.NewRequestWithContext(ctx, method, endpoint, strings.NewReader(form))
+		if err != nil {
+			finish("failed", "Invalid Spansh request")
+			return
+		}
+		if method == http.MethodPost {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		raw, code, err := m.providerRequest(req)
+		if err != nil {
+			finish("failed", "Spansh request outcome could not be verified")
+			return
+		}
+		if code == http.StatusNotFound && method == http.MethodGet {
+			finish("expired", "Spansh no longer has this calculation")
+			return
+		}
+		if code < 200 || code >= 300 {
+			finish("rejected", "Spansh did not accept the calculation")
+			return
+		}
+		var r spanshResponse
+		if json.Unmarshal(raw, &r) != nil && !(method == http.MethodGet && code == http.StatusAccepted && len(raw) == 0) {
+			finish("failed", "Spansh returned an invalid calculation reply")
+			return
+		}
+		if (r.Status == "ok" || r.State == "completed") && len(r.Result) > 0 {
+			stops, err := parseSpanshResult(q, r.Result)
+			if err != nil {
+				finish("failed", "Spansh result is incomplete or could not be verified")
+				return
+			}
+			j.Result, err = json.Marshal(stops)
+			if err != nil || len(j.Result) > 320<<10 {
+				j.Result = nil
+				finish("failed", "Spansh result exceeds the preview limit")
+				return
+			}
+			finish("completed", "")
+			return
+		}
+		if r.Status == "error" || r.State == "failed" {
+			finish("rejected", "Spansh could not calculate a route for these inputs")
+			return
+		}
+		if r.Job != "" && (!spanshJobID.MatchString(r.Job) || (j.ProviderJob != "" && j.ProviderJob != r.Job)) {
+			finish("failed", "Spansh returned an invalid calculation ID")
+			return
+		}
+		if method == http.MethodPost {
+			if !spanshJobID.MatchString(r.Job) || (r.Status != "queued" && code != http.StatusAccepted) {
+				finish("failed", "Spansh did not confirm the calculation ID")
+				return
+			}
+			j.ProviderJob = r.Job
+			method, endpoint, form = http.MethodGet, spanshPlannerHost+"/api/results/"+j.ProviderJob, ""
+			if !finish("queued", "") {
+				return
+			}
+		} else {
+			if code != http.StatusAccepted && r.Status != "queued" && r.Status != "running" && r.State != "queued" && r.State != "running" {
+				finish("failed", "Spansh returned an unrecognized calculation status")
+				return
+			}
+			if !finish("running", "") {
+				return
+			}
+		}
+		select {
+		case <-ctx.Done():
+			finish("expired", "The Spansh planning window expired")
+			return
+		case <-time.After(spanshPollInterval):
+		}
+	}
+}
