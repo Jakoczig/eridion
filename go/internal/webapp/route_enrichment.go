@@ -120,11 +120,24 @@ func (s *Server) startRouteEnrichment(ctx context.Context, bulk bool) {
 	go s.runRouteEnrichment(ctx, r)
 }
 
+type routeWork struct {
+	context.Context
+	stop context.CancelFunc
+}
+
+func newRouteWork(parent context.Context) routeWork {
+	ctx, stop := context.WithCancel(parent)
+	return routeWork{Context: ctx, stop: stop}
+}
+
 func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 	var commander string
-	var routeCtx context.Context
-	var cancel context.CancelFunc = func() {}
-	defer func() { cancel() }()
+	var work routeWork
+	defer func() {
+		if work.stop != nil {
+			work.stop()
+		}
+	}()
 	for ctx.Err() == nil {
 		_, navChanged := s.game.NavigationContextSignal()
 		_, enabled := s.community.Revision()
@@ -142,9 +155,11 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 		}
 		r.mu.Lock()
 		replaced := fid != commander || !slices.EqualFunc(points, r.points, func(a, b navcontext.Point) bool { return a.Address == b.Address && a.Name == b.Name })
-		if replaced || routeCtx == nil {
-			cancel()
-			routeCtx, cancel = context.WithCancel(ctx)
+		if replaced || work.Context == nil {
+			if work.stop != nil {
+				work.stop()
+			}
+			work = newRouteWork(ctx)
 			addresses := make([]string, len(points))
 			for i, p := range points {
 				addresses[i] = p.Address
@@ -185,8 +200,8 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 					r.status(p.Address, "queued")
 				}
 				addr, name := p.Address, p.Name
-				active := routeCtx
-				ticket := s.community.ScheduleAstronomy(routeCtx, "host-route", name, addr, p.Coordinates, func() bool {
+				active := work.Context
+				ticket := s.community.ScheduleAstronomy(active, "host-route", name, addr, p.Coordinates, func() bool {
 					return s.game.FieldCommander() == fid && active.Err() == nil
 				})
 				pending = ticket.Done
