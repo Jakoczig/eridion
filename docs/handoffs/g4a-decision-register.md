@@ -75,3 +75,13 @@ Navigation Galaxy Map is the only allowed future destination outside those place
 | Button Pane | Inspect detected presets or parse a user-selected file through the existing bounded XML parser. Game input and macros require a supported and approved executor. |
 | Trade and community | Use fresh exact-station market observations and proven large-pad access for volume. Present a two-market estimate. FCOC and PTN are explicit public links. Live feeds require a supported provider. |
 | Ship plans | Preserve the journal’s final engineered attributes. Unknown stock or engineered performance stays unknown. Spansh itinerary import uses the existing progress store, with full planner integration deferred. |
+
+## G4E Galaxy Map decisions
+
+| Decision | Scope |
+| --- | --- |
+| Canonical route | Navigation adds only Galaxy Map. It uses original Layout, Panel, navigation and flight switching with the existing map renderers. Original local System Map remains available. |
+| Projection contract | Fixed X/Z, X/Y and Y/Z rectangles change with layout size only. X/Z is isotropic. Side strips compress Y. The Go snapshot supplies verified route geometry, a bounded overlay and the extent of the full remaining route. |
+| Flight switch | The original socket and router follow one fresh Go flight episode for eligible displays. Manual navigation dismisses that episode. Existing non-map switching remains authoritative outside it. |
+| Atlas and search | The pinned signed atlas and download permissions are unchanged. Named system lookup is local-first with consented fallback through the shared provider scheduler. Paired displays share the existing authorized gameplay scope. |
+| Next batch | Carry Button Pane execution, native Spansh planning and other approved G4D follow-ups into G4F. Preserve the recorded private-history permission boundaries pending maintainer decision. |

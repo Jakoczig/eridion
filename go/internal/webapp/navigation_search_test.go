@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/providers"
+	"github.com/coder/websocket"
 )
 
 func searchServer(t *testing.T, starPos bool, id64 string) (*Server, *atomic.Int32) {
@@ -170,5 +171,110 @@ func TestPerfConsentChangeReachesHiddenDisplays(t *testing.T) {
 		if json.Unmarshal(raw, &frame) == nil && frame.Name == "goCommunityChanged" {
 			return
 		}
+	}
+}
+
+// A paired canonical display can initiate a named lookup, a main display can
+// join it, and the paired socket keeps serving reads while EDSM is pending.
+func TestG4ECanonicalSystemSearchSharesScheduledLookup(t *testing.T) {
+	const name = "Fixture Uncharted"
+	const id = "9007199254742999"
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	started, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	client := &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		n := calls.Add(1)
+		if r.URL.Scheme != "https" || r.URL.Host != "www.edsm.net" || r.URL.Query().Get("systemName") != name || r.Header.Get("Authorization") != "" || r.URL.Query().Get("commander") != "" {
+			t.Errorf("unexpected provider request %s", r.URL)
+		}
+		if n == 1 && r.URL.Path == "/api-v1/system" {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		raw := `{"name":"` + name + `","id64":` + id + `,"id":77,"coords":{"x":3,"y":4,"z":5},"bodies":[],"stations":[]}`
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(raw))}, nil
+	})}
+	server, owner, paired, remoteURL, _ := g2eFixture(t, client)
+	server.legacyTrial = true
+	dial := func(client *http.Client, origin string) *websocket.Conn {
+		t.Helper()
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(origin, "http")+"/?compat=g4a", &websocket.DialOptions{
+			HTTPClient: client, HTTPHeader: http.Header{"Origin": {origin}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		return conn
+	}
+	send := func(c *websocket.Conn, id, rpc string, args map[string]any) {
+		t.Helper()
+		payload, err := json.Marshal(map[string]any{"requestId": id, "name": rpc, "message": args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = c.Write(ctx, websocket.MessageText, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	await := func(c *websocket.Conn, id string) map[string]json.RawMessage {
+		t.Helper()
+		for {
+			_, raw, err := c.Read(ctx)
+			if err != nil {
+				t.Fatalf("waiting for %s: %v", id, err)
+			}
+			var r map[string]json.RawMessage
+			if json.Unmarshal(raw, &r) == nil && string(r["requestId"]) == `"`+id+`"` {
+				return r
+			}
+		}
+	}
+	query := map[string]any{"name": name}
+	main := dial(owner, server.URL())
+	viewer := dial(paired, remoteURL)
+	if r := rpcMessage(t, ctx, viewer, "setGoCommunityEnabled", map[string]any{"enabled": true}); !strings.Contains(string(r["error"]), launcherOnlyError) {
+		t.Fatalf("paired display changed consent: %s", r["error"])
+	}
+	if r := rpcMessage(t, ctx, viewer, "lookupGoSystem", query); len(r["error"]) != 0 || calls.Load() != 0 {
+		t.Fatalf("looked up without consent: %s (%d requests)", r["error"], calls.Load())
+	}
+	if err := server.community.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	if r := rpcMessage(t, ctx, viewer, "getGoSystem", query); len(r["error"]) != 0 || calls.Load() != 0 {
+		t.Fatalf("passive cache read requested provider data: %s (%d requests)", r["error"], calls.Load())
+	}
+	send(viewer, "paired-lookup", "lookupGoSystem", query)
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("paired search did not start in the shared scheduler")
+	}
+	send(main, "main-lookup", "lookupGoSystem", query)
+	send(main, "cache-while-main-pending", "getGoSystem", query)
+	send(viewer, "cache-while-paired-pending", "getGoSystem", query)
+	for _, r := range []map[string]json.RawMessage{await(main, "cache-while-main-pending"), await(viewer, "cache-while-paired-pending")} {
+		if len(r["error"]) != 0 || calls.Load() != 1 {
+			t.Fatalf("pending provider work blocked gameplay reads: %s (%d requests)", r["error"], calls.Load())
+		}
+	}
+	close(release)
+	for _, r := range []map[string]json.RawMessage{await(main, "main-lookup"), await(viewer, "paired-lookup")} {
+		var v systemLookupView
+		if err := json.Unmarshal(r["message"], &v); err != nil || len(r["error"]) != 0 || v.Point.Address != id || v.Point.Coordinates == nil || *v.Point.Coordinates != [3]float64{3, 4, 5} {
+			t.Fatalf("missing verified named result: %s %s", r["message"], r["error"])
+		}
+	}
+	if calls.Load() != 3 {
+		t.Fatalf("shared fallback made %d outbound requests", calls.Load())
+	}
+	if r := rpcMessage(t, ctx, main, "lookupGoSystem", query); !strings.Contains(string(r["message"]), id) || calls.Load() != 3 {
+		t.Fatalf("main failed to reuse shared cache: %s (%d requests)", r["message"], calls.Load())
 	}
 }

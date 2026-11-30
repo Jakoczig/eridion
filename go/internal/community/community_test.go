@@ -117,7 +117,7 @@ func TestCacheExpiryAndBoundedSystems(t *testing.T) {
 		at = at.Add(time.Minute)
 		m.Refresh(context.Background(), fmt.Sprintf("Fixture %d", i), "1")
 	}
-	if len(m.cache) != 16 || len(m.order) != 16 || len(m.View("Fixture Alpha", "1").Bodies) > 0 {
+	if len(m.cache) != 16 || len(m.order) != 16 || len(m.addresses) != 16 || m.Named("Fixture Alpha").Status == "cached" || m.Named("FIXTURE 1").Status != "cached" {
 		t.Fatal("cache bounds")
 	}
 }
@@ -316,5 +316,62 @@ func TestGameplaySchedulerGivesEachDisplayItsQueuedTurn(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatalf("missing request %q", want)
 		}
+	}
+	if old := manager.View("First", addr["First"]); old.Status == "cached" {
+		t.Fatal("an active lookup replaced by its only display entered the cache")
+	}
+}
+
+func TestG4EScheduledNameSharesProviderAndCache(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var calls atomic.Int32
+	started, release := make(chan struct{}), make(chan struct{})
+	manager := New("", &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		call := calls.Add(1)
+		if r.URL.Scheme != "https" || r.URL.Host != "www.edsm.net" || r.URL.Query().Get("systemName") != "Fixture Uncharted" || r.Header.Get("Authorization") != "" {
+			t.Errorf("unexpected provider request %s", r.URL)
+		}
+		if r.URL.Path == "/api-v1/system" && call == 1 {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		raw := `{"name":"Fixture Uncharted","id64":9007199254740993,"id":77,"coords":{"x":3,"y":4,"z":5},"bodies":[],"stations":[]}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(raw))}, nil
+	})})
+	defer manager.Close()
+	<-manager.Schedule(ctx, "main", "Fixture Uncharted", "", true, nil).Done
+	if calls.Load() != 0 {
+		t.Fatal("provider called without consent")
+	}
+	if err := manager.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	first := manager.Schedule(ctx, "main", "Fixture Uncharted", "", true, nil)
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("explicit name did not enter the shared scheduler")
+	}
+	paired := manager.Schedule(ctx, "paired", "fixture uncharted", "", true, nil)
+	close(release)
+	for _, done := range []<-chan struct{}{first.Done, paired.Done} {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			t.Fatal("shared lookup did not complete")
+		}
+	}
+	point := manager.Named("Fixture Uncharted")
+	if point.Coordinates == nil || *point.Coordinates != [3]float64{3, 4, 5} || point.SystemAddress != "9007199254740993" || calls.Load() != 3 {
+		t.Fatalf("unshared or unverified result: %+v (%d requests)", point, calls.Load())
+	}
+	<-manager.Schedule(ctx, "paired", "fixture uncharted", "", true, nil).Done
+	if calls.Load() != 3 {
+		t.Fatal("cached result made another request")
 	}
 }

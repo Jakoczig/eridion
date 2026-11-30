@@ -28,13 +28,25 @@ type Point struct {
 	Powerplay            string   `json:"powerplay,omitempty"`
 	Source               string   `json:"source"`
 }
+
+// GalaxyRoute carries exact, ordered NavRoute positions and the extent of
+// all remaining legs. A truncated overlay stops at its last retained point.
+type GalaxyRoute struct {
+	Destination  Point         `json:"destination"`
+	Positions    [][3]float64  `json:"positions"`
+	Bounds       [2][3]float64 `json:"bounds"`
+	CurrentIndex int           `json:"currentIndex"`
+	Truncated    bool          `json:"truncated"`
+}
+
 type View struct {
-	Current *Point  `json:"current"`
-	Points  []Point `json:"points"`
-	Mode    string  `json:"mode"`
-	Episode string  `json:"episode"`
-	Fresh   bool    `json:"fresh"`
-	ModeAt  string  `json:"modeAt"`
+	GalaxyRoute *GalaxyRoute `json:"galaxyRoute,omitempty"`
+	Current     *Point       `json:"current"`
+	Points      []Point      `json:"points"`
+	Mode        string       `json:"mode"`
+	Episode     string       `json:"episode"`
+	Fresh       bool         `json:"fresh"`
+	ModeAt      string       `json:"modeAt"`
 }
 
 // modeWindow bounds how long a charge/jump mode is shown without new evidence.

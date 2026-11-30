@@ -3,6 +3,8 @@ const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { routePage, orbitalPage, miningDashboard, miningStatusPage } = require('./g4c-view-patches.cjs')
 const { stagePages, overlayExports } = require('./g4d-stage.cjs')
+const { stageGalaxy } = require('./g4e-stage.cjs')
+const { stageFlightSwitch } = require('./g4e-flight-stage.cjs')
 const { exportAssets } = require('./export-go-assets.cjs')
 
 const pin = '06a69635623c5bfacff51785a33fbb5f09948c9d'
@@ -109,6 +111,7 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   if (isEngineering() && !document.hidden) refreshWishlist(socket)
 }, 2000)
 `)
+  await stageFlightSwitch(socket)
   for (const file of ['src/client/lib/wishlist.js', 'src/client/pages/eng/wishlist.js']) {
     const target = path.join(original, file)
     const source = await fs.readFile(target, 'utf8')
@@ -232,9 +235,12 @@ function engineeringEvents (callback) {
     await fs.writeFile(page, source.replaceAll("eventListener('newLogEntry',", 'engineeringEvents(').replace(materialEvents, materialEvents + ", 'G4BMaterialsChanged'") + bridge)
   }
   await stagePages(path.join(original, 'src/client'), root)
+  await stageGalaxy(path.join(original, 'src/client'), root)
   npm(['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--loglevel=error'], original)
   npm(['run', 'build:client'], original)
   await overlayExports(path.join(original, 'build/client'), path.join(root, 'build/client'), overlay)
+  const galaxy = await fs.readFile(path.join(overlay, 'nav/galaxy.html'), 'utf8')
+  if (!galaxy.includes('data-g4e-galaxy')) throw Error('Canonical Galaxy Map was not exported')
   for (const page of ['media/video.html', 'media/video/index.html']) {
     try {
       await fs.access(path.join(overlay, page))
@@ -249,7 +255,7 @@ function engineeringEvents (callback) {
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const sourceDate = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const info = 'github.com/Jakoczig/eridion/go/internal/buildinfo'
-  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4d', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=2.2.0-g4d+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
+  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4e', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=2.2.0-g4e+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
   const executable = 'bin/eridion-g4a' + (process.platform === 'win32' ? '.exe' : '')
   run('go', ['-C', 'go', 'build', '-ldflags=' + flags.join(' '), '-o', executable, './cmd/daedalus'], root)
   console.log('Unsigned compatibility preview: go/' + executable)

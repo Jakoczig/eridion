@@ -114,6 +114,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		display = "main"
 	}
 	var cancelLookup context.CancelFunc
+	var cancelSearch context.CancelFunc
 	newLookup := func() context.Context {
 		if cancelLookup != nil {
 			cancelLookup()
@@ -1039,22 +1040,70 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				break
 			}
 			var q struct {
-				Name string `json:"name"`
+				Name   string `json:"name"`
+				Search bool   `json:"search,omitempty"`
 			}
 			if strictDecode(request.Message, &q) != nil || !cleanSystemName(q.Name) {
 				response["error"] = "Invalid system name"
 				break
 			}
-			if request.Name == "lookupGoSystem" {
-				point, _ := s.game.KnownSystem(q.Name)
-				ctx := newLookup()
-				ticket := queueLookup(ctx, epoch, point, func() bool {
-					current, _ := s.game.KnownSystem(point.Name)
-					return current.Address == point.Address && current.Name == point.Name
-				})
-				waitLookup(ctx, ticket)
+			if request.Name == "lookupGoSystem" || q.Search {
+				if cancelSearch != nil {
+					cancelSearch()
+					cancelSearch = nil
+				}
 			}
-			response["message"] = s.systemView(q.Name)
+			revision, _ := s.community.Revision()
+			communityBase.Store(revision + 1)
+			cached := s.systemView(q.Name)
+			if request.Name == "getGoSystem" || cached.Point.Coordinates != nil || !cached.Community.Enabled {
+				response["message"] = cached
+				break
+			}
+			fid := s.game.FieldCommander()
+			_, origin := s.game.SystemIdentity()
+			if fid == "" || origin == "" || s.accountChoiceRequired() {
+				cached.Community.Notice = "EDSM lookup needs a verified current system and commander."
+				response["message"] = cached
+				break
+			}
+			point, _ := s.game.KnownSystem(q.Name)
+			target, expected := q.Name, point.Address
+			if point.Name != "" {
+				target = point.Name
+			}
+			ctx, cancel := context.WithCancel(readCtx)
+			cancelSearch = cancel
+			valid := func() bool {
+				if !principal.valid() || s.account.current() != epoch || s.game.FieldCommander() != fid || s.accountChoiceRequired() {
+					return false
+				}
+				_, current := s.game.SystemIdentity()
+				point, _ := s.game.KnownSystem(target)
+				return current == origin && point.Address == expected
+			}
+			ticket := s.community.Schedule(ctx, display, target, expected, true, valid)
+			// Waiting on the shared queue must not stop this display from
+			// viewing or replacing the lookup with a newer search.
+			go func() {
+				defer cancel()
+				select {
+				case <-ctx.Done():
+				case <-ticket.Done:
+				}
+				if readCtx.Err() != nil {
+					return
+				}
+				if s.account.current() != epoch {
+					response["error"] = staleEpochError
+				} else if ctx.Err() != nil || !valid() {
+					response["error"] = "System search replaced or no longer in the verified flight context"
+				} else {
+					response["message"] = s.systemView(q.Name)
+				}
+				_ = send(response)
+			}()
+			continue
 		case "getGoSpatialView", "getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial":
 			if request.Name == "getGoSpatialView" {
 				spatialRequested.Store(true)

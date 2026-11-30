@@ -36,17 +36,22 @@ func (l *lookup) matches(name, address string, resolve bool) bool {
 
 // Schedule uses one slot per display for waiting work. A newer selection
 // replaces that display's waiting slot without moving it ahead of others.
+// An explicit search can resolve a name alone. Journal-backed calls supply
+// the witnessed address so a differing provider identity is rejected.
 func (m *Manager) Schedule(ctx context.Context, display, name, address string, resolve bool, valid func() bool) Ticket {
 	sub := subscriber{display, ctx, valid}
 	finished := make(chan struct{})
 	close(finished)
-	if !sub.current() || name == "" || clean(name) != name || exactID(address) != address || address == "0" || address == "" {
+	if !sub.current() || name == "" || clean(name) != name || exactID(address) != address || address == "0" || (address == "" && !resolve) {
 		return Ticket{Done: finished}
 	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	view := m.viewLocked(name, address)
+	if address == "" {
+		view = m.namedLocked(name)
+	}
 	if !view.Enabled || (view.Status == "cached" && (!resolve || view.Coordinates != nil)) {
 		return Ticket{Done: finished}
 	}
@@ -87,6 +92,16 @@ findSlot:
 	}
 	if active := m.activeLookup; active != nil && active.matches(name, address, resolve) {
 		return join(active, true)
+	}
+	// A newer selection also withdraws this display from a different active
+	// lookup. Other displays interested in the old result retain their work.
+	if active := m.activeLookup; active != nil {
+		for i, other := range active.subscribers {
+			if other.display == display {
+				active.subscribers = append(active.subscribers[:i], active.subscribers[i+1:]...)
+				break
+			}
+		}
 	}
 	for _, job := range m.pending {
 		if job.matches(name, address, resolve) {

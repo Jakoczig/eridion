@@ -38,7 +38,7 @@ export function mapCameraFrame (selection) {
   }
   return result
 }
-export function Projection ({ axes, current, destination, searched, route = [], onSelect, frame, onPan, layers = [], atlas, showRoute = true, pixels = 320, pixelHeight, spatial = null, routeSegments = null, localGeometry = false, selectionFrame = null, clipSelection = true }) {
+export function Projection ({ axes, current, destination, searched, route = [], onSelect, frame, onPan, layers = [], atlas, showRoute = true, pixels = 320, pixelHeight, spatial = null, routeSegments = null, localGeometry = false, selectionFrame = null, clipSelection = true, keepNavigation = false }) {
   const drag = useRef(null); const clipID = useRef(null)
   if (!clipID.current) clipID.current = `galaxy-clip-${++projectionSerial}`
   const height = localGeometry ? 100 * (frame[axes === 'xy' ? 'y' : 'z'][1] - frame[axes === 'xy' ? 'y' : 'z'][0]) / (frame.x[1] - frame.x[0]) : axes === 'xy' ? 8 : 100
@@ -47,6 +47,74 @@ export function Projection ({ axes, current, destination, searched, route = [], 
   const high = selectionFrame && project(['x', 'y', 'z'].map(a => selectionFrame[a][1]), axes, frame)
   const position = p => project(p?.coordinates, axes, frame)
   const markerPosition = p => !selectionFrame || (validPoint(p) && p.coordinates.every((v, i) => v >= selectionFrame['xyz'[i]][0] && v <= selectionFrame['xyz'[i]][1])) ? position(p) : null
-  const points = route.map(position).filter(Boolean).map(p => `${p.x * width},${p.y * height}`).join(' ')
-  return <figure className={`go-galaxy-plane go-galaxy-${axes}`}><figcaption>{axes[0].toUpperCase()} / {axes[1].toUpperCase()}</figcaption><svg data-projection={axes} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio='xMidYMid meet' role='img' aria-label={`Galaxy ${axes.toUpperCase()} projection`} onPointerDown={e => { drag.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture?.(e.pointerId) }} onPointerUp={e => { if (drag.current) { const r = e.currentTarget.getBoundingClientRect(); onPan(axes, (e.clientX - drag.current.x) / r.width, (e.clientY - drag.current.y) / r.height); drag.current = null } }}>{clipSelection && selectionFrame && <defs><clipPath id={clipID.current}><rect x={low.x * width} y={high.y * height} width={(high.x - low.x) * width} height={(low.y - high.y) * height} /></clipPath></defs>}<g clipPath={clipSelection && selectionFrame ? `url(#${clipID.current})` : undefined}>{spatial ? <SpatialCanvas points={spatial} axes={axes} frame={frame} width={width} height={height} /> : <AtlasTiles atlas={atlas} axes={axes} frame={frame} width={width} height={height} pixels={pixels} pixelHeight={pixelHeight} />}{showRoute && <g className='go-galaxy-route' pointerEvents='none'>{(routeSegments ? routeSegments.map(pair => pair.map(coordinates => position({ coordinates })).map(p => `${p.x * width},${p.y * height}`).join(' ')) : [points]).map((segment, i) => <g key={i}><polyline points={segment} fill='none' stroke='#000' strokeOpacity='.45' strokeWidth='2.8' vectorEffect='non-scaling-stroke' /><polyline points={segment} fill='none' stroke='#9fb8c9' strokeOpacity='.65' strokeWidth='1.1' vectorEffect='non-scaling-stroke' /></g>)}{route.slice(0, 256).map((point, i) => { const p = markerPosition(point); return p && <circle key={i} data-marker='waypoint' data-axes={axes} data-position={`${p.x},${p.y}`} cx={p.x * width} cy={p.y * height} r='.22' fill='none' stroke='#b8cbd5' strokeWidth='.7' vectorEffect='non-scaling-stroke' /> })}</g>}{layers.map((point, i) => { const p = markerPosition(point); return p && <g key={i} role='button' tabIndex={0} aria-label={point.name} onClick={() => onSelect(point)} onKeyDown={e => { if (e.key === 'Enter') onSelect(point) }}><circle cx={p.x * width} cy={p.y * height} r={axes === 'xz' ? 0.45 : 0.4} fill={point.category === 'nebula' ? '#b988ff' : '#55dfff'} /><title>{point.name} · {point.source}</title></g> })}{[['destination', destination, '#ffc631'], ['searched', searched, '#55e5ff'], ['current', current, '#39ff69']].map(([kind, point, color]) => { const p = markerPosition(point); return p && <g key={kind} data-marker={kind} data-axes={axes} data-position={`${p.x},${p.y}`} role='button' tabIndex={0} aria-label={`${kind}: ${point.name}`} onClick={() => onSelect?.(point)} onKeyDown={e => { if (e.key === 'Enter') onSelect?.(point) }}><circle cx={p.x * width} cy={p.y * height} r={kind === 'current' ? 1.1 : 0.8} fill={color} stroke='#000' strokeWidth='.2' /><title>{point.name} · {point.source}</title></g> })}</g></svg></figure>
+  const linePoints = values => values.filter(Boolean).map(p => `${p.x * width},${p.y * height}`).join(' ')
+  const clip = clipSelection && selectionFrame
+  const markers = [['destination', destination, '#ffc631'], ['searched', searched, '#55e5ff'], ['current', current, '#39ff69']]
+  function startDrag (event) {
+    if (event.target.closest('[role="button"]')) return
+    drag.current = { x: event.clientX, y: event.clientY }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+  function endDrag (event) {
+    if (!drag.current) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    onPan?.(axes, (event.clientX - drag.current.x) / rect.width, (event.clientY - drag.current.y) / rect.height)
+    drag.current = null
+  }
+  return (
+    <figure className={`go-galaxy-plane go-galaxy-${axes}`}>
+      <figcaption>{axes[0].toUpperCase()} / {axes[1].toUpperCase()}</figcaption>
+      <svg
+        data-projection={axes} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio='xMidYMid meet'
+        role='img' aria-label={`Galaxy ${axes.toUpperCase()} projection`}
+        onPointerDown={startDrag} onPointerUp={endDrag} onPointerCancel={() => { drag.current = null }}
+      >
+        {clip && (
+          <defs><clipPath id={clipID.current}><rect x={low.x * width} y={high.y * height} width={(high.x - low.x) * width} height={(low.y - high.y) * height} /></clipPath></defs>
+        )}
+        <g clipPath={clip ? `url(#${clipID.current})` : undefined}>
+          {spatial
+            ? <SpatialCanvas points={spatial} axes={axes} frame={frame} width={width} height={height} />
+            : <AtlasTiles atlas={atlas} axes={axes} frame={frame} width={width} height={height} pixels={pixels} pixelHeight={pixelHeight} />}
+          {showRoute && (
+            <g className='go-galaxy-route' pointerEvents='none'>
+              {(routeSegments || [null]).map((segment, i) => {
+                const completed = segment?.completed === true
+                const pairs = Array.isArray(segment) ? segment : segment?.points
+                const line = linePoints(pairs ? pairs.map(coordinates => position({ coordinates })) : route.map(position))
+                return (
+                  <g key={i} data-route-leg={completed ? 'completed' : 'upcoming'}>
+                    <polyline points={line} fill='none' stroke='#000' strokeOpacity='.45' strokeWidth='2.8' vectorEffect='non-scaling-stroke' />
+                    <polyline points={line} fill='none' stroke='#9fb8c9' strokeOpacity={completed ? '.32' : '.65'} strokeDasharray={completed ? '3 3' : undefined} strokeWidth='1.1' vectorEffect='non-scaling-stroke' />
+                  </g>
+                )
+              })}
+              {route.slice(0, 256).map((point, i) => {
+                const p = markerPosition(point)
+                return p && <circle key={i} data-marker='waypoint' data-axes={axes} data-position={`${p.x},${p.y}`} cx={p.x * width} cy={p.y * height} r='.22' fill='none' stroke='#b8cbd5' strokeWidth='.7' vectorEffect='non-scaling-stroke' />
+              })}
+            </g>
+          )}
+          {layers.map((point, i) => {
+            const p = markerPosition(point)
+            return p && (
+              <g key={i} role='button' tabIndex={0} aria-label={point.name} onClick={() => onSelect(point)} onKeyDown={e => { if (e.key === 'Enter') onSelect(point) }}>
+                <circle cx={p.x * width} cy={p.y * height} r={axes === 'xz' ? 0.45 : 0.4} fill={point.category === 'nebula' ? '#b988ff' : '#55dfff'} />
+                <title>{point.name} · {point.source}</title>
+              </g>
+            )
+          })}
+          {markers.map(([kind, point, color]) => {
+            const p = keepNavigation && kind !== 'searched' ? position(point) : markerPosition(point)
+            return p && (
+              <g key={kind} data-marker={kind} data-axes={axes} data-position={`${p.x},${p.y}`} role='button' tabIndex={0} aria-label={`${kind}: ${point.name}`} onClick={() => onSelect?.(point)} onKeyDown={e => { if (e.key === 'Enter') onSelect?.(point) }}>
+                <circle cx={p.x * width} cy={p.y * height} r={kind === 'current' ? 1.1 : 0.8} fill={color} stroke='#000' strokeWidth='.2' />
+                <title>{point.name} · {point.source}</title>
+              </g>
+            )
+          })}
+        </g>
+      </svg>
+    </figure>
+  )
 }

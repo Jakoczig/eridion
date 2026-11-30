@@ -6,9 +6,11 @@ import (
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
+	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/shipstate"
 	"github.com/coder/websocket"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"strings"
@@ -64,6 +66,19 @@ func NavigationSmokeTest(ctx context.Context, s *Server) error {
 			}
 		}
 	}
+	if s.legacyTrial && s.g2e {
+		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.URL()+"/nav/galaxy", nil)
+		page, err := client.Do(request)
+		if err != nil {
+			return errors.New("canonical Galaxy Map export did not respond")
+		}
+		html, readErr := io.ReadAll(io.LimitReader(page.Body, 256<<10))
+		page.Body.Close()
+		if readErr != nil || page.StatusCode != http.StatusOK || !strings.Contains(string(html), "data-g4e-galaxy") {
+			return errors.New("canonical Galaxy Map export missing")
+		}
+	}
+
 	for {
 		var n navstate.NavigationView
 		var e explorestate.ExplorationView
@@ -101,6 +116,13 @@ func NavigationSmokeTest(ctx context.Context, s *Server) error {
 			}
 		}
 		if found != nil && validShip && validSurvey && n.CurrentSystem == "Fixture Alpha" && n.DestinationSystem == "Fixture Beta" && n.TargetSystem == "Fixture Beta" && len(n.Hops) == 2 && n.RemainingJumps != nil && *n.RemainingJumps == 1 && e.SystemName == "Fixture Alpha" && e.ReportedBodyCount != nil && *e.ReportedBodyCount == 12 && found.DSSMapped && found.BioSignals != nil && *found.BioSignals == 3 {
+			if s.legacyTrial && s.g2e {
+				var view struct{ Navigation navcontext.View }
+				if rpc("getGoNavigationContext", &view) != nil || view.Navigation.Current == nil || view.Navigation.Current.Coordinates == nil ||
+					view.Navigation.GalaxyRoute == nil || view.Navigation.GalaxyRoute.Destination.Name != "Fixture Beta" || len(view.Navigation.GalaxyRoute.Positions) != 2 {
+					return errors.New("canonical Galaxy Map fixture coordinates unavailable")
+				}
+			}
 			return nil
 		}
 		select {
