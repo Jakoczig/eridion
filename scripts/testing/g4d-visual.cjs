@@ -64,8 +64,11 @@ async function main () {
     await evaluate('(() => { const select = ' + node + '; select.value = ' + JSON.stringify(value) + '; select.dispatchEvent(new Event("change", { bubbles: true })) })()')
   }
   async function input (selector, value) {
-    await waitFor(() => evaluate('!!(' + descendant(selector) + ')'))
-    await evaluate('(() => { const input = ' + descendant(selector) + '; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ' + JSON.stringify(value) + '); input.dispatchEvent(new Event("input", { bubbles: true })) })()')
+    await fillInput(descendant(selector), value)
+  }
+  async function fillInput (node, value) {
+    await waitFor(() => evaluate('!!(' + node + ')'))
+    await evaluate('(() => { const input = ' + node + '; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ' + JSON.stringify(value) + '); input.dispatchEvent(new Event("input", { bubbles: true })) })()')
   }
   async function attach (file) {
     const { root } = await c.call('DOM.getDocument')
@@ -161,7 +164,7 @@ async function main () {
     await attach(itinerary)
     await click('button', 'Import CSV')
     await contains('Itinerary imported')
-    await input('input[type=number]', '2')
+    await fillInput('(' + byText('label', 'Next waypoint index') + ')?.querySelector("input")', '2')
     await click('label', 'I reviewed this waypoint')
     await click('button', 'Activate or correct progress')
     await contains('Manual progress saved')
