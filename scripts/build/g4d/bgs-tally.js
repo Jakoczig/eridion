@@ -69,8 +69,17 @@ export function BGSTally ({ scope, collapsed = false }) {
   const [open, setOpen] = useState(false)
   const disclosure = useRef(null)
   useEffect(() => {
-    if (disclosure.current) setOpen(disclosure.current.open)
+    const node = disclosure.current
+    if (!node) return
+    const sync = () => setOpen(node.open)
+    node.addEventListener('toggle', sync)
+    node.dataset.localActivityReady = 'true'
+    sync()
+    return () => {
+      node.removeEventListener('toggle', sync)
+      delete node.dataset.localActivityReady
+    }
   }, [collapsed])
   if (!collapsed) return <Tally key={epoch} scope={scope} />
-  return <details ref={disclosure} onToggle={event => setOpen(event.currentTarget.open)}><summary>Local activity tally</summary>{open && <Tally key={epoch} scope={scope} />}</details>
+  return <details ref={disclosure}><summary>Local activity tally</summary>{open && <Tally key={epoch} scope={scope} />}</details>
 }
