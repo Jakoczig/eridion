@@ -1,0 +1,98 @@
+// Build this instrumented host in a disposable copy of a revision's go/cmd tree.
+// It runs the real canonical web service and points it at a synthetic journal.
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/Jakoczig/eridion/go/internal/frontend"
+	"github.com/Jakoczig/eridion/go/internal/webapp"
+)
+
+var hopName = regexp.MustCompile(`^Perf Route Hop (\d{3})$`)
+
+type astronomyFixture struct {
+	profile string
+	start   time.Time
+	calls   atomic.Int64
+}
+
+// Move mock time past the lookup cooldown as each mock request starts.
+// The production worker schedule and cooldown stay in use.
+func (f *astronomyFixture) now() time.Time {
+	return f.start.Add(time.Duration(f.calls.Load()) * time.Minute)
+}
+
+func (f *astronomyFixture) RoundTrip(req *http.Request) (*http.Response, error) {
+	name := req.URL.Query().Get("systemName")
+	if req.URL.Host != "www.edsm.net" || req.URL.Path != "/api-system-v1/bodies" {
+		return nil, fmt.Errorf("unexpected synthetic astronomy request for %s", req.URL.Host)
+	}
+	index := 0
+	if name != "Perf Surface System" {
+		match := hopName.FindStringSubmatch(name)
+		if match == nil {
+			return nil, fmt.Errorf("unexpected synthetic system %q", name)
+		}
+		index, _ = strconv.Atoi(match[1])
+	}
+	f.calls.Add(1)
+	log, err := os.OpenFile(filepath.Join(f.profile, "mock-requests.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return nil, err
+	}
+	err = json.NewEncoder(log).Encode(map[string]string{"system": name})
+	if closeErr := log.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	body := fmt.Sprintf(`{"name":%q,"id64":%d,"bodyCount":1,"bodies":[{"bodyId":0,"name":%q,"type":"Star","subType":"G (White-Yellow) Star"}]}`, name, 7100001+index, name+" A")
+	return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func main() {
+	journal := flag.String("journal", "", "synthetic journal directory")
+	profile := flag.String("profile", "", "disposable profile directory")
+	flag.Parse()
+	if *journal == "" || *profile == "" {
+		panic("-journal and -profile are required")
+	}
+	assets, err := frontend.FS()
+	if err != nil {
+		panic(err)
+	}
+	fixture := &astronomyFixture{profile: *profile, start: time.Now()}
+	server, err := webapp.StartLocalWithOptions(context.Background(), assets, webapp.Options{
+		StorageDir: *profile, JournalDir: *journal,
+		LANRemote: true, LegacyTrial: true,
+		EnableJournal: true, EnableNavigation: true, EnableDashboard: true, EnableParity: true, EnableExploration: true,
+		FixtureWholeRoute: true, CommunityClient: &http.Client{Transport: fixture}, CommunityNow: fixture.now,
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("PERF_HOST_URL=" + server.URL())
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() && scanner.Text() != "quit" {
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Close(ctx); err != nil {
+		panic(err)
+	}
+}
