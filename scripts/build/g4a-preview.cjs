@@ -173,12 +173,12 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     .replace(mass, "systemObject.solarMasses?.toFixed(2) ?? '—'")
     .replace('>No Atmosphere</p>', ">{systemObject.atmosphereType || 'Unknown'}</p>"))
   const explorationSystem = path.join(original, 'src/client/pages/exploration/system.js')
-  const systemSource = await fs.readFile(explorationSystem, 'utf8')
+  const systemSource = (await fs.readFile(explorationSystem, 'utf8')).replaceAll('\r\n', '\n')
   await fs.writeFile(explorationSystem, systemSource
-    .replace("{species.reward.toLocaleString()} Cr", "{Number.isFinite(species.reward) ? species.reward.toLocaleString() + ' Cr' : '—'}")
+    .replace('{species.reward.toLocaleString()} Cr', "{Number.isFinite(species.reward) ? species.reward.toLocaleString() + ' Cr' : '—'}")
     .replace("{species.isConfirmed ? '100' : species.probability}%", "{species.isScanned ? 'Analysed' : species.isConfirmed ? (Number.isFinite(species.samples) ? species.samples + ' / 3' : 'Observed') : species.evidenceState === 'possible' ? 'Plausible' : 'Uncertain'}")
-    .replace("if (sp.reward >= minBioValue)", "if (sp.isConfirmed && sp.reward >= minBioValue)")
-    .replace("{body.bioSignals > 0", "{Number.isInteger(body.bioSignals)")
+    .replace('if (sp.reward >= minBioValue)', 'if (sp.isConfirmed && sp.reward >= minBioValue)')
+    .replace('{body.bioSignals > 0', '{Number.isInteger(body.bioSignals)')
     .replace("<span className='text-success'>{body.bioSignals}</span>", "<span className='text-success' title={body.bioSignalSource || 'Journal'}>{body.bioSignals}{body.bioSignalSource ? ' · ' + body.bioSignalSource : ''}</span>")
     .replace('event.name === "g4aSurveyChanged"', "['g4aSurveyChanged', 'g4cRouteEnriched'].includes(event.name)"))
   const biology = path.join(original, 'src/client/pages/exploration/biologicals.js')
@@ -195,7 +195,7 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   inventorySource = inventorySource.replace('<span className=\'text-primary\'>Unsold</span>', "<span className='text-primary'>{organic.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>")
     .replace('<span className=\'text-primary\'>Unsold</span>', "<span className='text-primary'>{body.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>")
   await fs.writeFile(inventoryPage, inventorySource)
-  const bioSource = await fs.readFile(biology, 'utf8')
+  const bioSource = (await fs.readFile(biology, 'utf8')).replaceAll('\r\n', '\n')
   const spacing = 'if (isScanned && player?.lat && planetRadius && bio.scanPositions?.length > 0) {'
   if (bioSource.split(spacing).length !== 2) throw Error('Pinned BioScan distance entry point changed')
   const mergeBio = 'if (!prev) return result'
@@ -214,7 +214,7 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     nearestScanDist = bio.g4bNearestScanDistance
     distanceRemaining = bio.g4bDistanceRemaining
     isInsideExclusion = distanceRemaining > 0
-  } else ${spacing.replace("player?.lat", "Number.isFinite(player?.lat)")}`))
+  } else ${spacing.replace('player?.lat', 'Number.isFinite(player?.lat)')}`))
   const galnet = path.join(original, 'src/client/pages/media/galnet.js')
   const galnetSource = await fs.readFile(galnet, 'utf8')
   const feedMount = 'useEffect(() => { fetchArticles(false) }, [])'

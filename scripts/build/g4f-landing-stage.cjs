@@ -7,11 +7,13 @@ function replaceOne (source, from, to) {
 }
 
 function patchHeader (source) {
+  source = source.replaceAll('\r\n', '\n')
   source = replaceOne(source, "onClick={toggleLandingPad} className='button--icon' style={{ marginRight: '.5rem' }} data-tooltip='Landing pad overlay'", "onClick={toggleLandingPad} disabled={!landingPadEnabled} className='button--icon' style={{ marginRight: '.5rem' }} aria-label='Show assigned landing pad' data-tooltip='Assigned landing pad'")
   return replaceOne(source, '<LandingPadOverlay data={landingPadData} onDismiss={dismissLandingPad} />', '{landingPadData && <LandingPadOverlay key={landingPadData.grantId} data={landingPadData} onDismiss={dismissLandingPad} />}')
 }
 
 function patchOverlay (source) {
+  source = source.replaceAll('\r\n', '\n')
   const begin = source.indexOf('function getCarrierSteps (')
   const end = source.indexOf('function getOutpostSteps (', begin)
   if (begin < 0 || end < 0) throw Error('Pinned carrier diagram changed')

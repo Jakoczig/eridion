@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Card, Notice, Pager, Table, date, show, styles, useAccountEpoch, useAction, useRead, words } from './shared'
 
 const scopes = { missions: 'Mission and combat', trade: 'Trade', powerplay: 'Powerplay', colonisation: 'Colonisation', commander: 'All recorded activity' }
@@ -67,6 +67,10 @@ function Tally ({ scope }) {
 export function BGSTally ({ scope, collapsed = false }) {
   const epoch = useAccountEpoch()
   const [open, setOpen] = useState(false)
+  const disclosure = useRef(null)
+  useEffect(() => {
+    if (disclosure.current) setOpen(disclosure.current.open)
+  }, [collapsed])
   if (!collapsed) return <Tally key={epoch} scope={scope} />
-  return <details onToggle={event => setOpen(event.currentTarget.open)}><summary>Local activity tally</summary>{open && <Tally key={epoch} scope={scope} />}</details>
+  return <details ref={disclosure} onToggle={event => setOpen(event.currentTarget.open)}><summary>Local activity tally</summary>{open && <Tally key={epoch} scope={scope} />}</details>
 }

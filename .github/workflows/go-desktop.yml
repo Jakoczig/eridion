@@ -493,6 +493,19 @@ jobs:
         run: node scripts/testing/g4f-landing-visual.cjs
       - name: Exercise whole-route fixtures, pre-landing biology and LAN displays
         run: node scripts/testing/g4f-exploration-visual.cjs
+      - name: Upload G4F browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: eridion-g4f-browser-failure-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            temp/g4f-visual/*.png
+            temp/g4f-visual/*.json
+            temp/g4f-landing-visual/*.png
+            temp/g4f-landing-visual/*.json
+            temp/g4f-exploration-visual/*.png
+            temp/g4f-exploration-visual/*.json
+          if-no-files-found: ignore
       - name: Allow the Linux compatibility executable to create WebKit sandbox namespaces
         if: runner.os == 'Linux'
         run: |

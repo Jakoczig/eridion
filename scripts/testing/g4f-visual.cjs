@@ -97,11 +97,13 @@ async function main () {
     await has('UTC day')
     await shot('private-bgs')
     await visit('/missions/overview')
+    await has('Active missions')
     await press(byText('summary', 'Local activity tally'))
-    await has('Fixture Cooperative')
+    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE COOPERATIVE"))')
     await visit('/missions/powerplay')
+    await has('Powerplay')
     await press(byText('summary', 'Local activity tally'))
-    await has('Fixture Power')
+    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE POWER"))')
     await shot('contextual-powerplay')
     report.contextualActivity = true
 
@@ -117,6 +119,7 @@ async function main () {
   } finally {
     if (!report.passed) {
       report.failure = await evalValue('({url:location.pathname,text:document.body?.innerText.slice(0,4000)})').catch(() => null)
+      if (report.failure) console.error(JSON.stringify(report.failure))
       await shot('failure').catch(() => {})
     }
     await fs.writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2))
