@@ -1,5 +1,8 @@
 # BioScan conformance
 
+The evidence below records the G3J baseline. G4F adds the pinned local galactic-region raster and BioScan nebula coordinates. The generated G4F manifest records current predicate support, including the unresolved singular `region` key. [G4F exploration source audit](../integrations/g4f-exploration-sources.md)
+
+
 ERIDION evaluates the community exobiology criteria of EDMC-BioScan natively in Go. This file records which upstream revision is reproduced, how each predicate is evaluated, where the native evaluator deliberately differs, and what remains unsupported. It describes the evaluator at G3J (`go/internal/fieldops/bioeval.go`).
 
 Passing these tests means the native evaluator matches the pinned upstream semantics on fixtures. It does not show that either is correct about the game, and the evaluator is not at complete parity while some predicates remain unsupported.

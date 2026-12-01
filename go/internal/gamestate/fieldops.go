@@ -6,6 +6,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
+	"strings"
 	"time"
 )
 
@@ -145,8 +146,9 @@ func (s *Service) CurrentBioBody() string {
 // context and to revalidate it: database reads and candidate inference run
 // outside it, and identical concurrent inferences share one computation.
 type LegacyBioRadar struct {
-	Radius float64
-	Points [][2]float64
+	Player  fieldops.Position
+	Heading *float64
+	Points  []fieldops.Position
 }
 
 func (s *Service) FieldBio(body string, owner bool) (map[string]any, error) {
@@ -155,6 +157,52 @@ func (s *Service) FieldBio(body string, owner bool) (map[string]any, error) {
 
 func (s *Service) LegacyFieldBio(body string) (map[string]any, error) {
 	return s.fieldBio(body, false, true)
+}
+
+func canInferBiology(body explorestate.BodyView, scan map[string]any) bool {
+	if body.BioSignals != nil {
+		return *body.BioSignals > 0
+	}
+	atmosphere, _ := scan["AtmosphereType"].(string)
+	return body.Landable != nil && *body.Landable && atmosphere != "" && !strings.EqualFold(atmosphere, "none") && !strings.EqualFold(atmosphere, "no atmosphere")
+}
+
+// LegacyBioSurvey evaluates the same rules as the surface view using the
+// current system's journal scans. It does not depend on surface telemetry.
+func (s *Service) LegacyBioSurvey(ctx context.Context, survey explorestate.ExplorationView) map[string][]fieldops.Candidate {
+	s.mu.Lock()
+	fid, store := s.displayFIDLocked(), s.store
+	system := s.commanders[fid].systemAddress
+	s.mu.Unlock()
+	if fid == "" || system == "" || store == nil || !store.BuiltinEnabled("bioscan") {
+		return nil
+	}
+	env, scans, err := store.BioSurveyEnvironment(ctx, fid, system)
+	if err != nil || env.SystemName != survey.SystemName {
+		return nil
+	}
+	scannerCount := 0
+	if survey.ScannerBodyCount != nil {
+		scannerCount = *survey.ScannerBodyCount
+	}
+	env.AllBodiesFound = fssComplete(survey.AllBodiesFound, scannerCount, len(env.Stars)+len(env.Planets))
+	result := make(map[string][]fieldops.Candidate)
+	for _, b := range survey.Bodies {
+		if ctx.Err() != nil {
+			return nil
+		}
+		env.Body = scans[b.BodyID]
+		if canInferBiology(b, env.Body) {
+			result[b.BodyID] = s.bioCandidates(bioContext{fid: fid, system: system, body: b.BodyID}, env, b.GenusIDs)
+		}
+	}
+	s.mu.Lock()
+	unchanged := fid == s.displayFIDLocked() && s.commanders[fid].systemAddress == system
+	s.mu.Unlock()
+	if !unchanged {
+		return nil
+	}
+	return result
 }
 
 func (s *Service) fieldBio(body string, owner, legacyRadar bool) (map[string]any, error) {
@@ -183,8 +231,8 @@ func (s *Service) fieldBio(body string, owner, legacyRadar bool) (map[string]any
 	if len(genera) == 0 {
 		genera, _ = v["genera"].([]string)
 	}
-	if c.survey.BioSignals != nil && *c.survey.BioSignals > 0 {
-		scan, _ := v["environment"].(map[string]any)
+	scan, _ := v["environment"].(map[string]any)
+	if canInferBiology(c.survey, scan) {
 		env, _ := v["system"].(fieldops.Environment)
 		env.Body = scan
 		// Absence of a star or body type is evidence only when the scans
@@ -201,8 +249,11 @@ func (s *Service) fieldBio(body string, owner, legacyRadar bool) (map[string]any
 	v["signals"] = c.survey.BioSignals
 	v["bodyName"] = c.survey.Name
 	samples := v["samples"].([]history.BioSample)
+	sampledAt := time.Now()
+	current, currentKnown := fieldops.StatusPosition(c.status, c.survey.Name, sampledAt, sampledAt)
+	radar := LegacyBioRadar{Player: current, Heading: fieldops.StatusHeading(c.status)}
 	if c.live && len(samples) > 0 && (samples[0].Stage == "Log" || samples[0].Stage == "Sample") && samples[0].Session != "" && samples[0].Session == store.BioSession(c.fid, c.activeSource) && samples[0].Event == store.ActiveOrganicEvent(c.fid, c.activeSource) {
-		if current, ok := fieldops.StatusPosition(c.status, c.survey.Name, time.Now(), time.Now()); ok {
+		if currentKnown {
 			points := []fieldops.Position{}
 			complete := false
 			expected := 0
@@ -224,12 +275,13 @@ func (s *Service) fieldBio(body string, owner, legacyRadar bool) (map[string]any
 			}
 			spacing := fieldops.LiveSpacing(current, points, fieldops.MinimumDistance(samples[0].Genus), complete)
 			v["liveSpacing"] = spacing
-			if legacyRadar && spacing.AllLocationsKnown && spacing.RemainingM != nil {
-				if relative, ok := fieldops.RelativeRadarPositions(current, points); ok {
-					v["legacyRadar"] = LegacyBioRadar{Radius: current.Radius, Points: relative}
-				}
+			if spacing.AllLocationsKnown {
+				radar.Points = points
 			}
 		}
+	}
+	if legacyRadar && c.live && currentKnown {
+		v["legacyRadar"] = radar
 	}
 	if !owner {
 		for i := range samples {

@@ -18,6 +18,7 @@ import (
 const launcherOnlyError = "Launcher only: change this in the ERIDION launcher"
 
 var gameplayRPC = setOf(
+	"getG4FGameControls", "runG4FGameAction",
 	"getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute",
 	"getMaterials", "getEngineers", "getBlueprints", "getMaterialTraders", "getMaterialSources", "getEngineerPrerequisites", "getEngineerUnlockStations",
 	"getExplorationBiologicals", "getInventory",
@@ -32,18 +33,20 @@ var gameplayRPC = setOf(
 	"getGoWorkspace", "getGoShip", "getGoShipName", "getGoNavigation", "getGoExploration", "getGoEngineeredStatistics",
 	"getGoNavigationContext", "getGoSystem", "lookupGoSystem", "getGoGalaxyLayers", "getGoSpatialView", "getGoAtlasView",
 	"getGoCommunity", "refreshGoCommunity", "refreshGoCommunityGoals", "getGoProviderGameplay",
-	"getG4DExplorationLog", "getG4DLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide",
+	"getG4DExplorationLog", "getG4DLocalActivity", "exportG4FLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide",
 	"getGoCommanderOverview", "getGoOperations", "exportGoOperations",
-	"getGoFieldView", "getGoBioScan", "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest",
+	"getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle",
+	"getGoFieldView", "getGoLandingPad", "getGoBioScan", "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest",
 	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "exportGoItinerary",
 	"getGoBGSTally", "exportGoBGSTally",
 )
 
 var launcherRPC = setOf(
+	"getG4FGameSettings", "setG4FGameSettings", "cancelG4FGameAction",
 	"getGoLauncher", "setGoCompanion", "desktopAction",
 	"getGoAccounts", "setGoAccounts", "setGoAvatar", "chooseGoAvatar",
 	"getGoProviders", "configureGoProvider", "setGoProviderCredential", "disconnectGoProvider", "readGoProvider", "connectGoFrontier", "completeGoFrontierReturn", "setGoFrontierClient", "previewGoHistorical", "confirmGoHistorical",
-	"getGoBuiltinModules", "setGoBuiltinModule", "setGoCommunityEnabled",
+	"getGoBuiltinModules", "setGoBuiltinModule", "setGoCommunityEnabled", "getG4FAstronomyCache", "setG4FAstronomyCache",
 	"backfillGoOperationsSource", "getGoSourceFacts", "getGoDataStatus", "queryGoHistory", "backupGoHistory", "exportGoHistory", "stageGoRestore", "rebuildGoHistory", "reimportGoSource", "getGoPublicationPolicy", "setGoPublicationPolicy", "setGoPublicationException",
 	"getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial",
 	"getGoAtlasStatus", "configureGoAtlas", "checkGoAtlas", "installGoAtlas", "rollbackGoAtlas", "clearGoAtlasDetails", "clearGoAtlas",
@@ -57,9 +60,18 @@ func setOf(names ...string) map[string]bool {
 	return out
 }
 
+var lanPrivateRPC = setOf(
+	"runG4FGameAction", "confirmGoOrganicSale", "saveEngineeringWishlist",
+	"exportGoOperations", "exportGoItinerary", "exportGoBGSTally", "exportG4FLocalActivity",
+	"getGoBGSTally", "getGoSaleLinks", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "setGoRouteLifecycle",
+)
+
 // rpcAllowed reports whether principal may call name. Unknown names fall
 // through to the dispatcher, which rejects them.
 func rpcAllowed(principal socketPrincipal, name string) bool {
+	if principal.lan {
+		return gameplayRPC[name] && !lanPrivateRPC[name]
+	}
 	if launcherRPC[name] {
 		return principal.role == "owner" && principal.scope == scopeLauncher
 	}

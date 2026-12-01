@@ -14,6 +14,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
@@ -274,8 +275,9 @@ func TestLegacyBiologyUsesExactBaseValueAndSeparatesPredictions(t *testing.T) {
 		},
 	}
 	result := legacyBiology(v)
-	if len(result["predictions"].([]map[string]any)) != 0 {
-		t.Fatal("an observed or unresolved species appeared as a prediction")
+	predictions := result["predictions"].([]map[string]any)
+	if len(predictions) != 1 || predictions[0]["speciesId"] != "UnknownSpecies" || predictions[0]["evidenceState"] != fieldops.Unknown {
+		t.Fatal("expected only the explicitly uncertain prediction")
 	}
 	body := result["organisms"].([]map[string]any)[0]
 	value, ok := body["reward"].(*float64)
@@ -413,5 +415,28 @@ func TestLegacyPairedDisplayCanFillSharedVerifiedRouteCache(t *testing.T) {
 	got := rpcMessage(t, ctx, main, "getSystem", map[string]any{"name": "Fixture Beta", "useCache": true})
 	if !strings.Contains(string(got["message"]), "Fixture Beta A") || calls.Load() != before {
 		t.Fatalf("main display did not reuse paired cache: %s (%d outbound requests)", got["message"], calls.Load())
+	}
+}
+
+func TestLegacyBiologyMatchesFixedAndShortJournalTimestamps(t *testing.T) {
+	const stamp = "2026-12-01T04:30:00"
+	genus := "$Codex_Ent_Bacterial_Genus_Name;"
+	species := "$Codex_Ent_Bacterial_01_Name;"
+	organism := explorestate.OrganismView{GenusID: genus, SpeciesID: species, Species: "Bacterium", VariantID: "lime", LastObservedAt: stamp + ".1234567Z"}
+	remaining := 500.0
+	input := map[string]any{
+		"confirmed":   []explorestate.OrganismView{organism},
+		"samples":     []history.BioSample{{At: stamp + ".123456700Z", Stage: "Log", Session: "session", Source: "journal", Genus: genus, Species: species, Variant: "lime"}},
+		"liveSpacing": fieldops.Spacing{RemainingM: &remaining, AllLocationsKnown: true},
+		"legacyRadar": gamestate.LegacyBioRadar{Player: fieldops.Position{Radius: 1_000_000}, Points: []fieldops.Position{{Radius: 1_000_000}}},
+	}
+	result := legacyBiology(input)
+	row := result["organisms"].([]map[string]any)[0]
+	if len(row["scanProgress"].([]map[string]any)) != 1 || row["g4bDistanceRemaining"] != &remaining || len(row["scanPositions"].([]map[string]float64)) != 1 {
+		t.Fatalf("the same journal instant lost the sample cycle: %+v", row)
+	}
+	if sameJournalInstant(stamp+".123456700Z", stamp+".123456701Z") || sameJournalInstant("", "") ||
+		!sameJournalInstant(stamp+".000000000Z", stamp+"Z") {
+		t.Fatal("journal timestamp identity was weakened")
 	}
 }

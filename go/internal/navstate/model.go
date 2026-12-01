@@ -481,3 +481,14 @@ func (m *Model) VerifiedPositions(key string) []struct {
 	}
 	return out
 }
+
+// LivePlotEvidence reports only a currently correlated route with a live
+// journal marker. The destination is the route's last system, not its first hop.
+func (m *Model) LivePlotEvidence(key string) (string, time.Time) {
+	state := m.sessions[key]
+	if state == nil || !state.markerLive || state.clearUnknown || state.route == nil ||
+		!m.sourceValid || state.route != m.candidate || state.route.ambiguous || state.state != "verified" || len(state.route.hops) == 0 {
+		return "", time.Time{}
+	}
+	return state.route.hops[len(state.route.hops)-1].address, state.route.stamp
+}

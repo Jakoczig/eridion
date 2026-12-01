@@ -2,7 +2,7 @@ name: ERIDION Go desktop
 
 on:
   pull_request:
-    branches: [main, security/phase-1a-foundations, go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g2e-feature-parity, go/g2f-usability-edsm, go/g2g-navigation-launcher, go/g2h-unified-navigation-integrations, go/g2j-persistent-history-integrations, go/g2k-native-field-operations, go/g2l-fleet-economy-commander-operations, go/g2m-a-eridion-identity-frontier, go/g2m-b-navigation-field-context, go/g2m-c-live-audit-functional-corrections, go/g2n-commander-fleet-completion, go/g2o-signed-galaxy-atlas-client, go/g2p-launcher-settings-frontier, go/g2q-galaxy-map-fidelity, go/g3c-hybrid-spatial-galaxy, go/g3d-unified-galaxy-map, go/g3e-galaxy-geometry-search, go/g3f-galaxy-viewport-slices, go/g3g-audit-corrections, go/g3h-provider-export-corrections, go/g3i-catalog-provider-modernization, go/g3j-bioscan-correctness, go/g3k-native-performance, go/g4a-original-frontend-trial, go/g4b-functional-restoration, 'go/g4c-*', 'go/g4d-*']
+    branches: [main, security/phase-1a-foundations, go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g2e-feature-parity, go/g2f-usability-edsm, go/g2g-navigation-launcher, go/g2h-unified-navigation-integrations, go/g2j-persistent-history-integrations, go/g2k-native-field-operations, go/g2l-fleet-economy-commander-operations, go/g2m-a-eridion-identity-frontier, go/g2m-b-navigation-field-context, go/g2m-c-live-audit-functional-corrections, go/g2n-commander-fleet-completion, go/g2o-signed-galaxy-atlas-client, go/g2p-launcher-settings-frontier, go/g2q-galaxy-map-fidelity, go/g3c-hybrid-spatial-galaxy, go/g3d-unified-galaxy-map, go/g3e-galaxy-geometry-search, go/g3f-galaxy-viewport-slices, go/g3g-audit-corrections, go/g3h-provider-export-corrections, go/g3i-catalog-provider-modernization, go/g3j-bioscan-correctness, go/g3k-native-performance, go/g4a-original-frontend-trial, go/g4b-functional-restoration, 'go/g4c-*', 'go/g4d-*', 'go/g4e-*']
   push:
     branches: [go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity]
 
@@ -476,7 +476,7 @@ jobs:
 
       - name: Generate canonical preview identity
         id: canonical_identity
-        run: node scripts/build/go-build-identity.cjs --milestone g4e
+        run: node scripts/build/go-build-identity.cjs --milestone g4f
       - name: Build canonical original frontend and desktop
         run: |
           npm run build:go-assets
@@ -487,6 +487,25 @@ jobs:
         run: node scripts/testing/g4d-visual.cjs
       - name: Exercise canonical Galaxy Map geometry and flight switching
         run: node scripts/testing/g4e-visual.cjs
+      - name: Exercise native planning, game controls and contextual activity
+        run: node scripts/testing/g4f-visual.cjs
+      - name: Exercise witnessed docking guidance
+        run: node scripts/testing/g4f-landing-visual.cjs
+      - name: Exercise whole-route fixtures, pre-landing biology and LAN displays
+        run: node scripts/testing/g4f-exploration-visual.cjs
+      - name: Upload G4F browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: eridion-g4f-browser-failure-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            temp/g4f-visual/*.png
+            temp/g4f-visual/*.json
+            temp/g4f-landing-visual/*.png
+            temp/g4f-landing-visual/*.json
+            temp/g4f-exploration-visual/*.png
+            temp/g4f-exploration-visual/*.json
+          if-no-files-found: ignore
       - name: Allow the Linux compatibility executable to create WebKit sandbox namespaces
         if: runner.os == 'Linux'
         run: |
@@ -510,12 +529,11 @@ jobs:
           fi
       - name: Hash canonical preview
         run: |
-          mkdir -p build/g4e-preview
-          cp go/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} build/g4e-preview/
-          cp docs/handoffs/g4e-canonical-galaxy-map.md build/g4e-preview/README.md
-          cp docs/testing/g4e-signed-atlas-evidence.md build/g4e-preview/
-          cp docs/testing/g4e-g4d-navigation-before.png build/g4e-preview/
-          cd build/g4e-preview
+          mkdir -p build/g4f-preview
+          cp go/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} build/g4f-preview/
+          cp docs/handoffs/g4f-native-integrations.md build/g4f-preview/README.md
+          cp docs/testing/g4f-physical-gameplay.md docs/integrations/g4f-exploration-sources.md build/g4f-preview/
+          cd build/g4f-preview
           ./eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} --build-info > BUILD-IDENTITY.json
           sha256sum eridion-canonical* BUILD-IDENTITY.json > SHA256SUMS
           sha256sum -c SHA256SUMS
@@ -524,11 +542,17 @@ jobs:
         with:
           name: eridion-canonical-unsigned-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
           path: |
-            build/g4e-preview/
+            build/g4f-preview/
             temp/g4a-visual/*.png
             temp/g4a-visual/*.json
             temp/g4d-visual/*.png
             temp/g4d-visual/*.json
             temp/g4e-visual/*.png
             temp/g4e-visual/*.json
+            temp/g4f-visual/*.png
+            temp/g4f-visual/*.json
+            temp/g4f-landing-visual/*.png
+            temp/g4f-landing-visual/*.json
+            temp/g4f-exploration-visual/*.png
+            temp/g4f-exploration-visual/*.json
           if-no-files-found: error

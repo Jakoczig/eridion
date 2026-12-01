@@ -81,9 +81,9 @@
   },
   {
    "key": "nebula",
-   "support": "partial",
-   "evidence": "system name",
-   "note": "nebula sector names only; reference-star distances not bundled"
+   "support": "native",
+   "evidence": "system name or verified galactic position",
+   "note": "pinned sector names and large/planetary nebula coordinates"
   },
   {
    "key": "parent_star",
@@ -98,9 +98,9 @@
   },
   {
    "key": "regions",
-   "support": "unsupported",
-   "evidence": "galactic region",
-   "note": "region map not bundled"
+   "support": "native",
+   "evidence": "verified galactic position",
+   "note": "pinned local region raster and BioScan region groups"
   },
   {
    "key": "star",
@@ -138,10 +138,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "none"
   },
   {
@@ -161,10 +161,10 @@
       "star",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "none"
   },
   {
@@ -246,10 +246,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -269,10 +269,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -315,10 +315,10 @@
       "star",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "none"
   },
   {
@@ -338,10 +338,10 @@
       "star",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "none"
   },
   {
@@ -361,7 +361,7 @@
       "star",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -374,10 +374,10 @@
       "star",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "none"
   },
   {
@@ -397,10 +397,10 @@
       "star",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "none"
   },
   {
@@ -480,10 +480,10 @@
       "star",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "none"
   },
   {
@@ -1480,10 +1480,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -1503,10 +1503,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -1570,10 +1570,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -1593,10 +1593,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -1906,7 +1906,7 @@
       "min_temperature",
       "nebula"
      ],
-     "support": "partial"
+     "support": "full"
     },
     {
      "predicates": [
@@ -1919,10 +1919,10 @@
       "min_temperature",
       "nebula"
      ],
-     "support": "partial"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "materials"
   },
   {
@@ -2073,10 +2073,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -2097,10 +2097,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -2179,10 +2179,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -2203,10 +2203,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -2701,7 +2701,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2714,7 +2714,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2726,7 +2726,7 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2739,7 +2739,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2753,7 +2753,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2764,10 +2764,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "materials"
   },
   {
@@ -2822,7 +2822,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2836,7 +2836,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2850,7 +2850,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2863,7 +2863,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2877,7 +2877,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -2888,10 +2888,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "materials"
   },
   {
@@ -2911,10 +2911,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -3094,10 +3094,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -3117,10 +3117,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -3307,10 +3307,10 @@
       "regions",
       "star"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "none"
   },
   {
@@ -3340,7 +3340,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -3352,10 +3352,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -3455,10 +3455,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -3500,7 +3500,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -3512,10 +3512,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -3535,7 +3535,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -3549,7 +3549,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -3562,7 +3562,7 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -3574,10 +3574,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -3685,7 +3685,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -3699,7 +3699,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     },
     {
      "predicates": [
@@ -3711,10 +3711,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -3771,7 +3771,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
    "fullySupportedAlternative": true,
@@ -3823,7 +3823,7 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
    "fullySupportedAlternative": true,
@@ -3939,10 +3939,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -3997,10 +3997,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4043,10 +4043,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4067,10 +4067,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4091,10 +4091,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4115,10 +4115,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4138,10 +4138,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4161,10 +4161,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4185,10 +4185,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4210,10 +4210,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4234,10 +4234,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4258,10 +4258,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4281,10 +4281,10 @@
       "min_temperature",
       "regions"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4305,10 +4305,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4329,10 +4329,10 @@
       "regions",
       "volcanism"
      ],
-     "support": "unsupported"
+     "support": "full"
     }
    ],
-   "fullySupportedAlternative": false,
+   "fullySupportedAlternative": true,
    "variant": "parent-star"
   },
   {
@@ -4421,5 +4421,5 @@
   }
  ],
  "total": 119,
- "withoutFullySupportedAlternative": 53
+ "withoutFullySupportedAlternative": 9
 }

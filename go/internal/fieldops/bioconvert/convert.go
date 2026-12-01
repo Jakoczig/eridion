@@ -60,16 +60,17 @@ type Zone struct {
 
 // Pack is the generated native rule file.
 type Pack struct {
-	Format        int              `json:"format"`
-	Version       string           `json:"version"`
-	Notice        string           `json:"notice"`
-	Sources       []Source         `json:"sources"`
-	Genera        []Genus          `json:"genera"`
-	Species       []Species        `json:"species"`
-	GuardianZones []Zone           `json:"guardianZones"`
-	TuberZones    []Zone           `json:"tuberZones"`
-	NebulaSectors []string         `json:"nebulaSectors"`
-	RegionMap     map[string][]int `json:"regionMap"`
+	Format                         int              `json:"format"`
+	Version                        string           `json:"version"`
+	Notice                         string           `json:"notice"`
+	Sources                        []Source         `json:"sources"`
+	Genera                         []Genus          `json:"genera"`
+	Species                        []Species        `json:"species"`
+	GuardianZones                  []Zone           `json:"guardianZones"`
+	TuberZones                     []Zone           `json:"tuberZones"`
+	NebulaSectors                  []string         `json:"nebulaSectors"`
+	RegionMap                      map[string][]int `json:"regionMap"`
+	LargeNebulae, PlanetaryNebulae [][3]float64
 }
 
 var importLine = regexp.MustCompile(`(?m)^from bio_scan\.bio_data\.rulesets\.(\w+) import catalog as (\w+)$`)
@@ -235,6 +236,27 @@ func Convert(dir string) (*Pack, error) {
 	}
 	for _, s := range sv.([]any) {
 		p.NebulaSectors = append(p.NebulaSectors, s.(string))
+	}
+	refSrc, err := read(bio, BioScanRevision, "src/bio_scan/nebula_data/reference_stars.py", "bioscan/nebula_reference_stars.py")
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range []struct {
+		name string
+		dst  *[][3]float64
+	}{
+		{"coordinates", &p.LargeNebulae},
+		{"named_coordinates", &p.LargeNebulae},
+		{"planetary_coordinates", &p.PlanetaryNebulae},
+	} {
+		raw, err := Assignment(refSrc, entry.name)
+		if err != nil {
+			return nil, err
+		}
+		dict := raw.(*Dict)
+		for _, k := range dict.Keys {
+			*entry.dst = append(*entry.dst, coords(dict.Values[k]))
+		}
 	}
 	sort.SliceStable(p.Sources, func(i, j int) bool { return p.Sources[i].Path < p.Sources[j].Path })
 	p.Version = fmt.Sprintf("bioscan-%s-explodata-%s-native-%d", BioScanRevision[:7], ExploDataRevision[:7], FormatVersion)

@@ -49,6 +49,28 @@ func TestG4DCanonicalDisplayAuthority(t *testing.T) {
 			}
 		})
 	}
+	t.Run("G4F private BGS export scope", func(t *testing.T) {
+		args := map[string]any{"context": "powerplay", "ticks": true, "acknowledge": true}
+		denied := rpcMessage(t, ctx, viewer, "exportG4FLocalActivity", args)
+		if len(denied["message"]) != 0 || !strings.Contains(string(denied["error"]), "main display") {
+			t.Fatalf("paired export granted: %v", denied)
+		}
+		delete(args, "acknowledge")
+		noAck := rpcMessage(t, ctx, main, "exportG4FLocalActivity", args)
+		if len(noAck["message"]) != 0 || !strings.Contains(string(noAck["error"]), "acknowledgment") {
+			t.Fatalf("unreviewed export granted: %v", noAck)
+		}
+		args["acknowledge"] = true
+		result := rpcMessage(t, ctx, main, "exportG4FLocalActivity", args)
+		if len(result["error"]) != 0 || !strings.Contains(string(result["message"]), "Commander,Event,SystemAddress,Faction,Category,ObservedAt,Amount,Unit,Qualifier,Period") {
+			t.Fatalf("typed main export unavailable: %v", result)
+		}
+		args["fid"] = "OTHER"
+		mismatch := rpcMessage(t, ctx, main, "exportG4FLocalActivity", args)
+		if len(mismatch["message"]) != 0 || len(mismatch["error"]) == 0 {
+			t.Fatalf("different commander export granted: %v", mismatch)
+		}
+	})
 	raw := base64.StdEncoding.EncodeToString([]byte(`<Root PresetName="Fixture"><LandingGearToggle><Primary Device="Keyboard" Key="Key_L"/></LandingGearToggle></Root>`))
 	for _, request := range []struct {
 		name string

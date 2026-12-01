@@ -154,11 +154,11 @@
       "repository": "https://github.com/Silarn/EDMC-BioScan",
       "revision": "fc6b85c3de48c8fb79fa9e4f79ad780e48f56629",
       "observedHead": "fc6b85c3de48c8fb79fa9e4f79ad780e48f56629",
-      "checkedAt": "2026-11-24",
+      "checkedAt": "2026-11-30",
       "status": "current",
       "license": "GPL-2.0-or-later (README and load.py grant; LICENSE.txt is GPL-2.0); GPL-3.0 selected for ERIDION.",
       "attribution": "Jeremy Rimpo (Silarn), EDMC-BioScan",
-      "notes": "Vendored as literal data fixtures, parsed by go/internal/fieldops/bioconvert (never executed). bio-rules.json and predicate-support.json are generated from them (go run ./cmd/bioscan-rules); TestBioRulesGeneratedFromPinnedSources checks consistency. nebula_data/reference_stars.py is not vendored (nebula distances stay unknown).",
+      "notes": "Vendored literal reference data. The native converter parses the criteria and the named, large and planetary nebula coordinates. It does not execute Python.",
       "files": [
         {
           "path": "src/bio_scan/bio_data/rulesets/aleoida.py",
@@ -320,6 +320,18 @@
           "bundled": [
             "go/internal/fieldops/upstream/bioscan/LICENSE.txt"
           ]
+        },
+        {
+          "path": "src/bio_scan/nebula_data/reference_stars.py",
+          "sha256": "2394b6026f17f7e1d4bcddc4761b7fb436045af6ab82e6c6d6c096132217c0c2",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/nebula_reference_stars.py"
+          ]
+        },
+        {
+          "path": "src/load.py",
+          "sha256": "ed6368ae92315c5726c92ef0b62a83185cedaf93a11ea20d9079ead0cc0782c0",
+          "bundled": []
         }
       ]
     },
@@ -328,11 +340,11 @@
       "repository": "https://github.com/Silarn/EDMC-ExploData",
       "revision": "fd4e188defd6405e46398fb0a54ac8669c9e2189",
       "observedHead": "fd4e188defd6405e46398fb0a54ac8669c9e2189",
-      "checkedAt": "2026-11-24",
+      "checkedAt": "2026-11-30",
       "status": "current",
       "license": "GPL-2.0-or-later (load.py/const.py grant; LICENSE.txt is GPL-2.0); GPL-3.0 selected for ERIDION.",
       "attribution": "Silarn, EDMC-ExploData",
-      "notes": "Genus names, clonal distances and colour (variant) dependencies. RegionMapData.py is not vendored (its region map is a separately attributed derivative), so region predicates stay unsupported.",
+      "notes": "Genus names, clonal distances and colour dependencies. The local galactic-region projection uses its separately pinned original MIT source.",
       "files": [
         {
           "path": "src/ExploData/explo_data/bio_data/genus.py",
@@ -347,6 +359,71 @@
           "bundled": [
             "go/internal/fieldops/upstream/explodata/LICENSE.txt"
           ]
+        }
+      ]
+    },
+    {
+      "id": "bgol-landing-pad",
+      "repository": "https://github.com/bgol/LandingPad",
+      "revision": "3029c0a4c9eda80fc32da7aaa56f308463d2e7d6",
+      "observedHead": "3029c0a4c9eda80fc32da7aaa56f308463d2e7d6",
+      "checkedAt": "2026-11-30",
+      "status": "current",
+      "license": "GPL v2 license file at selected revision. Reference only, with no code or assets bundled.",
+      "attribution": "Bernd Lohmüller and LandingPad contributors",
+      "notes": "v2.6.0 release. Journal behavior and game layout facts guide the native reducer and canonical DAEDALUS overlay. See docs/integrations/landing-pad.md for evidence and unsupported geometry.",
+      "files": [
+        {
+          "path": "load.py",
+          "sha256": "d312f9fc37ef77c5941c838a1fa00a40ac68f60d1682ab42fa60fd96daa28595",
+          "bundled": []
+        },
+        {
+          "path": "lpads/fleetcarrier.py",
+          "sha256": "ec3ca7cf22a238e2cfbc69604155bc3a68cc39a93eb9eed7ad4d2930ca53401b",
+          "bundled": []
+        },
+        {
+          "path": "lpads/starport.py",
+          "sha256": "bfb510f2f2e382de0ce0a136a7c65881d8459ca6eef06118709849de372b56a8",
+          "bundled": []
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "ead06c5e9b243275923928f60659a759507ab7ce56abebdefbcf6fcd22dba96c",
+          "bundled": []
+        }
+      ]
+    },
+    {
+      "id": "peddell-elite-region-map",
+      "repository": "https://github.com/klightspeed/EliteDangerousRegionMap",
+      "revision": "6c1191a58e1e593966f44f16235ab39d1ad24d84",
+      "observedHead": "6c1191a58e1e593966f44f16235ab39d1ad24d84",
+      "checkedAt": "2026-11-30",
+      "status": "current",
+      "license": "MIT",
+      "attribution": "Ben Peddell, EliteDangerousRegionMap",
+      "notes": "Compact 2048-row region raster with run-length encoding. Lookup uses galactic X/Z. This reference contains no galaxy system or body catalogue.",
+      "files": [
+        {
+          "path": "RegionMapData.json",
+          "sha256": "600906fb444782b8c721bb0583e5c9c58ef1d589081263c9aa1386befd1f3fb5",
+          "bundled": [
+            "go/internal/fieldops/upstream/regionmap/RegionMapData.json"
+          ]
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "f53e7fcde70b59ecfda402dac7bc35700c56f1472eec46bd26acc9bad06676b6",
+          "bundled": [
+            "go/internal/fieldops/upstream/regionmap/LICENSE"
+          ]
+        },
+        {
+          "path": "RegionMap.py",
+          "sha256": "8c9e54c559c47e4ad3d0513d00369f2108f489967331d299fc3cc4c1f9f2d3ea",
+          "bundled": []
         }
       ]
     }

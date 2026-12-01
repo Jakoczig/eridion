@@ -64,6 +64,7 @@ export function Trade ({ comparison = false }) {
               ['Quoted spread per tonne', estimate?.spread, 'CR'], ['Supported trade volume', estimate?.units, 't'], ['Estimated gross spread', estimate?.gross, 'CR']
             ]}
             />
+            {estimate?.gross != null && <p className='text-muted'>Gross estimate uses the quoted buy and sell prices before fuel, fees or other operating costs.</p>}
             {buy && sell && estimate?.units == null && <p className='text-muted'>Volume requires known free cargo space and verified large pads at both stations.</p>}
           </Card>
         </>

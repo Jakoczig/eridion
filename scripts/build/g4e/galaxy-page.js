@@ -3,6 +3,7 @@ import { canReturnFromFlightMap, eventListener, getFlightAccountEpoch, getFlight
 import Layout from 'components/layout'
 import Panel from 'components/panel'
 import GoGalaxy from 'components/go-unified-galaxy'
+import { useRead } from 'components/panels/g4d/shared'
 import { NavPanelNavItems } from 'lib/navigation-items'
 import styles from './g4e-galaxy.module.css'
 
@@ -17,6 +18,9 @@ export default function NavGalaxyPage () {
   const { connected, active, ready } = useSocket()
   const [flight, setFlight] = useState(null)
   const [epoch, setEpoch] = useState(accountEpoch)
+  const activePlan = useRead('getGoFieldView')
+  const planId = activePlan.data?.state !== 'module_disabled' ? activePlan.data?.plan?.id : undefined
+  const itinerary = useRead('getGoItinerary', { id: planId }, !!planId)
 
   useEffect(() => {
     if (!connected) return
@@ -41,6 +45,7 @@ export default function NavGalaxyPage () {
             <GoGalaxy
               key={epoch}
               canonical
+              itinerary={itinerary.data}
               context={flight.navigation}
               policy={flight.policy}
               sendEvent={sendEvent}

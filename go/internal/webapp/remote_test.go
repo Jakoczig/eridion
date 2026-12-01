@@ -432,7 +432,7 @@ func TestSavedRemoteDoesNotPublishBeforeServerInitialization(t *testing.T) {
 	if err := privatefs.Write(dir, "remote.json", state); err != nil {
 		t.Fatal(err)
 	}
-	manager, err := newRemote(&Server{}, fixtureFS(), dir)
+	manager, err := newRemote(&Server{}, fixtureFS(), dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}

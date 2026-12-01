@@ -11,6 +11,7 @@ go/internal/catalog/outfitting.csv -text
 go/internal/catalog/shipyard.csv -text
 go/internal/fieldops/upstream/bioscan/LICENSE.txt -text
 go/internal/fieldops/upstream/bioscan/nebula_sectors.py -text
+go/internal/fieldops/upstream/bioscan/nebula_reference_stars.py -text
 go/internal/fieldops/upstream/bioscan/regions.py -text
 go/internal/fieldops/upstream/bioscan/rulesets/aleoida.py -text
 go/internal/fieldops/upstream/bioscan/rulesets/anemone.py -text
@@ -34,6 +35,8 @@ go/internal/fieldops/upstream/bioscan/rulesets/tussock.py -text
 go/internal/fieldops/upstream/bioscan/species.py -text
 go/internal/fieldops/upstream/explodata/LICENSE.txt -text
 go/internal/fieldops/upstream/explodata/genus.py -text
+go/internal/fieldops/upstream/regionmap/RegionMapData.json -text
+go/internal/fieldops/upstream/regionmap/LICENSE -text
 go/internal/providers/schemas/LICENSE -text
 go/internal/providers/schemas/commodity-v3.0.json -text
 go/internal/providers/schemas/journal-v1.0.json -text

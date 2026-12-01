@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/atlas"
 	"github.com/Jakoczig/eridion/go/internal/community"
+	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 	"io/fs"
@@ -27,6 +28,7 @@ type Server struct {
 	accountMu                 sync.Mutex
 	accountConfirmed          atomic.Bool
 	copyWaypoint              func(string) error
+	gameControls              *gamecontrol.Service
 	saveFieldCSV              func(string, string) error
 	chooseAvatar              func() ([]byte, error)
 	providers                 *providers.Manager
@@ -35,6 +37,7 @@ type Server struct {
 	launcherReady             chan struct{}
 	launcherOnce              sync.Once
 	community                 *community.Manager
+	routeEnrichment           *routeEnrichment
 	http                      *http.Server
 	url                       string
 	done                      chan struct{}
@@ -55,6 +58,7 @@ type Server struct {
 	g2e                       bool
 	game                      *gamestate.Service
 	gameCancel                context.CancelFunc
+	gameContext               context.Context
 	gameDone                  chan struct{}
 	gameConfigMu              sync.Mutex
 	profile                   string
@@ -102,7 +106,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	server.account.init()
 	server.http = &http.Server{Handler: server.handler(NewStaticHandler(assets)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	if dir != "" {
-		manager, err := newRemote(server, assets, dir)
+		manager, err := newRemote(server, assets, dir, opts.LANRemote)
 		if err != nil {
 			listener.Close()
 			return nil, err
@@ -116,7 +120,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 			if opts.CommunityClient == nil {
 				opts.CommunityClient = server.providers.PublicReadClient()
 			}
-			server.community = community.New(dir, opts.CommunityClient)
+			server.community = community.NewWithClock(dir, opts.CommunityClient, opts.CommunityNow)
 			if opts.EnableJournal {
 				server.community.RequireHistory()
 			}
@@ -125,6 +129,13 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 		server.startGame(ctx, opts)
 		if server.g2e {
 			server.initCompanion(opts)
+			server.initGameControls(opts)
+			if server.community != nil && (opts.LANRemote || opts.FixtureWholeRoute) {
+				if opts.LANRemote && server.providers != nil {
+					server.community.SetPreferredAstronomy(server.providers.ReadSpanshAstronomy)
+				}
+				server.startRouteEnrichment(server.gameContext, opts.FixtureWholeRoute && opts.CommunityClient != nil)
+			}
 		}
 		// Normal mode with no display: prepare no view-only projections.
 		server.recomputeDemand()
@@ -165,6 +176,9 @@ func (s *Server) JournalClientReady() <-chan struct{}    { return s.journalReady
 func (s *Server) NavigationClientReady() <-chan struct{} { return s.navigationReady }
 func (s *Server) Close(ctx context.Context) error {
 	s.once.Do(func() {
+		if s.gameControls != nil {
+			s.gameControls.Cancel()
+		}
 		if s.atlas != nil {
 			s.atlas.Close()
 		}

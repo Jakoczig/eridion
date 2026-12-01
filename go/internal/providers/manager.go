@@ -24,6 +24,7 @@ import (
 )
 
 type Manager struct {
+	spanshPlan                *spanshPlanRun
 	gameplayReads             map[gameplayReadKey]*gameplayRead
 	gameplayWaiters           map[gameplayDisplayKey]bool
 	gameplayGoals             *Snapshot
@@ -683,13 +684,20 @@ func (m *Manager) request(ctx context.Context, method, endpoint, ct string, body
 	if !allowedEndpoint(req.URL) {
 		return nil, 0, errors.New("unapproved provider endpoint")
 	}
-	req.Header.Set("User-Agent", software+"/"+version)
 	if ct != "" {
 		req.Header.Set("Content-Type", ct)
 	}
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
+	return m.providerRequest(req)
+}
+
+// providerRequest is shared transport; callers must validate the endpoint
+// and construct the request before entering it.
+func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
+	req.Header.Set("User-Agent", software+"/"+version)
+	ctx := req.Context()
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
@@ -721,8 +729,18 @@ func (m *Manager) request(ctx context.Context, method, endpoint, ct string, body
 		if m.hostCooldown == nil {
 			m.hostCooldown = map[string]time.Time{}
 		}
-		m.hostCooldown[req.URL.Host] = m.opts.Now().Add(wait)
+		limit := m.opts.Now().Add(wait)
+		m.hostCooldown[req.URL.Host] = limit
+		store := m.history
 		m.mu.Unlock()
+		if store != nil {
+			switch req.URL.Host {
+			case "spansh.co.uk":
+				_ = store.RecordReadBackoff("spansh", limit)
+			case "www.edsm.net":
+				_ = store.RecordReadBackoff("edsm", limit)
+			}
+		}
 	}
 
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))

@@ -3,6 +3,7 @@ package gamestate
 import (
 	"context"
 	"github.com/Jakoczig/eridion/go/internal/activitystate"
+	"github.com/Jakoczig/eridion/go/internal/docking"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
@@ -17,7 +18,8 @@ import (
 // Projections is an internal, immutable, coalesced notification. Transport sends
 // only the separately typed allowlisted DTOs, never this service container.
 type Projections struct {
-	LegacyTransition LegacyTransition `json:"-"`
+	LegacyTransition LegacyTransition   `json:"-"`
+	LandingPad       docking.Assignment `json:"-"`
 	// Revisions identify each domain's published value (not sent to clients).
 	Revisions   Revisions
 	Workspace   *WorkspaceView
@@ -239,6 +241,7 @@ func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 	}
 }
 func (s *Service) resetProjectionsLocked() {
+	s.landingPad.Clear()
 	s.startup = journal.Startup{}
 	s.views.ship.ResetSource()
 	s.navigationContext = navcontext.New()
@@ -254,7 +257,9 @@ func (s *Service) publishProjectionsLocked() {
 	s.signalNavigationContextLocked()
 	key := s.projectionKeyLocked()
 	whole := !s.views.hasLast || key != s.views.lastKey || s.cachedImportLocked()
-	if !whole && !s.views.dirty && s.views.partial == 0 {
+	pad := s.landingPadViewLocked()
+	padChanged := pad != s.views.last.LandingPad
+	if !whole && !s.views.dirty && s.views.partial == 0 && !padChanged {
 		return
 	}
 	var p Projections
@@ -275,6 +280,7 @@ func (s *Service) publishProjectionsLocked() {
 		p = s.buildDomainsLocked(build)
 	}
 	first := !s.views.hasLast || key != s.views.lastKey
+	p.LandingPad = pad
 	if s.legacyTransition.fid == s.displayFIDLocked() {
 		p.LegacyTransition = s.legacyTransition
 	} else {
@@ -282,7 +288,7 @@ func (s *Service) publishProjectionsLocked() {
 	}
 	s.views.dirty = false
 	s.views.partial = 0
-	if !s.advanceRevisionsLocked(p, build, first) && p.Source.SourceState == s.views.last.Source.SourceState && p.Source.ImportInProgress == s.views.last.Source.ImportInProgress && p.LegacyTransition.Sequence == s.views.last.LegacyTransition.Sequence {
+	if !s.advanceRevisionsLocked(p, build, first) && !padChanged && p.Source.SourceState == s.views.last.Source.SourceState && p.Source.ImportInProgress == s.views.last.Source.ImportInProgress && p.LegacyTransition.Sequence == s.views.last.LegacyTransition.Sequence {
 		s.views.lastKey = key
 		return
 	}

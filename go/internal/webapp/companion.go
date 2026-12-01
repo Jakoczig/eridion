@@ -121,8 +121,10 @@ func (s *Server) launcherView() any {
 	s.companion.mu.Unlock()
 	devices := []map[string]string{}
 	connected := 0
+	lan := false
 	if s.remote != nil {
 		s.remote.mu.Lock()
+		lan = s.remote.lan
 		for _, d := range s.remote.state.Devices {
 			devices = append(devices, map[string]string{"id": d.ID, "name": d.Name})
 		}
@@ -139,5 +141,5 @@ func (s *Server) launcherView() any {
 		v := s.community.View(a, b)
 		provider = map[string]any{"enabled": v.Enabled, "status": v.Status, "fetchedAt": v.FetchedAt, "expiresAt": v.ExpiresAt, "notice": v.Notice}
 	}
-	return map[string]any{"config": c, "notice": notice, "native": native, "devices": devices, "connectedDevices": connected, "journal": s.game.Snapshot(), "provider": provider}
+	return map[string]any{"config": c, "notice": notice, "native": native, "lan": lan, "devices": devices, "connectedDevices": connected, "journal": s.game.Snapshot(), "provider": provider}
 }

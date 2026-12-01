@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -22,7 +23,7 @@ import (
 //go:embed schema.sql
 var schema string
 
-const schemaVersion = 8
+const schemaVersion = 10
 const maxCache = 32 << 20
 
 var ErrQuarantined = errors.New("Journal identity changed; cached history retained. Review quarantined source in Data/History")
@@ -83,7 +84,7 @@ func Open(dir string) (*Store, error) {
 	if err := repairGoalMembership(db); err != nil {
 		return fail(err)
 	}
-	read, err := sql.Open("sqlite3", dsn(path)+"&_query_only=on")
+	read, err := sql.Open("sqlite3", strings.Replace(dsn(path), "_txlock=immediate", "_txlock=deferred", 1)+"&_query_only=on")
 	if err != nil {
 		return fail(err)
 	}

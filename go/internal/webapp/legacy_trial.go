@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/catalog"
 	"github.com/Jakoczig/eridion/go/internal/community"
@@ -16,6 +17,20 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
 
+// The event store uses fixed-width nanoseconds for ordering. The live survey
+// uses RFC3339Nano's shortest form, so match the observed instant.
+func sameJournalInstant(stored, observed string) bool {
+	if stored == "" || observed == "" {
+		return false
+	}
+	if stored == observed {
+		return true
+	}
+	a, errA := time.Parse(time.RFC3339Nano, stored)
+	b, errB := time.Parse(time.RFC3339Nano, observed)
+	return errA == nil && errB == nil && a.Equal(b)
+}
+
 func legacyBiology(v map[string]any) map[string]any {
 	observed, _ := v["confirmed"].([]explorestate.OrganismView)
 	seen := make(map[string]bool, len(observed))
@@ -25,18 +40,17 @@ func legacyBiology(v map[string]any) map[string]any {
 	predictions := []map[string]any{}
 	candidates, _ := v["candidates"].([]fieldops.Candidate)
 	for _, c := range candidates {
-		if c.Inference != fieldops.Possible || seen[c.Symbol] {
+		if c.Inference == fieldops.Excluded || seen[c.Symbol] {
 			continue
 		}
 		predictions = append(predictions, map[string]any{
-			"genus": fieldops.GenusName(c.Genus), "genusId": c.Genus, "species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "colonyDistance": c.MinimumM,
+			"genus": fieldops.GenusName(c.Genus), "genusId": c.Genus, "species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "colonyDistance": c.MinimumM, "evidenceState": c.Inference,
 		})
 	}
 	organisms := []map[string]any{}
 	samples, _ := v["samples"].([]history.BioSample)
 	spacing, _ := v["liveSpacing"].(fieldops.Spacing)
-	radar, _ := v["legacyRadar"].(gamestate.LegacyBioRadar)
-	hasRadar := false
+	radar, hasRadar := v["legacyRadar"].(gamestate.LegacyBioRadar)
 	for _, o := range observed {
 		if o.Species == "" {
 			continue
@@ -48,7 +62,7 @@ func legacyBiology(v map[string]any) map[string]any {
 				continue
 			}
 			if session == "" {
-				if sample.At != o.LastObservedAt {
+				if !sameJournalInstant(sample.At, o.LastObservedAt) {
 					break
 				}
 				session, source = sample.Session, sample.Source
@@ -80,25 +94,27 @@ func legacyBiology(v map[string]any) map[string]any {
 			"genusId":        o.GenusID, "speciesId": o.SpeciesID, "variantId": o.VariantID,
 			"reward": fieldops.BioBaseValue(o.SpeciesID)}
 		if !o.Complete && len(progress) > 0 && len(samples) > 0 && samples[0].Species == o.SpeciesID &&
-			samples[0].Variant == o.VariantID && samples[0].At == o.LastObservedAt && spacing.AllLocationsKnown && spacing.RemainingM != nil {
+			samples[0].Variant == o.VariantID && sameJournalInstant(samples[0].At, o.LastObservedAt) && spacing.AllLocationsKnown && spacing.RemainingM != nil {
 			row["g4bNearestScanDistance"] = spacing.DistanceM
 			row["g4bDistanceRemaining"] = spacing.RemainingM
 			if len(radar.Points) == len(progress) {
 				positions := make([]map[string]float64, 0, len(radar.Points))
 				for _, point := range radar.Points {
-					positions = append(positions, map[string]float64{"lat": point[0], "lon": point[1]})
+					positions = append(positions, map[string]float64{"lat": point.Latitude, "lon": point.Longitude})
 				}
 				row["scanPositions"] = positions
-				hasRadar = true
 			}
 		}
 		organisms = append(organisms, row)
 	}
 	result := map[string]any{"g4bAuthoritative": true, "bodyName": v["bodyName"], "bioSignalCount": v["signals"], "organisms": organisms, "predictions": predictions}
 	if hasRadar {
-		result["g4cRelativeRadar"] = true
-		result["planetRadius"] = radar.Radius
-		result["player"] = map[string]float64{"lat": 1, "lon": 0}
+		result["planetRadius"] = radar.Player.Radius
+		player := map[string]float64{"lat": radar.Player.Latitude, "lon": radar.Player.Longitude}
+		if radar.Heading != nil {
+			player["heading"] = *radar.Heading
+		}
+		result["player"] = player
 	}
 	return result
 }
@@ -125,6 +141,69 @@ func legacyExploration(v explorestate.ExplorationView) map[string]any {
 		})
 	}
 	return map[string]any{"name": v.SystemName, "bodies": bodies, "bodyCount": v.ReportedBodyCount, "bodiesFound": len(bodies)}
+}
+
+func addCommunitySurveySignals(view map[string]any, external community.View, name, address string) {
+	if view["name"] != name || !history.EqualAstronomyIdentity(name, address, external.SystemName, external.SystemAddress) ||
+		(external.Status != "cached" && external.Status != "stale") {
+		return
+	}
+	bodies := make(map[string]explorestate.BodyView, len(external.Bodies))
+	for _, body := range external.Bodies {
+		bodies[body.BodyID] = body
+	}
+	for _, row := range view["bodies"].([]map[string]any) {
+		id, _ := row["bodyId"].(string)
+		signals, _ := row["bioSignals"].(*int)
+		b, ok := bodies[id]
+		if !ok || row["name"] != b.Name || signals != nil || b.BioSignals == nil {
+			continue
+		}
+		row["bioSignals"] = b.BioSignals
+		source := external.Source
+		if b.Details != nil && b.Details.SignalProvider != "" {
+			source = b.Details.SignalProvider
+		}
+		row["bioSignalSource"] = strings.ToUpper(source)
+		if external.Status == "stale" {
+			row["bioSignalSource"] = strings.ToUpper(source) + " (stale)"
+		}
+	}
+}
+
+func legacySurveyBiology(view map[string]any, survey explorestate.ExplorationView, candidates map[string][]fieldops.Candidate) {
+	rows, _ := view["bodies"].([]map[string]any)
+	for i, body := range survey.Bodies {
+		detail := []map[string]any{}
+		confirmed := make(map[string]bool)
+		var knownValue float64
+		for _, o := range body.Organisms {
+			if o.SpeciesID == "" {
+				continue
+			}
+			reward := fieldops.BioBaseValue(o.SpeciesID)
+			detail = append(detail, map[string]any{"genus": o.Genus, "species": o.Species, "variant": o.Variant,
+				"genusId": o.GenusID, "speciesId": o.SpeciesID, "variantId": o.VariantID,
+				"isConfirmed": true, "isScanned": o.Complete, "samples": o.Samples, "reward": reward})
+			if reward != nil && !confirmed[o.SpeciesID] {
+				knownValue += *reward
+			}
+			confirmed[o.SpeciesID] = true
+		}
+		for _, c := range candidates[body.BodyID] {
+			if c.Inference == fieldops.Excluded || confirmed[c.Symbol] {
+				continue
+			}
+			detail = append(detail, map[string]any{"genus": fieldops.GenusName(c.Genus), "genusId": c.Genus,
+				"species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "evidenceState": c.Inference})
+		}
+		if len(detail) > 0 {
+			rows[i]["speciesDetail"] = detail
+		}
+		if knownValue > 0 {
+			rows[i]["bioValue"] = knownValue
+		}
+	}
 }
 
 func legacyFuelEvidence(v paritystate.View) map[string]any {
@@ -274,7 +353,7 @@ func legacyOrbitalSystem(p *navcontext.Point, survey explorestate.ExplorationVie
 // community view. The dashboard receives its existing orbital input shape.
 func legacyOrbitalWithCommunity(p *navcontext.Point, survey explorestate.ExplorationView, external community.View) map[string]any {
 	if p == nil || p.Address == "" || external.SystemAddress != p.Address ||
-		!strings.EqualFold(external.SystemName, p.Name) || external.Status != "cached" {
+		!strings.EqualFold(external.SystemName, p.Name) || (external.Status != "cached" && external.Status != "stale") {
 		return legacyOrbitalSystem(p, survey)
 	}
 	if !strings.EqualFold(survey.SystemName, p.Name) {
@@ -294,7 +373,13 @@ func legacyOrbitalWithCommunity(p *navcontext.Point, survey explorestate.Explora
 	survey.Bodies = bodies
 	result := legacyOrbitalSystem(p, survey)
 	stations := make([]map[string]any, 0, len(external.Stations))
+	if external.Status == "stale" {
+		result["communityStatus"] = "stale astronomical cache"
+	}
 	for _, station := range external.Stations {
+		if external.Status != "cached" {
+			continue
+		}
 		if station.Name == "" || station.Type == "" || station.DistanceLS == nil {
 			continue
 		}
@@ -315,7 +400,7 @@ func (s *Server) legacyOrbitalView(point *navcontext.Point, survey explorestate.
 		return legacyOrbitalWithCommunity(point, survey, s.community.View(point.Name, point.Address))
 	}
 	external := s.community.Named(point.Name)
-	if external.Status != "cached" || external.SystemAddress == "" {
+	if (external.Status != "cached" && external.Status != "stale") || external.SystemAddress == "" {
 		return legacyOrbitalSystem(nil, explorestate.ExplorationView{})
 	}
 	p := navcontext.Point{Name: external.SystemName, Address: external.SystemAddress, Coordinates: external.Coordinates}
@@ -404,18 +489,26 @@ func addLegacyRouteBioValue(route map[string]any, observations map[string][]expl
 	}
 }
 
-func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) (int, bool)) {
+func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) (history.AstronomyCoverage, bool)) {
 	for _, row := range route["route"].([]map[string]any) {
 		if row["bodyCount"] != nil {
 			continue
 		}
 		name, _ := row["system"].(string)
 		address, _ := row["address"].(string)
-		if count, ok := lookup(name, address); ok {
-			row["bodyCount"] = count
-			row["bodyCountSource"] = "EDSM community record"
+		if coverage, stale := lookup(name, address); coverage.Count != nil {
+			source := "EDSM"
+			if coverage.Source == "spansh" {
+				source = "Spansh"
+			}
+			row["bodyCount"] = *coverage.Count
+			row["bodyCountSource"] = source + " community record"
 			row["bodyStatus"] = "partial"
-			row["bodyStatusText"] = fmt.Sprintf("%d bodies reported by EDSM", count)
+			label := fmt.Sprintf("%d bodies reported by %s", *coverage.Count, source)
+			if stale {
+				label += " (stale cache)"
+			}
+			row["bodyStatusText"] = label
 		}
 	}
 }

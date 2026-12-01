@@ -7,7 +7,7 @@ export async function remoteAction (action, values = {}) {
     headers: { 'Content-Type': 'application/json', 'X-Eridion-Scope': 'launcher' },
     body: JSON.stringify({ ...values, action })
   })
-  if (!response.ok) throw new Error('Remote display operation failed. Check the address/port and private certificate storage; restart after a storage error.')
+  if (!response.ok) throw new Error('Remote display operation failed. Check the selected network address and port.')
   return response.json()
 }
 
@@ -33,6 +33,33 @@ export default function RemoteDisplays () {
       if (action === 'pair') setPairing(result)
       else { setState(result); if (action === 'disable') setPairing(null) }
     } catch (error) { setError(error.message) } finally { setPending(false) }
+  }
+  if (state?.lan) {
+    return (
+      <section aria-label='Remote display server'>
+        {state.notice && <p role='status'>{state.notice}</p>}
+        <p>Enable only on a trusted local network. Devices on the selected network can see current gameplay, including surface coordinates.</p>
+        {error && <p role='alert'>{error}</p>}
+        {!state.enabled && !state.recoveryRequired && (
+          <form onSubmit={event => { event.preventDefault(); act('enable', { address, port: Number(port) }) }}>
+            <label>Private LAN interface
+              <select value={address} required onChange={event => setAddress(event.target.value)}>
+                <option value=''>Select interface</option>
+                {state.addresses.map(ip => <option key={ip} value={ip}>{ip}</option>)}
+              </select>
+            </label>
+            <label>Port <input required type='number' min='1024' max='65535' value={port} onChange={event => setPort(event.target.value)} /></label>
+            <button disabled={pending}>Enable Remote Display Server</button>
+          </form>
+        )}
+        {state.enabled && (
+          <>
+            <p>LAN address <a href={state.url} target='_blank' rel='noreferrer'>{state.url}</a></p>
+            <button disabled={pending} onClick={() => act('disable')}>Disable Remote Display Server</button>
+          </>
+        )}
+      </section>
+    )
   }
   return (
     <>

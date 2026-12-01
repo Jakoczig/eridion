@@ -8,6 +8,7 @@ import (
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/fieldexport"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"github.com/Jakoczig/eridion/go/internal/history"
 	"strconv"
 	"strings"
 )
@@ -19,25 +20,29 @@ func (s *Server) fieldView(owner bool) map[string]any {
 	}
 	v, e := s.game.FieldProgress(owner)
 	p := v.Progress.Plan
-	if e != nil || p.ID == "" {
+	if e != nil {
 		return out
 	}
 	if !v.Enabled {
 		out["state"] = "module_disabled"
 		return out
 	}
+	if owner {
+		out["plans"] = v.Plans
+	}
+	if p.ID == "" {
+		return out
+	}
 	out["state"] = p.State
-	out["completed"] = p.Next
+	out["completed"] = p.Completed
 	out["total"] = v.Total
 	out["next"] = v.Progress.Next
+	out["nextStop"] = v.Progress.NextStop
 	out["previous"] = v.Progress.Previous
 	out["gameTarget"] = v.Target
 	out["currentSystem"] = v.Current
 	out["evidence"] = v.Evidence
-	if owner {
-		out["plan"] = p
-		out["plans"] = v.Plans
-	}
+	out["plan"] = p
 	return out
 }
 func safeExportCell(v string) string {
@@ -91,6 +96,9 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 		}
 		if e := db.SetBuiltinModule(r.ID, r.Enabled); e != nil {
 			return nil, e
+		}
+		if r.ID == history.LandingPadModule && !r.Enabled {
+			s.game.ClearLandingPad()
 		}
 		return db.BuiltinModules(), nil
 	case "importGoItinerary":

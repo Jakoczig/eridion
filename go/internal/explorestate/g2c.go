@@ -23,6 +23,12 @@ type RingView struct {
 	OuterKM *float64 `json:"outerKM"`
 }
 type BodyDetails struct {
+	Provider              string         `json:"provider,omitempty"`
+	SignalProvider        string         `json:"signalProvider,omitempty"`
+	ProviderBodyID        string         `json:"providerBodyId,omitempty"`
+	ProviderUpdatedAt     string         `json:"providerUpdatedAt,omitempty"`
+	ProviderSignalsAt     string         `json:"providerSignalsAt,omitempty"`
+	Materials             []FractionView `json:"materials,omitempty"`
 	IsStar                bool           `json:"isStar"`
 	RadiusKM              *float64       `json:"radiusKM"`
 	TemperatureK          *float64       `json:"temperatureK"`

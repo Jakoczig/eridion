@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { NativePlanner } from './native-planner'
+import { GameActions } from './game-actions'
+import { BGSTally } from './bgs-tally'
 import { Card, Copy, Facts, Notice, Pager, Table, date, show, styles, useAction, useRead, words } from './shared'
 
 export async function readFile (file) {
@@ -61,15 +64,12 @@ export function Missions () {
           <div className={styles.controls}><Copy value={mission.destinationSystem} /></div>
         </Card>
       ))}
+      <BGSTally scope='missions' collapsed />
     </>
   )
 }
 
 export function LocalActivity () {
-  const [filter, setFilter] = useState('')
-  const [faction, setFaction] = useState('')
-  const [ticks, setTicks] = useState(false)
-  const read = useRead('getG4DLocalActivity', { context: 'missions', faction, ticks })
   const rings = useRead('getMiningRings')
   const power = useRead('getPowerplay')
   const current = power.data?.currentSystem
@@ -88,19 +88,7 @@ export function LocalActivity () {
           />
         </Card>
       )}
-      <Card title='Private local activity'>
-        <form className={styles.controls} onSubmit={event => { event.preventDefault(); setFaction(filter.trim()) }}>
-          <label>Faction <input value={filter} maxLength={128} onChange={event => setFilter(event.target.value)} /></label>
-          <button type='submit'>Filter</button>
-          <label className={styles.checkbox}><input type='checkbox' checked={ticks} onChange={event => setTicks(event.target.checked)} /> Show tick evidence</label>
-        </form>
-        <Notice value={read} empty='No matching local activity records.' hasData={read.data?.length} />
-        {read.data?.length > 0 && <Table
-          label='Local BGS activity' headers={['Observed', 'Faction', 'Journal activity', 'Amount', 'Evidence']} rows={read.data.map((row, i) => [
-            row.event + ':' + row.ordinal + ':' + i, date(row.at), row.faction || '—', words(row.category), show(row.amount, row.unit), words(row.qualifier)
-          ])}
-                                  />}
-      </Card>
+      <BGSTally />
     </>
   )
 }
@@ -124,6 +112,7 @@ export function NeutronPlotter () {
   const validCursor = Number.isInteger(index) && index >= 0 && index <= (plan?.waypoints?.length ?? -1)
   return (
     <>
+      <NativePlanner />
       <p className='text-muted'>Import a Spansh CSV to follow its waypoints alongside your in-game route.</p>
       <div className={styles.controls}><a href='https://spansh.co.uk/plotter' target='_blank' rel='noopener noreferrer' className='text-link'>Open Spansh plotter</a></div>
       <Notice value={data} empty={data.data?.state === 'module_disabled' ? 'Itinerary tracking is disabled in the launcher.' : 'No active itinerary.'} hasData={!!active} />
@@ -229,6 +218,7 @@ export function ButtonPane () {
   const binding = key => key ? (key.display || key.key) + ' · ' + words(key.device) : '—'
   return (
     <>
+      <GameActions />
       <p className='text-muted'>Review the controls in a game preset. Control activation requires a supported, authorized game action.</p>
       <div className={styles.controls}>
         {files.data?.files?.length > 0 && (

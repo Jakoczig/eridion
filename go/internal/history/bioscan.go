@@ -233,6 +233,17 @@ func (s *Store) bioCycleContinuous(ctx context.Context, fid, system, body string
 // BioScan criteria use: name and coordinates (Location/FSDJump), and the
 // latest Scan of each star and planet this commander observed there.
 func (s *Store) bioSystem(ctx context.Context, fid, system string) (fieldops.Environment, error) {
+	return s.readBioSystem(ctx, fid, system, nil)
+}
+
+// BioSurveyEnvironment returns the evidence shared by all currently displayed bodies.
+func (s *Store) BioSurveyEnvironment(ctx context.Context, fid, system string) (fieldops.Environment, map[string]map[string]any, error) {
+	scans := make(map[string]map[string]any)
+	env, err := s.readBioSystem(ctx, fid, system, scans)
+	return env, scans, err
+}
+
+func (s *Store) readBioSystem(ctx context.Context, fid, system string, scans map[string]map[string]any) (fieldops.Environment, error) {
 	var env fieldops.Environment
 	var name sql.NullString
 	var x, y, z sql.NullFloat64
@@ -244,17 +255,20 @@ func (s *Store) bioSystem(ctx context.Context, fid, system string) (fieldops.Env
 	if x.Valid && y.Valid && z.Valid {
 		env.Coords = &[3]float64{x.Float64, y.Float64, z.Float64}
 	}
-	rows, e := s.reader.QueryContext(ctx, `SELECT o.raw_json FROM body_observations o WHERE o.commander_fid=? AND o.system_address=? AND json_extract(o.raw_json,'$.event')='Scan' AND o.source_event_id=(SELECT max(p.source_event_id) FROM body_observations p WHERE p.commander_fid=o.commander_fid AND p.system_address=o.system_address AND p.body_id=o.body_id AND json_extract(p.raw_json,'$.event')='Scan') LIMIT 512`, fid, system)
+	rows, e := s.reader.QueryContext(ctx, `SELECT o.body_id,o.raw_json FROM body_observations o WHERE o.commander_fid=? AND o.system_address=? AND json_extract(o.raw_json,'$.event')='Scan' AND o.source_event_id=(SELECT max(p.source_event_id) FROM body_observations p WHERE p.commander_fid=o.commander_fid AND p.system_address=o.system_address AND p.body_id=o.body_id AND json_extract(p.raw_json,'$.event')='Scan') LIMIT 512`, fid, system)
 	if e != nil {
 		return env, e
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var raw string
-		if e = rows.Scan(&raw); e != nil {
+		var id, raw string
+		if e = rows.Scan(&id, &raw); e != nil {
 			return env, e
 		}
 		v := object([]byte(raw))
+		if scans != nil {
+			scans[id] = v
+		}
 		bodyName := text(v["BodyName"])
 		if star := text(v["StarType"]); star != "" {
 			st := fieldops.StarEvidence{BodyName: bodyName, Type: star, Luminosity: text(v["Luminosity"])}

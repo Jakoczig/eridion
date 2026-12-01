@@ -1,0 +1,139 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const { browser, delay, fixture, waitFor } = require('./g2d-visual.cjs')
+
+async function main () {
+  const output = path.resolve('temp/g4f-visual')
+  await fs.mkdir(output, { recursive: true })
+  process.env.ERIDION_VISUAL_G4F = '1'
+  const host = await fixture('G2E', '', path.resolve('tests/testdata/g2l'))
+  const b = await browser(output)
+  const c = b.client
+  const report = { scope: 'Synthetic canonical display, fixed provider transport, no native input', errors: [], external: [] }
+  const evalValue = async expression => {
+    const r = await c.call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)
+    return r.result.value
+  }
+  const wait = expression => waitFor(() => evalValue(expression))
+  const has = text => wait('document.body?.innerText.toUpperCase().includes(' + JSON.stringify(text.toUpperCase()) + ')')
+  const byText = (selector, label) => 'Array.from(document.querySelectorAll(' + JSON.stringify(selector) + ')).find(n=>n.textContent.trim().startsWith(' + JSON.stringify(label) + '))'
+  const button = label => byText('button', label)
+  const tally = byText('details > summary[aria-disabled=false]', 'Local activity tally')
+  const toggleTally = async open => {
+    await press(tally)
+    await wait('(' + tally + ')?.parentElement.open === ' + open)
+  }
+  async function press (node) {
+    await wait('!!(' + node + ') && !(' + node + ').disabled')
+    await evalValue('(' + node + ').click()')
+  }
+  async function input (label, value) {
+    const sel = '(' + byText('label', label) + ')?.querySelector("input")'
+    await wait('!!(' + sel + ')')
+    await evalValue('(() => {const node=' + sel + ';Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(node,' + JSON.stringify(value) + ');node.dispatchEvent(new Event("input",{bubbles:true}))})()')
+  }
+  const ready = page => wait('location.pathname===' + JSON.stringify(page) + '&&(!document.querySelector("#loader")||Number(getComputedStyle(document.querySelector("#loader")).opacity)<0.05)')
+  const visit = async page => { await c.call('Page.navigate', { url: host.url + page }); await ready(page) }
+  async function shot (name) {
+    await evalValue('document.fonts.ready.then(()=>true)')
+    const r = await c.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+    await fs.writeFile(path.join(output, name + '.png'), Buffer.from(r.data, 'base64'))
+  }
+  const rpc = (name, message = {}) => evalValue(`new Promise((resolve,reject)=>{
+    const w=new WebSocket(location.origin.replace('http:','ws:')+'/?scope=launcher')
+    const timer=setTimeout(()=>{w.close();reject(Error('Fixture RPC timeout'))},5000)
+    w.onopen=()=>w.send(JSON.stringify({requestId:'g4f',name:${JSON.stringify(name)},message:${JSON.stringify(message)}}))
+    w.onmessage=e=>{const r=JSON.parse(e.data);if(r.requestId==='g4f'){clearTimeout(timer);w.close();r.error?reject(Error(r.error)):resolve(r.message)}}
+  })`)
+  const metrics = () => c.call('Performance.getMetrics').then(v => Object.fromEntries(v.metrics.map(m => [m.name, m.value])))
+  async function sample (label) {
+    const first = await metrics()
+    await delay(1100)
+    const last = await metrics()
+    report[label] = { heapBytes: last.JSHeapUsedSize, busyPercent: 100 * (last.TaskDuration - first.TaskDuration) / (last.Timestamp - first.Timestamp), sampleSeconds: last.Timestamp - first.Timestamp }
+  }
+  try {
+    c.on(e => {
+      if (e.method === 'Runtime.exceptionThrown') report.errors.push(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text)
+      if (e.method !== 'Fetch.requestPaused') return
+      const { requestId, request } = e.params
+      const local = request.url.startsWith(host.url + '/') || request.url.startsWith('data:') || request.url.startsWith('blob:')
+      if (!local) report.external.push(request.url)
+      c.call(local ? 'Fetch.continueRequest' : 'Fetch.failRequest', local ? { requestId } : { requestId, errorReason: 'BlockedByClient' }).catch(() => {})
+    })
+    await c.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
+    await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 860, deviceScaleFactor: 1, mobile: false })
+    await visit('/nav/neutron-plotter')
+    await has('Enable Spansh planning in the launcher')
+    assert.equal(await evalValue(button('Calculate') + '.disabled'), true)
+    await waitFor(async () => (await rpc('getGoAccounts')).settings?.defaultFID === 'SYNTHETIC-G2B')
+    await rpc('configureGoProvider', { id: 'spansh', config: { read: true } })
+    await press(button('Use current system'))
+    await press(button('Use game destination'))
+    assert.equal(await evalValue('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Beta")'), true)
+    await input('Destination', 'Fixture Gamma')
+    await press(button('Use reported maximum'))
+    await sample('readySample')
+    await press('(' + byText('label', 'Send these planning inputs') + ')?.querySelector("input")')
+    await press(button('Calculate'))
+    await wait('!!document.querySelector("[aria-label=\\"Reviewed Spansh result\\"]")')
+    await shot('spansh-completed')
+    await press(button('Import and follow'))
+    await ready('/nav/route')
+    await has('Game NavRoute destination')
+    await has('Fixture Gamma')
+    await shot('active-itinerary')
+    await sample('importedSample')
+    await visit('/nav/galaxy')
+    await has('Planned itinerary')
+    await wait('!!document.querySelector("[data-route-leg=planned]") && !!document.querySelector("[data-route-leg=upcoming]")')
+    await shot('galaxy-route-evidence')
+    await visit('/nav/route')
+    await press('(' + byText('label', 'Confirm route change') + ')?.querySelector("input")')
+    await press(button('Suspend itinerary'))
+    await has('Route Plan')
+    assert.equal(await evalValue('document.body.innerText.includes("Suspend itinerary")'), false)
+    report.spansh = true
+
+    await visit('/missions/local-activity')
+    await has('Fixture Cooperative')
+    await has('UTC day')
+    await shot('private-bgs')
+    await visit('/missions/overview')
+    await has('Active missions')
+    await toggleTally(true)
+    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE COOPERATIVE"))')
+    await toggleTally(false)
+    await wait('!document.querySelector(\'[aria-label="Local BGS activity"]\')')
+    await toggleTally(true)
+    await has('Fixture Cooperative')
+    await visit('/missions/powerplay')
+    await has('Powerplay')
+    await toggleTally(true)
+    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE POWER"))')
+    await shot('contextual-powerplay')
+    report.contextualActivity = true
+
+    await visit('/controls/button-pane')
+    await has('Game actions')
+    assert.equal((await rpc('getG4FGameControls')).supported, false)
+    assert.equal(await evalValue('!!(' + button('Toggle landing gear') + ')'), false)
+    await shot('button-pane-unavailable')
+    report.manualControlFallback = true
+    assert.deepEqual(report.errors, [])
+    assert.deepEqual(report.external, [])
+    report.passed = true
+  } finally {
+    if (!report.passed) {
+      report.failure = await evalValue('({url:location.pathname,text:document.body?.innerText.slice(0,4000)})').catch(() => null)
+      if (report.failure) console.error(JSON.stringify(report.failure))
+      await shot('failure').catch(() => {})
+    }
+    await fs.writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2))
+    await Promise.allSettled([host.stop(), b.stop()])
+  }
+}
+
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1 })

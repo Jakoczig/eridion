@@ -187,7 +187,7 @@ func (s *Store) normalize(tx *sql.Tx, source string, records []journal.Record, c
 		if err = fieldTally(tx, eventID, fid.String, address, e.Type, stamp, v); err != nil {
 			return err
 		}
-		if err = advanceItinerary(tx, fid.String, eventID, e.Type, e.SystemName, e.SystemAddress, stamp); err != nil {
+		if err = advanceRoute(tx, fid.String, eventID, e.Type, e.SystemName, address, stamp, v); err != nil {
 			return err
 		}
 		if _, err = tx.Exec("INSERT OR IGNORE INTO publication_policy VALUES(?,'Never',?)", fid.String, utc()); err != nil {

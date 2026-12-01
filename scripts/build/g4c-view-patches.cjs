@@ -18,6 +18,8 @@ function routePage (source) {
   }), [])
 
   const route = explorationRoute?.route`)
+  source = replace(source, '  const route = explorationRoute?.route ?? []', '  const route = explorationRoute?.route ?? []\n  const enrichment = explorationRoute?.g4fCommunityProgress')
+
   source = replace(source, 'Refuel before leaving <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> or this route will strand the ship.', 'The next jump from <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> exceeds the estimated range.')
   source = replace(source, '                              Refuel here', '                              Estimated range exceeded')
   source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {explorationRoute.communityEnabled && !isPast &&
@@ -36,6 +38,16 @@ function routePage (source) {
                           </div>}
                           {entry.bioSalesLinked > 0 && <div>{entry.bioSalesLinked} samples linked to sale receipts</div>}
                           {!entry.bodyValue && !entry.bioValue && !entry.bioSalesLinked && <span className='text-muted'>—</span>}` + source.slice(end)
+  source = replace(source, "              <table className='exploration-route__table", `              {enrichment?.enabled && enrichment.total > 0 && <p className='text-muted' role='status'>
+                Community systems {enrichment.available + enrichment.partial} / {enrichment.total}
+                {enrichment.partial > 0 && ' · ' + enrichment.partial + ' partial'}
+                {enrichment.queued > 0 && ' · ' + enrichment.queued + ' queued'}
+                {enrichment.notRecorded > 0 && ' · ' + enrichment.notRecorded + ' not recorded by EDSM'}
+                {enrichment.unavailable > 0 && ' · ' + enrichment.unavailable + ' temporarily unavailable'}
+                {enrichment.rateLimited > 0 && ' · ' + enrichment.rateLimited + ' rate limited'}
+                {!enrichment.bulk && ' · Current and selected systems refreshed'}
+              </p>}
+              <table className='exploration-route__table`)
   const distanceCell = '                                {entry.distance != null ? `$' + "{entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 })} Ly` : '—'}"
   return replace(source, distanceCell, `                                {entry.distance != null ? entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' Ly' : '—'}
                                 {entry.fuelRequiredFromPrevious != null && <div>Est. jump fuel {entry.fuelRequiredFromPrevious} t</div>}

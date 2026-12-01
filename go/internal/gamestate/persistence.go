@@ -127,6 +127,7 @@ func (s *Service) RejectSource(src journal.Source) error                 { retur
 func (s *Service) CommitRecords(records []journal.Record, cp journal.Checkpoint) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	beforePad := s.landingPad
 	before, err := s.cacheLocked()
 	if err != nil {
 		return err
@@ -182,6 +183,7 @@ func (s *Service) CommitRecords(records []journal.Record, cp journal.Checkpoint)
 	}
 	if err != nil {
 		_ = s.restoreCacheLocked(before)
+		s.landingPad = beforePad
 		return err
 	}
 	if s.opts.ProviderEvent != nil {
