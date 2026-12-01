@@ -61,7 +61,7 @@ func setOf(names ...string) map[string]bool {
 }
 
 var lanPrivateRPC = setOf(
-	"runG4FGameAction", "confirmGoOrganicSale", "saveEngineeringWishlist",
+	"runG4FGameAction", "systemMediaTransport", "confirmGoOrganicSale", "saveEngineeringWishlist",
 	"exportGoOperations", "exportGoItinerary", "exportGoBGSTally", "exportG4FLocalActivity",
 	"getGoBGSTally", "getGoSaleLinks", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "setGoRouteLifecycle",
 )

@@ -155,6 +155,7 @@ func main() {
 	g4e := os.Getenv("ERIDION_VISUAL_G4E") == "1" && (filepath.Base(*fixture) == "g2g" || filepath.Base(*fixture) == "g2h")
 	g4fSpansh := os.Getenv("ERIDION_VISUAL_G4F") == "1" && filepath.Base(*fixture) == "g2l"
 	g4fExploration := os.Getenv("ERIDION_VISUAL_G4F_EXPLORATION") == "1" && *stage == "G2E" && filepath.Base(*fixture) == "g2e"
+	g4gLAN := os.Getenv("ERIDION_VISUAL_G4G_LAN") == "1" && *stage == "G2E" && g4fSpansh
 	var communityClock func() time.Time
 	if g4fExploration {
 		stub := &g4fAstronomyTransport{start: time.Now()}
@@ -171,7 +172,7 @@ func main() {
 	if g4fSpansh {
 		providerOptions.Client = &http.Client{Transport: &g4fSpanshTransport{}}
 	}
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, LANRemote: g4fExploration, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, LANRemote: g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
 	}
@@ -187,7 +188,7 @@ func main() {
 			if g4fExploration && writeG4FExploration(journalDir, kind) {
 				continue
 			}
-			if legacyTrial && os.Getenv("ERIDION_VISUAL_G4F_LANDING") == "1" && filepath.Base(*fixture) == "g2e" && writeLandingFixture(journalDir, kind) {
+			if (g4gLAN || legacyTrial && os.Getenv("ERIDION_VISUAL_G4F_LANDING") == "1" && filepath.Base(*fixture) == "g2e") && writeLandingFixture(journalDir, kind) {
 				continue
 			}
 			if g4e && strings.HasPrefix(kind, "g4e-") && writeG4EJournal(journalDir, kind) {

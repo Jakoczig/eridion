@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
@@ -46,16 +47,21 @@ type AstronomyRecord struct {
 	Address, Name, Provider, FetchedAt string
 	UpdatedAt                          string                  `json:"updatedAt,omitempty"`
 	Coordinates                        *[3]float64             `json:"coordinates,omitempty"`
+	CoordinateSource                   string                  `json:"coordinateSource,omitempty"`
 	BodyCountSource                    string                  `json:"bodyCountSource,omitempty"`
+	BodyCountFetchedAt                 string                  `json:"bodyCountFetchedAt,omitempty"`
 	BodyCount                          *int                    `json:"bodyCount,omitempty"`
 	Truncated                          bool                    `json:"truncated,omitempty"`
 	Bodies                             []explorestate.BodyView `json:"-"`
 }
 
 type AstronomyUsage struct {
-	MaxBytes  int64 `json:"maxBytes"`
-	UsedBytes int64 `json:"usedBytes"`
-	Systems   int   `json:"systems"`
+	MaxBytes          int64 `json:"maxBytes"`
+	UsedBytes         int64 `json:"usedBytes"`
+	Systems           int   `json:"systems"`
+	DatabaseBytes     int64 `json:"databaseBytes"`
+	WALBytes          int64 `json:"walBytes"`
+	ReusablePageBytes int64 `json:"reusablePageBytes"`
 }
 
 func (s *Store) Astronomy(ctx context.Context, address, name string) (AstronomyRecord, error) {
@@ -102,10 +108,51 @@ type AstronomyCoverage struct {
 	Source, FetchedAt string
 }
 
+// AstronomyCoverages takes one read snapshot for the exact systems displayed
+// in the route. No individual body rows or private journal data are read.
+func (s *Store) AstronomyCoverages(ctx context.Context, systems map[string]string) (map[string]AstronomyCoverage, error) {
+	requested, err := json.Marshal(systems)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.reader.QueryContext(ctx, `SELECT a.address,json_extract(a.metadata,'$.bodyCount'),
+		coalesce(json_extract(a.metadata,'$.bodyCountSource'),a.provider),
+		coalesce(json_extract(a.metadata,'$.bodyCountFetchedAt'),a.fetched_at)
+		FROM json_each(?) AS requested JOIN astronomy_system a
+		ON a.address=requested.key AND a.name=requested.value COLLATE NOCASE
+		WHERE json_extract(a.metadata,'$.bodyCount') IS NOT NULL`, string(requested))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	coverage := make(map[string]AstronomyCoverage)
+	for rows.Next() {
+		var address string
+		var count int
+		var item AstronomyCoverage
+		if err := rows.Scan(&address, &count, &item.Source, &item.FetchedAt); err != nil {
+			return nil, err
+		}
+		item.Count = &count
+		coverage[address] = item
+	}
+	return coverage, rows.Err()
+}
+
+// AstronomyAvailability reads compact route status without decoding body payloads.
+func (s *Store) AstronomyAvailability(ctx context.Context, address, name string) (fetched string, complete bool, err error) {
+	err = s.reader.QueryRowContext(ctx, `SELECT fetched_at, coalesce(
+		json_extract(metadata,'$.truncated') IS NOT 1 AND
+		json_extract(metadata,'$.bodyCount') <= coalesce(json_extract(metadata,'$.returnedBodies'),
+			(SELECT count(*) FROM astronomy_body WHERE astronomy_body.address=astronomy_system.address)), 0)
+		FROM astronomy_system WHERE address=? AND name=? COLLATE NOCASE`, address, name).Scan(&fetched, &complete)
+	return
+}
+
 func (s *Store) AstronomyCoverage(ctx context.Context, address, name string) (AstronomyCoverage, error) {
 	out := AstronomyCoverage{}
 	var count sql.NullInt32
-	err := s.reader.QueryRowContext(ctx, `SELECT json_extract(metadata,'$.bodyCount'),coalesce(json_extract(metadata,'$.bodyCountSource'),provider),fetched_at
+	err := s.reader.QueryRowContext(ctx, `SELECT json_extract(metadata,'$.bodyCount'),coalesce(json_extract(metadata,'$.bodyCountSource'),provider),coalesce(json_extract(metadata,'$.bodyCountFetchedAt'),fetched_at)
 		FROM astronomy_system WHERE address=? AND name=? COLLATE NOCASE`, address, name).Scan(&count, &out.Source, &out.FetchedAt)
 	if count.Valid {
 		n := int(count.Int32)
@@ -119,7 +166,10 @@ func (s *Store) SaveAstronomy(ctx context.Context, r AstronomyRecord, protected 
 		return errors.New("invalid astronomical record")
 	}
 	at := utc()
-	metadata, err := json.Marshal(r)
+	metadata, err := json.Marshal(struct {
+		AstronomyRecord
+		ReturnedBodies int `json:"returnedBodies"`
+	}{r, len(r.Bodies)})
 	if err != nil {
 		return err
 	}
@@ -201,7 +251,18 @@ func (s *Store) TouchAstronomy(ctx context.Context, address string) {
 
 func (s *Store) AstronomyUsage(ctx context.Context) (AstronomyUsage, error) {
 	out := AstronomyUsage{}
-	err := s.reader.QueryRowContext(ctx, `SELECT max_bytes,used_bytes,(SELECT count(*) FROM astronomy_system) FROM astronomy_policy`).Scan(&out.MaxBytes, &out.UsedBytes, &out.Systems)
+	err := s.reader.QueryRowContext(ctx, `SELECT max_bytes,used_bytes,(SELECT count(*) FROM astronomy_system),
+		(SELECT freelist_count FROM pragma_freelist_count)*(SELECT page_size FROM pragma_page_size)
+		FROM astronomy_policy`).Scan(&out.MaxBytes, &out.UsedBytes, &out.Systems, &out.ReusablePageBytes)
+	if err != nil {
+		return out, err
+	}
+	if info, statErr := os.Stat(s.path); statErr == nil {
+		out.DatabaseBytes = info.Size()
+	}
+	if info, statErr := os.Stat(s.path + "-wal"); statErr == nil {
+		out.WALBytes = info.Size()
+	}
 	return out, err
 }
 

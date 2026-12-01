@@ -19,10 +19,22 @@ function routePage (source) {
 
   const route = explorationRoute?.route`)
   source = replace(source, '  const route = explorationRoute?.route ?? []', '  const route = explorationRoute?.route ?? []\n  const enrichment = explorationRoute?.g4fCommunityProgress')
+  source = replace(source, "{entry.valuableBiologicals > 0", "{Number.isInteger(entry.valuableBiologicals)")
+  source = replace(source, "<span className={isPast ? 'text-muted' : 'text-success'}>{entry.valuableBiologicals}</span>", "<span title={entry.bioSignalEvidence} className={isPast ? 'text-muted' : 'text-success'}>{entry.valuableBiologicals}</span>")
 
   source = replace(source, 'Refuel before leaving <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> or this route will strand the ship.', 'The next jump from <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> exceeds the estimated range.')
   source = replace(source, '                              Refuel here', '                              Estimated range exceeded')
-  source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {explorationRoute.communityEnabled && !isPast &&
+  source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {['partial', 'not_recorded', 'unavailable', 'policy_limited', 'rate_limited', 'stale', 'stale_partial'].includes(entry.g4gCommunityStatus) &&
+                            <small className='text-muted'>{({
+                              partial: 'Partial community record',
+                              not_recorded: 'Unrecorded by provider',
+                              unavailable: 'Provider unavailable',
+                              policy_limited: 'Automatic lookup unavailable',
+                              rate_limited: 'Provider rate limited',
+                              stale: 'Older cached record',
+                              stale_partial: 'Older partial cached record'
+                            })[entry.g4gCommunityStatus]}</small>}
+                          {explorationRoute.communityEnabled &&
                             <button type='button' className='button' onClick={async () => {
                               const data = await fetchRoute({ selectedAddress: entry.address })
                               if (data) setExplorationRoute(data)
@@ -42,10 +54,10 @@ function routePage (source) {
                 Community systems {enrichment.available + enrichment.partial} / {enrichment.total}
                 {enrichment.partial > 0 && ' · ' + enrichment.partial + ' partial'}
                 {enrichment.queued > 0 && ' · ' + enrichment.queued + ' queued'}
-                {enrichment.notRecorded > 0 && ' · ' + enrichment.notRecorded + ' not recorded by EDSM'}
+                {enrichment.notRecorded > 0 && ' · ' + enrichment.notRecorded + ' unrecorded'}
                 {enrichment.unavailable > 0 && ' · ' + enrichment.unavailable + ' temporarily unavailable'}
                 {enrichment.rateLimited > 0 && ' · ' + enrichment.rateLimited + ' rate limited'}
-                {!enrichment.bulk && ' · Current and selected systems refreshed'}
+                {enrichment.policyLimited > 0 && ' · ' + enrichment.policyLimited + ' unavailable for automatic lookup'}
               </p>}
               <table className='exploration-route__table`)
   const distanceCell = '                                {entry.distance != null ? `$' + "{entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 })} Ly` : '—'}"

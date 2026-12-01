@@ -233,7 +233,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	if legacyTrial && s.routeEnrichment != nil {
 		go func() {
 			for {
-				_, changed := s.routeEnrichment.view()
+				changed := s.routeEnrichment.changed()
 				select {
 				case <-readCtx.Done():
 					return
@@ -790,6 +790,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				navigation, navContext, survey, species := s.game.ExplorationRouteSnapshot()
 				route := legacyExplorationRoute(navigation, navContext, survey)
+				surveyView := legacyExploration(survey)
 				addLegacyRouteBioValue(route, species)
 				if db, _ := s.game.History(); db != nil && len(navigation.Hops) != 0 {
 					addresses := make([]string, 0, len(navigation.Hops))
@@ -806,14 +807,20 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				if s.community != nil {
 					revision, enabled := s.community.Revision()
 					communityBase.Store(revision + 1)
-					addLegacyRouteBodyCounts(route, s.community.CachedBodyReport)
+					addLegacyRouteBodyCounts(route, func(systems map[string]string) map[string]community.RouteBodyReport {
+						return s.community.RouteBodyReports(readCtx, systems)
+					})
 					route["communityEnabled"] = enabled
 					if progress := s.routeEnrichment; progress != nil {
 						if enabled && !query.CacheOnly && query.Selected != "" {
 							progress.selectStop(query.Selected)
 						}
-						state, _ := progress.view()
-						state.Enabled = enabled
+						state, statuses, _ := progress.snapshot(enabled)
+						for _, row := range route["route"].([]map[string]any) {
+							if status := statuses[row["address"].(string)]; status != "" {
+								row["g4gCommunityStatus"] = status
+							}
+						}
 						route["g4fCommunityProgress"] = state
 					} else if enabled && !query.CacheOnly {
 						ctx := newLookup()
@@ -847,7 +854,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						}
 					}
 				}
-				route["g4bSurvey"] = legacyExploration(survey)
+				if current := navContext.Current; navContext.Fresh && current != nil && current.Name == survey.SystemName {
+					if s.community != nil {
+						addCommunitySurveySignals(surveyView, s.community.View(current.Name, current.Address), current.Name, current.Address)
+					}
+					addLegacyRouteSurveySignals(route, surveyView, current.Address)
+				}
+				route["g4bSurvey"] = surveyView
 				if fuel := legacyFuelEvidence(s.game.Workspace().Parity); fuel != nil && navContext.Fresh {
 					if navigation.Boost.Kind != "" {
 						fuel["boost"] = navigation.Boost
@@ -856,11 +869,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				response["message"] = route
 			case "getExplorationSystem":
+				name, address := s.game.SystemIdentity()
 				survey := s.game.Exploration()
 				view := legacyExploration(survey)
 				if s.community != nil {
-					name, address := s.game.SystemIdentity()
-					addCommunitySurveySignals(view, s.community.View(name, address), name, address)
+					if latestName, latestAddress := s.game.SystemIdentity(); latestName == name && latestAddress == address && address != "" {
+						addCommunitySurveySignals(view, s.community.View(name, address), name, address)
+					}
 				}
 				legacySurveyBiology(view, survey, s.game.LegacyBioSurvey(readCtx, survey))
 				response["message"] = view
@@ -1033,7 +1048,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["message"] = value
 			}
 		case "getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle":
-			if v, err := s.spanshRPC(request.Name, request.Message); err != nil {
+			if v, err := s.spanshRPC(request.Name, request.Message, !principal.lan); err != nil {
 				response["error"] = err.Error()
 			} else {
 				response["message"] = v
@@ -1052,7 +1067,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["message"] = v
 			}
 		case "getGoBuiltinModules", "setGoBuiltinModule", "importGoItinerary", "deleteGoItinerary", "getGoItinerary", "editGoItinerary", "copyGoItineraryNext", "exportGoItinerary", "getGoBGSTally", "exportGoBGSTally":
-			if principal.lan && request.Name == "getGoItinerary" {
+			if principal.lan && s.game != nil && request.Name == "getGoItinerary" {
 				var req struct {
 					ID string `json:"id"`
 				}

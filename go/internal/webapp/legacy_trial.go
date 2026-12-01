@@ -156,13 +156,17 @@ func addCommunitySurveySignals(view map[string]any, external community.View, nam
 		id, _ := row["bodyId"].(string)
 		signals, _ := row["bioSignals"].(*int)
 		b, ok := bodies[id]
-		if !ok || row["name"] != b.Name || signals != nil || b.BioSignals == nil {
+		if !ok || !strings.EqualFold(row["name"].(string), b.Name) || signals != nil || b.BioSignals == nil {
 			continue
 		}
 		row["bioSignals"] = b.BioSignals
 		source := external.Source
-		if b.Details != nil && b.Details.SignalProvider != "" {
-			source = b.Details.SignalProvider
+		if b.Details != nil {
+			if evidence := b.Details.FieldEvidence["bioSignals"]; evidence.Provider != "" {
+				source = evidence.Provider
+			} else if b.Details.SignalProvider != "" {
+				source = b.Details.SignalProvider
+			}
 		}
 		row["bioSignalSource"] = strings.ToUpper(source)
 		if external.Status == "stale" {
@@ -445,15 +449,6 @@ func legacyExplorationRoute(n navstate.NavigationView, v navcontext.View, survey
 			row["bodyCount"] = survey.ReportedBodyCount
 			row["bodyCountSource"] = "journal"
 			row["scanProgress"] = survey.FSSProgress
-			signals := 0
-			for _, body := range survey.Bodies {
-				if body.BioSignals != nil {
-					signals += *body.BioSignals
-				}
-			}
-			if signals > 0 {
-				row["valuableBiologicals"] = signals
-			}
 			if len(survey.Bodies) > 0 {
 				row["bodyStatus"] = "partial"
 				row["bodyStatusText"] = "Survey data available"
@@ -461,6 +456,33 @@ func legacyExplorationRoute(n navstate.NavigationView, v navcontext.View, survey
 		}
 	}
 	return result
+}
+
+// Route uses the same current-system signal fields as the System page. The
+// total covers only identified bodies with reported signals.
+func addLegacyRouteSurveySignals(route, survey map[string]any, address string) {
+	total, observed := 0, false
+	communityEvidence := false
+	for _, row := range survey["bodies"].([]map[string]any) {
+		if signals, _ := row["bioSignals"].(*int); signals != nil {
+			observed = true
+			total += *signals
+			communityEvidence = communityEvidence || row["bioSignalSource"] != nil
+		}
+	}
+	if !observed {
+		return
+	}
+	evidence := "Journal signals on observed bodies"
+	if communityEvidence {
+		evidence = "Journal or community signals on identified bodies"
+	}
+	for _, row := range route["route"].([]map[string]any) {
+		if address != "" && row["address"] == address && row["system"] == survey["name"] {
+			row["valuableBiologicals"] = total
+			row["bioSignalEvidence"] = evidence
+		}
+	}
 }
 
 // The original route compares estimated base value with the estimated base
@@ -489,14 +511,20 @@ func addLegacyRouteBioValue(route map[string]any, observations map[string][]expl
 	}
 }
 
-func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) (history.AstronomyCoverage, bool)) {
+func addLegacyRouteBodyCounts(route map[string]any, reports func(map[string]string) map[string]community.RouteBodyReport) {
+	systems := make(map[string]string)
+	for _, row := range route["route"].([]map[string]any) {
+		if row["bodyCount"] == nil {
+			systems[row["address"].(string)] = row["system"].(string)
+		}
+	}
+	coverageByAddress := reports(systems)
 	for _, row := range route["route"].([]map[string]any) {
 		if row["bodyCount"] != nil {
 			continue
 		}
-		name, _ := row["system"].(string)
 		address, _ := row["address"].(string)
-		if coverage, stale := lookup(name, address); coverage.Count != nil {
+		if coverage := coverageByAddress[address]; coverage.Count != nil {
 			source := "EDSM"
 			if coverage.Source == "spansh" {
 				source = "Spansh"
@@ -505,7 +533,7 @@ func addLegacyRouteBodyCounts(route map[string]any, lookup func(string, string) 
 			row["bodyCountSource"] = source + " community record"
 			row["bodyStatus"] = "partial"
 			label := fmt.Sprintf("%d bodies reported by %s", *coverage.Count, source)
-			if stale {
+			if coverage.Stale {
 				label += " (stale cache)"
 			}
 			row["bodyStatusText"] = label

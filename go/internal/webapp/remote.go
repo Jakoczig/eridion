@@ -187,7 +187,11 @@ func (m *remoteManager) stopLocked() {
 func (m *remoteManager) failLocked() {
 	m.fault = true
 	m.state.Enabled = false
-	m.notice = "Private storage failed. Restart and explicitly enable/pair again."
+	if m.lan {
+		m.notice = "Private storage failed. Restart and enable remote displays again."
+	} else {
+		m.notice = "Private storage failed. Restart and explicitly enable/pair again."
+	}
 	m.stopLocked()
 }
 func (m *remoteManager) close() error {
@@ -255,7 +259,11 @@ func (s *Server) ownerRemote(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed || (m.fault && request.Action != "status") {
-		http.Error(w, "Remote settings unavailable; restart and pair again", 503)
+		message := "Remote settings unavailable; restart and pair again"
+		if m.lan {
+			message = "Remote settings unavailable; restart and enable remote displays again"
+		}
+		http.Error(w, message, http.StatusServiceUnavailable)
 		return
 	}
 	if m.lan && request.Action != "status" && request.Action != "enable" && request.Action != "disable" {
@@ -270,13 +278,17 @@ func (s *Server) ownerRemote(w http.ResponseWriter, r *http.Request) {
 	case "disable":
 		m.state.Enabled = false
 		m.state.Active = false
-		if !m.lan {
+		if m.lan {
+			// Close LAN access before persisting the disabled setting. The
+			// active-run latch also prevents restart if the write fails.
+			m.stopLocked()
+		} else {
 			m.state.Devices = nil
+			m.pairing = nil
 		}
-		m.pairing = nil
 		if err = m.saveLocked(); err != nil {
 			m.failLocked()
-		} else {
+		} else if !m.lan {
 			m.stopLocked()
 		}
 	case "pair":

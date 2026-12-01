@@ -15,6 +15,14 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 )
 
+type lanRemoteSettings struct {
+	Version int    `json:"version"`
+	Enabled bool   `json:"enabled"`
+	Active  bool   `json:"active"`
+	Address string `json:"address"`
+	Port    int    `json:"port"`
+}
+
 // LAN uses its own settings record and leaves previous trust material intact.
 func (m *remoteManager) loadLAN() error {
 	raw, err := privatefs.Read(m.dir, "lan-remote.json")
@@ -25,18 +33,33 @@ func (m *remoteManager) loadLAN() error {
 	if err != nil {
 		return err
 	}
-	if json.Unmarshal(raw, &m.state) != nil || len(m.state.Devices) != 0 ||
-		(m.state.Version != 1 && m.state.Version != 2) ||
-		(m.state.Account != "" && len(m.state.Account) != 64) ||
-		(m.state.Enabled && (m.state.Port < 1024 || m.state.Port > 65535 || !validAddress(m.state.Address))) {
+	// Older LAN settings included an account hash and an empty device list.
+	var saved struct {
+		lanRemoteSettings
+		Account string            `json:"account"`
+		Devices []json.RawMessage `json:"devices"`
+	}
+	if json.Unmarshal(raw, &saved) != nil || len(saved.Devices) != 0 ||
+		(saved.Version != 1 && saved.Version != 2) ||
+		(saved.Account != "" && len(saved.Account) != 64) ||
+		(saved.Enabled && (saved.Port < 1024 || saved.Port > 65535 || !validAddress(saved.Address))) {
 		return errors.New("invalid LAN settings")
 	}
+	m.state = remoteState{Enabled: saved.Enabled, Active: saved.Active, Address: saved.Address, Port: saved.Port}
 	if m.state.Active {
 		m.state.Active, m.state.Enabled = false, false
 		m.notice = "The previous LAN session ended unexpectedly. Enable the remote display server to resume."
 		return m.saveLocked()
 	}
 	return nil
+}
+
+func (m *remoteManager) saveLANLocked() error {
+	raw, err := json.Marshal(lanRemoteSettings{Version: 1, Enabled: m.state.Enabled, Active: m.state.Active, Address: m.state.Address, Port: m.state.Port})
+	if err != nil {
+		return err
+	}
+	return privatefs.Write(m.dir, "lan-remote.json", raw)
 }
 
 func privateLAN(address string) (*net.IPNet, error) {
@@ -118,6 +141,7 @@ func (m *remoteManager) serveLAN(epoch uint64, subnet *net.IPNet, w http.Respons
 	w.Header().Set("Cache-Control", "no-store")
 	peer := allowedLANClient(r.RemoteAddr, subnet)
 	if peer == "" || !m.validLAN(epoch) || r.Host != strings.TrimPrefix(origin, "http://") || !noForwarded(r) ||
+		(len(r.Header.Values("Origin")) > 0 && !matchingOrigin(r, origin)) ||
 		(r.Header.Get("Sec-Fetch-Site") != "" && r.Header.Get("Sec-Fetch-Site") != "same-origin" && r.Header.Get("Sec-Fetch-Site") != "none") {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return

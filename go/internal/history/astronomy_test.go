@@ -3,10 +3,12 @@ package history
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
+	"github.com/Jakoczig/eridion/go/internal/journal"
 )
 
 func TestAstronomyRetainsRouteAcrossRestartAndEvictsBySize(t *testing.T) {
@@ -14,6 +16,21 @@ func TestAstronomyRetainsRouteAcrossRestartAndEvictsBySize(t *testing.T) {
 	dir := t.TempDir()
 	store, err := Open(dir)
 	if err != nil {
+		t.Fatal(err)
+	}
+	source := journal.Source{ID: "astronomy-fixture", Path: filepath.Join(dir, "Journal.fixture.log"), Identity: "synthetic", Size: 100}
+	checkpoint, err := store.Resume(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint.Offset, checkpoint.Sequence = 100, 1
+	checkpoint.Head, checkpoint.Anchor = []byte("head"), []byte("anchor")
+	event, err := journal.ParseLine([]byte(`{"timestamp":"2026-01-01T00:00:00Z","event":"LoadGame","FID":"SYNTHETIC-CACHE","Commander":"Fixture"}`),
+		journal.SourcePosition{FileID: source.ID, Sequence: 1, Offset: 0, Length: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Commit(ctx, checkpoint, []journal.Record{{Event: event, Phase: journal.Replay}}, []byte("private checkpoint")); err != nil {
 		t.Fatal(err)
 	}
 	count := 1
@@ -34,12 +51,19 @@ func TestAstronomyRetainsRouteAcrossRestartAndEvictsBySize(t *testing.T) {
 	}
 	defer store.Close()
 	usage, err := store.AstronomyUsage(ctx)
-	if err != nil || usage.Systems != 121 || usage.MaxBytes != DefaultAstronomyBytes || usage.UsedBytes == 0 {
+	if err != nil || usage.Systems != 121 || usage.MaxBytes != DefaultAstronomyBytes || usage.UsedBytes == 0 || usage.DatabaseBytes == 0 {
 		t.Fatalf("%+v %v", usage, err)
 	}
 	first, err := store.Astronomy(ctx, "", "fixture 000")
 	if err != nil || first.Address != "9007199254740993" || len(first.Bodies) != 1 || first.Bodies[0].BodyID != "0" {
 		t.Fatalf("%+v %v", first, err)
+	}
+	exact, err := store.AstronomyCoverages(ctx, map[string]string{
+		first.Address:      "fixture 000",
+		"9007199254740994": "wrong name",
+	})
+	if count := exact[first.Address].Count; err != nil || len(exact) != 1 || count == nil || *count != 1 {
+		t.Fatalf("unexpected exact batch: %+v %v", exact, err)
 	}
 	limit := usage.UsedBytes / 2
 	if err := store.ChangeAstronomy(ctx, limit, false, []string{first.Address}); err != nil {
@@ -58,5 +82,9 @@ func TestAstronomyRetainsRouteAcrossRestartAndEvictsBySize(t *testing.T) {
 	cleared, err := store.AstronomyUsage(ctx)
 	if err != nil || cleared.UsedBytes != 0 || cleared.Systems != 0 || cleared.MaxBytes != limit {
 		t.Fatalf("%+v %v", cleared, err)
+	}
+	cache, err := store.Cache()
+	if err != nil || store.Stats().Events != 1 || string(cache) != "private checkpoint" {
+		t.Fatalf("cache eviction or clear changed private data: %q, %v", cache, err)
 	}
 }

@@ -476,7 +476,7 @@ jobs:
 
       - name: Generate canonical preview identity
         id: canonical_identity
-        run: node scripts/build/go-build-identity.cjs --milestone g4f
+        run: node scripts/build/go-build-identity.cjs --milestone g4g
       - name: Build canonical original frontend and desktop
         run: |
           npm run build:go-assets
@@ -493,11 +493,13 @@ jobs:
         run: node scripts/testing/g4f-landing-visual.cjs
       - name: Exercise whole-route fixtures, pre-landing biology and LAN displays
         run: node scripts/testing/g4f-exploration-visual.cjs
-      - name: Upload G4F browser failure evidence
+      - name: Exercise G4G LAN gameplay and authority
+        run: node scripts/testing/g4g-lan-visual.cjs
+      - name: Upload canonical browser failure evidence
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: eridion-g4f-browser-failure-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
+          name: eridion-g4g-browser-failure-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
           path: |
             temp/g4f-visual/*.png
             temp/g4f-visual/*.json
@@ -505,6 +507,8 @@ jobs:
             temp/g4f-landing-visual/*.json
             temp/g4f-exploration-visual/*.png
             temp/g4f-exploration-visual/*.json
+            temp/g4g-lan-visual/*.png
+            temp/g4g-lan-visual/*.json
           if-no-files-found: ignore
       - name: Allow the Linux compatibility executable to create WebKit sandbox namespaces
         if: runner.os == 'Linux'
@@ -529,11 +533,11 @@ jobs:
           fi
       - name: Hash canonical preview
         run: |
-          mkdir -p build/g4f-preview
-          cp go/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} build/g4f-preview/
-          cp docs/handoffs/g4f-native-integrations.md build/g4f-preview/README.md
-          cp docs/testing/g4f-physical-gameplay.md docs/integrations/g4f-exploration-sources.md build/g4f-preview/
-          cd build/g4f-preview
+          mkdir -p build/g4g-preview
+          cp go/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} build/g4g-preview/
+          cp docs/handoffs/g4g-final-acceptance.md build/g4g-preview/README.md
+          cp docs/testing/g4g-physical-gameplay.md docs/integrations/g4g-provider-policy.md docs/integrations/lan-remote-displays.md build/g4g-preview/
+          cd build/g4g-preview
           ./eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} --build-info > BUILD-IDENTITY.json
           sha256sum eridion-canonical* BUILD-IDENTITY.json > SHA256SUMS
           sha256sum -c SHA256SUMS
@@ -542,7 +546,7 @@ jobs:
         with:
           name: eridion-canonical-unsigned-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
           path: |
-            build/g4f-preview/
+            build/g4g-preview/
             temp/g4a-visual/*.png
             temp/g4a-visual/*.json
             temp/g4d-visual/*.png
@@ -555,4 +559,6 @@ jobs:
             temp/g4f-landing-visual/*.json
             temp/g4f-exploration-visual/*.png
             temp/g4f-exploration-visual/*.json
+            temp/g4g-lan-visual/*.png
+            temp/g4g-lan-visual/*.json
           if-no-files-found: error

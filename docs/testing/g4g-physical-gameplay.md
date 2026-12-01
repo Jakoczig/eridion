@@ -1,0 +1,14 @@
+# G4G physical gameplay checklist
+
+Record the build revision, platform, date and result for each case. Use the matching unsigned preview and check its archive hash. Use a disposable or backed-up ERIDION profile. Enable provider reads explicitly for tests that need them and keep uploads disabled. Fixture and CI results belong in the acceptance ledger.
+
+- [ ] **Native startup.** Launch on Windows and Linux. Record cold and warm launcher-to-display times and inspect idle CPU and private working set on each platform.
+- [ ] **Route and restart.** Plot a long route. Verify with consent that the current and selected stops use the correct exact identities and that policy-blocked stops have an explicit outcome. Select a past stop. Restart offline and confirm earlier downloaded astronomy is still present with source and freshness. A route-wide connected run requires provider approval.
+- [ ] **Exploration.** Scan a landable atmospheric body from orbit. Check immediate System changes, candidate uncertainty, actual signals and estimates. Compare the same body in System and Biologicals, and check the matching current-system signals in Route. Repeat on a region boundary and near a supported nebula reference if practical.
+- [ ] **Sampling.** Land and take three samples with movement between them. Check witnessed coordinates, heading, radius, exclusion distances and progress. Repeat after changing bodies, disembarking, leaving and returning, and restarting mid-cycle. Verify analysis and sale receipts stay distinct from predictions.
+- [ ] **LAN.** Enable a selected private interface on both host platforms and connect a second device directly. Compare navigation, orbital exploration, BioScan, docking and supported planning on both displays. Switch commander, reconnect, then disable the server and verify the open display disconnects. Check that launcher and sensitive controls stay local.
+- [ ] **Native controls.** Use a reviewed Windows binding with explicit opt-in. Test correct foreground, focus loss and cancellation, and verify the game state independently. Check the Linux binding inspection and manual fallback.
+- [ ] **Cache and migration.** Confirm the displayed logical size and SQLite file and WAL figures. Lower the cache limit and verify old entries can be evicted while active-route records are protected where capacity permits. Check that cache clearing leaves private history and plans accessible. Verify legacy data and rollback from the backup.
+- [ ] **Existing gameplay.** Run the prior [G4F physical cases](g4f-physical-gameplay.md), including witnessed docking geometry, planning import versus in-game NavRoute, and activity attribution.
+
+Release acceptance remains open while critical exploration or LAN defects are present, or physical acceptance remains unrecorded.

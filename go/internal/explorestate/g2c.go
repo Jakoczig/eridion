@@ -22,31 +22,37 @@ type RingView struct {
 	InnerKM *float64 `json:"innerKM"`
 	OuterKM *float64 `json:"outerKM"`
 }
+type FieldEvidence struct {
+	Provider   string `json:"provider"`
+	ObservedAt string `json:"observedAt,omitempty"`
+}
+
 type BodyDetails struct {
-	Provider              string         `json:"provider,omitempty"`
-	SignalProvider        string         `json:"signalProvider,omitempty"`
-	ProviderBodyID        string         `json:"providerBodyId,omitempty"`
-	ProviderUpdatedAt     string         `json:"providerUpdatedAt,omitempty"`
-	ProviderSignalsAt     string         `json:"providerSignalsAt,omitempty"`
-	Materials             []FractionView `json:"materials,omitempty"`
-	IsStar                bool           `json:"isStar"`
-	RadiusKM              *float64       `json:"radiusKM"`
-	TemperatureK          *float64       `json:"temperatureK"`
-	PressureATM           *float64       `json:"pressureATM"`
-	MassEarths            *float64       `json:"massEarths"`
-	MassSolar             *float64       `json:"massSolar"`
-	AgeMY                 *float64       `json:"ageMY"`
-	OrbitalDays           *float64       `json:"orbitalDays"`
-	RotationHours         *float64       `json:"rotationHours"`
-	SemiMajorAU           *float64       `json:"semiMajorAU"`
-	Eccentricity          *float64       `json:"eccentricity"`
-	AxialTiltDegrees      *float64       `json:"axialTiltDegrees"`
-	TidalLock             *bool          `json:"tidalLock"`
-	Luminosity            string         `json:"luminosity"`
-	Parents               []ParentView   `json:"parents"`
-	Rings                 []RingView     `json:"rings"`
-	Composition           []FractionView `json:"composition"`
-	AtmosphereComposition []FractionView `json:"atmosphereComposition"`
+	Provider              string                   `json:"provider,omitempty"`
+	SignalProvider        string                   `json:"signalProvider,omitempty"`
+	ProviderBodyID        string                   `json:"providerBodyId,omitempty"`
+	ProviderUpdatedAt     string                   `json:"providerUpdatedAt,omitempty"`
+	ProviderSignalsAt     string                   `json:"providerSignalsAt,omitempty"`
+	FieldEvidence         map[string]FieldEvidence `json:"fieldEvidence,omitempty"`
+	Materials             []FractionView           `json:"materials,omitempty"`
+	IsStar                bool                     `json:"isStar"`
+	RadiusKM              *float64                 `json:"radiusKM"`
+	TemperatureK          *float64                 `json:"temperatureK"`
+	PressureATM           *float64                 `json:"pressureATM"`
+	MassEarths            *float64                 `json:"massEarths"`
+	MassSolar             *float64                 `json:"massSolar"`
+	AgeMY                 *float64                 `json:"ageMY"`
+	OrbitalDays           *float64                 `json:"orbitalDays"`
+	RotationHours         *float64                 `json:"rotationHours"`
+	SemiMajorAU           *float64                 `json:"semiMajorAU"`
+	Eccentricity          *float64                 `json:"eccentricity"`
+	AxialTiltDegrees      *float64                 `json:"axialTiltDegrees"`
+	TidalLock             *bool                    `json:"tidalLock"`
+	Luminosity            string                   `json:"luminosity"`
+	Parents               []ParentView             `json:"parents"`
+	Rings                 []RingView               `json:"rings"`
+	Composition           []FractionView           `json:"composition"`
+	AtmosphereComposition []FractionView           `json:"atmosphereComposition"`
 }
 type OrganismView struct {
 	// Genus, Species and Variant are localized labels; the *ID fields are
