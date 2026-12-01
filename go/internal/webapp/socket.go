@@ -250,6 +250,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	// getGoNavigationContext reply; the push loop never resends it.
 	var contextMu sync.Mutex
 	var contextSent any
+	contextFlightOnly := false
 	if s.game != nil && s.g2e {
 		go func() {
 			ticker := time.NewTicker(time.Second)
@@ -323,8 +324,8 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				d := s.connDemand(conn)
 				requested := contextRequested.Load()
 				if (!d.declared && requested) || (d.declared && d.allows(topicContext) && requested) {
-					v, until := s.contextView(principal)
 					contextMu.Lock()
+					v, until := s.contextView(principal, contextFlightOnly)
 					fresh := !reflect.DeepEqual(contextSent, v)
 					if fresh {
 						contextSent = v
@@ -1120,11 +1121,19 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			if !s.g2e || s.game == nil {
 				response["error"] = "Navigation context unavailable"
 			} else {
-				contextRequested.Store(true)
-				v := s.freshContextView(principal)
+				var query struct {
+					FlightOnly bool `json:"flightOnly"`
+				}
+				if len(request.Message) > 0 && strictDecode(request.Message, &query) != nil {
+					response["error"] = "Invalid navigation context query"
+					break
+				}
 				contextMu.Lock()
+				contextFlightOnly = query.FlightOnly
+				v := s.freshContextView(principal, contextFlightOnly)
 				contextSent = v
 				contextMu.Unlock()
+				contextRequested.Store(true)
 				response["message"] = v
 				select {
 				case contextResync <- struct{}{}:

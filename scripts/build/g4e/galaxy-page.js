@@ -41,7 +41,7 @@ export default function NavGalaxyPage () {
     <Layout connected={connected} active={active} ready={ready}>
       <Panel className={styles.panel} navigation={navigation} layout='full-width'>
         <div className={styles.map} data-g4e-galaxy>
-          {connected && flight && (
+          {connected && flight && !flight.compact && (
             <GoGalaxy
               key={epoch}
               canonical
