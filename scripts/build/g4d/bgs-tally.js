@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import { useSocket } from 'lib/socket'
 import { Card, Notice, Pager, Table, date, show, styles, useAccountEpoch, useAction, useRead, words } from './shared'
 
 const scopes = { missions: 'Mission and combat', trade: 'Trade', powerplay: 'Powerplay', colonisation: 'Colonisation', commander: 'All recorded activity' }
@@ -67,19 +68,16 @@ function Tally ({ scope }) {
 export function BGSTally ({ scope, collapsed = false }) {
   const epoch = useAccountEpoch()
   const [open, setOpen] = useState(false)
-  const disclosure = useRef(null)
-  useEffect(() => {
-    const node = disclosure.current
-    if (!node) return
-    const sync = () => setOpen(node.open)
-    node.addEventListener('toggle', sync)
-    node.dataset.localActivityReady = 'true'
-    sync()
-    return () => {
-      node.removeEventListener('toggle', sync)
-      delete node.dataset.localActivityReady
-    }
-  }, [collapsed])
+  const { connected } = useSocket()
   if (!collapsed) return <Tally key={epoch} scope={scope} />
-  return <details ref={disclosure}><summary>Local activity tally</summary>{open && <Tally key={epoch} scope={scope} />}</details>
+  function toggle (event) {
+    event.preventDefault()
+    if (connected) setOpen(value => !value)
+  }
+  return (
+    <details open={open}>
+      <summary aria-disabled={!connected} onClick={toggle}>Local activity tally</summary>
+      {open && <Tally key={epoch} scope={scope} />}
+    </details>
+  )
 }

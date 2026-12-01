@@ -20,10 +20,10 @@ async function main () {
   const has = text => wait('document.body?.innerText.toUpperCase().includes(' + JSON.stringify(text.toUpperCase()) + ')')
   const byText = (selector, label) => 'Array.from(document.querySelectorAll(' + JSON.stringify(selector) + ')).find(n=>n.textContent.trim().startsWith(' + JSON.stringify(label) + '))'
   const button = label => byText('button', label)
-  const tally = 'details[data-local-activity-ready=true]'
-  const openTally = async () => {
-    await press(byText(tally + ' > summary', 'Local activity tally'))
-    await wait('!!document.querySelector("' + tally + '[open]")')
+  const tally = byText('details > summary[aria-disabled=false]', 'Local activity tally')
+  const toggleTally = async open => {
+    await press(tally)
+    await wait('(' + tally + ')?.parentElement.open === ' + open)
   }
   async function press (node) {
     await wait('!!(' + node + ') && !(' + node + ').disabled')
@@ -103,11 +103,15 @@ async function main () {
     await shot('private-bgs')
     await visit('/missions/overview')
     await has('Active missions')
-    await openTally()
+    await toggleTally(true)
     await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE COOPERATIVE"))')
+    await toggleTally(false)
+    await wait('!document.querySelector(\'[aria-label="Local BGS activity"]\')')
+    await toggleTally(true)
+    await has('Fixture Cooperative')
     await visit('/missions/powerplay')
     await has('Powerplay')
-    await openTally()
+    await toggleTally(true)
     await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE POWER"))')
     await shot('contextual-powerplay')
     report.contextualActivity = true
