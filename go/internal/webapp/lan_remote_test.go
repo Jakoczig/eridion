@@ -142,6 +142,23 @@ findAddress:
 			break
 		}
 	}
+	s.accountSwitched("SYNTHETIC-LAN-A")
+	s.accountSwitched("SYNTHETIC-LAN-B")
+	switched, afterSwitch := context.WithTimeout(ctx, time.Second)
+	_, _, readErr := c.Read(switched)
+	withinDeadline := switched.Err() == nil
+	afterSwitch()
+	if readErr == nil || !withinDeadline {
+		t.Fatalf("LAN socket survived a commander switch: %v", readErr)
+	}
+	c, _, err = websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Origin": {origin}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	if reply := rpcWithMessage(t, ctx, c, "hostInfo", nil); len(reply["error"]) != 0 {
+		t.Fatalf("LAN could not reconnect after commander switch: %s", reply["error"])
+	}
 	for range 3 {
 		peer, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Origin": {origin}}})
 		if err != nil {
