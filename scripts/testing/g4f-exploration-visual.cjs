@@ -74,11 +74,22 @@ async function main () {
     await screenshot(remote, 'lan-unlanded-system')
 
     send('g4f-surface-zero')
-    await delay(800)
-    send('g4f-organic-log')
     const refresh = setInterval(() => send('g4f-surface-zero'), 700)
     try {
       await visit(remote, lan, '/exploration/biologicals')
+      await waitFor(() => evaluate(remote, `new Promise(resolve => {
+        const ws = new WebSocket(location.origin.replace('http:', 'ws:') + '/?compat=g4a')
+        const timer = setTimeout(() => { ws.close(); resolve(false) }, 1000)
+        ws.onopen = () => ws.send(JSON.stringify({name:'getExplorationBiologicals', requestId:'g4f-surface-confirm', message:{}}))
+        ws.onmessage = event => {
+          const result = JSON.parse(event.data)
+          if (result.requestId !== 'g4f-surface-confirm') return
+          clearTimeout(timer)
+          ws.close()
+          resolve(result.message?.player?.lat === 0 && result.message?.player?.lon === 0 && result.message?.player?.heading === 90)
+        }
+      })`))
+      send('g4f-organic-log')
       await has(remote, 'Fixture New Bacterium')
       await has(remote, 'Lat 0.0000° Lon 0.0000° Hdg 90°')
       await has(remote, 'Move 500 m to clear zone')
@@ -103,6 +114,7 @@ async function main () {
     if (!report.passed) {
       report.failure = await evaluate(main, 'document.body?.innerText.slice(0,3500)').catch(() => null)
       report.lanFailure = await evaluate(remote, 'document.body?.innerText.slice(0,1500)').catch(() => null)
+      if (report.lanFailure) console.error(report.lanFailure)
       await screenshot(main, 'correction-failure').catch(() => {})
     }
     await fs.writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2))

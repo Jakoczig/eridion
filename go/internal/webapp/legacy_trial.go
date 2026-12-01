@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/catalog"
 	"github.com/Jakoczig/eridion/go/internal/community"
@@ -15,6 +16,20 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
+
+// The event store uses fixed-width nanoseconds for ordering. The live survey
+// uses RFC3339Nano's shortest form, so match the observed instant.
+func sameJournalInstant(stored, observed string) bool {
+	if stored == "" || observed == "" {
+		return false
+	}
+	if stored == observed {
+		return true
+	}
+	a, errA := time.Parse(time.RFC3339Nano, stored)
+	b, errB := time.Parse(time.RFC3339Nano, observed)
+	return errA == nil && errB == nil && a.Equal(b)
+}
 
 func legacyBiology(v map[string]any) map[string]any {
 	observed, _ := v["confirmed"].([]explorestate.OrganismView)
@@ -47,7 +62,7 @@ func legacyBiology(v map[string]any) map[string]any {
 				continue
 			}
 			if session == "" {
-				if sample.At != o.LastObservedAt {
+				if !sameJournalInstant(sample.At, o.LastObservedAt) {
 					break
 				}
 				session, source = sample.Session, sample.Source
@@ -79,7 +94,7 @@ func legacyBiology(v map[string]any) map[string]any {
 			"genusId":        o.GenusID, "speciesId": o.SpeciesID, "variantId": o.VariantID,
 			"reward": fieldops.BioBaseValue(o.SpeciesID)}
 		if !o.Complete && len(progress) > 0 && len(samples) > 0 && samples[0].Species == o.SpeciesID &&
-			samples[0].Variant == o.VariantID && samples[0].At == o.LastObservedAt && spacing.AllLocationsKnown && spacing.RemainingM != nil {
+			samples[0].Variant == o.VariantID && sameJournalInstant(samples[0].At, o.LastObservedAt) && spacing.AllLocationsKnown && spacing.RemainingM != nil {
 			row["g4bNearestScanDistance"] = spacing.DistanceM
 			row["g4bDistanceRemaining"] = spacing.RemainingM
 			if len(radar.Points) == len(progress) {
