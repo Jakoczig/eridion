@@ -64,6 +64,23 @@ The matching rerun uses the same pinned fixture, headless Chromium, ten one-seco
 
 The existing journal directory watcher now wakes the same validated Status reader. The shared Go projection emits only exact body identity, timestamp, position, radius, heading and exclusion range. Sample pins are used only for a continuous, committed live cycle. A malformed or expired Status removes live spacing, and a body, commander or source change discards the old cycle. The page reads historical progress and environmental inference on relevant events and during 15-second recovery checks. Ordinary movement performs no biological survey reads. The browser test verifies the same host frame on both displays, and the Linux measurements are synthetic. [Raw position timings and frame counts](../benchmarks/native-performance/g4g/bioscan-responsiveness.jsonl)
 
+## Independent audit corrections (BioScan lifecycle)
+
+The G4G independent audit (`59c0694`) found that the radar disappeared 2 s after the last Status write while the commander stood still, and that the page stayed on its loader off the surface. The correction removes the wall-clock expiry. Invalidation is now event-driven: context boundary, body change, malformed or off-surface Status, commander or source change. The shared change-driven telemetry and its journal-store access pattern are unchanged: SQLite is read only for a sample correlation or the first surface fix of a body after start.
+
+Linux, loopback plus the selected private interface, headless Chromium 141, perf-test host built from each revision, 10,000-event synthetic journal. Each run uses the main display and one LAN display. Ten Status position changes are written one second apart, followed by a 10 s hold without any Status write, then an off-surface page entry. Driver: `bioscan-probe-v2.cjs` (kept with the audit-correction evidence, see the [ledger](../handoffs/g4g-audit-corrections.md)). Three runs per build.
+
+| Metric (main / LAN) | Audit baseline `59c0694` | Corrected build |
+| --- | ---: | ---: |
+| Median visible movement latency, all 30 positions | 27 / 27 ms | 28 / 28 ms |
+| Latency range | 25–142 / 25–142 ms | 25–35 / 26–35 ms |
+| Positions shown | 30/30 / 30/30 | 30/30 / 30/30 |
+| Full survey reads during the movement window, per run | 0, 0, 1 / 0, 0, 1 | 0, 0, 0 / 0, 0, 0 |
+| Radar visible during the 10 s stationary hold (seconds, per run) | 0, 1, 0 / 0, 0, 0 | 10, 10, 10 / 10, 10, 10 |
+| Off-surface entry: loader opacity after 4 s, original empty state | 0.75, no | 0, yes |
+
+The baseline's single survey read in run 3 falls on the 15 s recovery timer. Movement does not cause it. The corrected build keeps the measured movement responsiveness. The Go regression `TestBioRadarPersistsWhileStationary` also checks that a stationary commander produces no new frame at all (unchanged revision).
+
 ## Long route and astronomy cache
 
 The offline route timing ends when the last of 105 stops is visible. The full mock astronomy timing ends when all 105 stops show community results. The original is checked for 105 complete body status badges. Its journal-backed current system is already in memory, leaving 104 mock body requests. Canonical ERIDION shows the `Community systems 105 / 105` counter and retrieves 105 mock body records. Each stop has one synthetic stellar record. Warm timing uses a page reload in the same service process. Request savings count the difference in intercepted body endpoint calls. The Go clock advances one simulated minute per mock response. The cold canonical reading includes the wait for the background worker to observe newly enabled consent. On a quiet route its normal recheck is five seconds. Production still limits uncached automatic lookups to current and selected stops while provider permissions are outstanding.
