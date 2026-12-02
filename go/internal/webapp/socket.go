@@ -1109,7 +1109,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["message"] = value
 			}
 		case "getGoOperations", "exportGoOperations", "backfillGoOperationsSource":
-			if value, err := s.operationsRPC(readCtx, request.Name, request.Message); err != nil {
+			if principal.lan && !lanOperationAllowed(request.Message) {
+				response["error"] = "This history is available on the main display"
+			} else if value, err := s.operationsRPC(readCtx, request.Name, request.Message); err != nil {
 				response["error"] = err.Error()
 			} else {
 				response["message"] = value

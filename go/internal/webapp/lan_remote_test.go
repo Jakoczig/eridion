@@ -159,6 +159,13 @@ findAddress:
 	if reply := rpcWithMessage(t, ctx, c, "hostInfo", nil); len(reply["error"]) != 0 {
 		t.Fatalf("LAN could not reconnect after commander switch: %s", reply["error"])
 	}
+	// AUD-07: LAN reads only the operation histories behind canonical pages.
+	for kind, local := range map[string]bool{"trades": true, "mining-sales": true, "markets": true, "commodities": true, "powerplay": true, "module-events": true, "goals": false, "carrier-history": false, "fleet": false} {
+		reply := rpcWithMessage(t, ctx, c, "getGoOperations", map[string]any{"kind": kind, "limit": 100})
+		if denied := strings.Contains(string(reply["error"]), "main display"); denied != local {
+			t.Fatalf("LAN %s history: denied=%v reply=%s", kind, denied, reply["error"])
+		}
+	}
 	for range 3 {
 		peer, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Origin": {origin}}})
 		if err != nil {
