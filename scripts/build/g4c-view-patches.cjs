@@ -19,7 +19,9 @@ function routePage (source) {
 
   const route = explorationRoute?.route`)
   source = replace(source, '  const route = explorationRoute?.route ?? []', '  const route = explorationRoute?.route ?? []\n  const enrichment = explorationRoute?.g4fCommunityProgress')
-  source = replace(source, '{entry.valuableBiologicals > 0', '{Number.isInteger(entry.valuableBiologicals)')
+  // The original '> 0' test stays: an explicit zero is not a biological
+  // indicator (G4G audit AUD-09). It is asserted, not rewritten.
+  source = replace(source, '{entry.valuableBiologicals > 0', '{entry.valuableBiologicals > 0')
   source = replace(source, "<span className={isPast ? 'text-muted' : 'text-success'}>{entry.valuableBiologicals}</span>", "<span title={entry.bioSignalEvidence} className={isPast ? 'text-muted' : 'text-success'}>{entry.valuableBiologicals}</span>")
 
   source = replace(source, 'Refuel before leaving <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> or this route will strand the ship.', 'The next jump from <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> exceeds the estimated range.')

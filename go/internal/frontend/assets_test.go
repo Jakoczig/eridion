@@ -42,3 +42,20 @@ func TestRealEmbeddedExport(t *testing.T) {
 		}
 	}
 }
+
+// The canonical export omits the removed Video page and the original
+// developer pages (G4G audit AUD-08). The reference export is not checked.
+func TestCanonicalExportOmitsRemovedPages(t *testing.T) {
+	assets, err := FS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if marker, err := fs.ReadFile(assets, "canonical-frontend.txt"); err != nil || len(marker) == 0 {
+		t.Skip("reference export")
+	}
+	for _, name := range []string{"test.html", "test/index.html", "test/status.html", "test/codex.html", "media/video.html", "media/video/index.html"} {
+		if _, err := fs.Stat(assets, name); err == nil {
+			t.Errorf("canonical export contains %s", name)
+		}
+	}
+}

@@ -9,6 +9,7 @@ const { stageGalaxy } = require('./g4e-stage.cjs')
 const { stageBioSurface } = require('./g4g-bio-surface.cjs')
 const { stageFlightSwitch } = require('./g4e-flight-stage.cjs')
 const { exportAssets } = require('./export-go-assets.cjs')
+const { patch } = require('./lib/anchored-patch.cjs')
 
 const pin = '06a69635623c5bfacff51785a33fbb5f09948c9d'
 const root = path.resolve(__dirname, '../..')
@@ -52,6 +53,12 @@ async function main () {
   await fs.writeFile(css, cssSource.replace(videoStyle, ''))
   await fs.unlink(path.join(original, 'src/client/css/panels/video-panel.css'))
   await fs.unlink(path.join(original, 'src/client/pages/media/video.js'))
+  // The original developer pages (/test, /test/status, /test/codex) are not
+  // gameplay destinations; they stay out of the canonical executable and its
+  // LAN listener (G4G audit AUD-08). The legacy Node build keeps them.
+  const developerPages = path.join(original, 'src/client/pages/test')
+  for (const page of ['index.js', 'status.js', 'codex.js']) await fs.access(path.join(developerPages, page))
+  await fs.rm(developerPages, { recursive: true })
   const socket = path.join(original, 'src/client/lib/socket.js')
   await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-wishlist.js'), path.join(path.dirname(socket), 'g4b-wishlist.js'))
@@ -143,7 +150,7 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     const conditions = ['preferences', ...events].map(event => 'event.name === ' + JSON.stringify(event))
     await fs.writeFile(page, source.replace(refreshCondition, 'if (' + conditions.join(' || ') + ') {'))
   }
-  for (const [file, patch] of [
+  for (const [file, applyView] of [
     ['pages/exploration/route.js', routePage],
     ['pages/nav/list.js', source => orbitalPage(source, false)],
     ['pages/nav/map.js', source => orbitalPage(source, true)],
@@ -151,7 +158,7 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     ['components/panels/mining/mining-status/index.js', miningDashboard]
   ]) {
     const target = path.join(original, 'src/client', file)
-    await fs.writeFile(target, patch((await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')))
+    await fs.writeFile(target, applyView((await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')))
   }
   const mapObject = path.join(original, 'src/client/components/panels/nav/system-map/system-map-object.js')
   const ringPage = path.join(original, 'src/client/pages/mining/rings.js')
@@ -170,18 +177,22 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   const inspectorSource = await fs.readFile(inspector, 'utf8')
   const mass = 'systemObject.solarMasses.toFixed(2)'
   if (inspectorSource.split(mass).length !== 2) throw Error('Pinned orbital inspector changed')
-  await fs.writeFile(inspector, inspectorSource
-    .replace(mass, "systemObject.solarMasses?.toFixed(2) ?? '—'")
-    .replace('>No Atmosphere</p>', ">{systemObject.atmosphereType || 'Unknown'}</p>"))
+  await fs.writeFile(inspector, patch(inspectorSource, 'orbital inspector', [
+    [mass, "systemObject.solarMasses?.toFixed(2) ?? '—'"],
+    ['>No Atmosphere</p>', ">{systemObject.atmosphereType || 'Unknown'}</p>"]
+  ]))
   const explorationSystem = path.join(original, 'src/client/pages/exploration/system.js')
   const systemSource = (await fs.readFile(explorationSystem, 'utf8')).replaceAll('\r\n', '\n')
-  await fs.writeFile(explorationSystem, systemSource
-    .replace('{species.reward.toLocaleString()} Cr', "{Number.isFinite(species.reward) ? species.reward.toLocaleString() + ' Cr' : '—'}")
-    .replace("{species.isConfirmed ? '100' : species.probability}%", "{species.isScanned ? 'Analysed' : species.isConfirmed ? (Number.isFinite(species.samples) ? species.samples + ' / 3' : 'Observed') : species.evidenceState === 'possible' ? 'Plausible' : 'Uncertain'}")
-    .replace('if (sp.reward >= minBioValue)', 'if (sp.isConfirmed && sp.reward >= minBioValue)')
-    .replace('{body.bioSignals > 0', '{Number.isInteger(body.bioSignals)')
-    .replace("<span className='text-success'>{body.bioSignals}</span>", "<span className='text-success' title={body.bioSignalSource || 'Journal'}>{body.bioSignals}{body.bioSignalSource ? ' · ' + body.bioSignalSource : ''}</span>")
-    .replace('event.name === "g4aSurveyChanged"', "['g4aSurveyChanged', 'g4cRouteEnriched'].includes(event.name)"))
+  // Both pinned bio-signal tests keep their original '> 0' semantics: an
+  // explicit zero shows neither the plant indicator nor a count (AUD-09).
+  await fs.writeFile(explorationSystem, patch(systemSource, 'exploration system', [
+    ['{species.reward.toLocaleString()} Cr', "{Number.isFinite(species.reward) ? species.reward.toLocaleString() + ' Cr' : '—'}"],
+    ["{species.isConfirmed ? '100' : species.probability}%", "{species.isScanned ? 'Analysed' : species.isConfirmed ? (Number.isFinite(species.samples) ? species.samples + ' / 3' : 'Observed') : species.evidenceState === 'possible' ? 'Plausible' : 'Uncertain'}"],
+    ['if (sp.reward >= minBioValue)', 'if (sp.isConfirmed && sp.reward >= minBioValue)'],
+    ['{body.bioSignals > 0', '{body.bioSignals > 0', 2],
+    ["<span className='text-success'>{body.bioSignals}</span>", "<span className='text-success' title={body.bioSignalSource || 'Journal'}>{body.bioSignals}{body.bioSignalSource ? ' · ' + body.bioSignalSource : ''}</span>"],
+    ['event.name === "g4aSurveyChanged"', "['g4aSurveyChanged', 'g4cRouteEnriched'].includes(event.name)"]
+  ]))
   const biology = path.join(original, 'src/client/pages/exploration/biologicals.js')
   const inventoryPage = path.join(original, 'src/client/pages/exploration/inventory.js')
   let inventorySource = await fs.readFile(inventoryPage, 'utf8')
@@ -193,29 +204,32 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     if (inventorySource.split(source).length !== 2) throw Error('Pinned inventory amount changed: ' + source)
     inventorySource = inventorySource.replace(source, replacement)
   }
-  inventorySource = inventorySource.replace('<span className=\'text-primary\'>Unsold</span>', "<span className='text-primary'>{organic.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>")
-    .replace('<span className=\'text-primary\'>Unsold</span>', "<span className='text-primary'>{body.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>")
+  inventorySource = patch(inventorySource, 'inventory sale state', [
+    ["<span className='text-primary'>Unsold</span>", "<span className='text-primary'>{organic.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>", 2],
+    ["<span className='text-primary'>Unsold</span>", "<span className='text-primary'>{body.g4bSaleEvidence ? 'Unconfirmed' : 'Unsold'}</span>"]
+  ])
   await fs.writeFile(inventoryPage, inventorySource)
   const bioSource = (await fs.readFile(biology, 'utf8')).replaceAll('\r\n', '\n')
   const spacingStart = bioSource.indexOf('  if (isScanned && player?.lat && planetRadius && bio.scanPositions?.length > 0) {')
   const spacingEnd = bioSource.indexOf('\n\n  let entryClass', spacingStart)
   if (spacingStart < 0 || spacingEnd < 0) throw Error('Pinned BioScan distance entry point changed')
   const spacing = bioSource.slice(spacingStart, spacingEnd)
-  await fs.writeFile(biology, stageBioSurface(bioSource)
-    .replace('if (!player?.lat || !planetRadius) return null', 'if (!Number.isFinite(rawPlayer?.lat) || !Number.isFinite(rawPlayer?.lon) || !Number.isFinite(player?.lat) || !Number.isFinite(player?.lon) || !planetRadius) return null')
-    .replace('<BioRadarMap\n', '<BioRadarMap key={data.systemAddress + ":" + data.bodyId}\n')
-    .replace('const ringStep = maxRange > 2000 ? 1000 : maxRange > 500 ? 250 : maxRange > 200 ? 100 : 50', 'const ringStep = Math.max(maxRange > 2000 ? 1000 : maxRange > 500 ? 250 : maxRange > 200 ? 100 : 50, Math.ceil(maxRange / 12 / 50) * 50)')
-    .replace('const lonD = t.lon - c.lon', 'const lonD = (t.lon - c.lon + 540) % 360 - 180')
-    .replace('c.lon += lonD * k', 'c.lon = (c.lon + lonD * k + 540) % 360 - 180')
-    .replace('dist + org.colonyDistance', 'dist + (org.colonyDistance || 0)')
-    .replace('org.colonyDistance * 1.5', '(org.colonyDistance || 0) * 1.5')
-    .replace('org => !org.isComplete', 'org => !org.isComplete && Number.isFinite(org.colonyDistance)')
-    .replace('isFiltered, player, planetRadius, isFirstFootfall', 'isFiltered, isFirstFootfall')
-    .replace(spacing, `  if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
+  await fs.writeFile(biology, patch(stageBioSurface(bioSource), 'biologicals', [
+    ['if (!player?.lat || !planetRadius) return null', 'if (!Number.isFinite(rawPlayer?.lat) || !Number.isFinite(rawPlayer?.lon) || !Number.isFinite(player?.lat) || !Number.isFinite(player?.lon) || !planetRadius) return null'],
+    ['<BioRadarMap\n', '<BioRadarMap key={data.systemAddress + ":" + data.bodyId}\n'],
+    ['const ringStep = maxRange > 2000 ? 1000 : maxRange > 500 ? 250 : maxRange > 200 ? 100 : 50', 'const ringStep = Math.max(maxRange > 2000 ? 1000 : maxRange > 500 ? 250 : maxRange > 200 ? 100 : 50, Math.ceil(maxRange / 12 / 50) * 50)'],
+    ['const lonD = t.lon - c.lon', 'const lonD = (t.lon - c.lon + 540) % 360 - 180'],
+    ['c.lon += lonD * k', 'c.lon = (c.lon + lonD * k + 540) % 360 - 180'],
+    ['dist + org.colonyDistance', 'dist + (org.colonyDistance || 0)'],
+    ['org.colonyDistance * 1.5', '(org.colonyDistance || 0) * 1.5'],
+    ['org => !org.isComplete', 'org => !org.isComplete && Number.isFinite(org.colonyDistance)'],
+    ['isFiltered, player, planetRadius, isFirstFootfall', 'isFiltered, isFirstFootfall'],
+    [spacing, `  if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
     nearestScanDist = bio.g4bNearestScanDistance
     distanceRemaining = bio.g4bDistanceRemaining
     isInsideExclusion = distanceRemaining > 0
-  }`))
+  }`]
+  ]))
   const galnet = path.join(original, 'src/client/pages/media/galnet.js')
   const galnetSource = await fs.readFile(galnet, 'utf8')
   const feedMount = 'useEffect(() => { fetchArticles(false) }, [])'
@@ -230,13 +244,16 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   }
   const miningStatistics = path.join(original, 'src/client/pages/mining/statistics.js')
   const miningStatisticsSource = await fs.readFile(miningStatistics, 'utf8')
-  await fs.writeFile(miningStatistics, miningStatisticsSource
-    .replaceAll(/(cargo\?\.(?:current|max|fillPercent)|limpets\?\.(?:remaining|synthed)|refined\?\.totalTons|session\?\.goodRocks) \?\? 0/g, "$1 ?? '—'"))
+  const unknownMiningValue = /(cargo\?\.(?:current|max|fillPercent)|limpets\?\.(?:remaining|synthed)|refined\?\.totalTons|session\?\.goodRocks) \?\? 0/g
+  const unknownMiningCount = (miningStatisticsSource.match(unknownMiningValue) || []).length
+  if (unknownMiningCount !== 7) throw Error('Pinned mining statistics defaults changed: ' + unknownMiningCount)
+  await fs.writeFile(miningStatistics, miningStatisticsSource.replaceAll(unknownMiningValue, "$1 ?? '—'"))
   const controlsLog = path.join(original, 'src/client/pages/controls/log.js')
   const controlsLogSource = await fs.readFile(controlsLog, 'utf8')
-  await fs.writeFile(controlsLog, controlsLogSource
-    .replace("sendEvent('getLogEntries', { count: 100 })", "sendEvent('getLegacyGameplayLog')")
-    .replace('setLogEntries(prevState => [newLogEntry, ...prevState])', 'if (!newLogEntry.timestamp || !newLogEntry._checksum) return\n    setLogEntries(prevState => [newLogEntry, ...prevState].slice(0, 100))'))
+  await fs.writeFile(controlsLog, patch(controlsLogSource, 'controls log', [
+    ["sendEvent('getLogEntries', { count: 100 })", "sendEvent('getLegacyGameplayLog')"],
+    ['setLogEntries(prevState => [newLogEntry, ...prevState])', 'if (!newLogEntry.timestamp || !newLogEntry._checksum) return\n    setLogEntries(prevState => [newLogEntry, ...prevState].slice(0, 100))']
+  ]))
   const materialEvents = "'Materials', 'MaterialCollected', 'MaterialDiscarded', 'MaterialTrade', 'EngineerCraft'"
   for (const file of ['blueprints', 'raw-materials', 'encoded-materials', 'manufactured-materials', 'xeno-materials', 'material-planner', 'wishlist']) {
     const page = path.join(original, 'src/client/pages/eng', file + '.js')
@@ -262,10 +279,10 @@ function engineeringEvents (callback) {
   await overlayExports(path.join(original, 'build/client'), path.join(root, 'build/client'), overlay)
   const galaxy = await fs.readFile(path.join(overlay, 'nav/galaxy.html'), 'utf8')
   if (!galaxy.includes('data-g4e-galaxy')) throw Error('Canonical Galaxy Map was not exported')
-  for (const page of ['media/video.html', 'media/video/index.html']) {
+  for (const page of ['media/video.html', 'media/video/index.html', 'test.html', 'test/index.html', 'test/status.html', 'test/codex.html']) {
     try {
       await fs.access(path.join(overlay, page))
-      throw Error('Video is present in the canonical export')
+      throw Error('Removed page is present in the canonical export: ' + page)
     } catch (err) {
       if (err.code !== 'ENOENT') throw err
     }
