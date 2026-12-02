@@ -67,6 +67,11 @@ jobs:
           fi
       - name: Go vet
         run: cd go && go vet ./...
+      - name: Real Windows media helper (G4G audit AUD-06)
+        if: runner.os == 'Windows'
+        run: cd go && go test -count=1 -v -run '^TestWindowsMediaHelperExecutesAndRefusesForeignSession$' ./internal/webapp
+      - name: BioScan lifecycle regressions (G4G audit AUD-01..05)
+        run: cd go && go test -count=3 -v -run '^TestBio' ./internal/gamestate
       - name: Journal startup and revocation stress
         run: cd go && go test -count=25 -timeout=4m ./internal/journal ./internal/webapp -run 'TestReaderStartsBeforeGameDirectoryExists|TestReaderDirectoryAppearsBeforeFirstPollReplays|TestRevocationStopsGameFeed'
       - name: G2B projection stress
