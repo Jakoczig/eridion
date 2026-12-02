@@ -395,7 +395,7 @@ func (s *Service) Run(ctx context.Context) error {
 					s.summary.Stage = "INITIAL_IMPORT"
 				}
 			}
-			s.clearBioSurfaceLocked()
+			s.clearBioSurfaceLocked(true)
 			s.details.Directory = directory
 			s.details.Override = opts.Directory
 			s.details.Sidecars = map[string]string{}
@@ -622,6 +622,11 @@ func (s *Service) Run(ctx context.Context) error {
 					s.cachedProjection = nil
 				}
 			}
+			if s.summary.SourceState == "live" && !s.summary.ImportInProgress && (before.SourceState != "live" || before.ImportInProgress) {
+				// Becoming live: evaluate the last Status snapshot, which may
+				// have been read during import (AUD-05, unchanged Status).
+				s.captureBioLocked()
+			}
 			s.publishProjectionsLocked()
 			if s.summary != before {
 				s.publishLocked()
@@ -655,10 +660,7 @@ func (s *Service) apply(event journal.Event, phase journal.Phase) error {
 }
 func (s *Service) applyEventLocked(event journal.Event, phase journal.Phase) {
 	if bioContextBoundary(event.Type) {
-		s.clearBioSurfaceLocked()
-		if !event.Timestamp.IsZero() {
-			s.bioSurface.barrier = event.Timestamp
-		}
+		s.bioBoundaryLocked(event.Timestamp)
 	}
 	s.summary.EventsRead++
 	switch event.Type {

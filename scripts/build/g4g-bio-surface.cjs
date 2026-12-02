@@ -2,7 +2,11 @@ const surfaceController = `  const [detail, setDetail] = useState(null)
   const [surface, setSurface] = useState(null)
   const [minBioValue, setMinBioValue] = useState(DEFAULT_MIN_BIO_VALUE)
   const data = useMemo(() => {
-    if (!connected || !ready || !surface?.bodyId) return null
+    if (!connected || !ready || !surface) return null
+    // No current body (deep space, unresolved body or invalid telemetry): an
+    // empty page model lets the original page show its empty state instead
+    // of the loader.
+    if (!surface.bodyId) return { organisms: [], predictions: [], player: null, planetRadius: null }
     const matched = detail?.systemAddress === surface.systemAddress && detail?.bodyId === surface.bodyId
     const organisms = matched ? detail.organisms.map(organism => {
       const active = organism.speciesId === surface.speciesId && organism.variantId === surface.variantId

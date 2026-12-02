@@ -360,6 +360,52 @@ func StatusPosition(raw []byte, body string, sample, now time.Time) (Position, b
 	return p, a && b && c && validPosition(p)
 }
 
+// StatusObservation is one validated Status.json snapshot. Status is written
+// by the game only when a value changes, so an unchanged snapshot remains the
+// current observation; freshness is decided by journal context, never by the
+// host clock.
+type StatusObservation struct {
+	At       time.Time
+	BodyName string
+	// Surface is true only when the game reports HasLatLong for a named body
+	// and the coordinates and radius are valid.
+	Surface  bool
+	Position Position
+	Heading  *float64
+}
+
+// ParseStatus validates a Status snapshot without comparing it to the host
+// clock. A snapshot without a valid timestamp is not an observation.
+func ParseStatus(raw []byte) (StatusObservation, bool) {
+	var v map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if len(raw) == 0 || d.Decode(&v) != nil || v["event"] != "Status" {
+		return StatusObservation{}, false
+	}
+	at, e := time.Parse(time.RFC3339Nano, stringValue(v["timestamp"]))
+	if e != nil {
+		return StatusObservation{}, false
+	}
+	out := StatusObservation{At: at.UTC(), BodyName: stringValue(v["BodyName"])}
+	flags, ok := v["Flags"].(json.Number)
+	if !ok {
+		return out, true
+	}
+	n, e := flags.Int64()
+	if e != nil || n&(1<<21) == 0 || out.BodyName == "" {
+		return out, true
+	}
+	lat, a := floatValue(v["Latitude"])
+	lon, b := floatValue(v["Longitude"])
+	radius, c := floatValue(v["PlanetRadius"])
+	p := Position{lat, lon, radius, out.At.Format(time.RFC3339Nano)}
+	if a && b && c && validPosition(p) {
+		out.Surface, out.Position, out.Heading = true, p, StatusHeading(raw)
+	}
+	return out, true
+}
+
 // StatusHeading reads the heading attached to a Status position already validated by the caller.
 func StatusHeading(raw []byte) *float64 {
 	var status struct{ Heading *float64 }

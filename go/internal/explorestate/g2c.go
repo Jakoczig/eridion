@@ -359,7 +359,12 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 	case "Sample":
 		if !organism.view.Complete {
 			if organism.view.Stage == "logged" || organism.view.Stage == "sampled" {
+				// The game writes the third sample as a second Sample; Analyse
+				// follows separately. Count physical samples, never beyond 3.
 				n := 2
+				if organism.view.Stage == "sampled" && organism.view.Samples != nil && *organism.view.Samples >= 2 {
+					n = 3
+				}
 				organism.view.Samples = &n
 				organism.view.Stage = "sampled"
 			} else {

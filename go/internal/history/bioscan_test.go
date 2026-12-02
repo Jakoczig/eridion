@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"fmt"
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"math"
 	"testing"
@@ -22,7 +23,11 @@ func TestHistoricalBioDistancesRequireVerifiedCycleAndSession(t *testing.T) {
 		{"missing Log", []string{"Sample", "Analyse"}, false},
 		{"missing Sample", []string{"Log", "Analyse"}, false},
 		{"missing Analyse then new Log", []string{"Log", "Sample", "Log", "Sample"}, true},
-		{"repeated Sample without new Log", []string{"Log", "Sample", "Sample"}, false},
+		{"third sample is a second Sample", []string{"Log", "Sample", "Sample"}, true},
+		{"four-event completed cycle", []string{"Log", "Sample", "Sample", "Analyse"}, true},
+		{"fourth Sample without new Log", []string{"Log", "Sample", "Sample", "Sample"}, false},
+		{"Analyse twice", []string{"Log", "Sample", "Analyse", "Analyse"}, false},
+		{"ship liftoff between samples", []string{"Log", "liftoff", "Sample"}, true},
 		{"missing session", []string{"Log", "Sample", "erase-session"}, false},
 		{"intervening body departure", []string{"Log", "leave", "Sample"}, false},
 		{"retained metadata gap", []string{"Log", "metadata-gap", "Sample"}, false},
@@ -67,6 +72,9 @@ func TestHistoricalBioDistancesRequireVerifiedCycleAndSession(t *testing.T) {
 					continue
 				case "leave":
 					add(`{"event":"LeaveBody"}`)
+					continue
+				case "liftoff":
+					add(`{"event":"Liftoff","PlayerControlled":false,"Body":"Fixture 1","BodyID":1}`)
 					continue
 				case "metadata-gap":
 					add(`{"event":"Music","MusicTrack":"synthetic"}`)
@@ -146,12 +154,18 @@ func TestBioSnapshotsRequireCurrentCorrelatedBodyAndDoNotInventReplayLocations(t
 	if e = s.Commit(context.Background(), cp, records, nil); e != nil {
 		t.Fatal(e)
 	}
-	status := []byte(fmt.Sprintf(`{"event":"Status","timestamp":%q,"Flags":2097152,"BodyName":"Fixture 1","Latitude":0,"Longitude":179.9,"PlanetRadius":1000000}`, now.Format(time.RFC3339)))
+	p := fieldops.Position{Latitude: 0, Longitude: 179.9, Radius: 1000000, At: now.Format(time.RFC3339Nano)}
 	for _, x := range []struct {
-		fid, system, body, name string
-		at                      time.Time
-	}{{"OTHER", "9007199254740993", "18446744073709551615", "Fixture 1", now}, {"SYNTHETIC", "9007199254740994", "18446744073709551615", "Fixture 1", now}, {"SYNTHETIC", "9007199254740993", "2", "Fixture 1", now}, {"SYNTHETIC", "9007199254740993", "18446744073709551615", "Other body", now}, {"SYNTHETIC", "9007199254740993", "18446744073709551615", "Fixture 1", now.Add(10 * time.Second)}} {
-		if e = s.RecordBioPosition(x.fid, x.system, x.body, x.name, status, x.at, src.ID); e != nil {
+		fid, system, body, notice string
+		position                  fieldops.Position
+	}{
+		{"OTHER", "9007199254740993", "18446744073709551615", BioPositionLatest, p},
+		{"SYNTHETIC", "9007199254740994", "18446744073709551615", BioPositionLatest, p},
+		{"SYNTHETIC", "9007199254740993", "2", BioPositionLatest, p},
+		{"SYNTHETIC", "9007199254740993", "18446744073709551615", "unverified notice", p},
+		{"SYNTHETIC", "9007199254740993", "18446744073709551615", BioPositionAdjacent, fieldops.Position{Latitude: 91, Radius: 1000000}},
+	} {
+		if e = s.RecordBioPosition(x.fid, x.system, x.body, x.position, x.notice, src.ID); e != nil {
 			t.Fatal(e)
 		}
 	}
@@ -160,7 +174,7 @@ func TestBioSnapshotsRequireCurrentCorrelatedBodyAndDoNotInventReplayLocations(t
 	if n != 0 {
 		t.Fatal("uncorrelated snapshot stored")
 	}
-	if e = s.RecordBioPosition("SYNTHETIC", "9007199254740993", "18446744073709551615", "Fixture 1", status, now, src.ID); e != nil {
+	if e = s.RecordBioPosition("SYNTHETIC", "9007199254740993", "18446744073709551615", p, BioPositionLatest, src.ID); e != nil {
 		t.Fatal(e)
 	}
 	v, e := s.BioBody(context.Background(), "SYNTHETIC", "9007199254740993", "18446744073709551615")

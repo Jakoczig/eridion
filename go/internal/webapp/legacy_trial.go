@@ -71,23 +71,11 @@ func legacyBiology(v map[string]any) map[string]any {
 				break
 			}
 			progress = append(progress, map[string]any{"scanType": sample.Stage, "timestamp": sample.At})
-			if sample.Stage == "Log" || len(progress) == 3 {
+			if sample.Stage == "Log" || len(progress) == 4 {
 				break
 			}
 		}
-		if len(progress) > 0 && progress[len(progress)-1]["scanType"] != "Log" {
-			progress = nil
-		}
-		for i, j := 0, len(progress)-1; i < j; i, j = i+1, j-1 {
-			progress[i], progress[j] = progress[j], progress[i]
-		}
-		expectedStages := []string{"Log", "Sample", "Analyse"}
-		for i, observation := range progress {
-			if observation["scanType"] != expectedStages[i] {
-				progress = nil
-				break
-			}
-		}
+		progress = legacyScanProgress(progress)
 		row := map[string]any{"genus": o.Genus, "species": o.Species, "variant": o.Variant,
 			"isComplete": o.Complete, "scanProgress": progress, "scanPositions": []any{},
 			"colonyDistance": fieldops.MinimumDistance(o.GenusID),
@@ -117,6 +105,41 @@ func legacyBiology(v map[string]any) map[string]any {
 		result["player"] = player
 	}
 	return result
+}
+
+// legacyScanProgress turns one witnessed cycle (newest first) into the
+// original three-pip progress list. Accepted orders are Log, Sample,
+// [Sample], [Analyse]: the game logs the third sample as a second Sample and
+// writes Analyse separately. Analyse marks the last pip instead of adding a
+// fourth, so the original "n / 3" counter never exceeds three.
+func legacyScanProgress(newestFirst []map[string]any) []map[string]any {
+	n := len(newestFirst)
+	if n == 0 || newestFirst[n-1]["scanType"] != "Log" {
+		return nil
+	}
+	cycle := make([]map[string]any, n)
+	for i := range newestFirst {
+		cycle[n-1-i] = newestFirst[i]
+	}
+	out := []map[string]any{cycle[0]}
+	sampled, analysed := 0, false
+	for _, step := range cycle[1:] {
+		switch {
+		case !analysed && step["scanType"] == "Sample" && sampled < 2:
+			sampled++
+			out = append(out, step)
+		case !analysed && step["scanType"] == "Analyse" && sampled > 0:
+			analysed = true
+			if len(out) < 3 {
+				out = append(out, step)
+			} else {
+				out[2] = map[string]any{"scanType": "Analyse", "timestamp": step["timestamp"]}
+			}
+		default:
+			return nil
+		}
+	}
+	return out
 }
 
 // Translate witnessed survey fields. Legacy credit thresholds and species

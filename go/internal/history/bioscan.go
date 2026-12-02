@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"slices"
 	"time"
 )
 
@@ -25,9 +26,22 @@ type BioSample struct {
 	RemainingM *float64           `json:"remainingM"`
 }
 
-// The caller supplies current verified live context, never browser-provided IDs.
-func (s *Store) RecordBioPosition(fid, system, body, name string, status []byte, now time.Time, source string) error {
-	if fid == "" || system == "" || body == "" {
+// Notices stored with a correlated sample position. Neither is an exact pin.
+const (
+	BioPositionAdjacent = "Time-adjacent Status snapshot (up to 2s), not an exact sample pin"
+	BioPositionLatest   = "Latest Status position before the sample with no movement reported in between, not an exact sample pin"
+)
+
+// RecordBioPosition stores a position the caller has already correlated with
+// the newest live ScanOrganic (gamestate checks body, continuity and game
+// time). The store re-checks the event identity: commander, system, body,
+// verified session and a Log or Sample stage. Analyse carries no position:
+// the game can write it later, even on another body.
+func (s *Store) RecordBioPosition(fid, system, body string, p fieldops.Position, notice, source string) error {
+	if fid == "" || system == "" || body == "" || (notice != BioPositionAdjacent && notice != BioPositionLatest) {
+		return nil
+	}
+	if _, ok := fieldops.SurfaceDistance(p, p); !ok {
 		return nil
 	}
 	s.mu.Lock()
@@ -46,19 +60,60 @@ func (s *Store) RecordBioPosition(fid, system, body, name string, status []byte,
 		return nil
 	}
 	stage := text(v["ScanType"])
-	if stage != "Log" && stage != "Sample" && stage != "Analyse" {
+	if stage != "Log" && stage != "Sample" {
 		return nil
 	}
-	sample, e := time.Parse(time.RFC3339Nano, at)
-	if e != nil {
+	if _, e = time.Parse(time.RFC3339Nano, at); e != nil {
 		return nil
 	}
-	p, ok := fieldops.StatusPosition(status, name, sample, now)
-	if !ok {
-		return nil
-	}
-	_, e = s.writer.Exec("INSERT OR IGNORE INTO bio_positions VALUES(?,?,?,?,?,?,?,?,?)", id, fid, system, body, p.Latitude, p.Longitude, p.Radius, p.At, "Time-adjacent Status snapshot (up to 2s), not an exact sample pin")
+	_, e = s.writer.Exec("INSERT OR IGNORE INTO bio_positions VALUES(?,?,?,?,?,?,?,?,?)", id, fid, system, body, p.Latitude, p.Longitude, p.Radius, p.At, notice)
 	return e
+}
+
+// bioPrefix returns the witnessed sampling cycle that ends at samples[i]
+// (newest first): Log, one or two Samples and an optional Analyse. The game
+// writes the third sample as a second Sample and Analyse follows separately;
+// Log, Sample, Analyse is also accepted. Every member must share stage order,
+// session, source, organism identity and, when requested, a position.
+func bioPrefix(samples []BioSample, i int, positions bool) ([]BioSample, bool) {
+	if i < 0 || i >= len(samples) {
+		return nil, false
+	}
+	target := samples[i]
+	sampled := 0
+	for j := i; j < len(samples) && j-i < 4; j++ {
+		b := samples[j]
+		if b.Session == "" || b.Session != target.Session || b.Source != target.Source || b.Genus != target.Genus || b.Species != target.Species || b.Variant != target.Variant {
+			return nil, false
+		}
+		switch {
+		case b.Stage == "Analyse" && j == i:
+		case b.Stage == "Sample" && sampled < 2:
+			sampled++
+		case b.Stage == "Log" && (sampled > 0 || j == i):
+			if positions {
+				for _, m := range samples[i+boolInt(target.Stage == "Analyse") : j+1] {
+					if m.Position == nil {
+						return nil, false
+					}
+				}
+			}
+			if target.Stage == "Analyse" && sampled == 0 {
+				return nil, false
+			}
+			return samples[i : j+1], true
+		default:
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
 }
 func (s *Store) BioBody(ctx context.Context, fid, system, body string) (map[string]any, error) {
 	systemAddress := system
@@ -78,28 +133,14 @@ func (s *Store) BioBody(ctx context.Context, fid, system, body string) (map[stri
 		if a.Session == "" || a.Position == nil || (a.Stage != "Sample" && a.Stage != "Analyse") {
 			continue
 		}
-		// A witnessed prefix Log->Sample (or completed Log->Sample->Analyse)
-		// is required. Never borrow positions from an incomplete previous cycle.
-		stages := []string{"Sample", "Log"}
-		if a.Stage == "Analyse" {
-			stages = []string{"Analyse", "Sample", "Log"}
-		}
-		if i+len(stages) > len(samples) {
-			continue
-		}
-		cycle := samples[i : i+len(stages)]
-		valid := true
-		for k, b := range cycle {
-			if b.Stage != stages[k] || b.Session != a.Session || b.Source != a.Source || b.Genus != a.Genus || b.Species != a.Species || b.Variant != a.Variant || b.Position == nil {
-				valid = false
-				break
-			}
-		}
+		// A witnessed prefix Log->Sample[->Sample][->Analyse] is required.
+		// Never borrow positions from an incomplete previous cycle.
+		cycle, valid := bioPrefix(samples, i, true)
 		if !valid {
 			continue
 		}
 		log := cycle[len(cycle)-1]
-		valid, err := s.bioCycleContinuous(ctx, fid, system, body, log, *a)
+		valid, err := s.bioCycleContinuous(ctx, fid, system, body, log, *a, len(cycle))
 		if err != nil {
 			return out, err
 		}
@@ -178,43 +219,59 @@ func (s *Store) bioSamples(ctx context.Context, fid, system, body string, limit 
 	return samples, genera, nil
 }
 
-// ActiveBioSamples reads only a committed, continuous live sampling prefix.
-// Environment and historical sample calculations are outside this path.
+// bioCycleBoundaries end an in-game sampling cycle. Liftoff is deliberately
+// absent: dismissing or recalling the ship (PlayerControlled false) and
+// flying it to another sampling spot on the same body keep game progress.
+// Upstream EDMC-BioScan and the original DAEDALUS tracker do not reset on it.
+var bioCycleBoundaries = []string{"Fileheader", "LoadGame", "Shutdown", "FSDJump", "CarrierJump", "Location", "ApproachBody", "LeaveBody"}
+
+// ActiveBioSamples reads only a committed, continuous live sampling prefix
+// (newest first): Log, Log+Sample or Log+Sample+Sample. A completed cycle
+// (Analyse) has no active exclusion. Environment and historical sample
+// calculations are outside this path.
 func (s *Store) ActiveBioSamples(ctx context.Context, fid, system, body, source string) []BioSample {
-	samples, _, err := s.bioSamples(ctx, fid, system, body, 2)
+	samples, _, err := s.bioSamples(ctx, fid, system, body, 3)
 	if err != nil || len(samples) == 0 {
 		return nil
 	}
 	head := samples[0]
-	if head.Source != source || head.Session == "" || head.Position == nil ||
+	if head.Source != source || head.Session == "" || (head.Stage != "Log" && head.Stage != "Sample") ||
 		head.Session != s.BioSession(fid, source) || head.Event != s.ActiveOrganicEvent(fid, source) {
 		return nil
 	}
-	if head.Stage == "Log" {
-		return samples[:1]
-	}
-	if head.Stage != "Sample" || len(samples) != 2 {
+	cycle, ok := bioPrefix(samples, 0, true)
+	if !ok {
 		return nil
 	}
-	log := samples[1]
-	if log.Stage != "Log" || log.Source != source || log.Session != head.Session || log.Position == nil ||
-		log.Genus != head.Genus || log.Species != head.Species || log.Variant != head.Variant {
+	if len(cycle) == 1 {
+		return cycle
+	}
+	if continuous, err := s.bioCycleContinuous(ctx, fid, system, body, cycle[len(cycle)-1], head, len(cycle)); err != nil || !continuous {
 		return nil
 	}
-	if continuous, err := s.bioCycleContinuous(ctx, fid, system, body, log, head); err != nil || !continuous {
-		return nil
-	}
-	return samples
+	return cycle
 }
 
 func (s *Store) ActiveOrganicEvent(fid, source string) int64 {
 	var event int64
 	var kind string
-	if e := s.reader.QueryRow("SELECT event_id,type FROM journal_events WHERE commander_fid=? AND source_id=? AND type IN ('ScanOrganic','ApproachBody','LeaveBody','FSDJump','Location','CarrierJump','Liftoff','LoadGame','Shutdown') ORDER BY event_id DESC LIMIT 1", fid, source).Scan(&event, &kind); e != nil || kind != "ScanOrganic" {
+	if e := s.reader.QueryRow("SELECT event_id,type FROM journal_events WHERE commander_fid=? AND source_id=? AND type IN ('ScanOrganic',"+quotedList(bioCycleBoundaries)+") ORDER BY event_id DESC LIMIT 1", fid, source).Scan(&event, &kind); e != nil || kind != "ScanOrganic" {
 		return 0
 	}
 	return event
 }
+
+func quotedList(values []string) string {
+	out := ""
+	for i, v := range values {
+		if i > 0 {
+			out += ","
+		}
+		out += "'" + v + "'"
+	}
+	return out
+}
+
 func (s *Store) BioSession(fid, source string) string {
 	var session string
 	_ = s.reader.QueryRow("SELECT coalesce(context_session,'') FROM journal_sources WHERE source_id=? AND context_fid=? AND state='verified'", source, fid).Scan(&session)
@@ -223,8 +280,9 @@ func (s *Store) BioSession(fid, source string) string {
 
 // Metadata for every journal record is retained, even when its payload is not.
 // Bound the proof work and fail closed on gaps or context/cycle boundaries.
-func (s *Store) bioCycleContinuous(ctx context.Context, fid, system, body string, log, target BioSample) (bool, error) {
-	if target.Sequence <= log.Sequence || target.Sequence-log.Sequence > 4096 {
+// want is the number of ScanOrganic records from log to target inclusive.
+func (s *Store) bioCycleContinuous(ctx context.Context, fid, system, body string, log, target BioSample, want int) (bool, error) {
+	if target.Sequence <= log.Sequence || target.Sequence-log.Sequence > 4096 || want < 2 || want > 4 {
 		return false, nil
 	}
 	rows, err := s.reader.QueryContext(ctx, `SELECT e.record_sequence,coalesce(e.session_id,''),coalesce(e.commander_fid,''),e.type,e.raw_relevant_json FROM journal_events e JOIN journal_sources j ON j.source_id=e.source_id JOIN game_sessions g ON g.session_id=e.session_id AND g.commander_fid=e.commander_fid AND g.file_id=e.source_id WHERE e.source_id=? AND j.state='verified' AND e.byte_offset>=? AND e.byte_offset<=? ORDER BY e.byte_offset LIMIT 4097`, log.Source, log.Offset, target.Offset)
@@ -233,8 +291,7 @@ func (s *Store) bioCycleContinuous(ctx context.Context, fid, system, body string
 	}
 	defer rows.Close()
 	next := log.Sequence
-	organic := 0
-	expected := []string{"Log", "Sample", "Analyse"}
+	organic, sampled, analysed := 0, 0, false
 	for rows.Next() {
 		var sequence int64
 		var session, commander, kind, raw string
@@ -245,23 +302,29 @@ func (s *Store) bioCycleContinuous(ctx context.Context, fid, system, body string
 			return false, nil
 		}
 		next++
-		switch kind {
-		case "Fileheader", "LoadGame", "Shutdown", "FSDJump", "CarrierJump", "Location", "ApproachBody", "LeaveBody", "Liftoff":
+		if slices.Contains(bioCycleBoundaries, kind) {
 			return false, nil
-		case "ScanOrganic":
-			v := object([]byte(raw))
-			if organic >= len(expected) || text(v["ScanType"]) != expected[organic] || identifier(v["Body"]) != body || identifier(v["SystemAddress"]) != system || text(v["Genus"]) != target.Genus || text(v["Species"]) != target.Species || text(v["Variant"]) != target.Variant {
-				return false, nil
-			}
-			organic++
 		}
+		if kind != "ScanOrganic" {
+			continue
+		}
+		v := object([]byte(raw))
+		if identifier(v["Body"]) != body || identifier(v["SystemAddress"]) != system || text(v["Genus"]) != target.Genus || text(v["Species"]) != target.Species || text(v["Variant"]) != target.Variant || analysed {
+			return false, nil
+		}
+		switch stage := text(v["ScanType"]); {
+		case organic == 0 && stage == "Log":
+		case organic > 0 && stage == "Sample" && sampled < 2:
+			sampled++
+		case organic > 0 && stage == "Analyse" && sampled > 0:
+			analysed = true
+		default:
+			return false, nil
+		}
+		organic++
 	}
 	if err = rows.Err(); err != nil {
 		return false, err
-	}
-	want := 2
-	if target.Stage == "Analyse" {
-		want = 3
 	}
 	return next == target.Sequence+1 && organic == want, nil
 }
