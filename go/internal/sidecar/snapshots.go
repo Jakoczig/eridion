@@ -65,13 +65,22 @@ func (r *Reader) LastGood(kind string) Change {
 	return clone(r.good[kind])
 }
 func (r *Reader) Poll(ctx context.Context) ([]Change, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var changes []Change
 	kinds := []string{"Status", "Cargo", "Materials", "NavRoute"}
 	if r.stationData {
 		kinds = append(kinds, "Market", "Shipyard", "Outfitting")
 	}
+	return r.poll(ctx, kinds)
+}
+
+// PollStatus reuses the same validation and deduplication as the recovery poll.
+func (r *Reader) PollStatus(ctx context.Context) ([]Change, error) {
+	return r.poll(ctx, []string{"Status"})
+}
+
+func (r *Reader) poll(ctx context.Context, kinds []string) ([]Change, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var changes []Change
 	for _, kind := range kinds {
 		if err := ctx.Err(); err != nil {
 			return nil, err

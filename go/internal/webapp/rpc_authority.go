@@ -21,7 +21,7 @@ var gameplayRPC = setOf(
 	"getG4FGameControls", "runG4FGameAction",
 	"getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute",
 	"getMaterials", "getEngineers", "getBlueprints", "getMaterialTraders", "getMaterialSources", "getEngineerPrerequisites", "getEngineerUnlockStations",
-	"getExplorationBiologicals", "getInventory",
+	"getExplorationBiologicals", "setGoBioSurface", "getInventory",
 	"getEngineeringWishlist", "saveEngineeringWishlist",
 	"getMiningStatus", "getMiningRings",
 	"getExplorationInventory",

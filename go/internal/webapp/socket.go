@@ -200,6 +200,8 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		recordFrame(map[string]any{"name": name}, len(frame))
 		return conn.Write(ctx, websocket.MessageText, frame)
 	}
+	var bioSubscribed atomic.Bool
+	bioResync := make(chan struct{}, 1)
 	initialImport := legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress
 	if send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(initialImport)}) != nil {
 		return
@@ -241,6 +243,45 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					if send(map[string]any{"name": "syncMessage", "epoch": connEpoch, "message": map[string]string{"name": "g4cRouteEnriched"}}) != nil {
 						return
 					}
+				}
+			}
+		}()
+	}
+	if legacyTrial && s.g2e && s.game != nil && principal.scope != scopeLauncher {
+		go func() {
+			timer := time.NewTimer(time.Hour)
+			timer.Stop()
+			defer timer.Stop()
+			var lastRevision uint64
+			var lastVisible, sent bool
+			for {
+				timer.Stop()
+				var changed <-chan struct{}
+				var expiry <-chan time.Time
+				if bioSubscribed.Load() && s.account.current() == connEpoch {
+					view, deadline, signal := s.game.BioSurfaceSignal()
+					changed = signal
+					if !deadline.IsZero() {
+						timer.Reset(time.Until(deadline))
+						expiry = timer.C
+					}
+					visible := view.Radar != nil
+					if !sent || view.Revision != lastRevision || visible != lastVisible {
+						if send(map[string]any{"name": "goBioSurfaceChanged", "epoch": connEpoch, "message": bioSurfacePayload(view)}) != nil {
+							return
+						}
+						lastRevision, lastVisible, sent = view.Revision, visible, true
+					}
+				} else {
+					sent = false
+				}
+				select {
+				case <-readCtx.Done():
+					return
+				case <-changed:
+				case <-expiry:
+				case <-bioResync:
+					sent = false
 				}
 			}
 		}()
@@ -958,23 +999,48 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 			}
 			response["message"] = message
+		case "setGoBioSurface":
+			var requestBody struct {
+				Enabled *bool `json:"enabled"`
+			}
+			if !legacyTrial || !s.g2e || s.game == nil || principal.scope == scopeLauncher ||
+				strictDecode(request.Message, &requestBody) != nil || requestBody.Enabled == nil {
+				response["error"] = "Surface telemetry subscription unavailable"
+				break
+			}
+			if bioSubscribed.Swap(*requestBody.Enabled) != *requestBody.Enabled {
+				select {
+				case bioResync <- struct{}{}:
+				default:
+				}
+			}
+			response["message"] = map[string]bool{"enabled": *requestBody.Enabled}
 		case "getExplorationBiologicals":
 			if !legacyTrial || s.game == nil || !s.g2e {
 				response["error"] = "Compatibility read unavailable"
 				break
 			}
-			body := s.game.CurrentBioBody()
+			surface, _, _ := s.game.BioSurfaceSignal()
+			body := surface.Body
 			if body == "" {
-				response["message"] = legacyBiology(nil)
+				result := legacyBiology(nil)
+				result["surface"] = bioSurfacePayload(surface)
+				response["message"] = result
 				break
 			}
 			bio, err := s.game.LegacyFieldBio(body)
 			if err != nil {
 				response["error"] = "Biological survey unavailable"
-			} else if s.game.CurrentBioBody() == body {
-				response["message"] = legacyBiology(bio)
 			} else {
-				response["message"] = legacyBiology(nil)
+				latest, _, _ := s.game.BioSurfaceSignal()
+				if latest.System != surface.System || latest.Body != body {
+					bio = nil
+				}
+				result := legacyBiology(bio)
+				result["surface"] = bioSurfacePayload(latest)
+				result["systemAddress"], result["bodyId"] = surface.System, body
+				result["cycle"] = surface.Cycle
+				response["message"] = result
 			}
 		case "setGoDemand":
 			d, err := parseDemand(request.Message)

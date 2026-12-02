@@ -16,6 +16,7 @@ const { values: args } = parseArgs({
     g4f: { type: 'string' },
     g4g: { type: 'string' },
     'g4g-compact': { type: 'string' },
+    'g4g-bio': { type: 'string' },
     fixture: { type: 'string' },
     playwright: { type: 'string' },
     chromium: { type: 'string' },
@@ -496,7 +497,7 @@ async function main () {
   assert.ok(interfaces.length === 1 && interfaces[0].address === args.lan, 'Run inside the private synthetic network namespace described in the report')
   assert.equal(execFileSync('ip', ['route', 'show', 'default'], { encoding: 'utf8' }).trim(), '', 'namespace must have no IPv4 default route')
   assert.equal(execFileSync('ip', ['-6', 'route', 'show', 'default'], { encoding: 'utf8' }).trim(), '', 'namespace must have no IPv6 default route')
-  const builds = ['original', 'g4f', 'g4g', 'g4g-compact'].filter(label => args[label])
+  const builds = ['original', 'g4f', 'g4g', 'g4g-compact', 'g4g-bio'].filter(label => args[label])
   assert.ok(builds.length)
   for (let rep = 1; rep <= Number(args.repetitions); rep++) {
     for (const label of rep % 2 ? builds : [...builds].reverse()) {

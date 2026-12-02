@@ -89,6 +89,7 @@ type Service struct {
 	statisticsKey       string
 	statisticsJSON      []byte
 	bioStatus           []byte
+	bioSurface          surfaceState
 	bioCache            bioInference
 	maintenance         chan maintenanceRequest
 	hasFreshLive        bool
@@ -361,6 +362,7 @@ func (s *Service) Run(ctx context.Context) error {
 	opts := s.opts
 	directory := ""
 	found := false
+	statusWake := make(chan struct{}, 1)
 	configure := func(reset bool) {
 		discovery := opts.Discovery
 		discovery.Override = opts.Directory
@@ -393,6 +395,7 @@ func (s *Service) Run(ctx context.Context) error {
 					s.summary.Stage = "INITIAL_IMPORT"
 				}
 			}
+			s.clearBioSurfaceLocked()
 			s.details.Directory = directory
 			s.details.Override = opts.Directory
 			s.details.Sidecars = map[string]string{}
@@ -424,7 +427,12 @@ func (s *Service) Run(ctx context.Context) error {
 						s.mu.Unlock()
 					}()
 				}
-				reader, _ = journal.NewReader(directory, journal.ReaderOptions{PollInterval: opts.PollInterval, NotifyChanges: opts.watchJournal, Durable: durable, HistoryReordered: reordered})
+				reader, _ = journal.NewReader(directory, journal.ReaderOptions{PollInterval: opts.PollInterval, NotifyChanges: opts.watchJournal, StatusChanged: func() {
+					select {
+					case statusWake <- struct{}{}:
+					default:
+					}
+				}, Durable: durable, HistoryReordered: reordered})
 				snapshots, _ = sidecar.NewReader(directory, sidecar.Options{StationData: s.store != nil})
 				if reader != nil {
 					readerCtx, cancel := context.WithCancel(ctx)
@@ -463,9 +471,61 @@ func (s *Service) Run(ctx context.Context) error {
 		s.publishLocked()
 		s.mu.Unlock()
 	}
+	pollSnapshots := func(statusOnly bool) {
+		if snapshots != nil && found {
+			var changes []sidecar.Change
+			if statusOnly {
+				changes, _ = snapshots.PollStatus(ctx)
+			} else {
+				changes, _ = snapshots.Poll(ctx)
+			}
+			s.mu.Lock()
+			persist := len(changes) > 0
+			if len(changes) == 1 && changes[0].Kind == "Status" &&
+				sameGameplayStatus(s.bioStatus, changes[0]) {
+				persist = false
+			}
+			var beforeSidecars []byte
+			var cacheErr error
+			if s.store != nil && persist && s.databaseError == "" {
+				beforeSidecars, cacheErr = s.cacheLocked()
+			}
+			if cacheErr == nil && s.databaseError == "" {
+				for _, change := range changes {
+					s.details.Sidecars[change.Kind] = change.State
+					s.sidecarProjectionLocked(change)
+				}
+				if s.store != nil && persist && ctx.Err() == nil {
+					var raw []byte
+					raw, cacheErr = s.cacheLocked()
+					if cacheErr == nil {
+						cacheErr = s.store.SaveCache(ctx, raw)
+					}
+					if cacheErr != nil {
+						_ = s.restoreCacheLocked(beforeSidecars)
+						s.databaseError = "Sidecar cache could not be committed; previous verified cache retained. Review Data/History."
+						s.summary.Stage = "DB_ERROR"
+					}
+				}
+				if cacheErr == nil && s.opts.ProviderSidecar != nil {
+					for _, change := range changes {
+						s.opts.ProviderSidecar(change)
+					}
+				}
+			}
+			if statusOnly {
+				s.publishProjectionsLocked()
+			}
+			s.mu.Unlock()
+		}
+	}
 	configure(true)
 	ticker := time.NewTicker(opts.PollInterval)
 	defer ticker.Stop()
+	statusTimer := time.NewTimer(time.Hour)
+	statusTimer.Stop()
+	defer statusTimer.Stop()
+	var statusReady <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -492,43 +552,19 @@ func (s *Service) Run(ctx context.Context) error {
 			opts.ConfigError = ""
 			configure(true)
 			cmd.reply <- nil
+		case <-statusWake:
+			if statusReady == nil {
+				statusTimer.Reset(15 * time.Millisecond)
+				statusReady = statusTimer.C
+			}
+		case <-statusReady:
+			statusReady = nil
+			pollSnapshots(true)
 		case <-ticker.C:
 			if opts.ConfigError == "" && (!found || reader == nil || reader.Stats().SourceState == "waiting") {
 				configure(false)
 			}
-			if snapshots != nil && found {
-				changes, _ := snapshots.Poll(ctx)
-				s.mu.Lock()
-				var beforeSidecars []byte
-				var cacheErr error
-				if s.store != nil && len(changes) > 0 && s.databaseError == "" {
-					beforeSidecars, cacheErr = s.cacheLocked()
-				}
-				if cacheErr == nil && s.databaseError == "" {
-					for _, change := range changes {
-						s.details.Sidecars[change.Kind] = change.State
-						s.sidecarProjectionLocked(change)
-					}
-					if s.store != nil && len(changes) > 0 && ctx.Err() == nil {
-						var raw []byte
-						raw, cacheErr = s.cacheLocked()
-						if cacheErr == nil {
-							cacheErr = s.store.SaveCache(ctx, raw)
-						}
-						if cacheErr != nil {
-							_ = s.restoreCacheLocked(beforeSidecars)
-							s.databaseError = "Sidecar cache could not be committed; previous verified cache retained. Review Data/History."
-							s.summary.Stage = "DB_ERROR"
-						}
-					}
-					if cacheErr == nil && s.opts.ProviderSidecar != nil {
-						for _, change := range changes {
-							s.opts.ProviderSidecar(change)
-						}
-					}
-				}
-				s.mu.Unlock()
-			}
+			pollSnapshots(false)
 			s.mu.Lock()
 			before := s.summary
 			if reader != nil {
@@ -618,8 +654,11 @@ func (s *Service) apply(event journal.Event, phase journal.Phase) error {
 	return nil
 }
 func (s *Service) applyEventLocked(event journal.Event, phase journal.Phase) {
-	if event.Type == "LoadGame" || event.Type == "Fileheader" || event.Type == "Shutdown" || event.Type == "FSDJump" || event.Type == "LeaveBody" {
-		s.bioStatus = nil
+	if bioContextBoundary(event.Type) {
+		s.clearBioSurfaceLocked()
+		if !event.Timestamp.IsZero() {
+			s.bioSurface.barrier = event.Timestamp
+		}
 	}
 	s.summary.EventsRead++
 	switch event.Type {

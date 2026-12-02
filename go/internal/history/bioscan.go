@@ -69,38 +69,10 @@ func (s *Store) BioBody(ctx context.Context, fid, system, body string) (map[stri
 		return out, e
 	}
 	scan := object([]byte(raw))
-	rows, e := s.reader.QueryContext(ctx, `SELECT e.raw_relevant_json,coalesce(e.event_utc,''),p.latitude,p.longitude,p.radius,p.status_at,coalesce(e.session_id,''),e.event_id,e.source_id,e.record_sequence,e.byte_offset FROM bio_samples b JOIN journal_events e ON e.event_id=b.source_event_id LEFT JOIN bio_positions p ON p.source_event=e.event_id WHERE b.commander_fid=? AND b.system_address=? AND b.entity_id=? ORDER BY b.source_event_id DESC LIMIT 24`, fid, system, body)
+	samples, genera, e := s.bioSamples(ctx, fid, system, body, 24)
 	if e != nil {
 		return out, e
 	}
-	defer rows.Close()
-	samples := []BioSample{}
-	genera := []string{}
-	for rows.Next() {
-		var v BioSample
-		var raw string
-		var lat, lon, radius sql.NullFloat64
-		var at sql.NullString
-		if e = rows.Scan(&raw, &v.At, &lat, &lon, &radius, &at, &v.Session, &v.Event, &v.Source, &v.Sequence, &v.Offset); e != nil {
-			return out, e
-		}
-		x := object([]byte(raw))
-		v.Stage = text(x["ScanType"])
-		v.Genus = text(x["Genus"])
-		v.Species = text(x["Species"])
-		v.Variant = text(x["Variant"])
-		genera = append(genera, v.Genus)
-		v.Notice = "sample location unknown"
-		if lat.Valid && lon.Valid && radius.Valid && at.Valid {
-			v.Position = &fieldops.Position{Latitude: lat.Float64, Longitude: lon.Float64, Radius: radius.Float64, At: at.String}
-			v.Notice = "Derived from time-adjacent Status snapshots; not game-confirmed eligible or an exact pin"
-		}
-		samples = append(samples, v)
-	}
-	if e = rows.Err(); e != nil {
-		return out, e
-	}
-	rows.Close()
 	for i := range samples {
 		a := &samples[i]
 		if a.Session == "" || a.Position == nil || (a.Stage != "Sample" && a.Stage != "Analyse") {
@@ -170,10 +142,75 @@ func (s *Store) BioBody(ctx context.Context, fid, system, body string) (map[stri
 	out["environment"] = scan
 	return out, nil
 }
+func (s *Store) bioSamples(ctx context.Context, fid, system, body string, limit int) ([]BioSample, []string, error) {
+	rows, e := s.reader.QueryContext(ctx, `SELECT e.raw_relevant_json,coalesce(e.event_utc,''),p.latitude,p.longitude,p.radius,p.status_at,coalesce(e.session_id,''),e.event_id,e.source_id,e.record_sequence,e.byte_offset FROM bio_samples b JOIN journal_events e ON e.event_id=b.source_event_id LEFT JOIN bio_positions p ON p.source_event=e.event_id WHERE b.commander_fid=? AND b.system_address=? AND b.entity_id=? ORDER BY b.source_event_id DESC LIMIT ?`, fid, system, body, limit)
+	if e != nil {
+		return nil, nil, e
+	}
+	defer rows.Close()
+	samples := []BioSample{}
+	genera := []string{}
+	for rows.Next() {
+		var v BioSample
+		var raw string
+		var lat, lon, radius sql.NullFloat64
+		var at sql.NullString
+		if e = rows.Scan(&raw, &v.At, &lat, &lon, &radius, &at, &v.Session, &v.Event, &v.Source, &v.Sequence, &v.Offset); e != nil {
+			return nil, nil, e
+		}
+		x := object([]byte(raw))
+		v.Stage = text(x["ScanType"])
+		v.Genus = text(x["Genus"])
+		v.Species = text(x["Species"])
+		v.Variant = text(x["Variant"])
+		genera = append(genera, v.Genus)
+		v.Notice = "sample location unknown"
+		if lat.Valid && lon.Valid && radius.Valid && at.Valid {
+			v.Position = &fieldops.Position{Latitude: lat.Float64, Longitude: lon.Float64, Radius: radius.Float64, At: at.String}
+			v.Notice = "Derived from time-adjacent Status snapshots; not game-confirmed eligible or an exact pin"
+		}
+		samples = append(samples, v)
+	}
+	if e = rows.Err(); e != nil {
+		return nil, nil, e
+	}
+	rows.Close()
+	return samples, genera, nil
+}
+
+// ActiveBioSamples reads only a committed, continuous live sampling prefix.
+// Environment and historical sample calculations are outside this path.
+func (s *Store) ActiveBioSamples(ctx context.Context, fid, system, body, source string) []BioSample {
+	samples, _, err := s.bioSamples(ctx, fid, system, body, 2)
+	if err != nil || len(samples) == 0 {
+		return nil
+	}
+	head := samples[0]
+	if head.Source != source || head.Session == "" || head.Position == nil ||
+		head.Session != s.BioSession(fid, source) || head.Event != s.ActiveOrganicEvent(fid, source) {
+		return nil
+	}
+	if head.Stage == "Log" {
+		return samples[:1]
+	}
+	if head.Stage != "Sample" || len(samples) != 2 {
+		return nil
+	}
+	log := samples[1]
+	if log.Stage != "Log" || log.Source != source || log.Session != head.Session || log.Position == nil ||
+		log.Genus != head.Genus || log.Species != head.Species || log.Variant != head.Variant {
+		return nil
+	}
+	if continuous, err := s.bioCycleContinuous(ctx, fid, system, body, log, head); err != nil || !continuous {
+		return nil
+	}
+	return samples
+}
+
 func (s *Store) ActiveOrganicEvent(fid, source string) int64 {
 	var event int64
 	var kind string
-	if e := s.reader.QueryRow("SELECT event_id,type FROM journal_events WHERE commander_fid=? AND source_id=? AND type IN ('ScanOrganic','ApproachBody','LeaveBody','FSDJump','LoadGame','Shutdown') ORDER BY event_id DESC LIMIT 1", fid, source).Scan(&event, &kind); e != nil || kind != "ScanOrganic" {
+	if e := s.reader.QueryRow("SELECT event_id,type FROM journal_events WHERE commander_fid=? AND source_id=? AND type IN ('ScanOrganic','ApproachBody','LeaveBody','FSDJump','Location','CarrierJump','Liftoff','LoadGame','Shutdown') ORDER BY event_id DESC LIMIT 1", fid, source).Scan(&event, &kind); e != nil || kind != "ScanOrganic" {
 		return 0
 	}
 	return event
@@ -209,7 +246,7 @@ func (s *Store) bioCycleContinuous(ctx context.Context, fid, system, body string
 		}
 		next++
 		switch kind {
-		case "Fileheader", "LoadGame", "Shutdown", "FSDJump", "ApproachBody", "LeaveBody":
+		case "Fileheader", "LoadGame", "Shutdown", "FSDJump", "CarrierJump", "Location", "ApproachBody", "LeaveBody", "Liftoff":
 			return false, nil
 		case "ScanOrganic":
 			v := object([]byte(raw))

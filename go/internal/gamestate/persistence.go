@@ -193,7 +193,16 @@ func (s *Service) CommitRecords(records []journal.Record, cp journal.Checkpoint)
 	}
 	if live || time.Since(s.lastPersistPublish) > 100*time.Millisecond {
 		if live {
-			s.captureBioLocked()
+			for i := len(applyRecords) - 1; i >= 0; i-- {
+				r := applyRecords[i]
+				if bioContextBoundary(r.Event.Type) {
+					break
+				}
+				if r.Phase == journal.Live && r.Event.Type == "ScanOrganic" {
+					s.witnessBioSampleLocked(r.Event)
+					break
+				}
+			}
 		}
 		s.lastPersistPublish = time.Now()
 		s.publishLocked()

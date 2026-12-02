@@ -2,7 +2,7 @@
 
 The comparison uses identical synthetic gameplay on one Linux devbox. It measures each real service and its frontend in Chromium, including a second display connected over HTTP through an isolated private IPv4 interface. The original DAEDALUS desktop wrapper and ERIDION's native WebViews were outside the timed path. Windows, Linux WebKitGTK and a separate physical LAN device remain open for timing and gameplay acceptance.
 
-The compact G4G transport cut application payload received by the two Route displays by **75.7%**. The Go service starts faster with a reused profile and consumes less private memory on the tested route. The original starts faster with an empty profile and exposes more intermediate position updates in the one-second BioScan workload.
+The compact G4G transport cut application payload received by the two Route displays by **75.7%**. The Go service starts faster with a reused profile and consumes less private memory on the tested route. The original starts faster with an empty profile. The initial G4G build missed intermediate BioScan updates. The corrected build displayed all ten updates in each run.
 
 ## Revisions and environment
 
@@ -50,7 +50,19 @@ Idle and active windows last 10 seconds, sampled once per second. CPU is summed 
 
 Live jump latency starts before the synthetic journal append and ends when the new location is visible in the Route heading. Each repetition emits twelve distinct FSD jumps. The two-display run emits five further jumps at two-second intervals. Both displays must show each jump. The LAN client uses a separate Chromium browser context and connects to the selected private address. On the canonical listener, the benchmark disables access and verifies that the address stops accepting requests.
 
-BioScan records one `ScanOrganic` event, requires the visible species and radar, then writes a distinct position and heading once per second. Latencies end when the corresponding longitude is visible. The observed count records short-lived positions that made it to the UI. A missed intermediate position can occur when a newer one supersedes it before a safety poll. The canonical frontend uses the host's authoritative radar state and refreshes it through the two-second safety poll. Coordinate, distance and safety behavior have separate fixture and physical tests. [Physical gameplay checklist](g4g-physical-gameplay.md)
+BioScan records one `ScanOrganic` event, requires the visible species and radar, then writes a distinct position and heading once per second. Latencies end when the corresponding longitude is visible. The observed count records short-lived positions that made it to the UI. A missed intermediate position can occur when a newer one supersedes it before a safety poll. The baseline canonical frontend used the host's authoritative radar state and waited for the two-second survey poll. Coordinate, distance and safety behavior have separate fixture and physical tests. [Physical gameplay checklist](g4g-physical-gameplay.md)
+
+## BioScan correction
+
+The matching rerun uses the same pinned fixture, headless Chromium, ten one-second Status changes and file-write-to-visible measurement as the profile above. The baseline uses the runtime at `53589ce1d0d308209e7418413e7f8b36c9fab476`. Three interleaved before and pilot runs use the same host and benchmark driver. One additional run verifies the final code after the disconnect and exact-body UI guards. Medians use all visible positions. Missed positions count toward coverage and have no latency sample.
+
+| Build | Runs | Median visible latency | Positions shown | Full survey reads per movement window |
+| --- | ---: | ---: | ---: | ---: |
+| G4G baseline, two-second polling | 3 | 771.2 ms | 18/30 | 5–5 |
+| Change-driven pilot | 3 | 23.4 ms | 30/30 | 0–0 |
+| Final correction code | 1 | 30.8 ms | 10/10 | 0–0 |
+
+The existing journal directory watcher now wakes the same validated Status reader. The shared Go projection emits only exact body identity, timestamp, position, radius, heading and exclusion range. Sample pins are used only for a continuous, committed live cycle. A malformed or expired Status removes live spacing, and a body, commander or source change discards the old cycle. The page reads historical progress and environmental inference on relevant events and during 15-second recovery checks. Ordinary movement performs no biological survey reads. The browser test verifies the same host frame on both displays, and the Linux measurements are synthetic. [Raw position timings and frame counts](../benchmarks/native-performance/g4g/bioscan-responsiveness.jsonl)
 
 ## Long route and astronomy cache
 

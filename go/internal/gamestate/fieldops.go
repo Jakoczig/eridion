@@ -2,7 +2,6 @@ package gamestate
 
 import (
 	"context"
-	"encoding/json"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
@@ -14,31 +13,6 @@ func (s *Service) FieldCommander() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.displayFIDLocked()
-}
-func (s *Service) captureBioLocked() {
-	if s.store == nil || len(s.bioStatus) == 0 || s.active == "" || s.stopped {
-		return
-	}
-	if !s.store.BuiltinEnabled("bioscan") {
-		return
-	}
-	var v struct{ BodyName string }
-	if json.Unmarshal(s.bioStatus, &v) != nil {
-		return
-	}
-	state := s.commanders[s.active]
-	if state.systemAddress == "" {
-		return
-	}
-	survey := s.views.exploration.View(s.active, state.systemAddress)
-	for _, b := range survey.Bodies {
-		if b.Name == v.BodyName && b.BodyID != "" {
-			if err := s.store.RecordBioPosition(s.active, state.systemAddress, b.BodyID, b.Name, s.bioStatus, time.Now(), s.activeSource); err != nil {
-				s.bioStatus = nil
-			}
-			return
-		}
-	}
 }
 
 type FieldRouteState struct {
@@ -88,7 +62,6 @@ type bioContext struct {
 	scannerBodies     int
 	live              bool
 	activeSource      string
-	status            []byte
 }
 
 func (s *Service) bioContextLocked(body string) (bioContext, bool) {
@@ -108,36 +81,10 @@ func (s *Service) bioContextLocked(body string) (bioContext, bool) {
 			c.survey = b
 			c.live = fid == s.active && !s.stopped && s.summary.SourceState == "live"
 			c.activeSource = s.activeSource
-			c.status = append([]byte(nil), s.bioStatus...)
 			return c, true
 		}
 	}
 	return c, false
-}
-
-// CurrentBioBody identifies the body from a fresh Status tied to the displayed
-// live commander. It exposes no surface coordinates.
-func (s *Service) CurrentBioBody() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	fid := s.displayFIDLocked()
-	if fid == "" || fid != s.active || s.stopped || s.summary.SourceState != "live" {
-		return ""
-	}
-	var status struct{ BodyName string }
-	if json.Unmarshal(s.bioStatus, &status) != nil {
-		return ""
-	}
-	now := time.Now()
-	if _, ok := fieldops.StatusPosition(s.bioStatus, status.BodyName, now, now); !ok {
-		return ""
-	}
-	for _, body := range s.views.exploration.View(fid, s.commanders[fid].systemAddress).Bodies {
-		if body.Name == status.BodyName {
-			return body.BodyID
-		}
-	}
-	return ""
 }
 
 // FieldBio returns the BioScan view for a body of the displayed commander's
@@ -249,40 +196,18 @@ func (s *Service) fieldBio(body string, owner, legacyRadar bool) (map[string]any
 	v["signals"] = c.survey.BioSignals
 	v["bodyName"] = c.survey.Name
 	samples := v["samples"].([]history.BioSample)
-	sampledAt := time.Now()
-	current, currentKnown := fieldops.StatusPosition(c.status, c.survey.Name, sampledAt, sampledAt)
-	radar := LegacyBioRadar{Player: current, Heading: fieldops.StatusHeading(c.status)}
-	if c.live && len(samples) > 0 && (samples[0].Stage == "Log" || samples[0].Stage == "Sample") && samples[0].Session != "" && samples[0].Session == store.BioSession(c.fid, c.activeSource) && samples[0].Event == store.ActiveOrganicEvent(c.fid, c.activeSource) {
-		if currentKnown {
-			points := []fieldops.Position{}
-			complete := false
-			expected := 0
-			for _, sample := range samples {
-				if sample.Session != samples[0].Session || sample.Source != samples[0].Source || sample.Genus != samples[0].Genus || sample.Species != samples[0].Species || sample.Variant != samples[0].Variant {
-					break
-				}
-				if sample.Stage == "Analyse" {
-					break
-				}
-				expected++
-				if sample.Position != nil {
-					points = append(points, *sample.Position)
-				}
-				if sample.Stage == "Log" {
-					complete = len(points) > 0 && len(points) == expected
-					break
-				}
-			}
-			spacing := fieldops.LiveSpacing(current, points, fieldops.MinimumDistance(samples[0].Genus), complete)
-			v["liveSpacing"] = spacing
-			if spacing.AllLocationsKnown {
-				radar.Points = points
-			}
+	s.mu.Lock()
+	surface := s.bioSurfaceLocked(time.Now())
+	s.mu.Unlock()
+	if surface.Radar != nil && c.live && surface.System == c.system && surface.Body == body {
+		if surface.Spacing.AllLocationsKnown {
+			v["liveSpacing"] = surface.Spacing
+		}
+		if legacyRadar {
+			v["legacyRadar"] = *surface.Radar
 		}
 	}
-	if legacyRadar && c.live && currentKnown {
-		v["legacyRadar"] = radar
-	}
+
 	if !owner {
 		for i := range samples {
 			samples[i].Position = nil

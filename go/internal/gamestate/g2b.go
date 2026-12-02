@@ -221,8 +221,8 @@ func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 		s.bioStatus = nil
 		if c.Valid && !s.summary.ImportInProgress && s.summary.SourceState == "live" && !s.stopped {
 			s.bioStatus = append([]byte(nil), c.Raw...)
-			s.captureBioLocked()
 		}
+		s.captureBioLocked()
 	}
 	if s.opts.EnableParity {
 		s.views.parity.ApplySidecar(s.active, c)
@@ -241,6 +241,7 @@ func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 	}
 }
 func (s *Service) resetProjectionsLocked() {
+	s.clearBioSurfaceLocked()
 	s.landingPad.Clear()
 	s.startup = journal.Startup{}
 	s.views.ship.ResetSource()

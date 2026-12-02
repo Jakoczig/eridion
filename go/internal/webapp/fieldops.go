@@ -97,6 +97,9 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 		if e := db.SetBuiltinModule(r.ID, r.Enabled); e != nil {
 			return nil, e
 		}
+		if r.ID == "bioscan" {
+			s.game.BioModuleChanged()
+		}
 		if r.ID == history.LandingPadModule && !r.Enabled {
 			s.game.ClearLandingPad()
 		}

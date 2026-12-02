@@ -32,6 +32,7 @@ type ReaderOptions struct {
 	PollInterval   time.Duration
 	MaxRecordBytes int
 	NotifyChanges  bool
+	StatusChanged  func()
 	// HistoryReordered is called once when a backlog finished after older
 	// journals committed new records behind the active one (Task 9): the
 	// caller rebuilds derived state chronologically from durable history.
@@ -121,7 +122,7 @@ func (r *Reader) Run(ctx context.Context, emit func(Event, Phase) error) error {
 	defer ticker.Stop()
 	var events <-chan fsnotify.Event
 	var watchErrors <-chan error
-	if r.opts.NotifyChanges {
+	if r.opts.NotifyChanges || r.opts.StatusChanged != nil {
 		watcher, err := fsnotify.NewWatcher()
 		if err == nil {
 			if watcher.Add(r.dir) == nil {
@@ -163,10 +164,14 @@ func (r *Reader) Run(ctx context.Context, emit func(Event, Phase) error) error {
 			case event, ok := <-events:
 				if !ok {
 					events = nil
-				} else if pending == nil && journalName.MatchString(filepath.Base(event.Name)) &&
-					event.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Remove|fsnotify.Rename) != 0 {
-					pending = time.NewTimer(25 * time.Millisecond)
-					wake = pending.C
+				} else if event.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Remove|fsnotify.Rename) != 0 {
+					name := filepath.Base(event.Name)
+					if name == "Status.json" && r.opts.StatusChanged != nil {
+						r.opts.StatusChanged()
+					} else if r.opts.NotifyChanges && pending == nil && journalName.MatchString(name) {
+						pending = time.NewTimer(25 * time.Millisecond)
+						wake = pending.C
+					}
 				}
 			case _, ok := <-watchErrors:
 				if !ok {

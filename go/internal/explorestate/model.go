@@ -82,6 +82,26 @@ type Model struct {
 	lru      []systemKey
 }
 
+// BodyIDByName identifies an unambiguous exact body in the current system
+// without cloning the full survey projection.
+func (m *Model) BodyIDByName(commander, address, name string) string {
+	context := m.sessions[commander]
+	system := m.systems[systemKey{commander, address}]
+	if context == nil || !context.verified || !context.arrived || context.address != address || system == nil || name == "" {
+		return ""
+	}
+	var id string
+	for candidate, body := range system.bodies {
+		if body.view.Name == name && (body.scanned || len(body.organisms) > 0 || body.view.BioSignals != nil || len(body.view.Genuses) > 0) {
+			if id != "" {
+				return ""
+			}
+			id = candidate
+		}
+	}
+	return id
+}
+
 func NewModel() *Model { m := &Model{}; m.ResetSource(); return m }
 func (m *Model) ResetSource() {
 	m.cached = nil
