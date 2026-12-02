@@ -19,7 +19,7 @@ import (
 //go:embed legacy_media.ps1
 var legacyMediaScript string
 
-func runLegacyMedia(ctx context.Context, action string) (any, error) {
+func runLegacyMedia(ctx context.Context, action, expected string) (any, error) {
 	if action != "get" && !legacyMediaActions[action] {
 		return nil, errors.New("Unsupported media transport action")
 	}
@@ -37,6 +37,10 @@ func runLegacyMedia(ctx context.Context, action string) (any, error) {
 	}
 	cmd := exec.CommandContext(ctx, powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(data))
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	// The expected application travels as data in the environment, never in
+	// the program text (AUD-06). The script refuses a press when the current
+	// Windows media session belongs to another application.
+	cmd.Env = append(os.Environ(), "ERIDION_MEDIA_EXPECTED_APP="+expected)
 	cmd.Stderr = io.Discard
 	pipe, err := cmd.StdoutPipe()
 	if err != nil || cmd.Start() != nil {
@@ -56,8 +60,14 @@ func runLegacyMedia(ctx context.Context, action string) (any, error) {
 		Current   json.RawMessage   `json:"current"`
 		Sessions  []json.RawMessage `json:"sessions"`
 	}
-	if json.Unmarshal(bytes.TrimSpace(raw), &state) != nil {
+	var refusal struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(bytes.TrimSpace(raw), &state) != nil || json.Unmarshal(bytes.TrimSpace(raw), &refusal) != nil {
 		return nil, errors.New("Windows media response unavailable")
+	}
+	if refusal.Error == "session_changed" {
+		return nil, errLegacyMediaChanged
 	}
 	return state, nil
 }

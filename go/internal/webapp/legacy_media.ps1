@@ -101,6 +101,16 @@ try {
   $manager = AwaitWinRt ($managerType::RequestAsync()) $managerType
   $currentSession = $manager.GetCurrentSession()
 
+  # ERIDION G4G AUD-06: a press applies only to the application the displays
+  # were shown. A session change since then refuses the press without acting.
+  if ($Action -ne 'get') {
+    $expected = $env:ERIDION_MEDIA_EXPECTED_APP
+    if ([string]::IsNullOrEmpty($expected) -or $null -eq $currentSession -or $currentSession.SourceAppUserModelId -ne $expected) {
+      [ordered]@{ supported = $true; available = $null -ne $currentSession; current = $null; sessions = @(); error = 'session_changed' } | ConvertTo-Json -Depth 3 -Compress
+      return
+    }
+  }
+
   switch ($Action) {
     'playPause' {
       if ($currentSession) {

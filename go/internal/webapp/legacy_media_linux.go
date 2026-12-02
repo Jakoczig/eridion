@@ -11,7 +11,7 @@ import (
 
 const playerInterface = "org.mpris.MediaPlayer2.Player"
 
-func runLegacyMedia(ctx context.Context, action string) (any, error) {
+func runLegacyMedia(ctx context.Context, action, expected string) (any, error) {
 	state := map[string]any{"supported": false, "available": false, "current": nil, "sessions": []any{}}
 	address := os.Getenv("DBUS_SESSION_BUS_ADDRESS")
 	if !strings.HasPrefix(address, "unix:") || strings.Contains(address, ";") {
@@ -43,6 +43,10 @@ func runLegacyMedia(ctx context.Context, action string) (any, error) {
 			return nil, errors.New("No unambiguous media player")
 		}
 		return state, nil
+	}
+	// A press acts only on the player the displays were shown (AUD-06).
+	if action != "get" && strings.TrimPrefix(player, "org.mpris.MediaPlayer2.") != expected {
+		return nil, errLegacyMediaChanged
 	}
 	// Bind to this unique D-Bus connection so a replacement cannot inherit the action.
 	var owner string
