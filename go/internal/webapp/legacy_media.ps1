@@ -109,6 +109,13 @@ try {
       [ordered]@{ supported = $true; available = $null -ne $currentSession; current = $null; sessions = @(); error = 'session_changed' } | ConvertTo-Json -Depth 3 -Compress
       return
     }
+    # Windows identifies sessions only by application. With several sessions
+    # of the same application the intended one cannot be proven: refuse.
+    $same = @($manager.GetSessions() | Where-Object { $_.SourceAppUserModelId -eq $expected }).Count
+    if ($same -gt 1) {
+      [ordered]@{ supported = $true; available = $true; current = $null; sessions = @(); error = 'session_ambiguous' } | ConvertTo-Json -Depth 3 -Compress
+      return
+    }
   }
 
   switch ($Action) {

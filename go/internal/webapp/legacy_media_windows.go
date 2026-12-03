@@ -66,8 +66,11 @@ func runLegacyMedia(ctx context.Context, action, expected string) (any, error) {
 	if json.Unmarshal(bytes.TrimSpace(raw), &state) != nil || json.Unmarshal(bytes.TrimSpace(raw), &refusal) != nil {
 		return nil, errors.New("Windows media response unavailable")
 	}
-	if refusal.Error == "session_changed" {
+	switch refusal.Error {
+	case "session_changed":
 		return nil, errLegacyMediaChanged
+	case "session_ambiguous":
+		return nil, errLegacyMediaAmbiguous
 	}
 	return state, nil
 }

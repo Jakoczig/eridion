@@ -487,6 +487,7 @@ export default function MediaMusicPage () {
 
   const canvasRef = useRef(null)
   const currentRef = useRef(null)
+  const snapshotRevisionRef = useRef(null)
   const positionRef = useRef(0)
   const playbackAnchorRef = useRef(null)
   const paletteRef = useRef(DEFAULT_VISUALIZER_PALETTE)
@@ -548,6 +549,7 @@ export default function MediaMusicPage () {
   const updateMediaState = useCallback((nextState, options = {}) => {
     playbackAnchorRef.current = syncPlaybackAnchor(playbackAnchorRef.current, nextState, options)
     currentRef.current = nextState?.current || null
+    snapshotRevisionRef.current = nextState?.snapshotRevision ?? null
     positionRef.current = estimatePosition(playbackAnchorRef.current)
     setMediaState(nextState)
     applyVisualizerState(nextState?.visualizer || null)
@@ -570,7 +572,7 @@ export default function MediaMusicPage () {
     if (role !== 'owner') return
     setTransportPending(action)
     try {
-      const nextState = await sendEvent('systemMediaTransport', { action }, 10000)
+      const nextState = await sendEvent('systemMediaTransport', { action, snapshotRevision: snapshotRevisionRef.current }, 10000)
       updateMediaState(nextState, { hardSync: true })
     } catch (e) {
       setMediaError(e.message || `Failed to run media action: ${action}`)

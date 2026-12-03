@@ -38,3 +38,16 @@ test('the canonical build removes the original developer pages (AUD-08)', () => 
   assert.match(preview, /src\/client\/pages\/test/)
   for (const page of ['test.html', 'test/index.html', 'test/status.html', 'test/codex.html']) assert.ok(preview.includes(`'${page}'`), page)
 })
+
+test('music presses carry the snapshot revision the display rendered (re-audit M1)', () => {
+  const fs = require('node:fs')
+  const preview = fs.readFileSync(path.join(root, 'scripts/build/g4a-preview.cjs'), 'utf8')
+  const original = pinned('src/client/pages/media/music.js')
+  for (const anchor of ['  const currentRef = useRef(null)\n', '    currentRef.current = nextState?.current || null\n', "sendEvent('systemMediaTransport', { action }, 10000)"]) {
+    assert.equal(original.split(anchor).length, 2, 'pinned anchor: ' + anchor)
+  }
+  assert.match(preview, /snapshotRevision: snapshotRevisionRef\.current/)
+  const reference = fs.readFileSync(path.join(root, 'src/client/pages/media/music.js'), 'utf8')
+  assert.match(reference, /sendEvent\('systemMediaTransport', \{ action, snapshotRevision: snapshotRevisionRef\.current \}, 10000\)/)
+  assert.match(reference, /snapshotRevisionRef\.current = nextState\?\.snapshotRevision \?\? null/)
+})

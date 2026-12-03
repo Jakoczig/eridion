@@ -230,6 +230,14 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     isInsideExclusion = distanceRemaining > 0
   }`]
   ]))
+  // Each press names the snapshot this display rendered, so the host can
+  // refuse it if that media session is no longer current (G4G re-audit M1).
+  const music = path.join(original, 'src/client/pages/media/music.js')
+  await fs.writeFile(music, patch((await fs.readFile(music, 'utf8')).replaceAll('\r\n', '\n'), 'music transport', [
+    ['  const currentRef = useRef(null)\n', '  const currentRef = useRef(null)\n  const snapshotRevisionRef = useRef(null)\n'],
+    ['    currentRef.current = nextState?.current || null\n', '    currentRef.current = nextState?.current || null\n    snapshotRevisionRef.current = nextState?.snapshotRevision ?? null\n'],
+    ["sendEvent('systemMediaTransport', { action }, 10000)", "sendEvent('systemMediaTransport', { action, snapshotRevision: snapshotRevisionRef.current }, 10000)"]
+  ]))
   const galnet = path.join(original, 'src/client/pages/media/galnet.js')
   const galnetSource = await fs.readFile(galnet, 'utf8')
   const feedMount = 'useEffect(() => { fetchArticles(false) }, [])'
