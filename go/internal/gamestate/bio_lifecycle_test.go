@@ -21,6 +21,8 @@ type bioHarness struct {
 	profile string
 	s       *Service
 	stop    func()
+	// lastStatus is the game time of the last Status written by status().
+	lastStatus time.Time
 }
 
 func startBioHarness(t *testing.T) *bioHarness {
@@ -41,12 +43,20 @@ func stampNow() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
 func (h *bioHarness) event(format string, args ...any) {
 	h.t.Helper()
-	appendEvent(h.t, h.dir, fmt.Sprintf(format, append([]any{stampNow()}, args...)...))
+	at := time.Now().UTC()
+	// Windows advances the wall clock in timer ticks, so an event written
+	// right after status() can carry the identical instant. The tests mean
+	// "after that fix"; only an exactly equal stamp moves forward.
+	if at.Equal(h.lastStatus) {
+		at = at.Add(time.Millisecond)
+	}
+	appendEvent(h.t, h.dir, fmt.Sprintf(format, append([]any{at.Format(time.RFC3339Nano)}, args...)...))
 }
 
 // status writes a surface Status at the given longitude on the given body.
 func (h *bioHarness) status(body string, longitude float64, at time.Time) {
 	h.t.Helper()
+	h.lastStatus = at.UTC()
 	h.rawStatus(fmt.Sprintf(`{"event":"Status","timestamp":%q,"Flags":2097152,"Flags2":1,"BodyName":%q,"Latitude":0,"Longitude":%g,"PlanetRadius":1000000,"Heading":90}`, at.UTC().Format(time.RFC3339Nano), body, longitude))
 }
 
