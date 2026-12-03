@@ -8,25 +8,27 @@ import (
 	time "time"
 )
 
-const CacheFormat = "77da7963386e68726cb78b040285e00330ed1037c8c66235ae617d620279ecc4"
+const CacheFormat = "c9e76f8c4d78c110d167ba1310401d8cb10e8906a06c7a52017ca8ff3523959e"
 
 type persistedstate struct {
-	FV            View
-	FVerified     bool
-	FFile         string
-	FPath         string
-	FFid          string
-	FOffset       int64
-	FSequence     uint64
-	FLast         time.Time
-	FMissions     map[string]MissionCard
-	FMissionOrder []string
-	FTerminal     map[string]bool
+	FInMiningRing  bool
+	FMiningAddress string
+	FV             View
+	FVerified      bool
+	FFile          string
+	FPath          string
+	FFid           string
+	FOffset        int64
+	FSequence      uint64
+	FLast          time.Time
+	FMissions      map[string]MissionCard
+	FMissionOrder  []string
+	FTerminal      map[string]bool
 }
 
 func (v state) GobEncode() ([]byte, error) {
 	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedstate{FV: v.v, FVerified: v.verified, FFile: v.file, FPath: v.path, FFid: v.fid, FOffset: v.offset, FSequence: v.sequence, FLast: v.last, FMissions: v.missions, FMissionOrder: v.missionOrder, FTerminal: v.terminal})
+	err := gob.NewEncoder(&b).Encode(persistedstate{FInMiningRing: v.inMiningRing, FMiningAddress: v.miningAddress, FV: v.v, FVerified: v.verified, FFile: v.file, FPath: v.path, FFid: v.fid, FOffset: v.offset, FSequence: v.sequence, FLast: v.last, FMissions: v.missions, FMissionOrder: v.missionOrder, FTerminal: v.terminal})
 	return b.Bytes(), err
 }
 func (v *state) GobDecode(raw []byte) error {
@@ -34,6 +36,8 @@ func (v *state) GobDecode(raw []byte) error {
 	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
 		return err
 	}
+	v.inMiningRing = p.FInMiningRing
+	v.miningAddress = p.FMiningAddress
 	v.v = p.FV
 	v.verified = p.FVerified
 	v.file = p.FFile

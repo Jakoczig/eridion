@@ -71,6 +71,10 @@ type OrganismView struct {
 type organismState struct {
 	view          OrganismView
 	key, lastKind string
+	// session names the journal session (LoadGame/Fileheader position) of the
+	// last Log or Sample. A delayed Analyse completes the organism only in
+	// that session.
+	session string
 }
 type surveyCache struct {
 	key, address string
@@ -306,6 +310,10 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 			break
 		}
 	}
+	if data.ScanType == "Analyse" {
+		m.analyse(organism, context, data.Variant, e)
+		return
+	}
 	if organism == nil {
 		if len(body.organisms) >= 32 {
 			target.partial = true
@@ -345,10 +353,14 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 	if text(data.Variant) {
 		organism.view.VariantID = data.Variant
 	}
-	if context.activeOrganic != nil && context.activeOrganic != organism && !context.activeOrganic.view.Complete {
-		context.activeOrganic.view.Stage = "interrupted"
-		context.activeOrganic.view.Samples = nil
+	// Starting another organism ends the previous cycle, unless all three
+	// samples were taken and only the (possibly delayed) Analyse is missing.
+	if active := context.activeOrganic; active != nil && active != organism && !active.view.Complete &&
+		(active.view.Samples == nil || *active.view.Samples < 3) {
+		active.view.Stage = "interrupted"
+		active.view.Samples = nil
 	}
+	organism.session = context.session
 	switch data.ScanType {
 	case "Log":
 		if !organism.view.Complete {
@@ -372,11 +384,6 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 				organism.view.Stage = "partial_history"
 			}
 		}
-	case "Analyse":
-		n := 3
-		organism.view.Samples = &n
-		organism.view.Stage = "complete"
-		organism.view.Complete = true
 	}
 	organism.lastKind = data.ScanType
 	organism.view.LastObservedAt = stamp
@@ -384,6 +391,34 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 		context.activeOrganic = nil
 	} else {
 		context.activeOrganic = organism
+	}
+}
+
+// analyse completes a compatible witnessed cycle (G4G re-audit B3). The game
+// writes Analyse a few seconds after the third sample, or later when the
+// sampler is next used, possibly with another body's identity. Only an
+// organism on the reported body with the same genus and species, a
+// compatible variant, at least two witnessed samples and the same journal
+// session is completed. Anything else stays unresolved: no organism is
+// created, no other organism is interrupted and the raw event remains in the
+// journal history.
+func (m *Model) analyse(organism *organismState, context *contextState, variant string, e journal.Event) {
+	if organism == nil || organism.view.Complete || organism.view.Stage != "sampled" || organism.view.Samples == nil ||
+		*organism.view.Samples < 2 || organism.session == "" || organism.session != context.session ||
+		(text(variant) && organism.view.VariantID != "" && organism.view.VariantID != variant) {
+		return
+	}
+	if last, err := time.Parse(time.RFC3339Nano, organism.view.LastObservedAt); err == nil && e.Timestamp.Before(last) {
+		return
+	}
+	n := 3
+	organism.view.Samples = &n
+	organism.view.Stage = "complete"
+	organism.view.Complete = true
+	organism.lastKind = "Analyse"
+	organism.view.LastObservedAt = e.Timestamp.UTC().Format(time.RFC3339Nano)
+	if context.activeOrganic == organism {
+		context.activeOrganic = nil
 	}
 }
 

@@ -38,29 +38,42 @@ type surfaceFix struct {
 	position fieldops.Position
 }
 
-const (
-	// Time-adjacent correlation keeps the previous two-second tolerance for a
-	// Status written just after the sample (game timestamps have 1 s steps).
-	bioAdjacent = 2 * time.Second
-	bioTrailCap = 32
-)
+const bioTrailCap = 32
 
-// surfaceState separates two lifetimes:
+// pendingSample is one committed live Log or Sample still waiting for a
+// position. It names the exact journal record, so the database write can
+// never attach a position to a different ScanOrganic.
+type pendingSample struct {
+	ref        history.BioEventRef
+	at         time.Time
+	generation uint64
+}
+
+// surfaceState keeps these identities apart (G4G re-audit B1-B3):
 //
-//   - telemetry (trail, view): the latest validated Status positions. A
-//     Status without a surface position, a malformed Status or a context
-//     boundary clears it; this is a temporary loss of the radar only.
-//   - the sampling cycle (system/body, points, pending): ended only by a
-//     context boundary, a body change, a new ScanOrganic, or a commander or
-//     source change. Liftoff, Embark, Disembark and Touchdown keep it.
+//   - context generation: incremented by every context boundary (session,
+//     commander, system, body departure or approach) and source change.
+//   - Status observation: every Status change the sidecar reader delivers
+//     gets a new observation number (gamestate bioObservation). A boundary
+//     invalidates all observations delivered before it (invalidObs);
+//     re-evaluating such an observation never revives it.
+//   - telemetry (trail, view): validated surface fixes of the current body
+//     within one generation; a surface gap clears the trail.
+//   - the sampling cycle (system/body, points, pending): ended by a context
+//     boundary, a body change, a new Log or Sample, or a commander or source
+//     change. A matching Analyse completes it; an unrelated Analyse leaves it.
 type surfaceState struct {
 	changed          chan struct{}
 	revision         uint64
 	cycle            uint64
+	generation       uint64
 	barrier          time.Time
+	invalidObs       uint64
+	boundaryKind     string
+	boundaryBody     string
 	fid, source      string
 	view             BioSurface
-	pending          time.Time
+	pending          *pendingSample
 	system, body     string
 	points           []fieldops.Position
 	minimum          *float64
@@ -70,18 +83,22 @@ type surfaceState struct {
 	// restored records the body/cycle already checked for persisted progress,
 	// so a restart reads SQLite once per body rather than on every movement.
 	restored string
+	// recapture asks the journal batch to re-evaluate the latest Status once
+	// all of its events are applied (system, commander and body state).
+	recapture bool
 }
 
 // clearBioSurfaceLocked ends telemetry and the sampling cycle. dropStatus
-// also forgets the last Status snapshot (source or module change); context
-// boundaries keep it because the barrier already rejects older snapshots.
+// also forgets the last Status snapshot (source change).
 func (s *Service) clearBioSurfaceLocked(dropStatus bool) {
 	if dropStatus {
 		s.bioStatus = nil
+		s.bioSurface.invalidObs = s.bioObservation
+		s.bioSurface.generation++
 	}
 	b := &s.bioSurface
 	b.trail, b.trailKey = nil, ""
-	if b.view.Body == "" && b.body == "" && b.pending.IsZero() && len(b.points) == 0 {
+	if b.view.Body == "" && b.body == "" && b.pending == nil && len(b.points) == 0 {
 		return
 	}
 	s.endBioCycleLocked()
@@ -90,7 +107,7 @@ func (s *Service) clearBioSurfaceLocked(dropStatus bool) {
 
 func (s *Service) endBioCycleLocked() {
 	b := &s.bioSurface
-	b.pending = time.Time{}
+	b.pending = nil
 	b.system, b.body, b.species, b.variant = "", "", "", ""
 	b.points = nil
 	b.minimum = nil
@@ -135,7 +152,8 @@ func (s *Service) bioSurfaceLocked(time.Time) BioSurface {
 }
 
 // BioModuleChanged publishes revocation immediately. Existing journal rows
-// and previously correlated pins are left in the database.
+// and previously correlated pins are left in the database. Re-evaluation
+// keeps every context check: an invalidated observation stays invalid.
 func (s *Service) BioModuleChanged() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -151,37 +169,91 @@ func bioContextBoundary(event string) bool {
 	return false
 }
 
-// bioBoundaryLocked ends the cycle at a context boundary. The barrier only
-// moves forward: a replayed backlog may apply older batches later.
-func (s *Service) bioBoundaryLocked(at time.Time) {
+// bioBoundaryLocked ends the cycle at a context boundary and starts a new
+// context generation. Every Status observation delivered so far becomes
+// invalid. The barrier only moves forward: a replayed backlog may apply
+// older batches later.
+func (s *Service) bioBoundaryLocked(event journal.Event) {
 	s.clearBioSurfaceLocked(false)
-	if at.After(s.bioSurface.barrier) {
-		s.bioSurface.barrier = at
+	b := &s.bioSurface
+	b.generation++
+	b.invalidObs = s.bioObservation
+	b.recapture = true
+	if !event.Timestamp.Before(b.barrier) {
+		b.barrier = event.Timestamp
+		var v struct{ Body string }
+		_ = json.Unmarshal(event.Raw, &v)
+		b.boundaryKind, b.boundaryBody = event.Type, v.Body
 	}
 }
 
-// Only committed live events can start or advance the projection's active
-// sampling cycle.
+// statusCurrentLocked decides whether the latest Status observation belongs
+// to the current context. Game timestamps have one-second resolution and
+// Status and journal files are read independently, so the order is decided
+// conservatively:
+//
+//   - older than the latest boundary: an earlier context;
+//   - delivered before the boundary: valid only if its game time is strictly
+//     later than the boundary (it was written after it);
+//   - delivered after the boundary with the same game second: a genuinely new
+//     observation, unless it still names the body a LeaveBody departed or a
+//     different body than an ApproachBody approached.
+func (s *Service) statusCurrentLocked(status fieldops.StatusObservation) bool {
+	b := &s.bioSurface
+	switch {
+	case status.At.Before(b.barrier):
+		return false
+	case s.bioStatusObservation <= b.invalidObs:
+		return status.At.After(b.barrier)
+	case status.At.Equal(b.barrier):
+		switch b.boundaryKind {
+		case "LeaveBody":
+			return status.BodyName == "" || status.BodyName != b.boundaryBody
+		case "ApproachBody":
+			return status.BodyName == b.boundaryBody
+		}
+	}
+	return true
+}
+
+type organicRecord struct {
+	Body                              json.Number
+	ScanType, Genus, Species, Variant string
+}
+
+// witnessBioSampleLocked applies one committed live ScanOrganic. A Log or
+// Sample starts a pending position for that exact record. An Analyse never
+// carries a position and only completes the cycle it matches: the store
+// decides with the commander, session, system, body and organism evidence.
 func (s *Service) witnessBioSampleLocked(event journal.Event) {
 	if event.Type != "ScanOrganic" {
 		return
 	}
 	b := &s.bioSurface
+	var sample organicRecord
+	if json.Unmarshal(event.Raw, &sample) != nil {
+		return
+	}
+	b.restored = ""
+	if sample.ScanType == "Analyse" {
+		if b.body != "" && s.store != nil && s.displayFIDLocked() != "" {
+			s.reloadActiveBioLocked(s.displayFIDLocked(), b.system, b.body)
+		}
+		b.cycle++
+		s.captureBioLocked()
+		return
+	}
 	b.points, b.minimum = nil, nil
 	b.species, b.variant = "", ""
-	b.pending = time.Time{}
-	b.restored = ""
+	b.pending = nil
 	b.cycle++
-	var sample struct {
-		Body     json.Number
-		ScanType string
-	}
-	if json.Unmarshal(event.Raw, &sample) == nil {
-		b.system, b.body = event.SystemAddress, sample.Body.String()
-		// Analyse is a completion record without a usable position: the game
-		// may write it later, even on another body.
-		if sample.ScanType == "Log" || sample.ScanType == "Sample" {
-			b.pending = event.Timestamp
+	b.system, b.body = event.SystemAddress, sample.Body.String()
+	if sample.ScanType == "Log" || sample.ScanType == "Sample" {
+		b.pending = &pendingSample{
+			ref: history.BioEventRef{Source: event.Position.FileID, Sequence: event.Position.Sequence, Offset: event.Position.Offset,
+				System: event.SystemAddress, Body: sample.Body.String(), Stage: sample.ScanType,
+				Genus: sample.Genus, Species: sample.Species, Variant: sample.Variant},
+			at: event.Timestamp, generation: b.generation,
 		}
 	}
 	s.captureBioLocked()
@@ -207,28 +279,32 @@ func (s *Service) captureBioLocked() {
 		return
 	}
 	status, valid := fieldops.ParseStatus(s.bioStatus)
-	// A snapshot older than the latest context boundary belongs to an earlier
-	// context (previous body, system, session or commander).
-	if !valid || status.At.Before(b.barrier) || status.BodyName == "" {
+	if !valid || status.BodyName == "" || !s.statusCurrentLocked(status) {
+		if valid {
+			s.abandonPendingLocked(status.At)
+		}
 		publishEmpty()
 		return
 	}
 	body := s.views.exploration.BodyIDByName(fid, system, status.BodyName)
 	if body == "" {
+		s.abandonPendingLocked(status.At)
 		publishEmpty()
 		return
 	}
-	if b.body != "" && (b.system != system || b.body != body) && (b.pending.IsZero() || !status.At.Before(b.pending)) {
+	if b.body != "" && (b.system != system || b.body != body) {
 		s.endBioCycleLocked()
 	}
-	key := system + "/" + body
+	key := system + "/" + body + "/" + uitoa(b.generation)
 	if b.trailKey != key {
 		b.trail, b.trailKey = nil, key
 	}
 	if !status.Surface {
 		// Before landing or in orbit: the body is known, the radar is not.
-		// The sampling cycle survives this temporary loss of telemetry.
+		// The sampling cycle survives this temporary loss of telemetry, but a
+		// pending sample can no longer be located continuously.
 		b.trail = nil
+		s.abandonPendingLocked(status.At)
 		if b.view.Body != body || b.view.System != system || b.view.Radar != nil || b.view.Cycle != b.cycle || b.fid != fid || b.source != s.activeSource {
 			s.setBioSurfaceLocked(BioSurface{System: system, Body: body}, fid, s.activeSource)
 		}
@@ -244,10 +320,10 @@ func (s *Service) captureBioLocked() {
 			}
 		}
 	}
-	if !b.pending.IsZero() && b.system == system && b.body == body {
+	if b.pending != nil {
 		s.correlateBioLocked(fid, system, body)
 	}
-	if len(b.points) == 0 && b.pending.IsZero() {
+	if len(b.points) == 0 && b.pending == nil {
 		if marker := key + "/" + uitoa(b.cycle); b.restored != marker {
 			b.restored = marker
 			s.loadActiveBioLocked(fid, system, body)
@@ -269,6 +345,17 @@ func (s *Service) captureBioLocked() {
 	s.setBioSurfaceLocked(v, fid, s.activeSource)
 }
 
+// abandonPendingLocked leaves a pending sample's position unknown once an
+// observation without a usable surface fix is later than the sample. The
+// sidecar never delivers an older Status after a newer one, so no fix from
+// before the sample can still arrive. Its witnessed progress stays in the
+// journal history.
+func (s *Service) abandonPendingLocked(observed time.Time) {
+	if p := s.bioSurface.pending; p != nil && observed.After(p.at) {
+		s.bioSurface.pending = nil
+	}
+}
+
 // sameBioView compares everything a display receives except the revision.
 func sameBioView(a, b BioSurface) bool {
 	if a.System != b.System || a.Body != b.Body || a.Cycle != b.Cycle || a.Species != b.Species || a.Variant != b.Variant ||
@@ -286,40 +373,38 @@ func sameBioView(a, b BioSurface) bool {
 
 func sameFloat(a, b *float64) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
-// correlateBioLocked attributes a position to the pending live sample using
-// only game timestamps (AUD-03). Status is written whenever the position
-// changes, so the newest surface fix at or before the sample, with no
+// correlateBioLocked attributes a position to the pending sample only from a
+// verified, continuous, context-matched surface observation (AUD-03, re-audit
+// B2). Status is written whenever the position changes, so the newest
+// surface fix at or before the sample, in the same generation with no
 // surface gap since (a gap clears the trail), is where the commander stood.
-// Otherwise the first fix within two seconds after the sample is used.
-// A later fix means the commander moved before any evidence arrived: the
-// sample keeps an unknown position.
+// A fix after the sample is never used: if the first fix of the trail is
+// later than the sample, the position stays unknown.
 func (s *Service) correlateBioLocked(fid, system, body string) {
 	b := &s.bioSurface
-	sample := b.pending
+	p := b.pending
+	if p.generation != b.generation || p.ref.System != system || p.ref.Body != body {
+		b.pending = nil
+		return
+	}
 	var chosen *surfaceFix
-	notice := ""
 	for i := len(b.trail) - 1; i >= 0; i-- {
-		if !b.trail[i].at.After(sample) {
-			chosen, notice = &b.trail[i], history.BioPositionLatest
+		if !b.trail[i].at.After(p.at) {
+			chosen = &b.trail[i]
 			break
 		}
 	}
 	if chosen == nil {
-		for i := range b.trail {
-			if b.trail[i].at.After(sample) && !b.trail[i].at.After(sample.Add(bioAdjacent)) {
-				chosen, notice = &b.trail[i], history.BioPositionAdjacent
-				break
-			}
-		}
-	}
-	if chosen == nil {
-		if n := len(b.trail); n > 0 && b.trail[n-1].at.After(sample.Add(bioAdjacent)) {
-			b.pending = time.Time{}
+		// No fix at or before the sample on this continuous trail. A fix
+		// written before the sample can still arrive (separate file reads);
+		// a later fix proves the earlier position was never observed.
+		if len(b.trail) > 0 {
+			b.pending = nil
 		}
 		return
 	}
-	b.pending = time.Time{}
-	if err := s.store.RecordBioPosition(fid, system, body, chosen.position, notice, s.activeSource); err == nil {
+	b.pending = nil
+	if err := s.store.RecordBioPosition(fid, p.ref, chosen.position, history.BioPositionLatest, s.activeSource); err == nil {
 		s.loadActiveBioLocked(fid, system, body)
 	}
 }
@@ -332,6 +417,29 @@ func (s *Service) loadActiveBioLocked(fid, system, body string) {
 	if len(samples) == 0 {
 		return
 	}
+	s.setActiveBioLocked(system, body, samples)
+	b.cycle++
+	b.restored = system + "/" + body + "/" + uitoa(b.generation) + "/" + uitoa(b.cycle)
+}
+
+// reloadActiveBioLocked re-reads the active cycle after an Analyse: a
+// matching Analyse completes it (no active samples remain); an unrelated or
+// ambiguous Analyse leaves the same samples.
+func (s *Service) reloadActiveBioLocked(fid, system, body string) {
+	b := &s.bioSurface
+	samples := s.store.ActiveBioSamples(context.Background(), fid, system, body, s.activeSource)
+	if len(samples) == 0 {
+		if len(b.points) > 0 {
+			b.points, b.minimum = nil, nil
+			b.species, b.variant = "", ""
+		}
+		return
+	}
+	s.setActiveBioLocked(system, body, samples)
+}
+
+func (s *Service) setActiveBioLocked(system, body string, samples []history.BioSample) {
+	b := &s.bioSurface
 	points := make([]fieldops.Position, 0, len(samples))
 	for _, sample := range samples {
 		points = append(points, *sample.Position)
@@ -339,8 +447,6 @@ func (s *Service) loadActiveBioLocked(fid, system, body string) {
 	b.system, b.body = system, body
 	b.points, b.minimum = points, fieldops.MinimumDistance(samples[0].Genus)
 	b.species, b.variant = samples[0].Species, samples[0].Variant
-	b.cycle++
-	b.restored = system + "/" + body + "/" + uitoa(b.cycle)
 }
 
 func uitoa(v uint64) string {

@@ -155,26 +155,36 @@ func TestBioSnapshotsRequireCurrentCorrelatedBodyAndDoNotInventReplayLocations(t
 		t.Fatal(e)
 	}
 	p := fieldops.Position{Latitude: 0, Longitude: 179.9, Radius: 1000000, At: now.Format(time.RFC3339Nano)}
+	ref := BioEventRef{Source: src.ID, Sequence: 2, Offset: 100, System: "9007199254740993", Body: "18446744073709551615", Stage: "Log", Genus: "$Codex_Ent_Bacterial_Genus_Name;", Species: "fixture"}
+	with := func(change func(*BioEventRef)) BioEventRef { r := ref; change(&r); return r }
 	for _, x := range []struct {
-		fid, system, body, notice string
-		position                  fieldops.Position
+		fid, notice string
+		ref         BioEventRef
+		position    fieldops.Position
 	}{
-		{"OTHER", "9007199254740993", "18446744073709551615", BioPositionLatest, p},
-		{"SYNTHETIC", "9007199254740994", "18446744073709551615", BioPositionLatest, p},
-		{"SYNTHETIC", "9007199254740993", "2", BioPositionLatest, p},
-		{"SYNTHETIC", "9007199254740993", "18446744073709551615", "unverified notice", p},
-		{"SYNTHETIC", "9007199254740993", "18446744073709551615", BioPositionAdjacent, fieldops.Position{Latitude: 91, Radius: 1000000}},
+		{"OTHER", BioPositionLatest, ref, p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.System = "9007199254740994" }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Body = "2" }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Sequence = 1 }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Offset = 0 }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Species = "other" }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Stage = "Sample" }), p},
+		{"SYNTHETIC", BioPositionAdjacent, ref, p},
+		{"SYNTHETIC", BioPositionLatest, ref, fieldops.Position{Latitude: 91, Radius: 1000000}},
 	} {
-		if e = s.RecordBioPosition(x.fid, x.system, x.body, x.position, x.notice, src.ID); e != nil {
+		if e = s.RecordBioPosition(x.fid, x.ref, x.position, x.notice, src.ID); e != nil {
 			t.Fatal(e)
 		}
+	}
+	if e = s.RecordBioPosition("SYNTHETIC", ref, p, BioPositionLatest, "another-source"); e != nil {
+		t.Fatal(e)
 	}
 	var n int
 	s.reader.QueryRow("SELECT count(*) FROM bio_positions").Scan(&n)
 	if n != 0 {
 		t.Fatal("uncorrelated snapshot stored")
 	}
-	if e = s.RecordBioPosition("SYNTHETIC", "9007199254740993", "18446744073709551615", p, BioPositionLatest, src.ID); e != nil {
+	if e = s.RecordBioPosition("SYNTHETIC", ref, p, BioPositionLatest, src.ID); e != nil {
 		t.Fatal(e)
 	}
 	v, e := s.BioBody(context.Background(), "SYNTHETIC", "9007199254740993", "18446744073709551615")

@@ -84,40 +84,44 @@ type Service struct {
 	// defaultInvalid explains why the stored default (or a migrated legacy
 	// selection) is not used: it names no verified commander once history is
 	// complete. The launcher asks once; providers stay blocked meanwhile.
-	defaultInvalid      string
-	legacyPairingFID    string
-	statisticsKey       string
-	statisticsJSON      []byte
-	bioStatus           []byte
-	bioSurface          surfaceState
-	bioCache            bioInference
-	maintenance         chan maintenanceRequest
-	hasFreshLive        bool
-	activeSource        string
-	store               *history.Store
-	databaseError       string
-	lastPersistPublish  time.Time
-	restored            bool
-	cachedProjection    *Projections
-	cachedProjectionFID string
-	navigationContext   *navcontext.Model
-	navSignal           navContextSignal
-	reorderPending      bool // a chronological rebuild after a discovery backlog is pending
-	mu                  perfstats.Mutex
-	views               projectionState
-	opts                Options
-	summary             Summary
-	details             SourceDetails
-	commanders          map[string]commanderState
-	order               []string
-	unknown             commanderState
-	active              string
-	stopped             bool
-	subscribers         map[chan Summary]struct{}
-	selectSource        chan selection
-	done                chan struct{}
-	closed              bool
-	running             atomic.Bool
+	defaultInvalid   string
+	legacyPairingFID string
+	statisticsKey    string
+	statisticsJSON   []byte
+	bioStatus        []byte
+	// bioObservation numbers each Status observation delivered by the
+	// sidecar reader; bioStatusObservation is the number of bioStatus.
+	bioObservation       uint64
+	bioStatusObservation uint64
+	bioSurface           surfaceState
+	bioCache             bioInference
+	maintenance          chan maintenanceRequest
+	hasFreshLive         bool
+	activeSource         string
+	store                *history.Store
+	databaseError        string
+	lastPersistPublish   time.Time
+	restored             bool
+	cachedProjection     *Projections
+	cachedProjectionFID  string
+	navigationContext    *navcontext.Model
+	navSignal            navContextSignal
+	reorderPending       bool // a chronological rebuild after a discovery backlog is pending
+	mu                   perfstats.Mutex
+	views                projectionState
+	opts                 Options
+	summary              Summary
+	details              SourceDetails
+	commanders           map[string]commanderState
+	order                []string
+	unknown              commanderState
+	active               string
+	stopped              bool
+	subscribers          map[chan Summary]struct{}
+	selectSource         chan selection
+	done                 chan struct{}
+	closed               bool
+	running              atomic.Bool
 }
 
 func NewService(opts Options) (*Service, error) {
@@ -660,7 +664,7 @@ func (s *Service) apply(event journal.Event, phase journal.Phase) error {
 }
 func (s *Service) applyEventLocked(event journal.Event, phase journal.Phase) {
 	if bioContextBoundary(event.Type) {
-		s.bioBoundaryLocked(event.Timestamp)
+		s.bioBoundaryLocked(event)
 	}
 	s.summary.EventsRead++
 	switch event.Type {

@@ -220,7 +220,9 @@ func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 	if c.Kind == "Status" {
 		// Keep the latest valid snapshot even during import; capture applies
 		// the live-source, commander and context checks.
+		s.bioObservation++
 		s.bioStatus = nil
+		s.bioStatusObservation = s.bioObservation
 		if c.Valid {
 			s.bioStatus = append([]byte(nil), c.Raw...)
 		}

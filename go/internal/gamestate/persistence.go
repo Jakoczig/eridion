@@ -193,16 +193,25 @@ func (s *Service) CommitRecords(records []journal.Record, cp journal.Checkpoint)
 	}
 	if live || time.Since(s.lastPersistPublish) > 100*time.Millisecond {
 		if live {
-			for i := len(applyRecords) - 1; i >= 0; i-- {
-				r := applyRecords[i]
-				if bioContextBoundary(r.Event.Type) {
-					break
-				}
+			// Every live ScanOrganic after the batch's last context boundary
+			// is witnessed in journal order, so samples committed together
+			// each keep their own exact-record correlation.
+			first := len(applyRecords)
+			for first > 0 && !bioContextBoundary(applyRecords[first-1].Event.Type) {
+				first--
+			}
+			for _, r := range applyRecords[first:] {
 				if r.Phase == journal.Live && r.Event.Type == "ScanOrganic" {
 					s.witnessBioSampleLocked(r.Event)
-					break
 				}
 			}
+		}
+		// A boundary invalidated the observations delivered before it. A
+		// Status the game wrote after the boundary (strictly later game time)
+		// is re-evaluated now that the whole batch is applied.
+		if s.bioSurface.recapture {
+			s.bioSurface.recapture = false
+			s.captureBioLocked()
 		}
 		s.lastPersistPublish = time.Now()
 		s.publishLocked()

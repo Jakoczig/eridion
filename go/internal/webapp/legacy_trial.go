@@ -63,6 +63,9 @@ func legacyBiology(v map[string]any) map[string]any {
 			}
 			if session == "" {
 				if !sameJournalInstant(sample.At, o.LastObservedAt) {
+					if sample.Stage == "Analyse" {
+						continue // an Analyse the reducer did not accept for this organism
+					}
 					break
 				}
 				session, source = sample.Session, sample.Source
