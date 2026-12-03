@@ -119,3 +119,8 @@ Logs: `baseline-*` and `interim-*`/`final-*` `-blocker-reproductions.log`, `-pre
   - frame comparison: 10/10 matching frames.
 - **Resource probe:** route visible after 1.74 s cold and 0.75 s warm, 31–34 MiB PSS.
 - **CI and previews:** recorded on PR #40 for the exact revision.
+
+### CI findings during this batch
+
+- **G2H provider visual:** The check expected the page to contain "application approval required", which was Inara's gate text. The maintainer's registration (`5287b27`) cleared that gate, and Frontier's gate was already cleared, so the step failed on `5287b27` itself, on both platforms. The assertion now checks the current state: no approval gate is shown for the registered Inara application, the publication notice is shown, and all consent stays off by default.
+- **Windows BioScan harness start:** Older BioScan tests timed out at harness start on a loaded Windows runner, with the service still in `RESTORING_CACHE` or `INITIAL_IMPORT` after 3 s. This also happened in an earlier batch. Only the harness's two startup waits now allow 15 s; every behavioural wait keeps 3 s. Test-only change.

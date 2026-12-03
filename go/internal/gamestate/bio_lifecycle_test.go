@@ -29,9 +29,11 @@ func startBioHarness(t *testing.T) *bioHarness {
 	bioJournal(t, dir, "Bacterium")
 	h := &bioHarness{t: t, dir: dir, profile: profile}
 	h.s, _, h.stop = recordingService(t, profile, dir)
-	waitState(t, h.s, func(v Summary) bool { return !v.ImportInProgress && v.EventsRead == 4 })
+	// Opening a fresh profile can take several seconds on a loaded Windows
+	// runner; only startup gets the longer budget.
+	waitStateWithin(t, h.s, 15*time.Second, func(v Summary) bool { return !v.ImportInProgress && v.EventsRead == 4 })
 	h.event(`{"event":"Music","timestamp":%q,"MusicTrack":"NoTrack"}`)
-	waitState(t, h.s, func(v Summary) bool { return v.EventsRead == 5 && v.SourceState == "live" })
+	waitStateWithin(t, h.s, 15*time.Second, func(v Summary) bool { return v.EventsRead == 5 && v.SourceState == "live" })
 	return h
 }
 
