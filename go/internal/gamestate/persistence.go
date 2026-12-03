@@ -205,6 +205,7 @@ func (s *Service) CommitRecords(records []journal.Record, cp journal.Checkpoint)
 					s.witnessBioSampleLocked(r.Event)
 				}
 			}
+			s.resolveBioCommittedLocked()
 		}
 		// A boundary invalidated the observations delivered before it. A
 		// Status the game wrote after the boundary (strictly later game time)

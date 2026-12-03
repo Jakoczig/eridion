@@ -177,16 +177,17 @@ func TestBioPositionsBindToExactRecords(t *testing.T) {
 		t.Fatalf("positions not on their own records: %d %v", matched, err)
 	}
 
-	// A new organism is logged before its fix is read; an unrelated Analyse
-	// becomes the newest record; the delayed fix still lands on the Log.
-	h.rawStatus(fmt.Sprintf(`{"event":"Status","timestamp":%q,"Flags":16777216,"BodyName":"Fixture Bio 1"}`, at.Add(2*time.Second).Format(time.RFC3339Nano)))
-	h.wait("gap", func(v BioSurface) bool { return v.Radar == nil })
+	// Delayed journal processing: the commander stands at 0.02 (written one
+	// game second before the Log); the Log and an unrelated, newer Analyse
+	// record are committed later. The post-commit Status poll still shows the
+	// earlier fix, so the position lands on the exact Log record.
 	logAt := at.Add(5 * time.Second)
+	h.status("Fixture Bio 1", 0.02, logAt.Add(-time.Second))
+	h.wait("fix before the Log", atLongitude(0.02))
+	time.Sleep(100 * time.Millisecond)
 	h.organicAt(logAt, "Log", speciesB, "w", 5)
 	h.organicAt(logAt.Add(time.Second), "Analyse", "$Codex_Ent_Other_Name;", "x", 6)
-	h.settle()
-	h.status("Fixture Bio 1", 0.02, logAt) // written at the sample second, read late
-	v := h.wait("delayed fix", atLongitude(0.02))
+	v := h.wait("Log located", func(v BioSurface) bool { return points(v) == 1 && v.Species == speciesB })
 	var onLog int
 	if err := h.query("SELECT count(*) FROM bio_positions p JOIN journal_events e ON e.event_id=p.source_event WHERE json_extract(e.raw_relevant_json,'$.Species')='"+speciesB+"' AND json_extract(e.raw_relevant_json,'$.ScanType')='Log'", &onLog); err != nil || onLog != 1 {
 		t.Fatalf("the delayed fix did not land on the exact Log record: %d %v", onLog, err)

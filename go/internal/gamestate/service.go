@@ -122,6 +122,14 @@ type Service struct {
 	done                 chan struct{}
 	closed               bool
 	running              atomic.Bool
+
+	// bioWitness numbers committed live samples; bioPollRequest asks the
+	// service loop for a Status poll that starts after such a commit.
+	bioWitness     uint64
+	bioPollRequest chan struct{}
+	// bioSidecar is the current sidecar reader, used for the post-commit
+	// Status read that locates samples without waiting for the next poll.
+	bioSidecar *sidecar.Reader
 }
 
 func NewService(opts Options) (*Service, error) {
@@ -134,7 +142,7 @@ func NewService(opts Options) (*Service, error) {
 		initialStage = "RESTORING_CACHE"
 	}
 	accounts, accountsError := loadAccountsForService(opts.StorageDir)
-	svc := &Service{accounts: accounts, accountsError: accountsError, maintenance: make(chan maintenanceRequest), navigationContext: navcontext.New(), views: newProjectionState(), opts: opts, summary: Summary{Stage: initialStage, SourceState: "waiting", ImportInProgress: true}, details: SourceDetails{Override: opts.Directory, Sidecars: map[string]string{}}, commanders: map[string]commanderState{}, subscribers: map[chan Summary]struct{}{}, selectSource: make(chan selection), done: make(chan struct{})}
+	svc := &Service{accounts: accounts, accountsError: accountsError, maintenance: make(chan maintenanceRequest), navigationContext: navcontext.New(), views: newProjectionState(), opts: opts, summary: Summary{Stage: initialStage, SourceState: "waiting", ImportInProgress: true}, details: SourceDetails{Override: opts.Directory, Sidecars: map[string]string{}}, commanders: map[string]commanderState{}, subscribers: map[chan Summary]struct{}{}, selectSource: make(chan selection), done: make(chan struct{}), bioPollRequest: make(chan struct{}, 1)}
 	svc.mu.Named("game.mu")
 	return svc, nil
 }
@@ -382,6 +390,7 @@ func (s *Service) Run(ctx context.Context) error {
 			reader = nil
 			snapshots = nil
 			s.mu.Lock()
+			s.bioSidecar = nil
 			if s.store == nil {
 				s.resetProjectionsLocked()
 				s.commanders = map[string]commanderState{}
@@ -438,6 +447,9 @@ func (s *Service) Run(ctx context.Context) error {
 					}
 				}, Durable: durable, HistoryReordered: reordered})
 				snapshots, _ = sidecar.NewReader(directory, sidecar.Options{StationData: s.store != nil})
+				s.mu.Lock()
+				s.bioSidecar = snapshots
+				s.mu.Unlock()
 				if reader != nil {
 					readerCtx, cancel := context.WithCancel(ctx)
 					stop = cancel
@@ -477,6 +489,11 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 	pollSnapshots := func(statusOnly bool) {
 		if snapshots != nil && found {
+			// Samples committed before this point can be located by what
+			// this poll reads; later ones wait for the next poll.
+			s.mu.Lock()
+			started := s.bioWitness
+			s.mu.Unlock()
 			var changes []sidecar.Change
 			if statusOnly {
 				changes, _ = snapshots.PollStatus(ctx)
@@ -517,6 +534,7 @@ func (s *Service) Run(ctx context.Context) error {
 					}
 				}
 			}
+			s.resolveBioPendingLocked(started)
 			if statusOnly {
 				s.publishProjectionsLocked()
 			}
@@ -556,6 +574,11 @@ func (s *Service) Run(ctx context.Context) error {
 			opts.ConfigError = ""
 			configure(true)
 			cmd.reply <- nil
+		case <-s.bioPollRequest:
+			if statusReady == nil {
+				statusTimer.Reset(15 * time.Millisecond)
+				statusReady = statusTimer.C
+			}
 		case <-statusWake:
 			if statusReady == nil {
 				statusTimer.Reset(15 * time.Millisecond)

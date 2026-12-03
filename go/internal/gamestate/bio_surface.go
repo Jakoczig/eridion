@@ -32,14 +32,6 @@ type BioSurface struct {
 	Variant  string           `json:"variantId,omitempty"`
 }
 
-// surfaceFix is one accepted surface position on the trail body.
-type surfaceFix struct {
-	at       time.Time
-	position fieldops.Position
-}
-
-const bioTrailCap = 32
-
 // pendingSample is one committed live Log or Sample still waiting for a
 // position. It names the exact journal record, so the database write can
 // never attach a position to a different ScanOrganic.
@@ -47,6 +39,9 @@ type pendingSample struct {
 	ref        history.BioEventRef
 	at         time.Time
 	generation uint64
+	// witness orders this sample against Status polls: only a poll that
+	// started after the sample was committed can locate it.
+	witness uint64
 }
 
 // surfaceState keeps these identities apart (G4G re-audit B1-B3):
@@ -57,8 +52,7 @@ type pendingSample struct {
 //     gets a new observation number (gamestate bioObservation). A boundary
 //     invalidates all observations delivered before it (invalidObs);
 //     re-evaluating such an observation never revives it.
-//   - telemetry (trail, view): validated surface fixes of the current body
-//     within one generation; a surface gap clears the trail.
+//   - telemetry (view): the latest validated Status of the current body.
 //   - the sampling cycle (system/body, points, pending): ended by a context
 //     boundary, a body change, a new Log or Sample, or a commander or source
 //     change. A matching Analyse completes it; an unrelated Analyse leaves it.
@@ -73,13 +67,11 @@ type surfaceState struct {
 	boundaryBody     string
 	fid, source      string
 	view             BioSurface
-	pending          *pendingSample
+	pending          []*pendingSample
 	system, body     string
 	points           []fieldops.Position
 	minimum          *float64
 	species, variant string
-	trail            []surfaceFix
-	trailKey         string
 	// restored records the body/cycle already checked for persisted progress,
 	// so a restart reads SQLite once per body rather than on every movement.
 	restored string
@@ -97,8 +89,7 @@ func (s *Service) clearBioSurfaceLocked(dropStatus bool) {
 		s.bioSurface.generation++
 	}
 	b := &s.bioSurface
-	b.trail, b.trailKey = nil, ""
-	if b.view.Body == "" && b.body == "" && b.pending == nil && len(b.points) == 0 {
+	if b.view.Body == "" && b.body == "" && len(b.pending) == 0 && len(b.points) == 0 {
 		return
 	}
 	s.endBioCycleLocked()
@@ -245,15 +236,23 @@ func (s *Service) witnessBioSampleLocked(event journal.Event) {
 	}
 	b.points, b.minimum = nil, nil
 	b.species, b.variant = "", ""
-	b.pending = nil
 	b.cycle++
 	b.system, b.body = event.SystemAddress, sample.Body.String()
 	if sample.ScanType == "Log" || sample.ScanType == "Sample" {
-		b.pending = &pendingSample{
+		s.bioWitness++
+		b.pending = append(b.pending, &pendingSample{
 			ref: history.BioEventRef{Source: event.Position.FileID, Sequence: event.Position.Sequence, Offset: event.Position.Offset,
 				System: event.SystemAddress, Body: sample.Body.String(), Stage: sample.ScanType,
 				Genus: sample.Genus, Species: sample.Species, Variant: sample.Variant},
-			at: event.Timestamp, generation: b.generation,
+			at: event.Timestamp, generation: b.generation, witness: s.bioWitness,
+		})
+		if len(b.pending) > 8 {
+			b.pending = b.pending[len(b.pending)-8:]
+		}
+		// Ask for a Status poll that starts after this commit.
+		select {
+		case s.bioPollRequest <- struct{}{}:
+		default:
 		}
 	}
 	s.captureBioLocked()
@@ -268,7 +267,6 @@ func (s *Service) captureBioLocked() {
 	fid := s.displayFIDLocked()
 	system := s.commanders[fid].systemAddress
 	publishEmpty := func() {
-		b.trail, b.trailKey = nil, ""
 		if b.view.Body != "" || b.view.Radar != nil || b.view.Cycle != b.cycle {
 			s.setBioSurfaceLocked(BioSurface{}, fid, s.activeSource)
 		}
@@ -296,34 +294,16 @@ func (s *Service) captureBioLocked() {
 		s.endBioCycleLocked()
 	}
 	key := system + "/" + body + "/" + uitoa(b.generation)
-	if b.trailKey != key {
-		b.trail, b.trailKey = nil, key
-	}
 	if !status.Surface {
 		// Before landing or in orbit: the body is known, the radar is not.
-		// The sampling cycle survives this temporary loss of telemetry, but a
-		// pending sample can no longer be located continuously.
-		b.trail = nil
+		// The sampling cycle survives this temporary loss of telemetry.
 		s.abandonPendingLocked(status.At)
 		if b.view.Body != body || b.view.System != system || b.view.Radar != nil || b.view.Cycle != b.cycle || b.fid != fid || b.source != s.activeSource {
 			s.setBioSurfaceLocked(BioSurface{System: system, Body: body}, fid, s.activeSource)
 		}
 		return
 	}
-	if n := len(b.trail); n == 0 || !status.At.Before(b.trail[n-1].at) {
-		if n > 0 && status.At.Equal(b.trail[n-1].at) {
-			b.trail[n-1] = surfaceFix{status.At, status.Position}
-		} else {
-			b.trail = append(b.trail, surfaceFix{status.At, status.Position})
-			if len(b.trail) > bioTrailCap {
-				b.trail = append([]surfaceFix(nil), b.trail[len(b.trail)-bioTrailCap:]...)
-			}
-		}
-	}
-	if b.pending != nil {
-		s.correlateBioLocked(fid, system, body)
-	}
-	if len(b.points) == 0 && b.pending == nil {
+	if len(b.points) == 0 && len(b.pending) == 0 {
 		if marker := key + "/" + uitoa(b.cycle); b.restored != marker {
 			b.restored = marker
 			s.loadActiveBioLocked(fid, system, body)
@@ -351,9 +331,14 @@ func (s *Service) captureBioLocked() {
 // before the sample can still arrive. Its witnessed progress stays in the
 // journal history.
 func (s *Service) abandonPendingLocked(observed time.Time) {
-	if p := s.bioSurface.pending; p != nil && observed.After(p.at) {
-		s.bioSurface.pending = nil
+	b := &s.bioSurface
+	kept := b.pending[:0]
+	for _, p := range b.pending {
+		if !observed.After(p.at) {
+			kept = append(kept, p)
+		}
 	}
+	b.pending = kept
 }
 
 // sameBioView compares everything a display receives except the revision.
@@ -373,40 +358,77 @@ func sameBioView(a, b BioSurface) bool {
 
 func sameFloat(a, b *float64) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
-// correlateBioLocked attributes a position to the pending sample only from a
-// verified, continuous, context-matched surface observation (AUD-03, re-audit
-// B2). Status is written whenever the position changes, so the newest
-// surface fix at or before the sample, in the same generation with no
-// surface gap since (a gap clears the trail), is where the commander stood.
-// A fix after the sample is never used: if the first fix of the trail is
-// later than the sample, the position stays unknown.
-func (s *Service) correlateBioLocked(fid, system, body string) {
+// resolveBioPendingLocked locates committed samples from causal Status
+// evidence (AUD-03, re-audit B2, final verification B2). Status.json holds
+// only the latest snapshot. A poll that started after the sample record was
+// committed reads the snapshot that was current at a moment after the
+// sample. If that snapshot is a valid surface fix of the sample's body, in
+// the sample's context generation, and its game time is strictly earlier
+// than the sample, nothing was written between the fix and the sample: the
+// commander stood there. A fix from the same game second (ordering
+// ambiguous), a later fix (movement), a telemetry gap or any context change
+// leaves the position unknown; the sample keeps its witnessed progress.
+// started is the witness sequence observed when the poll began.
+func (s *Service) resolveBioPendingLocked(started uint64) {
 	b := &s.bioSurface
-	p := b.pending
-	if p.generation != b.generation || p.ref.System != system || p.ref.Body != body {
-		b.pending = nil
+	if len(b.pending) == 0 {
 		return
 	}
-	var chosen *surfaceFix
-	for i := len(b.trail) - 1; i >= 0; i-- {
-		if !b.trail[i].at.After(p.at) {
-			chosen = &b.trail[i]
-			break
+	var due []*pendingSample
+	kept := b.pending[:0]
+	for _, p := range b.pending {
+		if p.witness <= started {
+			due = append(due, p)
+		} else {
+			kept = append(kept, p)
 		}
 	}
-	if chosen == nil {
-		// No fix at or before the sample on this continuous trail. A fix
-		// written before the sample can still arrive (separate file reads);
-		// a later fix proves the earlier position was never observed.
-		if len(b.trail) > 0 {
-			b.pending = nil
-		}
+	b.pending = kept
+	if len(due) == 0 {
 		return
 	}
-	b.pending = nil
-	if err := s.store.RecordBioPosition(fid, p.ref, chosen.position, history.BioPositionLatest, s.activeSource); err == nil {
+	fid := s.displayFIDLocked()
+	system := s.commanders[fid].systemAddress
+	if s.store == nil || !s.store.BuiltinEnabled("bioscan") || fid == "" || fid != s.active ||
+		s.stopped || s.summary.ImportInProgress || s.summary.SourceState != "live" || system == "" {
+		return
+	}
+	status, valid := fieldops.ParseStatus(s.bioStatus)
+	if !valid || !status.Surface || !s.statusCurrentLocked(status) {
+		return
+	}
+	body := s.views.exploration.BodyIDByName(fid, system, status.BodyName)
+	located := false
+	for _, p := range due {
+		if p.generation != b.generation || p.ref.System != system || p.ref.Body != body || !status.At.Before(p.at) {
+			continue
+		}
+		if err := s.store.RecordBioPosition(fid, p.ref, status.Position, history.BioPositionLatest, s.activeSource); err == nil {
+			located = true
+		}
+	}
+	if located && body != "" {
 		s.loadActiveBioLocked(fid, system, body)
+		s.captureBioLocked()
 	}
+}
+
+// resolveBioCommittedLocked runs right after samples are committed. It reads
+// Status.json once; that read starts after the commit. If the file still
+// holds exactly the snapshot already applied, nothing was written since that
+// snapshot, so it is post-commit evidence and the samples resolve now under
+// the rules above. Any other content (a newer write, a write in progress, an
+// unreadable file) leaves them to the post-commit poll, which applies the
+// change first.
+func (s *Service) resolveBioCommittedLocked() {
+	if len(s.bioSurface.pending) == 0 || s.bioSidecar == nil || len(s.bioStatus) == 0 {
+		return
+	}
+	raw, ok := s.bioSidecar.Peek("Status")
+	if !ok || !bytes.Equal(raw, s.bioStatus) {
+		return
+	}
+	s.resolveBioPendingLocked(s.bioWitness)
 }
 
 // loadActiveBioLocked restores the committed, continuous active cycle for the
