@@ -96,7 +96,8 @@ func g2eFixture(t *testing.T, clients ...*http.Client) (*Server, *http.Client, *
 	if err != nil {
 		t.Fatal(err)
 	}
-	status["timestamp"] = stamp.Add(time.Second).Format(time.RFC3339)
+	rewritten := stamp.Add(time.Second)
+	status["timestamp"] = rewritten.Format(time.RFC3339)
 	raw, err = json.Marshal(status)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +105,11 @@ func g2eFixture(t *testing.T, clients ...*http.Client) (*Server, *http.Client, *
 	if err = os.WriteFile(filepath.Join(dir, "Status.json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	for s.game.Workspace().Parity.Status.State != "known" {
+	// Wait for the rewritten snapshot itself: the original one can also be
+	// accepted once LoadGame is applied, and a later switch would make two
+	// consecutive reads differ.
+	want := rewritten.UTC().Format(time.RFC3339Nano)
+	for st := s.game.Workspace().Parity.Status; st.State != "known" || st.ObservedAt != want; st = s.game.Workspace().Parity.Status {
 		if time.Now().After(deadline) {
 			t.Fatal("workspace status not settled", s.game.Workspace().Parity.Status.State)
 		}

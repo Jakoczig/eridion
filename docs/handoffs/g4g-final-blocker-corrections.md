@@ -145,3 +145,7 @@ Both blockers were reproduced on the unmodified baseline before any change. The 
   - BioScan performance is in [g4g-performance.md](../testing/g4g-performance.md#final-blocker-corrections): 27–28 ms median, full coverage, and no movement-triggered full reads.
 - **CI and previews:** recorded on PR #40 for the exact final revision.
 - **Test adjustment found during verification:** The re-audit's `TestReauditClockBehindAtCompanionStartup` reads the pin right after the commit. The first version of this correction resolved samples only in the asynchronous poll, which made that test fail. The synchronous post-commit read described under B2 restored it without weakening the causal rule.
+- **Pre-existing test race fixed:** The first Windows CI run of this batch failed `TestAuditGameplayDisplaysReceiveIdenticalData`. The two displays' `getGoWorkspace` replies differed only in `status.observedAt`, 00:35 versus 00:36.
+  - **Cause:** The `g2eFixture` helper rewrites Status.json one second later, then waited only for a known Status. The original snapshot can satisfy that wait before the rewrite is applied.
+  - **Evidence:** It reproduces on unmodified `d87c214` (each of three batches of 100 runs at `-cpu 1` failed). It is not caused by this batch.
+  - **Fix:** The fixture now waits for the rewritten snapshot itself. After the fix, 500 runs at `-cpu 1` and 30 under race pass. This is a test-only change.
