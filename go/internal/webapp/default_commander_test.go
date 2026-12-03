@@ -22,7 +22,7 @@ func TestAuditDefaultCommanderRPC(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		deadline := time.Now().Add(3 * time.Second)
+		deadline := time.Now().Add(fixtureReadyTimeout)
 		for v := s.game.Snapshot(); v.ImportInProgress || v.EventsRead != 4; v = s.game.Snapshot() {
 			if time.Now().After(deadline) {
 				t.Fatal("journal replay not ready")
