@@ -114,7 +114,16 @@ async function main () {
       await has(remote, 'Move 500 m to clear zone')
       await has(main, 'Move 500 m to clear zone')
     } finally { clearInterval(refresh) }
+    // The sample's own reconcile reads (its progress, then its resolved
+    // position) may still be queued on a slow host: wait until no survey read
+    // has been sent for 600 ms before measuring the movement window.
     await delay(350)
+    for (let settled = Date.now() + 10000, last = ''; Date.now() < settled;) {
+      const counts = JSON.stringify([...telemetry.values()].map(view => view.surveys))
+      if (counts === last) break
+      last = counts
+      await delay(600)
+    }
     const previous = [...telemetry.values()].map(view => view.surveys)
     for (let i = 0; i < 3; i++) {
       if (i !== 0) {

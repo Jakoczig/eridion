@@ -161,3 +161,11 @@ Both blockers were reproduced on the unmodified baseline before any change. The 
 - **Windows BioScan startup stalls (environment):**
   - **Failure:** In one Windows CI run, five instances of older BioScan tests timed out during harness start. They were still at `RESTORING_CACHE` with 0 events read after the 3 s wait, all within one 30-second window.
   - **Assessment:** A fresh profile has no cache, so startup never reaches the derived rebuild or the new recovery. The same step passed in both earlier Windows runs of this code. No code change.
+- **Survey-read window in `g4f-exploration-visual.cjs`:**
+  - **Failure:** Linux CI failed once with "movement triggered a biological survey read": one extra read on each display.
+  - **Cause:** An instrumented copy recorded every survey read relative to the Log. Both this batch (6 runs) and unmodified `d87c214` (4 runs) show the same pattern:
+    - each display reads twice, a few ms apart, 130–530 ms after the Log: the Log's progress, then its resolved position;
+    - no reads during movement.
+  - **Why CI failed:** The script took its baseline count only 350 ms after the exclusion appeared. On a slow runner the queued second read lands after that baseline.
+  - **Fix:** The script now waits until no survey read has been sent for 600 ms before measuring the movement window. The assertion is unchanged, and the step passed 6/6 locally. The timelines are in `survey-timeline-*.log`.
+- **G3E map search (Windows, unrelated):** One Windows run timed out waiting for Galaxy Map search markers. That path is not touched by this batch, and the same step passed in the pull-request run of the same commit.
