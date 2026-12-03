@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-var InaraApplicationName string                               // set only after application whitelisting
+const InaraApplicationName = "ERIDION"                        // exact name approved by Inara
 var FrontierClientID = "3a7cd51a-f629-4fec-b0c7-967bb7e2fa53" // public client identifier; never a shared secret
 const FrontierRedirectURI = "https://eridion.fitoserver.org/auth/frontier/callback"
 const software = "ERIDION"
@@ -76,6 +76,11 @@ type Status struct {
 	RetryAt           string            `json:"retryAt"`
 	Counts            map[string]uint64 `json:"counts"`
 	Snapshot          *Snapshot         `json:"snapshot,omitempty"`
+
+	// PublicationAvailable is false when this build submits no uploads; the
+	// notice explains it wherever the provider offers upload categories.
+	PublicationAvailable bool   `json:"publicationAvailable"`
+	PublicationNotice    string `json:"publicationNotice,omitempty"`
 }
 type Point struct {
 	SystemName  string     `json:"systemName,omitempty"`

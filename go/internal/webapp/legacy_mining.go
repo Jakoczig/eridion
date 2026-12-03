@@ -101,7 +101,12 @@ func legacyMining(w gamestate.WorkspaceView) map[string]any {
 		session["goodRockPercent"] = math.Round(float64(goodCount)*1000/float64(v.Prospected)) / 10
 	}
 	cargoSummary := map[string]any{"items": cargo, "current": w.Parity.Cargo.Count, "max": w.Parity.Ship.CargoCapacityT}
-	limpetSummary := map[string]any{"used": v.LimpetsLaunched}
+	// An incomplete session (e.g. a launch without a retained subtype) has
+	// no reliable launched count: omit it rather than show a lower number.
+	limpetSummary := map[string]any{}
+	if v.Evidence != "partial" {
+		limpetSummary["used"] = v.LimpetsLaunched
+	}
 	if w.Parity.Cargo.State == "known" {
 		cargoSummary["limpetCount"] = limpets
 		limpetSummary["remaining"] = limpets

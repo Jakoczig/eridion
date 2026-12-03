@@ -11,7 +11,7 @@ import (
 
 const playerInterface = "org.mpris.MediaPlayer2.Player"
 
-func runLegacyMedia(ctx context.Context, action string) (any, error) {
+func runLegacyMedia(ctx context.Context, action, expected string) (any, error) {
 	state := map[string]any{"supported": false, "available": false, "current": nil, "sessions": []any{}}
 	address := os.Getenv("DBUS_SESSION_BUS_ADDRESS")
 	if !strings.HasPrefix(address, "unix:") || strings.Contains(address, ";") {
@@ -49,6 +49,11 @@ func runLegacyMedia(ctx context.Context, action string) (any, error) {
 	if err := bus.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, player).Store(&owner); err != nil {
 		return nil, errors.New("Media player disconnected")
 	}
+	// A press acts only on the exact player connection the pressing display
+	// was shown (AUD-06, re-audit M1): name and unique owner must match.
+	if action != "get" && strings.TrimPrefix(player, "org.mpris.MediaPlayer2.")+"\x00"+owner != expected {
+		return nil, errLegacyMediaChanged
+	}
 	object := bus.Object(owner, "/org/mpris/MediaPlayer2")
 	if action != "get" {
 		method := map[string]string{"playPause": "PlayPause", "play": "Play", "pause": "Pause", "next": "Next", "previous": "Previous"}[action]
@@ -73,8 +78,8 @@ func runLegacyMedia(ctx context.Context, action string) (any, error) {
 		controls[key] = canControl && allowed
 	}
 	current := map[string]any{
-		"appName": strings.TrimPrefix(player, "org.mpris.MediaPlayer2."),
-		"title":   title, "artist": strings.Join(artists, ", "), "album": album,
+		"appName": strings.TrimPrefix(player, "org.mpris.MediaPlayer2."), "busOwner": owner,
+		"title": title, "artist": strings.Join(artists, ", "), "album": album,
 		"playbackStatus": props["PlaybackStatus"].Value(), "controls": controls,
 		"timeline": map[string]float64{"positionSeconds": float64(max(0, position)) / 1e6, "endSeconds": float64(max(0, duration)) / 1e6},
 	}

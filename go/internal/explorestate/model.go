@@ -57,8 +57,10 @@ type contextState struct {
 	activeOrganic                                *organismState
 	verified, arrived, pending, continuous, seen bool
 	address, name, fileID                        string
-	offset                                       int64
-	sequence                                     uint64
+	// session is fixed at LoadGame/Fileheader: source and record position.
+	session  string
+	offset   int64
+	sequence uint64
 }
 type systemKey struct{ commander, address string }
 type bodyState struct {
@@ -80,6 +82,26 @@ type Model struct {
 	order    []string
 	systems  map[systemKey]*systemState
 	lru      []systemKey
+}
+
+// BodyIDByName identifies an unambiguous exact body in the current system
+// without cloning the full survey projection.
+func (m *Model) BodyIDByName(commander, address, name string) string {
+	context := m.sessions[commander]
+	system := m.systems[systemKey{commander, address}]
+	if context == nil || !context.verified || !context.arrived || context.address != address || system == nil || name == "" {
+		return ""
+	}
+	var id string
+	for candidate, body := range system.bodies {
+		if body.view.Name == name && (body.scanned || len(body.organisms) > 0 || body.view.BioSignals != nil || len(body.view.Genuses) > 0) {
+			if id != "" {
+				return ""
+			}
+			id = candidate
+		}
+	}
+	return id
 }
 
 func NewModel() *Model { m := &Model{}; m.ResetSource(); return m }
@@ -156,7 +178,8 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 	// Only a new explicit session restores identity after unordered source data.
 	if e.Type == "LoadGame" || e.Type == "Fileheader" {
-		*s = contextState{verified: e.Type == "LoadGame" && key != "" && e.FID != "", continuous: true, seen: true, fileID: e.Position.FileID, offset: e.Position.Offset, sequence: e.Position.Sequence}
+		*s = contextState{verified: e.Type == "LoadGame" && key != "" && e.FID != "", continuous: true, seen: true, fileID: e.Position.FileID, offset: e.Position.Offset, sequence: e.Position.Sequence,
+			session: e.Position.FileID + "@" + strconv.FormatInt(e.Position.Offset, 10)}
 		return
 	}
 	if s.seen && (e.Position.FileID == "" || e.Position.FileID != s.fileID || e.Position.Offset <= s.offset || (s.sequence != 0 && e.Position.Sequence != 0 && e.Position.Sequence != s.sequence+1)) {

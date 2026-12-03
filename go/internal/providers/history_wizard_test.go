@@ -17,7 +17,7 @@ func TestHistoricalWizardRequiresExactPreviewConsentAndNeverRetriesQueued(t *tes
 		t.Fatal(err)
 	}
 	defer db.Close()
-	m := New(context.Background(), t.TempDir(), Options{RequireHistory: true, Manual: true, Vault: &testVault{}, InaraAppName: "synthetic-contract-test-only", Now: func() time.Time { return now }})
+	m := New(context.Background(), t.TempDir(), Options{RequireHistory: true, Manual: true, Vault: &testVault{}, Now: func() time.Time { return now }})
 	defer m.Close()
 	if err = m.AttachHistory(db, history.ProviderSeed{}); err != nil {
 		t.Fatal(err)

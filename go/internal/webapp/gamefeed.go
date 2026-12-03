@@ -85,7 +85,7 @@ func (s *Server) startGame(ctx context.Context, opts Options) {
 		// A changed commander invalidates every gameplay connection and every
 		// request issued under the previous commander.
 		s.accountSwitched(fid)
-		if s.remote == nil {
+		if s.remote == nil || s.remote.lan {
 			return
 		}
 		if authoritative {

@@ -84,39 +84,52 @@ type Service struct {
 	// defaultInvalid explains why the stored default (or a migrated legacy
 	// selection) is not used: it names no verified commander once history is
 	// complete. The launcher asks once; providers stay blocked meanwhile.
-	defaultInvalid      string
-	legacyPairingFID    string
-	statisticsKey       string
-	statisticsJSON      []byte
-	bioStatus           []byte
-	bioCache            bioInference
-	maintenance         chan maintenanceRequest
-	hasFreshLive        bool
-	activeSource        string
-	store               *history.Store
-	databaseError       string
-	lastPersistPublish  time.Time
-	restored            bool
-	cachedProjection    *Projections
-	cachedProjectionFID string
-	navigationContext   *navcontext.Model
-	navSignal           navContextSignal
-	reorderPending      bool // a chronological rebuild after a discovery backlog is pending
-	mu                  perfstats.Mutex
-	views               projectionState
-	opts                Options
-	summary             Summary
-	details             SourceDetails
-	commanders          map[string]commanderState
-	order               []string
-	unknown             commanderState
-	active              string
-	stopped             bool
-	subscribers         map[chan Summary]struct{}
-	selectSource        chan selection
-	done                chan struct{}
-	closed              bool
-	running             atomic.Bool
+	defaultInvalid   string
+	legacyPairingFID string
+	statisticsKey    string
+	statisticsJSON   []byte
+	bioStatus        []byte
+	// bioObservation numbers each Status observation delivered by the
+	// sidecar reader; bioStatusObservation is the number of bioStatus.
+	bioObservation       uint64
+	bioStatusObservation uint64
+	bioSurface           surfaceState
+	bioCache             bioInference
+	maintenance          chan maintenanceRequest
+	hasFreshLive         bool
+	activeSource         string
+	store                *history.Store
+	databaseError        string
+	lastPersistPublish   time.Time
+	restored             bool
+	cachedProjection     *Projections
+	cachedProjectionFID  string
+	navigationContext    *navcontext.Model
+	navSignal            navContextSignal
+	reorderPending       bool // a chronological rebuild after a discovery backlog is pending
+	mu                   perfstats.Mutex
+	views                projectionState
+	opts                 Options
+	summary              Summary
+	details              SourceDetails
+	commanders           map[string]commanderState
+	order                []string
+	unknown              commanderState
+	active               string
+	stopped              bool
+	subscribers          map[chan Summary]struct{}
+	selectSource         chan selection
+	done                 chan struct{}
+	closed               bool
+	running              atomic.Bool
+
+	// bioWitness numbers committed live samples; bioPollRequest asks the
+	// service loop for a Status poll that starts after such a commit.
+	bioWitness     uint64
+	bioPollRequest chan struct{}
+	// bioSidecar is the current sidecar reader, used for the post-commit
+	// Status read that locates samples without waiting for the next poll.
+	bioSidecar *sidecar.Reader
 }
 
 func NewService(opts Options) (*Service, error) {
@@ -129,7 +142,7 @@ func NewService(opts Options) (*Service, error) {
 		initialStage = "RESTORING_CACHE"
 	}
 	accounts, accountsError := loadAccountsForService(opts.StorageDir)
-	svc := &Service{accounts: accounts, accountsError: accountsError, maintenance: make(chan maintenanceRequest), navigationContext: navcontext.New(), views: newProjectionState(), opts: opts, summary: Summary{Stage: initialStage, SourceState: "waiting", ImportInProgress: true}, details: SourceDetails{Override: opts.Directory, Sidecars: map[string]string{}}, commanders: map[string]commanderState{}, subscribers: map[chan Summary]struct{}{}, selectSource: make(chan selection), done: make(chan struct{})}
+	svc := &Service{accounts: accounts, accountsError: accountsError, maintenance: make(chan maintenanceRequest), navigationContext: navcontext.New(), views: newProjectionState(), opts: opts, summary: Summary{Stage: initialStage, SourceState: "waiting", ImportInProgress: true}, details: SourceDetails{Override: opts.Directory, Sidecars: map[string]string{}}, commanders: map[string]commanderState{}, subscribers: map[chan Summary]struct{}{}, selectSource: make(chan selection), done: make(chan struct{}), bioPollRequest: make(chan struct{}, 1)}
 	svc.mu.Named("game.mu")
 	return svc, nil
 }
@@ -361,6 +374,7 @@ func (s *Service) Run(ctx context.Context) error {
 	opts := s.opts
 	directory := ""
 	found := false
+	statusWake := make(chan struct{}, 1)
 	configure := func(reset bool) {
 		discovery := opts.Discovery
 		discovery.Override = opts.Directory
@@ -376,6 +390,7 @@ func (s *Service) Run(ctx context.Context) error {
 			reader = nil
 			snapshots = nil
 			s.mu.Lock()
+			s.bioSidecar = nil
 			if s.store == nil {
 				s.resetProjectionsLocked()
 				s.commanders = map[string]commanderState{}
@@ -393,6 +408,7 @@ func (s *Service) Run(ctx context.Context) error {
 					s.summary.Stage = "INITIAL_IMPORT"
 				}
 			}
+			s.clearBioSurfaceLocked(true)
 			s.details.Directory = directory
 			s.details.Override = opts.Directory
 			s.details.Sidecars = map[string]string{}
@@ -424,8 +440,16 @@ func (s *Service) Run(ctx context.Context) error {
 						s.mu.Unlock()
 					}()
 				}
-				reader, _ = journal.NewReader(directory, journal.ReaderOptions{PollInterval: opts.PollInterval, NotifyChanges: opts.watchJournal, Durable: durable, HistoryReordered: reordered})
+				reader, _ = journal.NewReader(directory, journal.ReaderOptions{PollInterval: opts.PollInterval, NotifyChanges: opts.watchJournal, StatusChanged: func() {
+					select {
+					case statusWake <- struct{}{}:
+					default:
+					}
+				}, Durable: durable, HistoryReordered: reordered})
 				snapshots, _ = sidecar.NewReader(directory, sidecar.Options{StationData: s.store != nil})
+				s.mu.Lock()
+				s.bioSidecar = snapshots
+				s.mu.Unlock()
 				if reader != nil {
 					readerCtx, cancel := context.WithCancel(ctx)
 					stop = cancel
@@ -463,9 +487,67 @@ func (s *Service) Run(ctx context.Context) error {
 		s.publishLocked()
 		s.mu.Unlock()
 	}
+	pollSnapshots := func(statusOnly bool) {
+		if snapshots != nil && found {
+			// Samples committed before this point can be located by what
+			// this poll reads; later ones wait for the next poll.
+			s.mu.Lock()
+			started := s.bioWitness
+			s.mu.Unlock()
+			var changes []sidecar.Change
+			if statusOnly {
+				changes, _ = snapshots.PollStatus(ctx)
+			} else {
+				changes, _ = snapshots.Poll(ctx)
+			}
+			s.mu.Lock()
+			persist := len(changes) > 0
+			if len(changes) == 1 && changes[0].Kind == "Status" &&
+				sameGameplayStatus(s.bioStatus, changes[0]) {
+				persist = false
+			}
+			var beforeSidecars []byte
+			var cacheErr error
+			if s.store != nil && persist && s.databaseError == "" {
+				beforeSidecars, cacheErr = s.cacheLocked()
+			}
+			if cacheErr == nil && s.databaseError == "" {
+				for _, change := range changes {
+					s.details.Sidecars[change.Kind] = change.State
+					s.sidecarProjectionLocked(change)
+				}
+				if s.store != nil && persist && ctx.Err() == nil {
+					var raw []byte
+					raw, cacheErr = s.cacheLocked()
+					if cacheErr == nil {
+						cacheErr = s.store.SaveCache(ctx, raw)
+					}
+					if cacheErr != nil {
+						_ = s.restoreCacheLocked(beforeSidecars)
+						s.databaseError = "Sidecar cache could not be committed; previous verified cache retained. Review Data/History."
+						s.summary.Stage = "DB_ERROR"
+					}
+				}
+				if cacheErr == nil && s.opts.ProviderSidecar != nil {
+					for _, change := range changes {
+						s.opts.ProviderSidecar(change)
+					}
+				}
+			}
+			s.resolveBioPendingLocked(started)
+			if statusOnly {
+				s.publishProjectionsLocked()
+			}
+			s.mu.Unlock()
+		}
+	}
 	configure(true)
 	ticker := time.NewTicker(opts.PollInterval)
 	defer ticker.Stop()
+	statusTimer := time.NewTimer(time.Hour)
+	statusTimer.Stop()
+	defer statusTimer.Stop()
+	var statusReady <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -492,43 +574,24 @@ func (s *Service) Run(ctx context.Context) error {
 			opts.ConfigError = ""
 			configure(true)
 			cmd.reply <- nil
+		case <-s.bioPollRequest:
+			if statusReady == nil {
+				statusTimer.Reset(15 * time.Millisecond)
+				statusReady = statusTimer.C
+			}
+		case <-statusWake:
+			if statusReady == nil {
+				statusTimer.Reset(15 * time.Millisecond)
+				statusReady = statusTimer.C
+			}
+		case <-statusReady:
+			statusReady = nil
+			pollSnapshots(true)
 		case <-ticker.C:
 			if opts.ConfigError == "" && (!found || reader == nil || reader.Stats().SourceState == "waiting") {
 				configure(false)
 			}
-			if snapshots != nil && found {
-				changes, _ := snapshots.Poll(ctx)
-				s.mu.Lock()
-				var beforeSidecars []byte
-				var cacheErr error
-				if s.store != nil && len(changes) > 0 && s.databaseError == "" {
-					beforeSidecars, cacheErr = s.cacheLocked()
-				}
-				if cacheErr == nil && s.databaseError == "" {
-					for _, change := range changes {
-						s.details.Sidecars[change.Kind] = change.State
-						s.sidecarProjectionLocked(change)
-					}
-					if s.store != nil && len(changes) > 0 && ctx.Err() == nil {
-						var raw []byte
-						raw, cacheErr = s.cacheLocked()
-						if cacheErr == nil {
-							cacheErr = s.store.SaveCache(ctx, raw)
-						}
-						if cacheErr != nil {
-							_ = s.restoreCacheLocked(beforeSidecars)
-							s.databaseError = "Sidecar cache could not be committed; previous verified cache retained. Review Data/History."
-							s.summary.Stage = "DB_ERROR"
-						}
-					}
-					if cacheErr == nil && s.opts.ProviderSidecar != nil {
-						for _, change := range changes {
-							s.opts.ProviderSidecar(change)
-						}
-					}
-				}
-				s.mu.Unlock()
-			}
+			pollSnapshots(false)
 			s.mu.Lock()
 			before := s.summary
 			if reader != nil {
@@ -586,6 +649,11 @@ func (s *Service) Run(ctx context.Context) error {
 					s.cachedProjection = nil
 				}
 			}
+			if s.summary.SourceState == "live" && !s.summary.ImportInProgress && (before.SourceState != "live" || before.ImportInProgress) {
+				// Becoming live: evaluate the last Status snapshot, which may
+				// have been read during import (AUD-05, unchanged Status).
+				s.captureBioLocked()
+			}
 			s.publishProjectionsLocked()
 			if s.summary != before {
 				s.publishLocked()
@@ -610,7 +678,9 @@ func (s *Service) apply(event journal.Event, phase journal.Phase) error {
 	defer s.mu.Unlock()
 	s.applyEventLocked(event, phase)
 	if s.opts.ProviderEvent != nil {
-		s.opts.ProviderEvent(event, phase)
+		// Without the durable history pipeline there is no publication
+		// evidence (final verification B4): providers only observe.
+		s.opts.ProviderEvent(event, journal.Replay)
 	}
 	if phase == journal.Live {
 		s.publishLocked()
@@ -618,8 +688,8 @@ func (s *Service) apply(event journal.Event, phase journal.Phase) error {
 	return nil
 }
 func (s *Service) applyEventLocked(event journal.Event, phase journal.Phase) {
-	if event.Type == "LoadGame" || event.Type == "Fileheader" || event.Type == "Shutdown" || event.Type == "FSDJump" || event.Type == "LeaveBody" {
-		s.bioStatus = nil
+	if bioContextBoundary(event.Type) {
+		s.bioBoundaryLocked(event)
 	}
 	s.summary.EventsRead++
 	switch event.Type {

@@ -33,7 +33,12 @@ func moduleEnabled(q interface{ QueryRow(string, ...any) *sql.Row }, id string) 
 	}
 	return e == nil && enabled
 }
-func (s *Store) BuiltinEnabled(id string) bool { return moduleEnabled(s.reader, id) }
+func (s *Store) BuiltinEnabled(id string) bool {
+	if id == "bioscan" {
+		return s.bioScanEnabled.Load()
+	}
+	return moduleEnabled(s.reader, id)
+}
 func (s *Store) BuiltinModules() []BuiltinModule {
 	out := []BuiltinModule{{ID: "itinerary", Title: "Imported neutron itinerary", Version: "arrival-v1", Credit: "Original Go; Neutron Dancer inspiration (dwomble)", License: "GPL-3.0; MIT reference", Dependencies: "Location/FSDJump; private route tables"}, {ID: "bgs", Title: "Local BGS Tally", Version: "journal-effects-v1", Credit: "Original Go; BGS-Tally inspiration (tezw21/aussig)", License: "GPL-3.0; MIT reference", Dependencies: "MissionCompleted.FactionEffects; trade/combat/colonisation/Powerplay"}, {ID: "bioscan", Title: "BioScan assistance", Version: fieldops.BioRuleVersion(), Credit: "Jeremy Rimpo / Silarn; ERIDION native Go implementation", License: "GPL-2.0-or-later reference, GPL-3.0 selection", Dependencies: "Scan, star/body scans, StarPos, organic signals; correlated Status snapshots"}}
 	out = append(out, BuiltinModule{ID: LandingPadModule, Title: "LandingPad docking help", Version: "v2.6.0 reference", Credit: "Bernd Lohmüller and LandingPad contributors; original DAEDALUS overlay", License: "GPL-2.0 reference; GPL-3.0 DAEDALUS", Dependencies: "Live selected-commander DockingGranted"})
@@ -90,5 +95,11 @@ func (s *Store) SetBuiltinModule(id string, enabled bool) error {
 			return e
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if id == "bioscan" {
+		s.bioScanEnabled.Store(enabled)
+	}
+	return nil
 }

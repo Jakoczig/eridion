@@ -85,7 +85,7 @@ func TestG2HNoDefaultOrReplayUploadsAndDurableDedupe(t *testing.T) {
 	}
 }
 func TestG2HApprovalGateAndSafeCredentialStatus(t *testing.T) {
-	m := New(context.Background(), t.TempDir(), Options{Vault: &testVault{}, Manual: true})
+	m := New(context.Background(), t.TempDir(), Options{Vault: &testVault{}, Manual: true, InaraAppName: "unregistered-fixture"})
 	defer m.Close()
 	session(t, m)
 	if err := m.SetCredential("inara", Credential{APIKey: "SECRET", Commander: "Fixture CMDR"}); err != nil {

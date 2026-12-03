@@ -26,7 +26,12 @@ func appendEvent(t *testing.T, dir, text string) {
 }
 func waitState(t *testing.T, s *Service, p func(Summary) bool) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	waitStateWithin(t, s, 3*time.Second, p)
+}
+
+func waitStateWithin(t *testing.T, s *Service, within time.Duration, p func(Summary) bool) {
+	t.Helper()
+	deadline := time.Now().Add(within)
 	for time.Now().Before(deadline) {
 		if p(s.Snapshot()) {
 			return

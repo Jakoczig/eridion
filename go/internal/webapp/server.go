@@ -142,7 +142,11 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 		manager.mu.Lock()
 		if manager.state.Enabled {
 			if err := manager.enableLocked(manager.state.Address, manager.state.Port); err != nil {
-				manager.notice = "Remote startup failed. Check the host address, port and certificate storage, then enable again."
+				if manager.lan {
+					manager.notice = "Remote startup failed. Check the selected private address and port, then enable again."
+				} else {
+					manager.notice = "Remote startup failed. Check the host address, port and certificate storage, then enable again."
+				}
 				if !manager.fault {
 					manager.state.Enabled = false
 					manager.state.Active = false

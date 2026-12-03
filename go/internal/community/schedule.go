@@ -11,6 +11,7 @@ const maxPendingLookups = 32
 type Ticket struct {
 	Done      <-chan struct{}
 	Immediate bool
+	Admitted  bool
 }
 
 type subscriber struct {
@@ -76,7 +77,7 @@ findSlot:
 			}
 			if job.matches(name, address, resolve) {
 				job.subscribers[j] = sub
-				return Ticket{Done: job.done}
+				return Ticket{Done: job.done, Admitted: true}
 			}
 			job.subscribers = append(job.subscribers[:j], job.subscribers[j+1:]...)
 			if len(job.subscribers) == 0 {
@@ -91,14 +92,14 @@ findSlot:
 		for i, other := range job.subscribers {
 			if other.display == display {
 				job.subscribers[i] = sub
-				return Ticket{job.done, immediate}
+				return Ticket{Done: job.done, Immediate: immediate, Admitted: true}
 			}
 		}
 		if len(job.subscribers) >= maxPendingLookups {
 			return Ticket{Done: finished}
 		}
 		job.subscribers = append(job.subscribers, sub)
-		return Ticket{job.done, immediate}
+		return Ticket{Done: job.done, Immediate: immediate, Admitted: true}
 	}
 	if active := m.activeLookup; active != nil && active.matches(name, address, resolve) {
 		return join(active, true)
@@ -124,13 +125,13 @@ findSlot:
 	job := &lookup{name: name, address: address, resolve: resolve, astronomy: astronomy, coordinates: coords, done: make(chan struct{}), subscribers: []subscriber{sub}}
 	if m.activeLookup == nil && len(m.pending) == 0 && !m.busy && !m.now().Before(m.next) {
 		m.startLookupLocked(job)
-		return Ticket{job.done, true}
+		return Ticket{Done: job.done, Immediate: true, Admitted: true}
 	}
 	m.pending = append(m.pending, nil)
 	copy(m.pending[position+1:], m.pending[position:])
 	m.pending[position] = job
 	m.wakeLookupsLocked()
-	return Ticket{Done: job.done}
+	return Ticket{Done: job.done, Admitted: true}
 }
 
 func (m *Manager) wakeLookupsLocked() {

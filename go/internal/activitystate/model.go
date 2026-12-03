@@ -590,6 +590,11 @@ func (s *state) mining(e journal.Event, d map[string]any) {
 			if !s.inMiningRing {
 				return
 			}
+		case "":
+			// A launch whose subtype was not retained (older history) leaves
+			// the session tally incomplete rather than silently lower.
+			v.Evidence = "partial"
+			return
 		default:
 			return
 		}

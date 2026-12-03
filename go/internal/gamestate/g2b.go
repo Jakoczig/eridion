@@ -218,11 +218,15 @@ func (s *Service) applyProjectionsLocked(e journal.Event, phase journal.Phase) {
 }
 func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 	if c.Kind == "Status" {
+		// Keep the latest valid snapshot even during import; capture applies
+		// the live-source, commander and context checks.
+		s.bioObservation++
 		s.bioStatus = nil
-		if c.Valid && !s.summary.ImportInProgress && s.summary.SourceState == "live" && !s.stopped {
+		s.bioStatusObservation = s.bioObservation
+		if c.Valid {
 			s.bioStatus = append([]byte(nil), c.Raw...)
-			s.captureBioLocked()
 		}
+		s.captureBioLocked()
 	}
 	if s.opts.EnableParity {
 		s.views.parity.ApplySidecar(s.active, c)
@@ -241,6 +245,7 @@ func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 	}
 }
 func (s *Service) resetProjectionsLocked() {
+	s.clearBioSurfaceLocked(true)
 	s.landingPad.Clear()
 	s.startup = journal.Startup{}
 	s.views.ship.ResetSource()

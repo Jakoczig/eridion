@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/Jakoczig/eridion/go/internal/providers"
@@ -21,7 +22,7 @@ var gameplayRPC = setOf(
 	"getG4FGameControls", "runG4FGameAction",
 	"getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute",
 	"getMaterials", "getEngineers", "getBlueprints", "getMaterialTraders", "getMaterialSources", "getEngineerPrerequisites", "getEngineerUnlockStations",
-	"getExplorationBiologicals", "getInventory",
+	"getExplorationBiologicals", "setGoBioSurface", "getInventory",
 	"getEngineeringWishlist", "saveEngineeringWishlist",
 	"getMiningStatus", "getMiningRings",
 	"getExplorationInventory",
@@ -61,7 +62,7 @@ func setOf(names ...string) map[string]bool {
 }
 
 var lanPrivateRPC = setOf(
-	"runG4FGameAction", "confirmGoOrganicSale", "saveEngineeringWishlist",
+	"runG4FGameAction", "systemMediaTransport", "confirmGoOrganicSale", "saveEngineeringWishlist",
 	"exportGoOperations", "exportGoItinerary", "exportGoBGSTally", "exportG4FLocalActivity",
 	"getGoBGSTally", "getGoSaleLinks", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "setGoRouteLifecycle",
 )
@@ -95,4 +96,18 @@ func providerGameplay(all []providers.Status) []map[string]any {
 		out = append(out, row)
 	}
 	return out
+}
+
+// lanOperationKinds are the operation histories the canonical gameplay pages
+// read (Community Goals, Wing, Carrier, Fleet and Ship inspection), each with
+// that page's own paging. The trade, market, commodity, mining-sale,
+// Powerplay and module-event ledgers have no LAN gameplay page and stay on
+// the local displays (G4G audit AUD-07; G4F permission matrix).
+var lanOperationKinds = setOf("goals", "wing", "crew", "squadron", "carrier", "carrier-history", "fleet", "loadouts", "modules", "fleet-history")
+
+func lanOperationAllowed(raw json.RawMessage) bool {
+	var q struct {
+		Kind string `json:"kind"`
+	}
+	return json.Unmarshal(raw, &q) == nil && lanOperationKinds[q.Kind]
 }

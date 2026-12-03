@@ -33,11 +33,12 @@ export default function AstronomyCacheSettings ({ sendEvent }) {
       {cache && (
         <>
           <p>{cache.systems.toLocaleString()} stored systems · {bytes(cache.usedBytes)} of normalized data</p>
-          <label>Maximum cache size
+          <label>Maximum normalized astronomy data
             <select value={size} onChange={event => setSize(Number(event.target.value))}>
               {sizes.map(([bytes, label]) => <option key={bytes} value={bytes}>{label}</option>)}
             </select>
           </label>
+          <p>Shared SQLite files · {bytes(cache.databaseBytes)} database · {bytes(cache.walBytes)} write-ahead log. SQLite reports {bytes(cache.reusablePageBytes)} of reusable pages.</p>
           <button disabled={busy || size === cache.maxBytes} onClick={() => save({ maxBytes: size })}>Save cache limit</button>
           <label><input type='checkbox' checked={clear} onChange={event => setClear(event.target.checked)} /> Confirm clearing downloaded astronomical records</label>
           <button disabled={busy || !clear} onClick={() => save({ clear: true })}>Clear system cache</button>

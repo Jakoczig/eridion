@@ -9,7 +9,7 @@ import (
 	time "time"
 )
 
-const CacheFormat = "441aff67671a331b793aa37051ead7fe67df5129df0ad5324a3e8147b0d520a7"
+const CacheFormat = "f1696fb866b195c3dfee3b0f513959a7bbcca278fb14ba4ac4de415d740ad449"
 
 type persistedrouteHop struct {
 	FName    string
@@ -64,6 +64,7 @@ func (v *route) GobDecode(raw []byte) error {
 }
 
 type persistedsessionState struct {
+	FBoost          JumpBoost
 	FVerified       bool
 	FEpoch          uint64
 	FReset          time.Time
@@ -86,7 +87,7 @@ type persistedsessionState struct {
 
 func (v sessionState) GobEncode() ([]byte, error) {
 	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedsessionState{FVerified: v.verified, FEpoch: v.epoch, FReset: v.reset, FMarker: v.marker, FBarrier: v.barrier, FRoute: v.route, FState: v.state, FCurrentName: v.currentName, FCurrentAddress: v.currentAddress, FTargetName: v.targetName, FTargetAddress: v.targetAddress, FArrival: v.arrival, FReported: v.reported, FMarkerLive: v.markerLive, FTargetLive: v.targetLive, FSourceFile: v.sourceFile, FSequence: v.sequence, FClearUnknown: v.clearUnknown})
+	err := gob.NewEncoder(&b).Encode(persistedsessionState{FBoost: v.boost, FVerified: v.verified, FEpoch: v.epoch, FReset: v.reset, FMarker: v.marker, FBarrier: v.barrier, FRoute: v.route, FState: v.state, FCurrentName: v.currentName, FCurrentAddress: v.currentAddress, FTargetName: v.targetName, FTargetAddress: v.targetAddress, FArrival: v.arrival, FReported: v.reported, FMarkerLive: v.markerLive, FTargetLive: v.targetLive, FSourceFile: v.sourceFile, FSequence: v.sequence, FClearUnknown: v.clearUnknown})
 	return b.Bytes(), err
 }
 func (v *sessionState) GobDecode(raw []byte) error {
@@ -94,6 +95,7 @@ func (v *sessionState) GobDecode(raw []byte) error {
 	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
 		return err
 	}
+	v.boost = p.FBoost
 	v.verified = p.FVerified
 	v.epoch = p.FEpoch
 	v.reset = p.FReset

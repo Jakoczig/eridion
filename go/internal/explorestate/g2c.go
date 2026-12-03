@@ -22,31 +22,37 @@ type RingView struct {
 	InnerKM *float64 `json:"innerKM"`
 	OuterKM *float64 `json:"outerKM"`
 }
+type FieldEvidence struct {
+	Provider   string `json:"provider"`
+	ObservedAt string `json:"observedAt,omitempty"`
+}
+
 type BodyDetails struct {
-	Provider              string         `json:"provider,omitempty"`
-	SignalProvider        string         `json:"signalProvider,omitempty"`
-	ProviderBodyID        string         `json:"providerBodyId,omitempty"`
-	ProviderUpdatedAt     string         `json:"providerUpdatedAt,omitempty"`
-	ProviderSignalsAt     string         `json:"providerSignalsAt,omitempty"`
-	Materials             []FractionView `json:"materials,omitempty"`
-	IsStar                bool           `json:"isStar"`
-	RadiusKM              *float64       `json:"radiusKM"`
-	TemperatureK          *float64       `json:"temperatureK"`
-	PressureATM           *float64       `json:"pressureATM"`
-	MassEarths            *float64       `json:"massEarths"`
-	MassSolar             *float64       `json:"massSolar"`
-	AgeMY                 *float64       `json:"ageMY"`
-	OrbitalDays           *float64       `json:"orbitalDays"`
-	RotationHours         *float64       `json:"rotationHours"`
-	SemiMajorAU           *float64       `json:"semiMajorAU"`
-	Eccentricity          *float64       `json:"eccentricity"`
-	AxialTiltDegrees      *float64       `json:"axialTiltDegrees"`
-	TidalLock             *bool          `json:"tidalLock"`
-	Luminosity            string         `json:"luminosity"`
-	Parents               []ParentView   `json:"parents"`
-	Rings                 []RingView     `json:"rings"`
-	Composition           []FractionView `json:"composition"`
-	AtmosphereComposition []FractionView `json:"atmosphereComposition"`
+	Provider              string                   `json:"provider,omitempty"`
+	SignalProvider        string                   `json:"signalProvider,omitempty"`
+	ProviderBodyID        string                   `json:"providerBodyId,omitempty"`
+	ProviderUpdatedAt     string                   `json:"providerUpdatedAt,omitempty"`
+	ProviderSignalsAt     string                   `json:"providerSignalsAt,omitempty"`
+	FieldEvidence         map[string]FieldEvidence `json:"fieldEvidence,omitempty"`
+	Materials             []FractionView           `json:"materials,omitempty"`
+	IsStar                bool                     `json:"isStar"`
+	RadiusKM              *float64                 `json:"radiusKM"`
+	TemperatureK          *float64                 `json:"temperatureK"`
+	PressureATM           *float64                 `json:"pressureATM"`
+	MassEarths            *float64                 `json:"massEarths"`
+	MassSolar             *float64                 `json:"massSolar"`
+	AgeMY                 *float64                 `json:"ageMY"`
+	OrbitalDays           *float64                 `json:"orbitalDays"`
+	RotationHours         *float64                 `json:"rotationHours"`
+	SemiMajorAU           *float64                 `json:"semiMajorAU"`
+	Eccentricity          *float64                 `json:"eccentricity"`
+	AxialTiltDegrees      *float64                 `json:"axialTiltDegrees"`
+	TidalLock             *bool                    `json:"tidalLock"`
+	Luminosity            string                   `json:"luminosity"`
+	Parents               []ParentView             `json:"parents"`
+	Rings                 []RingView               `json:"rings"`
+	Composition           []FractionView           `json:"composition"`
+	AtmosphereComposition []FractionView           `json:"atmosphereComposition"`
 }
 type OrganismView struct {
 	// Genus, Species and Variant are localized labels; the *ID fields are
@@ -65,6 +71,10 @@ type OrganismView struct {
 type organismState struct {
 	view          OrganismView
 	key, lastKind string
+	// session names the journal session (LoadGame/Fileheader position) of the
+	// last Log or Sample. A delayed Analyse completes the organism only in
+	// that session.
+	session string
 }
 type surveyCache struct {
 	key, address string
@@ -300,6 +310,10 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 			break
 		}
 	}
+	if data.ScanType == "Analyse" {
+		m.analyse(organism, context, data.Variant, e)
+		return
+	}
 	if organism == nil {
 		if len(body.organisms) >= 32 {
 			target.partial = true
@@ -339,10 +353,14 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 	if text(data.Variant) {
 		organism.view.VariantID = data.Variant
 	}
-	if context.activeOrganic != nil && context.activeOrganic != organism && !context.activeOrganic.view.Complete {
-		context.activeOrganic.view.Stage = "interrupted"
-		context.activeOrganic.view.Samples = nil
+	// Starting another organism ends the previous cycle, unless all three
+	// samples were taken and only the (possibly delayed) Analyse is missing.
+	if active := context.activeOrganic; active != nil && active != organism && !active.view.Complete &&
+		(active.view.Samples == nil || *active.view.Samples < 3) {
+		active.view.Stage = "interrupted"
+		active.view.Samples = nil
 	}
+	organism.session = context.session
 	switch data.ScanType {
 	case "Log":
 		if !organism.view.Complete {
@@ -353,7 +371,12 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 	case "Sample":
 		if !organism.view.Complete {
 			if organism.view.Stage == "logged" || organism.view.Stage == "sampled" {
+				// The game writes the third sample as a second Sample; Analyse
+				// follows separately. Count physical samples, never beyond 3.
 				n := 2
+				if organism.view.Stage == "sampled" && organism.view.Samples != nil && *organism.view.Samples >= 2 {
+					n = 3
+				}
 				organism.view.Samples = &n
 				organism.view.Stage = "sampled"
 			} else {
@@ -361,11 +384,6 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 				organism.view.Stage = "partial_history"
 			}
 		}
-	case "Analyse":
-		n := 3
-		organism.view.Samples = &n
-		organism.view.Stage = "complete"
-		organism.view.Complete = true
 	}
 	organism.lastKind = data.ScanType
 	organism.view.LastObservedAt = stamp
@@ -373,6 +391,34 @@ func (m *Model) organic(target *systemState, context *contextState, e journal.Ev
 		context.activeOrganic = nil
 	} else {
 		context.activeOrganic = organism
+	}
+}
+
+// analyse completes a compatible witnessed cycle (G4G re-audit B3). The game
+// writes Analyse a few seconds after the third sample, or later when the
+// sampler is next used, possibly with another body's identity. Only an
+// organism on the reported body with the same genus and species, a
+// compatible variant, at least two witnessed samples and the same journal
+// session is completed. Anything else stays unresolved: no organism is
+// created, no other organism is interrupted and the raw event remains in the
+// journal history.
+func (m *Model) analyse(organism *organismState, context *contextState, variant string, e journal.Event) {
+	if organism == nil || organism.view.Complete || organism.view.Stage != "sampled" || organism.view.Samples == nil ||
+		*organism.view.Samples < 2 || organism.session == "" || organism.session != context.session ||
+		(text(variant) && organism.view.VariantID != "" && organism.view.VariantID != variant) {
+		return
+	}
+	if last, err := time.Parse(time.RFC3339Nano, organism.view.LastObservedAt); err == nil && e.Timestamp.Before(last) {
+		return
+	}
+	n := 3
+	organism.view.Samples = &n
+	organism.view.Stage = "complete"
+	organism.view.Complete = true
+	organism.lastKind = "Analyse"
+	organism.view.LastObservedAt = e.Timestamp.UTC().Format(time.RFC3339Nano)
+	if context.activeOrganic == organism {
+		context.activeOrganic = nil
 	}
 }
 

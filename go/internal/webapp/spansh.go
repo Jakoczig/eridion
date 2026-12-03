@@ -7,7 +7,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/providers"
 )
 
-func (s *Server) spanshRPC(method string, raw json.RawMessage) (any, error) {
+func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList bool) (any, error) {
 	if s.game == nil || s.accountChoiceRequired() || s.game.FieldCommander() == "" {
 		if method == "getGoSpanshPlan" {
 			return providers.SpanshPlanView{State: "idle"}, nil
@@ -32,7 +32,7 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage) (any, error) {
 		if _, err := db.SetRouteLifecycleIfRevision(fid, r.ID, r.Action, r.Revision); err != nil {
 			return nil, err
 		}
-		return s.fieldView(true), nil
+		return s.fieldView(includePlanList), nil
 	}
 	if s.providers == nil {
 		if method == "getGoSpanshPlan" {
@@ -75,7 +75,7 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage) (any, error) {
 		if err := s.providers.ActivateSpanshPlan(fid, r.ID, r.Name); err != nil {
 			return nil, err
 		}
-		return s.fieldView(true), nil
+		return s.fieldView(includePlanList), nil
 	}
 	return nil, errors.New("Unknown planner operation")
 }

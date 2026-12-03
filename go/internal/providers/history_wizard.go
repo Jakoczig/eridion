@@ -111,6 +111,9 @@ func (m *Manager) Historical(ctx context.Context, selection HistorySelection, co
 	if !confirm {
 		return out, nil
 	}
+	if !publicationAvailable() {
+		return out, errors.New(PublicationUnavailable)
+	}
 	if !selection.Acknowledge || selection.Token == "" || selection.Token != out.Token {
 		return out, errors.New("Review changed or disclosure not acknowledged; preview again")
 	}

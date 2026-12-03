@@ -73,5 +73,8 @@ test('service health never treats disabled or historical success as a current ve
     assert.equal(health({ config: {}, lastSuccess: new Date().toISOString() }, 0), 'disabled')
     assert.equal(health({ config: { read: true }, lastSuccess: '2020-01-01T00:00:00Z' }, Date.now()), 'unverified')
     assert.equal(health({ config: { read: true }, lastError: 'Failure', lastSuccess: new Date().toISOString() }, 0), 'error')
+    // Upload alone is inactive while this build has publication unavailable.
+    assert.equal(health({ config: { upload: true }, publicationAvailable: false }, 0), 'disabled')
+    assert.equal(health({ config: { read: true, upload: true }, publicationAvailable: false, lastSuccess: new Date().toISOString() }, 0), 'verified')
   } finally { h.unmount() }
 })

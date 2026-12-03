@@ -205,17 +205,23 @@ func (m *Manager) encode(id string, e journal.Event, v map[string]any, cred Cred
 		case "Materials":
 			eventName = "setCommanderInventoryMaterials"
 			a := []any{}
+			seen := map[string]bool{}
+			// This replaces the remote inventory. Missing categories, invalid
+			// items and duplicate material identities make the snapshot unsafe.
 			for _, k := range []string{"Raw", "Manufactured", "Encoded"} {
 				items, ok := v[k].([]any)
 				if !ok || len(items) > 512 {
 					return fail()
 				}
 				for _, x := range items {
-					if o, ok := x.(map[string]any); ok && text(o["Name"]) != "" && validID(o["Count"]) {
-						a = append(a, map[string]any{"itemName": o["Name"], "itemCount": o["Count"]})
-					} else {
+					o, _ := x.(map[string]any)
+					name := text(o["Name"])
+					key := strings.ToLower(name)
+					if name == "" || strings.TrimSpace(name) != name || seen[key] || !validID(o["Count"]) {
 						return fail()
 					}
+					seen[key] = true
+					a = append(a, map[string]any{"itemName": name, "itemCount": o["Count"]})
 				}
 			}
 			data = a
@@ -318,11 +324,7 @@ func (m *Manager) encode(id string, e journal.Event, v map[string]any, cred Cred
 		default:
 			return fail()
 		}
-		app := m.opts.InaraAppName
-		if app == "" {
-			app = InaraApplicationName
-		}
-		payload = map[string]any{"header": map[string]any{"appName": app, "appVersion": version, "isBeingDeveloped": true, "APIkey": cred.APIKey, "commanderName": m.name}, "events": []any{map[string]any{"eventName": eventName, "eventTimestamp": v["timestamp"], "eventData": data}}}
+		payload = map[string]any{"header": m.inaraHeader(cred, m.name), "events": []any{map[string]any{"eventName": eventName, "eventTimestamp": v["timestamp"], "eventData": data}}}
 	default:
 		return fail()
 	}

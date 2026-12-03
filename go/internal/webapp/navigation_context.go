@@ -14,16 +14,25 @@ func strictDecode(raw []byte, v any) error { return navcontext.Decode(raw, v) }
 
 // contextView returns the shared navigation context with the instant it next
 // changes by time alone (zero: only an event changes it).
-func (s *Server) contextView(p socketPrincipal) (any, time.Time) {
+func (s *Server) contextView(p socketPrincipal, flightOnly bool) (any, time.Time) {
 	v, until := s.navContext.get(s.game, s.account.current())
-	return map[string]any{"navigation": v, "policy": s.displayPolicy(p)}, until
+	return navigationContextPayload(v, s.displayPolicy(p), flightOnly), until
 }
 
 // freshContextView builds the context now: an explicit read (for example
 // right after a jump) never receives a shared copy (review R6).
-func (s *Server) freshContextView(p socketPrincipal) any {
+func (s *Server) freshContextView(p socketPrincipal, flightOnly bool) any {
 	perfstats.Add("context.build", 1)
-	return map[string]any{"navigation": s.game.NavigationContext(), "policy": s.displayPolicy(p)}
+	return navigationContextPayload(s.game.NavigationContext(), s.displayPolicy(p), flightOnly)
+}
+
+func navigationContextPayload(v navcontext.View, policy any, flightOnly bool) map[string]any {
+	if flightOnly {
+		v.Points = nil
+		v.GalaxyRoute = nil
+		return map[string]any{"navigation": v, "policy": policy, "compact": true}
+	}
+	return map[string]any{"navigation": v, "policy": policy}
 }
 
 // navContextMemo shares one navigation-context build among every connection

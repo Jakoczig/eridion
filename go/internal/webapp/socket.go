@@ -200,6 +200,8 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		recordFrame(map[string]any{"name": name}, len(frame))
 		return conn.Write(ctx, websocket.MessageText, frame)
 	}
+	var bioSubscribed atomic.Bool
+	bioResync := make(chan struct{}, 1)
 	initialImport := legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress
 	if send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(initialImport)}) != nil {
 		return
@@ -233,7 +235,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	if legacyTrial && s.routeEnrichment != nil {
 		go func() {
 			for {
-				_, changed := s.routeEnrichment.view()
+				changed := s.routeEnrichment.changed()
 				select {
 				case <-readCtx.Done():
 					return
@@ -245,11 +247,51 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			}
 		}()
 	}
+	if legacyTrial && s.g2e && s.game != nil && principal.scope != scopeLauncher {
+		go func() {
+			timer := time.NewTimer(time.Hour)
+			timer.Stop()
+			defer timer.Stop()
+			var lastRevision uint64
+			var lastVisible, sent bool
+			for {
+				timer.Stop()
+				var changed <-chan struct{}
+				var expiry <-chan time.Time
+				if bioSubscribed.Load() && s.account.current() == connEpoch {
+					view, deadline, signal := s.game.BioSurfaceSignal()
+					changed = signal
+					if !deadline.IsZero() {
+						timer.Reset(time.Until(deadline))
+						expiry = timer.C
+					}
+					visible := view.Radar != nil
+					if !sent || view.Revision != lastRevision || visible != lastVisible {
+						if send(map[string]any{"name": "goBioSurfaceChanged", "epoch": connEpoch, "message": bioSurfacePayload(view)}) != nil {
+							return
+						}
+						lastRevision, lastVisible, sent = view.Revision, visible, true
+					}
+				} else {
+					sent = false
+				}
+				select {
+				case <-readCtx.Done():
+					return
+				case <-changed:
+				case <-expiry:
+				case <-bioResync:
+					sent = false
+				}
+			}
+		}()
+	}
 	contextResync := make(chan struct{}, 1)
 	// The context this connection last received, by push or by an explicit
 	// getGoNavigationContext reply; the push loop never resends it.
 	var contextMu sync.Mutex
 	var contextSent any
+	contextFlightOnly := false
 	if s.game != nil && s.g2e {
 		go func() {
 			ticker := time.NewTicker(time.Second)
@@ -323,8 +365,8 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				d := s.connDemand(conn)
 				requested := contextRequested.Load()
 				if (!d.declared && requested) || (d.declared && d.allows(topicContext) && requested) {
-					v, until := s.contextView(principal)
 					contextMu.Lock()
+					v, until := s.contextView(principal, contextFlightOnly)
 					fresh := !reflect.DeepEqual(contextSent, v)
 					if fresh {
 						contextSent = v
@@ -790,6 +832,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				navigation, navContext, survey, species := s.game.ExplorationRouteSnapshot()
 				route := legacyExplorationRoute(navigation, navContext, survey)
+				surveyView := legacyExploration(survey)
 				addLegacyRouteBioValue(route, species)
 				if db, _ := s.game.History(); db != nil && len(navigation.Hops) != 0 {
 					addresses := make([]string, 0, len(navigation.Hops))
@@ -806,14 +849,20 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				if s.community != nil {
 					revision, enabled := s.community.Revision()
 					communityBase.Store(revision + 1)
-					addLegacyRouteBodyCounts(route, s.community.CachedBodyReport)
+					addLegacyRouteBodyCounts(route, func(systems map[string]string) map[string]community.RouteBodyReport {
+						return s.community.RouteBodyReports(readCtx, systems)
+					})
 					route["communityEnabled"] = enabled
 					if progress := s.routeEnrichment; progress != nil {
 						if enabled && !query.CacheOnly && query.Selected != "" {
 							progress.selectStop(query.Selected)
 						}
-						state, _ := progress.view()
-						state.Enabled = enabled
+						state, statuses, _ := progress.snapshot(enabled)
+						for _, row := range route["route"].([]map[string]any) {
+							if status := statuses[row["address"].(string)]; status != "" {
+								row["g4gCommunityStatus"] = status
+							}
+						}
 						route["g4fCommunityProgress"] = state
 					} else if enabled && !query.CacheOnly {
 						ctx := newLookup()
@@ -847,7 +896,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						}
 					}
 				}
-				route["g4bSurvey"] = legacyExploration(survey)
+				if current := navContext.Current; navContext.Fresh && current != nil && current.Name == survey.SystemName {
+					if s.community != nil {
+						addCommunitySurveySignals(surveyView, s.community.View(current.Name, current.Address), current.Name, current.Address)
+					}
+					addLegacyRouteSurveySignals(route, surveyView, current.Address)
+				}
+				route["g4bSurvey"] = surveyView
 				if fuel := legacyFuelEvidence(s.game.Workspace().Parity); fuel != nil && navContext.Fresh {
 					if navigation.Boost.Kind != "" {
 						fuel["boost"] = navigation.Boost
@@ -856,11 +911,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				response["message"] = route
 			case "getExplorationSystem":
+				name, address := s.game.SystemIdentity()
 				survey := s.game.Exploration()
 				view := legacyExploration(survey)
 				if s.community != nil {
-					name, address := s.game.SystemIdentity()
-					addCommunitySurveySignals(view, s.community.View(name, address), name, address)
+					if latestName, latestAddress := s.game.SystemIdentity(); latestName == name && latestAddress == address && address != "" {
+						addCommunitySurveySignals(view, s.community.View(name, address), name, address)
+					}
 				}
 				legacySurveyBiology(view, survey, s.game.LegacyBioSurvey(readCtx, survey))
 				response["message"] = view
@@ -942,23 +999,48 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 			}
 			response["message"] = message
+		case "setGoBioSurface":
+			var requestBody struct {
+				Enabled *bool `json:"enabled"`
+			}
+			if !legacyTrial || !s.g2e || s.game == nil || principal.scope == scopeLauncher ||
+				strictDecode(request.Message, &requestBody) != nil || requestBody.Enabled == nil {
+				response["error"] = "Surface telemetry subscription unavailable"
+				break
+			}
+			if bioSubscribed.Swap(*requestBody.Enabled) != *requestBody.Enabled {
+				select {
+				case bioResync <- struct{}{}:
+				default:
+				}
+			}
+			response["message"] = map[string]bool{"enabled": *requestBody.Enabled}
 		case "getExplorationBiologicals":
 			if !legacyTrial || s.game == nil || !s.g2e {
 				response["error"] = "Compatibility read unavailable"
 				break
 			}
-			body := s.game.CurrentBioBody()
+			surface, _, _ := s.game.BioSurfaceSignal()
+			body := surface.Body
 			if body == "" {
-				response["message"] = legacyBiology(nil)
+				result := legacyBiology(nil)
+				result["surface"] = bioSurfacePayload(surface)
+				response["message"] = result
 				break
 			}
 			bio, err := s.game.LegacyFieldBio(body)
 			if err != nil {
 				response["error"] = "Biological survey unavailable"
-			} else if s.game.CurrentBioBody() == body {
-				response["message"] = legacyBiology(bio)
 			} else {
-				response["message"] = legacyBiology(nil)
+				latest, _, _ := s.game.BioSurfaceSignal()
+				if latest.System != surface.System || latest.Body != body {
+					bio = nil
+				}
+				result := legacyBiology(bio)
+				result["surface"] = bioSurfacePayload(latest)
+				result["systemAddress"], result["bodyId"] = surface.System, body
+				result["cycle"] = surface.Cycle
+				response["message"] = result
 			}
 		case "setGoDemand":
 			d, err := parseDemand(request.Message)
@@ -1027,13 +1109,15 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["message"] = value
 			}
 		case "getGoOperations", "exportGoOperations", "backfillGoOperationsSource":
-			if value, err := s.operationsRPC(readCtx, request.Name, request.Message); err != nil {
+			if principal.lan && !lanOperationAllowed(request.Message) {
+				response["error"] = "This history is available on the main display"
+			} else if value, err := s.operationsRPC(readCtx, request.Name, request.Message); err != nil {
 				response["error"] = err.Error()
 			} else {
 				response["message"] = value
 			}
 		case "getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle":
-			if v, err := s.spanshRPC(request.Name, request.Message); err != nil {
+			if v, err := s.spanshRPC(request.Name, request.Message, !principal.lan); err != nil {
 				response["error"] = err.Error()
 			} else {
 				response["message"] = v
@@ -1052,7 +1136,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["message"] = v
 			}
 		case "getGoBuiltinModules", "setGoBuiltinModule", "importGoItinerary", "deleteGoItinerary", "getGoItinerary", "editGoItinerary", "copyGoItineraryNext", "exportGoItinerary", "getGoBGSTally", "exportGoBGSTally":
-			if principal.lan && request.Name == "getGoItinerary" {
+			if principal.lan && s.game != nil && request.Name == "getGoItinerary" {
 				var req struct {
 					ID string `json:"id"`
 				}
@@ -1105,11 +1189,19 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			if !s.g2e || s.game == nil {
 				response["error"] = "Navigation context unavailable"
 			} else {
-				contextRequested.Store(true)
-				v := s.freshContextView(principal)
+				var query struct {
+					FlightOnly bool `json:"flightOnly"`
+				}
+				if len(request.Message) > 0 && strictDecode(request.Message, &query) != nil {
+					response["error"] = "Invalid navigation context query"
+					break
+				}
 				contextMu.Lock()
+				contextFlightOnly = query.FlightOnly
+				v := s.freshContextView(principal, contextFlightOnly)
 				contextSent = v
 				contextMu.Unlock()
+				contextRequested.Store(true)
 				response["message"] = v
 				select {
 				case contextResync <- struct{}{}:

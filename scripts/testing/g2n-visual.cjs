@@ -33,7 +33,7 @@ async function main () {
       await navigate('/cmdr/community-goals', 'Frontier · cached')
       if (await evaluate('document.querySelector(".go-goals").scrollWidth-document.querySelector(".go-goals").clientWidth>2')) throw Error('Goal cards overflow')
       await screenshot('goals-' + name)
-      await navigate('/ship/fleet', 'Fleet view'); await evaluate('Array.from(document.querySelectorAll(".go-fleet-card")).find(e=>e.querySelector("summary strong").textContent==="Fixture Explorer").open=true')
+      await navigate('/ship/fleet', 'Fleet view'); await waitFor(() => evaluate('(()=>{const card=Array.from(document.querySelectorAll(".go-fleet-card")).find(e=>e.querySelector("summary strong")?.textContent==="Fixture Explorer");if(!card)return false;card.open=true;return true})()'))
       await waitFor(() => evaluate('Array.from(document.querySelectorAll(".go-fleet-card")).some(e=>e.open&&e.textContent.includes("9007199254740993"))')); await screenshot('fleet-' + name)
     }
     await evaluate('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="Stored modules").click()')

@@ -23,6 +23,18 @@ async function main () {
   const report = { scope: 'Synthetic journals, real Chromium over loopback and LAN, mocked provider requests' }
   const main = mainBrowser.client
   const remote = lanBrowser.client
+  const telemetry = new Map()
+  for (const client of [main, remote]) {
+    const traffic = { surveys: 0, surface: [] }
+    telemetry.set(client, traffic)
+    client.on(({ method, params }) => {
+      if (method !== 'Network.webSocketFrameSent' && method !== 'Network.webSocketFrameReceived') return
+      let frame
+      try { frame = JSON.parse(params.response.payloadData) } catch { return }
+      if (method === 'Network.webSocketFrameSent' && frame.name === 'getExplorationBiologicals') traffic.surveys++
+      if (method === 'Network.webSocketFrameReceived' && frame.name === 'goBioSurfaceChanged' && frame.message?.player) traffic.surface.push(frame.message)
+    })
+  }
   function evaluate (client, expression) {
     return client.call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }).then(r => {
       if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)
@@ -45,6 +57,7 @@ async function main () {
   try {
     for (const client of [main, remote]) {
       await client.call('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false })
+      await client.call('Network.enable')
     }
     await visit(main, host.url, '/exploration/system')
     await has(main, 'Fixture Alpha')
@@ -77,6 +90,7 @@ async function main () {
     const refresh = setInterval(() => send('g4f-surface-zero'), 700)
     try {
       await visit(remote, lan, '/exploration/biologicals')
+      await visit(main, host.url, '/exploration/biologicals')
       await waitFor(() => evaluate(remote, `new Promise(resolve => {
         const ws = new WebSocket(location.origin.replace('http:', 'ws:') + '/?compat=g4a')
         const timer = setTimeout(() => { ws.close(); resolve(false) }, 1000)
@@ -89,20 +103,51 @@ async function main () {
           resolve(result.message?.player?.lat === 0 && result.message?.player?.lon === 0 && result.message?.player?.heading === 90)
         }
       })`))
+      // A stationary commander's Status is not rewritten after the sample:
+      // stop the refresh so the established fix strictly precedes the Log
+      // (sample positions need causal evidence, G4G final verification B2).
+      clearInterval(refresh)
+      await delay(100)
       send('g4f-organic-log')
       await has(remote, 'Fixture New Bacterium')
       await has(remote, 'Lat 0.0000° Lon 0.0000° Hdg 90°')
       await has(remote, 'Move 500 m to clear zone')
+      await has(main, 'Move 500 m to clear zone')
     } finally { clearInterval(refresh) }
-    const movement = setInterval(() => send('g4f-surface-move'), 700)
-    try {
+    // The sample's own reconcile reads (its progress, then its resolved
+    // position) may still be queued on a slow host: wait until no survey read
+    // has been sent for 600 ms before measuring the movement window.
+    await delay(350)
+    for (let settled = Date.now() + 10000, last = ''; Date.now() < settled;) {
+      const counts = JSON.stringify([...telemetry.values()].map(view => view.surveys))
+      if (counts === last) break
+      last = counts
+      await delay(600)
+    }
+    const previous = [...telemetry.values()].map(view => view.surveys)
+    for (let i = 0; i < 3; i++) {
+      if (i !== 0) {
+        await delay(100)
+        send('g4f-surface-zero')
+        await Promise.all([main, remote].map(client => has(client, 'Lon 0.0000° Hdg 90°')))
+      }
+      await delay(100)
       send('g4f-surface-move')
-      await has(remote, 'Lat 0.0000° Lon 0.0400° Hdg 90°')
-      await has(remote, '198 m beyond exclusion')
-      await waitFor(() => evaluate(remote, '!!document.querySelector(".bio-radar__svg")'))
-      await screenshot(remote, 'lan-biological-radar')
-      report.realSurfaceRadar = { headingDegrees: 90, movementDegrees: 0.04, outsideExclusionM: 198 }
-    } finally { clearInterval(movement) }
+      await Promise.all([main, remote].map(client => has(client, 'Lat 0.0000° Lon 0.0400° Hdg 90°')))
+      await Promise.all([main, remote].map(client => has(client, '198 m beyond exclusion')))
+    }
+    assert.deepEqual([...telemetry.values()].map(view => view.surveys), previous, 'movement triggered a biological survey read')
+    const mainSurface = telemetry.get(main).surface.at(-1)
+    const remoteSurface = telemetry.get(remote).surface.at(-1)
+    assert.deepEqual(mainSurface, remoteSurface, 'both displays must receive the same host calculation')
+    assert.equal(mainSurface.bodyId, '31')
+    assert.equal(mainSurface.systemAddress, '9007199254740993')
+    assert.equal(mainSurface.organisms, undefined)
+    assert.equal(mainSurface.predictions, undefined)
+    await waitFor(() => evaluate(remote, '!!document.querySelector(".bio-radar__svg")'))
+    await screenshot(remote, 'lan-biological-radar')
+    report.pushTelemetry = { matchingDisplays: true, moves: 5, surveyReadsDuringMovement: 0 }
+    report.realSurfaceRadar = { headingDegrees: 90, movementDegrees: 0.04, outsideExclusionM: 198 }
     const disconnected = await ownerRemote('disable')
     assert.equal(disconnected.enabled, false)
     await waitFor(async () => {

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,6 +34,7 @@ type Store struct {
 	writer, reader *sql.DB
 	dir, path      string
 	closed         bool
+	bioScanEnabled atomic.Bool
 }
 type Stats struct {
 	Events, Files, Bytes, LastOffset int64
@@ -90,7 +92,9 @@ func Open(dir string) (*Store, error) {
 	}
 	read.SetMaxOpenConns(2)
 	read.SetMaxIdleConns(2)
-	return &Store{writer: db, reader: read, dir: dir, path: path}, nil
+	store := &Store{writer: db, reader: read, dir: dir, path: path}
+	store.bioScanEnabled.Store(moduleEnabled(read, "bioscan"))
+	return store, nil
 }
 func (s *Store) Close() error {
 	s.mu.Lock()

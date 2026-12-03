@@ -7,17 +7,18 @@ import (
 	"encoding/gob"
 )
 
-const CacheFormat = "16fd9019f79c84f5c4f32363bc2de5e6766c326fc0f37336778eef0af89de795"
+const CacheFormat = "faff97985a018e0b0c07eaa9c1f87524d58813daa2e6b1219d96bb579e353a8b"
 
 type persistedorganismState struct {
 	FView     OrganismView
 	FKey      string
 	FLastKind string
+	FSession  string
 }
 
 func (v organismState) GobEncode() ([]byte, error) {
 	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedorganismState{FView: v.view, FKey: v.key, FLastKind: v.lastKind})
+	err := gob.NewEncoder(&b).Encode(persistedorganismState{FView: v.view, FKey: v.key, FLastKind: v.lastKind, FSession: v.session})
 	return b.Bytes(), err
 }
 func (v *organismState) GobDecode(raw []byte) error {
@@ -28,6 +29,7 @@ func (v *organismState) GobDecode(raw []byte) error {
 	v.view = p.FView
 	v.key = p.FKey
 	v.lastKind = p.FLastKind
+	v.session = p.FSession
 	return nil
 }
 
@@ -63,13 +65,14 @@ type persistedcontextState struct {
 	FAddress       string
 	FName          string
 	FFileID        string
+	FSession       string
 	FOffset        int64
 	FSequence      uint64
 }
 
 func (v contextState) GobEncode() ([]byte, error) {
 	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedcontextState{FActiveOrganic: v.activeOrganic, FVerified: v.verified, FArrived: v.arrived, FPending: v.pending, FContinuous: v.continuous, FSeen: v.seen, FAddress: v.address, FName: v.name, FFileID: v.fileID, FOffset: v.offset, FSequence: v.sequence})
+	err := gob.NewEncoder(&b).Encode(persistedcontextState{FActiveOrganic: v.activeOrganic, FVerified: v.verified, FArrived: v.arrived, FPending: v.pending, FContinuous: v.continuous, FSeen: v.seen, FAddress: v.address, FName: v.name, FFileID: v.fileID, FSession: v.session, FOffset: v.offset, FSequence: v.sequence})
 	return b.Bytes(), err
 }
 func (v *contextState) GobDecode(raw []byte) error {
@@ -86,6 +89,7 @@ func (v *contextState) GobDecode(raw []byte) error {
 	v.address = p.FAddress
 	v.name = p.FName
 	v.fileID = p.FFileID
+	v.session = p.FSession
 	v.offset = p.FOffset
 	v.sequence = p.FSequence
 	return nil

@@ -21,15 +21,18 @@ type routeEnrichment struct {
 }
 
 type routeEnrichmentView struct {
-	Total       int  `json:"total"`
-	Available   int  `json:"available"`
-	Partial     int  `json:"partial"`
-	Queued      int  `json:"queued"`
-	NotRecorded int  `json:"notRecorded"`
-	Unavailable int  `json:"unavailable"`
-	RateLimited int  `json:"rateLimited"`
-	Bulk        bool `json:"bulk"`
-	Enabled     bool `json:"enabled"`
+	Total           int  `json:"total"`
+	Available       int  `json:"available"`
+	Partial         int  `json:"partial"`
+	Queued          int  `json:"queued"`
+	NotRecorded     int  `json:"notRecorded"`
+	Unavailable     int  `json:"unavailable"`
+	RateLimited     int  `json:"rateLimited"`
+	PolicyLimited   int  `json:"policyLimited"`
+	ConsentRequired int  `json:"consentRequired"`
+	Terminal        int  `json:"terminal"`
+	Bulk            bool `json:"bulk"`
+	Enabled         bool `json:"enabled"`
 }
 
 func enrichmentPoints(route navstate.NavigationView, current *navcontext.Point, selected string) []navcontext.Point {
@@ -81,15 +84,34 @@ func (r *routeEnrichment) selectStop(address string) {
 	}
 }
 
-func (r *routeEnrichment) view() (routeEnrichmentView, <-chan struct{}) {
+func (r *routeEnrichment) changed() <-chan struct{} {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	view := routeEnrichmentView{Total: len(r.points), Bulk: r.bulk}
-	for _, p := range r.points {
-		switch r.progress[p.Address] {
+	return r.change
+}
+
+func (r *routeEnrichment) snapshot(enabled bool) (routeEnrichmentView, map[string]string, <-chan struct{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	view := routeEnrichmentView{Total: len(r.points), Bulk: r.bulk, Enabled: enabled}
+	states := make(map[string]string, len(r.points))
+	for i, p := range r.points {
+		status := r.progress[p.Address]
+		switch {
+		case !enabled:
+			status = "consent_required"
+		case status == "" || status == "not_cached" || status == "disabled":
+			if r.bulk || i == 0 || p.Address == r.selected {
+				status = "queued"
+			} else {
+				status = "policy_limited"
+			}
+		}
+		states[p.Address] = status
+		switch status {
 		case "cached", "stale":
 			view.Available++
-		case "partial":
+		case "partial", "stale_partial":
 			view.Partial++
 		case "not_recorded":
 			view.NotRecorded++
@@ -99,9 +121,14 @@ func (r *routeEnrichment) view() (routeEnrichmentView, <-chan struct{}) {
 			view.RateLimited++
 		case "queued":
 			view.Queued++
+		case "policy_limited":
+			view.PolicyLimited++
+		case "consent_required":
+			view.ConsentRequired++
 		}
 	}
-	return view, r.change
+	view.Terminal = view.Available + view.Partial + view.NotRecorded + view.Unavailable + view.PolicyLimited + view.ConsentRequired
+	return view, states, r.change
 }
 
 func (r *routeEnrichment) status(address, status string) {
@@ -196,7 +223,7 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 				if last == "rate_limited" || last == "unavailable" || last == "not_recorded" {
 					r.status(p.Address, "queued")
 				}
-				if status != "stale" {
+				if status != "stale" && status != "stale_partial" {
 					r.status(p.Address, "queued")
 				}
 				addr, name := p.Address, p.Name
@@ -204,7 +231,9 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 				ticket := s.community.ScheduleAstronomy(active, "host-route", name, addr, p.Coordinates, func() bool {
 					return s.game.FieldCommander() == fid && active.Err() == nil
 				})
-				pending = ticket.Done
+				if ticket.Admitted {
+					pending = ticket.Done
+				}
 				break
 			}
 		}

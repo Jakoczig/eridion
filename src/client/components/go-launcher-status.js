@@ -8,6 +8,8 @@ export function journalLabel (v) {
 }
 export function providerHealth (v, since) {
   if ((!v.config?.read && !v.config?.upload) || v.config?.paused || v.capability?.gate) return 'disabled'
+  // Upload alone does nothing while this build has publication unavailable.
+  if (!v.config?.read && v.publicationAvailable === false) return 'disabled'
   if (v.lastError) return 'error'
   return Date.parse(v.lastSuccess) >= since ? 'verified' : 'unverified'
 }

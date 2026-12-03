@@ -75,4 +75,14 @@ func TestPublicationDefaultNeverAndLiveIsCommanderScoped(t *testing.T) {
 	if e != nil || c.Status == "eligible" {
 		t.Fatal("historical replay became publication")
 	}
+	// G4G re-audit H-03: gameplay treats appended records as live from file
+	// evidence alone. Publication keeps its own freshness requirement, so a
+	// live-classified record with historical or future game time (a copied
+	// journal, a misset clock) never becomes eligible automatically.
+	for _, offset := range []time.Duration{3 * time.Minute, -time.Minute, 24 * time.Hour} {
+		c, e = s.Candidate("SYNTHETIC-A", "edsm", "travel", records[1].Event, journal.Live, false, now.Add(offset))
+		if e != nil || c.Status == "eligible" {
+			t.Fatalf("live record %v from the host clock became eligible: %+v", offset, c)
+		}
+	}
 }

@@ -131,15 +131,14 @@ func (m *remoteManager) load() error {
 	return nil
 }
 func (m *remoteManager) saveLocked() error {
+	if m.lan {
+		return m.saveLANLocked()
+	}
 	raw, err := json.Marshal(m.state)
 	if err != nil {
 		return err
 	}
-	name := "remote.json"
-	if m.lan {
-		name = "lan-remote.json"
-	}
-	return privatefs.Write(m.dir, name, raw)
+	return privatefs.Write(m.dir, "remote.json", raw)
 }
 func (m *remoteManager) findLocked(token string) (device, bool) {
 	// The journal-free legacy shell has no commander projections to disclose.
@@ -229,17 +228,6 @@ func (m *remoteManager) switchAccount(fid string, verified, host bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.fault || m.closed {
-		return
-	}
-	if m.lan {
-		if m.state.Account != scope {
-			m.state.Account = scope
-			m.state.Version = 2
-			m.dropLocked("")
-			if err := m.saveLocked(); err != nil {
-				m.failLocked()
-			}
-		}
 		return
 	}
 	moved := false

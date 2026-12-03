@@ -289,3 +289,23 @@ func TestMiningTracksMiningLimpetTypesAndStartsWithActivity(t *testing.T) {
 		t.Fatalf("previous system's activity carried into arrival: %+v", got)
 	}
 }
+
+// Final verification (persistence): a launch whose subtype was not retained
+// by an older build makes the tally incomplete, never a confirmed lower count.
+func TestMiningLaunchWithoutRetainedSubtypeIsPartial(t *testing.T) {
+	m := NewModel()
+	load(t, m)
+	apply(t, m, 2, `"event":"Location","StarSystem":"Fixture","SystemAddress":101`)
+	apply(t, m, 3, `"event":"SupercruiseExit","StarSystem":"Fixture","SystemAddress":101,"BodyType":"PlanetaryRing"`)
+	apply(t, m, 4, `"event":"LaunchDrone"`)
+	apply(t, m, 5, `"event":"LaunchDrone","Type":"Collection"`)
+	if got := m.View("key").Mining; got.Evidence != "partial" || got.LimpetsLaunched != 1 {
+		t.Fatalf("incomplete launch history reported as complete: %+v", got)
+	}
+	apply(t, m, 6, `"event":"FSDJump","StarSystem":"Other","SystemAddress":102`)
+	apply(t, m, 7, `"event":"SupercruiseExit","StarSystem":"Other","SystemAddress":102,"BodyType":"PlanetaryRing"`)
+	apply(t, m, 8, `"event":"LaunchDrone","Type":"Collection"`)
+	if got := m.View("key").Mining; got.Evidence != "journal_last_known" || got.LimpetsLaunched != 1 {
+		t.Fatalf("new mining session inherited the incomplete marker: %+v", got)
+	}
+}

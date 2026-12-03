@@ -2,9 +2,9 @@ name: ERIDION Go desktop
 
 on:
   pull_request:
-    branches: [main, security/phase-1a-foundations, go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g2e-feature-parity, go/g2f-usability-edsm, go/g2g-navigation-launcher, go/g2h-unified-navigation-integrations, go/g2j-persistent-history-integrations, go/g2k-native-field-operations, go/g2l-fleet-economy-commander-operations, go/g2m-a-eridion-identity-frontier, go/g2m-b-navigation-field-context, go/g2m-c-live-audit-functional-corrections, go/g2n-commander-fleet-completion, go/g2o-signed-galaxy-atlas-client, go/g2p-launcher-settings-frontier, go/g2q-galaxy-map-fidelity, go/g3c-hybrid-spatial-galaxy, go/g3d-unified-galaxy-map, go/g3e-galaxy-geometry-search, go/g3f-galaxy-viewport-slices, go/g3g-audit-corrections, go/g3h-provider-export-corrections, go/g3i-catalog-provider-modernization, go/g3j-bioscan-correctness, go/g3k-native-performance, go/g4a-original-frontend-trial, go/g4b-functional-restoration, 'go/g4c-*', 'go/g4d-*', 'go/g4e-*']
+    branches: [main, security/phase-1a-foundations, go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g2e-feature-parity, go/g2f-usability-edsm, go/g2g-navigation-launcher, go/g2h-unified-navigation-integrations, go/g2j-persistent-history-integrations, go/g2k-native-field-operations, go/g2l-fleet-economy-commander-operations, go/g2m-a-eridion-identity-frontier, go/g2m-b-navigation-field-context, go/g2m-c-live-audit-functional-corrections, go/g2n-commander-fleet-completion, go/g2o-signed-galaxy-atlas-client, go/g2p-launcher-settings-frontier, go/g2q-galaxy-map-fidelity, go/g3c-hybrid-spatial-galaxy, go/g3d-unified-galaxy-map, go/g3e-galaxy-geometry-search, go/g3f-galaxy-viewport-slices, go/g3g-audit-corrections, go/g3h-provider-export-corrections, go/g3i-catalog-provider-modernization, go/g3j-bioscan-correctness, go/g3k-native-performance, go/g4a-original-frontend-trial, go/g4b-functional-restoration, 'go/g4c-*', 'go/g4d-*', 'go/g4e-*', go/g4f-native-integrations]
   push:
-    branches: [go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity]
+    branches: [go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g4g-final-acceptance]
 
 permissions:
   contents: read
@@ -67,6 +67,17 @@ jobs:
           fi
       - name: Go vet
         run: cd go && go vet ./...
+      - name: Real Windows media helper (G4G audit AUD-06)
+        if: runner.os == 'Windows'
+        run: cd go && go test -count=1 -v -run '^TestWindowsMediaHelperExecutesAndRefusesForeignSession$' ./internal/webapp
+      - name: BioScan lifecycle, state identity and causal attribution regressions (G4G audit, re-audit and final verification)
+        run: cd go && go test -count=3 -v -run '^(TestBio|TestJournalPhaseUsesFileEvidence)' ./internal/gamestate
+      - name: Journal live classification and media ownership regressions (G4G re-audit)
+        run: cd go && go test -count=3 -v -run '^(TestReader(OlderJournalAppearingLaterReplays|RolloverIsLiveRegardlessOfTimestamps|PartialLineSpanningStartup|ReplacedJournalReplaysExistingContent)|TestMedia)' ./internal/journal ./internal/webapp
+      - name: Publication eligibility and derived-state recovery regressions (G4G final verification)
+        run: cd go && go test -count=3 -v -run '^(TestReaderPublication|TestAutomaticPublication|TestReplayPayloadRetentionAndVerifiedRecovery|TestMiningLaunchWithoutRetainedSubtypeIsPartial|TestLegacyMiningOmitsIncompleteLimpetTally)' ./internal/journal ./internal/gamestate ./internal/history ./internal/activitystate ./internal/webapp
+      - name: Publication boundary and local station evidence (G4G physical gameplay preview)
+        run: cd go && go test -count=3 -v -run '^(TestPreviewPublicationBoundary|TestLocalStationEvidenceWithoutPublication|TestProgressiveRestore|TestLocalMarketQuoteFromInitialContents)' ./internal/providers ./internal/gamestate
       - name: Journal startup and revocation stress
         run: cd go && go test -count=25 -timeout=4m ./internal/journal ./internal/webapp -run 'TestReaderStartsBeforeGameDirectoryExists|TestReaderDirectoryAppearsBeforeFirstPollReplays|TestRevocationStopsGameFeed'
       - name: G2B projection stress
@@ -476,7 +487,7 @@ jobs:
 
       - name: Generate canonical preview identity
         id: canonical_identity
-        run: node scripts/build/go-build-identity.cjs --milestone g4f
+        run: node scripts/build/go-build-identity.cjs --milestone g4g
       - name: Build canonical original frontend and desktop
         run: |
           npm run build:go-assets
@@ -493,11 +504,13 @@ jobs:
         run: node scripts/testing/g4f-landing-visual.cjs
       - name: Exercise whole-route fixtures, pre-landing biology and LAN displays
         run: node scripts/testing/g4f-exploration-visual.cjs
-      - name: Upload G4F browser failure evidence
+      - name: Exercise G4G LAN gameplay and authority
+        run: node scripts/testing/g4g-lan-visual.cjs
+      - name: Upload canonical browser failure evidence
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: eridion-g4f-browser-failure-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
+          name: eridion-g4g-browser-failure-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             temp/g4f-visual/*.png
             temp/g4f-visual/*.json
@@ -505,6 +518,8 @@ jobs:
             temp/g4f-landing-visual/*.json
             temp/g4f-exploration-visual/*.png
             temp/g4f-exploration-visual/*.json
+            temp/g4g-lan-visual/*.png
+            temp/g4g-lan-visual/*.json
           if-no-files-found: ignore
       - name: Allow the Linux compatibility executable to create WebKit sandbox namespaces
         if: runner.os == 'Linux'
@@ -529,20 +544,20 @@ jobs:
           fi
       - name: Hash canonical preview
         run: |
-          mkdir -p build/g4f-preview
-          cp go/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} build/g4f-preview/
-          cp docs/handoffs/g4f-native-integrations.md build/g4f-preview/README.md
-          cp docs/testing/g4f-physical-gameplay.md docs/integrations/g4f-exploration-sources.md build/g4f-preview/
-          cd build/g4f-preview
+          mkdir -p build/g4g-preview
+          cp go/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} build/g4g-preview/
+          cp docs/handoffs/g4g-final-acceptance.md build/g4g-preview/README.md
+          cp docs/testing/g4g-physical-gameplay.md docs/testing/g4g-performance.md docs/integrations/g4g-provider-policy.md docs/integrations/lan-remote-displays.md docs/handoffs/g4g-audit-corrections.md docs/handoffs/g4g-reaudit-corrections.md docs/handoffs/g4g-final-blocker-corrections.md docs/handoffs/g4g-publication-safety.md docs/integrations/publication-trust-model.md docs/maintenance/migration-backups.md build/g4g-preview/
+          cd build/g4g-preview
           ./eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} --build-info > BUILD-IDENTITY.json
           sha256sum eridion-canonical* BUILD-IDENTITY.json > SHA256SUMS
           sha256sum -c SHA256SUMS
       - name: Upload original-frontend preview and interaction evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: eridion-canonical-unsigned-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
+          name: eridion-canonical-unsigned-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
-            build/g4f-preview/
+            build/g4g-preview/
             temp/g4a-visual/*.png
             temp/g4a-visual/*.json
             temp/g4d-visual/*.png
@@ -555,4 +570,6 @@ jobs:
             temp/g4f-landing-visual/*.json
             temp/g4f-exploration-visual/*.png
             temp/g4f-exploration-visual/*.json
+            temp/g4g-lan-visual/*.png
+            temp/g4g-lan-visual/*.json
           if-no-files-found: error

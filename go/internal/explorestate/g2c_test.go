@@ -77,7 +77,16 @@ func TestG2COrganicPhasesAreNotAdditiveAndAreIsolated(t *testing.T) {
 	if !strings.Contains(string(raw), `"stage":"interrupted"`) {
 		t.Fatal("old active sample retained", string(raw))
 	}
+	// G4G re-audit B3: Analyse completes only a compatible witnessed cycle
+	// (at least two samples in this session); after a bare Log it stays
+	// unresolved.
 	organic("Analyse", "04", "two")
+	raw, _ = json.Marshal(m.View("A", "9007199254740993"))
+	if strings.Contains(string(raw), `"complete":true`) {
+		t.Fatal("Analyse without a witnessed Sample completed the organism", string(raw))
+	}
+	organic("Sample", "05", "two")
+	organic("Analyse", "06", "two")
 	raw, _ = json.Marshal(m.View("A", "9007199254740993"))
 	if !strings.Contains(string(raw), `"complete":true`) {
 		t.Fatal(string(raw))
@@ -145,7 +154,7 @@ func TestG2CDetailAndOrganismSnapshotCopiesAndInvalidation(t *testing.T) {
 func TestG2COrganicBoundsAndExactBody(t *testing.T) {
 	m := start(t)
 	for i := 0; i < 40; i++ {
-		apply(t, m, "A", fmt.Sprintf(`{"event":"ScanOrganic","timestamp":"2026-01-01T00:00:01Z","SystemAddress":9007199254740993,"Body":9007199254740999,"Genus":"Bacterium","Species":"species-%d","ScanType":"Analyse"}`, i))
+		apply(t, m, "A", fmt.Sprintf(`{"event":"ScanOrganic","timestamp":"2026-01-01T00:00:01Z","SystemAddress":9007199254740993,"Body":9007199254740999,"Genus":"Bacterium","Species":"species-%d","ScanType":"Log"}`, i))
 	}
 	v := m.View("A", "9007199254740993")
 	if len(v.Bodies) != 1 || len(v.Bodies[0].Organisms) != 32 || v.Bodies[0].BodyID != "9007199254740999" || v.SurveyState != "partial" {

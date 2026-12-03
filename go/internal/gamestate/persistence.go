@@ -187,12 +187,35 @@ func (s *Service) CommitRecords(records []journal.Record, cp journal.Checkpoint)
 		return err
 	}
 	if s.opts.ProviderEvent != nil {
+		// Outbound providers see Live only for records appended to an
+		// established source (final verification B4). Gameplay above keeps
+		// the reader's phase; restored or newly discovered contents reach
+		// the providers as Replay and never publish automatically.
 		for _, r := range applyRecords {
-			s.opts.ProviderEvent(r.Event, r.Phase)
+			s.opts.ProviderEvent(r.Event, publicationPhase(r))
 		}
 	}
 	if live || time.Since(s.lastPersistPublish) > 100*time.Millisecond {
 		if live {
+			// Every live ScanOrganic after the batch's last context boundary
+			// is witnessed in journal order, so samples committed together
+			// each keep their own exact-record correlation.
+			first := len(applyRecords)
+			for first > 0 && !bioContextBoundary(applyRecords[first-1].Event.Type) {
+				first--
+			}
+			for _, r := range applyRecords[first:] {
+				if r.Phase == journal.Live && r.Event.Type == "ScanOrganic" {
+					s.witnessBioSampleLocked(r.Event)
+				}
+			}
+			s.resolveBioCommittedLocked()
+		}
+		// A boundary invalidated the observations delivered before it. A
+		// Status the game wrote after the boundary (strictly later game time)
+		// is re-evaluated now that the whole batch is applied.
+		if s.bioSurface.recapture {
+			s.bioSurface.recapture = false
 			s.captureBioLocked()
 		}
 		s.lastPersistPublish = time.Now()
@@ -208,4 +231,11 @@ func (s *Service) History() (*history.Store, string) {
 
 func (s *Service) ResolveCopy(src journal.Source, head, anchor []byte, current *os.File) (journal.Checkpoint, bool, error) {
 	return s.store.ResolveCopy(src, head, anchor, current)
+}
+
+func publicationPhase(r journal.Record) journal.Phase {
+	if r.Phase == journal.Live && r.Publishable {
+		return journal.Live
+	}
+	return journal.Replay
 }

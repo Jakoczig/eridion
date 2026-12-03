@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"fmt"
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"math"
 	"testing"
@@ -22,7 +23,11 @@ func TestHistoricalBioDistancesRequireVerifiedCycleAndSession(t *testing.T) {
 		{"missing Log", []string{"Sample", "Analyse"}, false},
 		{"missing Sample", []string{"Log", "Analyse"}, false},
 		{"missing Analyse then new Log", []string{"Log", "Sample", "Log", "Sample"}, true},
-		{"repeated Sample without new Log", []string{"Log", "Sample", "Sample"}, false},
+		{"third sample is a second Sample", []string{"Log", "Sample", "Sample"}, true},
+		{"four-event completed cycle", []string{"Log", "Sample", "Sample", "Analyse"}, true},
+		{"fourth Sample without new Log", []string{"Log", "Sample", "Sample", "Sample"}, false},
+		{"Analyse twice", []string{"Log", "Sample", "Analyse", "Analyse"}, false},
+		{"ship liftoff between samples", []string{"Log", "liftoff", "Sample"}, true},
 		{"missing session", []string{"Log", "Sample", "erase-session"}, false},
 		{"intervening body departure", []string{"Log", "leave", "Sample"}, false},
 		{"retained metadata gap", []string{"Log", "metadata-gap", "Sample"}, false},
@@ -67,6 +72,9 @@ func TestHistoricalBioDistancesRequireVerifiedCycleAndSession(t *testing.T) {
 					continue
 				case "leave":
 					add(`{"event":"LeaveBody"}`)
+					continue
+				case "liftoff":
+					add(`{"event":"Liftoff","PlayerControlled":false,"Body":"Fixture 1","BodyID":1}`)
 					continue
 				case "metadata-gap":
 					add(`{"event":"Music","MusicTrack":"synthetic"}`)
@@ -146,21 +154,37 @@ func TestBioSnapshotsRequireCurrentCorrelatedBodyAndDoNotInventReplayLocations(t
 	if e = s.Commit(context.Background(), cp, records, nil); e != nil {
 		t.Fatal(e)
 	}
-	status := []byte(fmt.Sprintf(`{"event":"Status","timestamp":%q,"Flags":2097152,"BodyName":"Fixture 1","Latitude":0,"Longitude":179.9,"PlanetRadius":1000000}`, now.Format(time.RFC3339)))
+	p := fieldops.Position{Latitude: 0, Longitude: 179.9, Radius: 1000000, At: now.Format(time.RFC3339Nano)}
+	ref := BioEventRef{Source: src.ID, Sequence: 2, Offset: 100, System: "9007199254740993", Body: "18446744073709551615", Stage: "Log", Genus: "$Codex_Ent_Bacterial_Genus_Name;", Species: "fixture"}
+	with := func(change func(*BioEventRef)) BioEventRef { r := ref; change(&r); return r }
 	for _, x := range []struct {
-		fid, system, body, name string
-		at                      time.Time
-	}{{"OTHER", "9007199254740993", "18446744073709551615", "Fixture 1", now}, {"SYNTHETIC", "9007199254740994", "18446744073709551615", "Fixture 1", now}, {"SYNTHETIC", "9007199254740993", "2", "Fixture 1", now}, {"SYNTHETIC", "9007199254740993", "18446744073709551615", "Other body", now}, {"SYNTHETIC", "9007199254740993", "18446744073709551615", "Fixture 1", now.Add(10 * time.Second)}} {
-		if e = s.RecordBioPosition(x.fid, x.system, x.body, x.name, status, x.at, src.ID); e != nil {
+		fid, notice string
+		ref         BioEventRef
+		position    fieldops.Position
+	}{
+		{"OTHER", BioPositionLatest, ref, p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.System = "9007199254740994" }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Body = "2" }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Sequence = 1 }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Offset = 0 }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Species = "other" }), p},
+		{"SYNTHETIC", BioPositionLatest, with(func(r *BioEventRef) { r.Stage = "Sample" }), p},
+		{"SYNTHETIC", BioPositionAdjacent, ref, p},
+		{"SYNTHETIC", BioPositionLatest, ref, fieldops.Position{Latitude: 91, Radius: 1000000}},
+	} {
+		if e = s.RecordBioPosition(x.fid, x.ref, x.position, x.notice, src.ID); e != nil {
 			t.Fatal(e)
 		}
+	}
+	if e = s.RecordBioPosition("SYNTHETIC", ref, p, BioPositionLatest, "another-source"); e != nil {
+		t.Fatal(e)
 	}
 	var n int
 	s.reader.QueryRow("SELECT count(*) FROM bio_positions").Scan(&n)
 	if n != 0 {
 		t.Fatal("uncorrelated snapshot stored")
 	}
-	if e = s.RecordBioPosition("SYNTHETIC", "9007199254740993", "18446744073709551615", "Fixture 1", status, now, src.ID); e != nil {
+	if e = s.RecordBioPosition("SYNTHETIC", ref, p, BioPositionLatest, src.ID); e != nil {
 		t.Fatal(e)
 	}
 	v, e := s.BioBody(context.Background(), "SYNTHETIC", "9007199254740993", "18446744073709551615")

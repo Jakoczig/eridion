@@ -14,6 +14,7 @@ import (
 const contextFrame = "goNavigationContextChanged"
 
 type contextPush struct {
+	Compact    bool `json:"compact"`
 	Navigation struct {
 		Current *struct {
 			Name string `json:"name"`
@@ -23,6 +24,32 @@ type contextPush struct {
 		Fresh  bool              `json:"fresh"`
 	} `json:"navigation"`
 	Policy map[string]any `json:"policy"`
+}
+
+func TestFlightOnlySubscriptionOmitsMapGeometry(t *testing.T) {
+	_, dir, full, flight := liveFixture(t)
+	assertContext := func(raw json.RawMessage, compact bool) {
+		t.Helper()
+		var got contextPush
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Compact != compact || (len(got.Navigation.Points) == 0) != compact || current(got) == "" {
+			t.Fatalf("wrong geometry or missing flight identity: %s", raw)
+		}
+	}
+	assertContext(flight.rpc(t, "getGoNavigationContext", map[string]bool{"flightOnly": true})["message"], true)
+	assertContext(full.rpc(t, "getGoNavigationContext", nil)["message"], false)
+	full.drain(0)
+	flight.drain(0)
+	writeStatus(t, dir, time.Now(), 0x01000000, 1<<19, 20)
+	compact := nextContext(t, flight, 2*time.Second)
+	geometry := nextContext(t, full, 2*time.Second)
+	if !compact.Compact || len(compact.Navigation.Points) != 0 || compact.Navigation.Mode != "charge" ||
+		geometry.Compact || len(geometry.Navigation.Points) == 0 || geometry.Navigation.Mode != compact.Navigation.Mode {
+		t.Fatalf("flight context differs: compact %+v, full %+v", compact, geometry)
+	}
+	assertContext(flight.rpc(t, "getGoNavigationContext", map[string]bool{"flightOnly": false})["message"], false)
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }

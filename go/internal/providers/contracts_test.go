@@ -25,7 +25,7 @@ func reply(body string, status int) *http.Response {
 func testManager(t *testing.T, tr transportFunc) (*Manager, *time.Time) {
 	t.Helper()
 	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
-	m := New(context.Background(), t.TempDir(), Options{Client: &http.Client{Transport: tr}, Vault: &testVault{}, Now: func() time.Time { return now }, Manual: true, InaraAppName: "FixtureApproved", FrontierClientID: "fixture-client"})
+	m := New(context.Background(), t.TempDir(), Options{Client: &http.Client{Transport: tr}, Vault: &testVault{}, Now: func() time.Time { return now }, Manual: true, FrontierClientID: "fixture-client"})
 	t.Cleanup(m.Close)
 	session(t, m)
 	return m, &now

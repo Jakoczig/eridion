@@ -65,13 +65,35 @@ func (r *Reader) LastGood(kind string) Change {
 	return clone(r.good[kind])
 }
 func (r *Reader) Poll(ctx context.Context) ([]Change, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var changes []Change
 	kinds := []string{"Status", "Cargo", "Materials", "NavRoute"}
 	if r.stationData {
 		kinds = append(kinds, "Market", "Shipyard", "Outfitting")
 	}
+	return r.poll(ctx, kinds)
+}
+
+// Peek performs one read of kind with the same safety checks as a poll and
+// returns its bytes only when the read is stable and valid. It does not
+// change what the next poll reports.
+func (r *Reader) Peek(kind string) (json.RawMessage, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	change, _, _ := r.read(kind)
+	if !change.Valid {
+		return nil, false
+	}
+	return append(json.RawMessage(nil), change.Raw...), true
+}
+
+// PollStatus reuses the same validation and deduplication as the recovery poll.
+func (r *Reader) PollStatus(ctx context.Context) ([]Change, error) {
+	return r.poll(ctx, []string{"Status"})
+}
+
+func (r *Reader) poll(ctx context.Context, kinds []string) ([]Change, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var changes []Change
 	for _, kind := range kinds {
 		if err := ctx.Err(); err != nil {
 			return nil, err

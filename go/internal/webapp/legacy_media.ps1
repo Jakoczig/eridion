@@ -101,6 +101,23 @@ try {
   $manager = AwaitWinRt ($managerType::RequestAsync()) $managerType
   $currentSession = $manager.GetCurrentSession()
 
+  # ERIDION G4G AUD-06: a press applies only to the application the displays
+  # were shown. A session change since then refuses the press without acting.
+  if ($Action -ne 'get') {
+    $expected = $env:ERIDION_MEDIA_EXPECTED_APP
+    if ([string]::IsNullOrEmpty($expected) -or $null -eq $currentSession -or $currentSession.SourceAppUserModelId -ne $expected) {
+      [ordered]@{ supported = $true; available = $null -ne $currentSession; current = $null; sessions = @(); error = 'session_changed' } | ConvertTo-Json -Depth 3 -Compress
+      return
+    }
+    # Windows identifies sessions only by application. With several sessions
+    # of the same application the intended one cannot be proven: refuse.
+    $same = @($manager.GetSessions() | Where-Object { $_.SourceAppUserModelId -eq $expected }).Count
+    if ($same -gt 1) {
+      [ordered]@{ supported = $true; available = $true; current = $null; sessions = @(); error = 'session_ambiguous' } | ConvertTo-Json -Depth 3 -Compress
+      return
+    }
+  }
+
   switch ($Action) {
     'playPause' {
       if ($currentSession) {
