@@ -69,13 +69,15 @@ func startPublicationRig(t *testing.T, dir, profile string, consent bool) *publi
 	done := make(chan error, 1)
 	go func() { done <- svc.Run(ctx) }()
 	r.stop = func() { r.manager.Close(); cancel(); <-done }
-	waitState(t, svc, func(v Summary) bool { return !v.ImportInProgress && v.SourceState == "live" })
+	// Opening a fresh profile can take several seconds on a loaded Windows
+	// runner; only startup gets the longer budget.
+	waitStateWithin(t, svc, 15*time.Second, func(v Summary) bool { return !v.ImportInProgress && v.SourceState == "live" })
 	select {
 	case err := <-ready:
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("history not attached")
 	}
 	r.manager.PinAccount("SYNTHETIC-A")
