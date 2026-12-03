@@ -362,7 +362,12 @@ func (m *Manager) Status() []Status {
 		if s.next.After(m.opts.Now()) {
 			retry = s.next.UTC().Format(time.RFC3339)
 		}
-		out = append(out, Status{Capability: m.cap(id), Config: cfg, State: state, CredentialStored: m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "", Queue: len(s.queue), Sent: s.sent, NoNewObservations: s.noNewObservations, Dropped: s.dropped, LastSuccess: s.lastSuccess, LastError: strings.TrimSpace(m.notice + " " + s.lastError), RetryAt: retry, Counts: counts, Snapshot: snapshot})
+		publication := len(m.cap(id).Upload) == 0 || publicationAvailable()
+		notice := ""
+		if !publication {
+			notice = PublicationUnavailable
+		}
+		out = append(out, Status{PublicationAvailable: publication, PublicationNotice: notice, Capability: m.cap(id), Config: cfg, State: state, CredentialStored: m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "", Queue: len(s.queue), Sent: s.sent, NoNewObservations: s.noNewObservations, Dropped: s.dropped, LastSuccess: s.lastSuccess, LastError: strings.TrimSpace(m.notice + " " + s.lastError), RetryAt: retry, Counts: counts, Snapshot: snapshot})
 	}
 	return out
 }
@@ -485,7 +490,7 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 			m.address = v["SystemAddress"]
 		}
 	}
-	if m.blocked || (m.opts.RequireHistory && m.history == nil) || phase != journal.Live || (m.pinnedAccount != "" && m.pinnedAccount != m.fid) || (m.accountFID != "" && m.accountFID != m.fid) || m.identity == "" || !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz") {
+	if !publicationAvailable() || m.blocked || (m.opts.RequireHistory && m.history == nil) || phase != journal.Live || (m.pinnedAccount != "" && m.pinnedAccount != m.fid) || (m.accountFID != "" && m.accountFID != m.fid) || m.identity == "" || !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz") {
 		return
 	}
 	age := m.opts.Now().Sub(e.Timestamp)
@@ -556,6 +561,14 @@ func (m *Manager) dispatch(id string) {
 	m.mu.Lock()
 	s := m.states[id]
 	if m.closed || s == nil || s.busy || !s.config.Upload || s.config.Paused || len(s.queue) == 0 || m.opts.Now().Before(s.next) {
+		m.mu.Unlock()
+		return
+	}
+	if !publicationAvailable() {
+		// Final outbound boundary: queued work and retries never leave the
+		// host in this build; they are held for review, never resent.
+		m.outcomeLocked(s.queue, "held", publicationHeld)
+		s.queue = nil
 		m.mu.Unlock()
 		return
 	}

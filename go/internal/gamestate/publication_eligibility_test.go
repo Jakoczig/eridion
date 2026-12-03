@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,6 +35,8 @@ type publicationRig struct {
 	manager  *providers.Manager
 	outbound *countingTransport
 	stop     func()
+	mu       sync.Mutex
+	phases   map[string]journal.Phase // provider phase per FSDJump system
 }
 
 func journalHead(at time.Time, fid string) string {
@@ -44,13 +47,21 @@ func journalHead(at time.Time, fid string) string {
 // manager, Live publication policy and EDDN travel consent for SYNTHETIC-A.
 func startPublicationRig(t *testing.T, dir, profile string, consent bool) *publicationRig {
 	t.Helper()
-	r := &publicationRig{t: t, dir: dir, profile: profile, outbound: &countingTransport{}}
+	r := &publicationRig{t: t, dir: dir, profile: profile, outbound: &countingTransport{}, phases: map[string]journal.Phase{}}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.manager = providers.New(ctx, profile, providers.Options{RequireHistory: true, Client: &http.Client{Transport: r.outbound}})
 	ready := make(chan error, 1)
 	svc, err := NewService(Options{StorageDir: profile, Directory: dir, Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond,
 		OnHistoryReady: func(db *history.Store, seed history.ProviderSeed) { ready <- r.manager.AttachHistory(db, seed) },
-		ProviderEvent:  r.manager.Observe})
+		ProviderEvent: func(e journal.Event, phase journal.Phase) {
+			if e.Type == "FSDJump" {
+				r.mu.Lock()
+				r.phases[e.SystemName] = phase
+				r.mu.Unlock()
+			}
+			r.manager.Observe(e, phase)
+		},
+		ProviderSidecar: r.manager.ObserveSidecar})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +96,22 @@ func (r *publicationRig) waitRead(n uint64) {
 	waitState(r.t, r.svc, func(v Summary) bool { return v.EventsRead >= n && !v.ImportInProgress })
 }
 
+// phase is the publication phase the providers received for a system's FSDJump.
+func (r *publicationRig) phase(system string) journal.Phase {
+	r.t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		r.mu.Lock()
+		p, ok := r.phases[system]
+		r.mu.Unlock()
+		if ok {
+			return p
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return ""
+}
+
 func (r *publicationRig) outboundAfter(d time.Duration) int64 {
 	until := time.Now().Add(d)
 	for time.Now().Before(until) && r.outbound.requests.Load() == 0 {
@@ -93,16 +120,17 @@ func (r *publicationRig) outboundAfter(d time.Duration) int64 {
 	return r.outbound.requests.Load()
 }
 
-// Final verification B4: automatic publication needs a verified live append
-// to an established source, plus the existing commander, consent and
-// freshness conditions. All transports are mocked.
+// Final verification B4: only a verified append to an established source is
+// publishable (providers see Live); initial contents of any file reach them
+// as Replay. The physical gameplay preview adds a fail-closed boundary, so no
+// scenario sends anything. All transports are mocked.
 func TestAutomaticPublicationRequiresVerifiedAppend(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		want int64
-		act  func(r *publicationRig, now time.Time)
+		name, system string
+		live         bool
+		act          func(r *publicationRig, now time.Time)
 	}{
-		{"restored newest-name journal with fresh timestamps", 0, func(r *publicationRig, now time.Time) {
+		{"restored newest-name journal with fresh timestamps", "Restored Newest", false, func(r *publicationRig, now time.Time) {
 			read := r.svc.Snapshot().EventsRead
 			tmp := filepath.Join(r.t.TempDir(), "restored.log")
 			if err := os.WriteFile(tmp, []byte(journalHead(now, "SYNTHETIC-A")+jump("Restored Newest", now)+"\n"), 0600); err != nil {
@@ -118,7 +146,7 @@ func TestAutomaticPublicationRequiresVerifiedAppend(t *testing.T) {
 			}
 			r.waitRead(read + 3)
 		}},
-		{"genuine rollover initial contents", 0, func(r *publicationRig, now time.Time) {
+		{"genuine rollover initial contents", "Rollover First", false, func(r *publicationRig, now time.Time) {
 			read := r.svc.Snapshot().EventsRead
 			next := filepath.Join(r.dir, "Journal."+now.Add(time.Minute).Format("2006-01-02T150405")+".01.log")
 			if err := os.WriteFile(next, []byte(journalHead(now, "SYNTHETIC-A")+jump("Rollover First", now)+"\n"), 0600); err != nil {
@@ -126,7 +154,7 @@ func TestAutomaticPublicationRequiresVerifiedAppend(t *testing.T) {
 			}
 			r.waitRead(read + 3)
 		}},
-		{"verified append after rollover registration", 1, func(r *publicationRig, now time.Time) {
+		{"verified append after rollover registration", "Rollover Append", true, func(r *publicationRig, now time.Time) {
 			read := r.svc.Snapshot().EventsRead
 			next := filepath.Join(r.dir, "Journal."+now.Add(time.Minute).Format("2006-01-02T150405")+".01.log")
 			if err := os.WriteFile(next, []byte(journalHead(now, "SYNTHETIC-A")), 0600); err != nil {
@@ -135,15 +163,15 @@ func TestAutomaticPublicationRequiresVerifiedAppend(t *testing.T) {
 			r.waitRead(read + 2)
 			appendTo(r.t, next, jump("Rollover Append", now))
 		}},
-		{"verified append, game clock 30 s behind", 1, func(r *publicationRig, now time.Time) {
+		{"verified append, game clock 30 s behind", "Append Behind", true, func(r *publicationRig, now time.Time) {
 			appendTo(r.t, r.startup, jump("Append Behind", now.Add(-30*time.Second)))
 		}},
-		{"verified append, game clock 30 s ahead (outside freshness)", 0, func(r *publicationRig, now time.Time) {
+		{"verified append, game clock 30 s ahead (outside freshness)", "Append Ahead", true, func(r *publicationRig, now time.Time) {
 			read := r.svc.Snapshot().EventsRead
 			appendTo(r.t, r.startup, jump("Append Ahead", now.Add(30*time.Second)))
 			r.waitRead(read + 1)
 		}},
-		{"copied older journal", 0, func(r *publicationRig, now time.Time) {
+		{"copied older journal", "Copied Older", false, func(r *publicationRig, now time.Time) {
 			read := r.svc.Snapshot().EventsRead
 			old := filepath.Join(r.dir, "Journal."+now.Add(-48*time.Hour).Format("2006-01-02T150405")+".01.log")
 			if err := os.WriteFile(old, []byte(journalHead(now, "SYNTHETIC-A")+jump("Copied Older", now)+"\n"), 0600); err != nil {
@@ -151,7 +179,7 @@ func TestAutomaticPublicationRequiresVerifiedAppend(t *testing.T) {
 			}
 			r.waitRead(read + 3)
 		}},
-		{"duplicate of the startup journal", 0, func(r *publicationRig, now time.Time) {
+		{"duplicate of the startup journal", "Startup", false, func(r *publicationRig, now time.Time) {
 			raw, _ := os.ReadFile(r.startup)
 			dup := filepath.Join(r.dir, "Journal."+now.Add(2*time.Hour).Format("2006-01-02T150405")+".01.log")
 			if err := os.WriteFile(dup, raw, 0600); err != nil {
@@ -159,7 +187,7 @@ func TestAutomaticPublicationRequiresVerifiedAppend(t *testing.T) {
 			}
 			time.Sleep(300 * time.Millisecond)
 		}},
-		{"commander change in a live append", 0, func(r *publicationRig, now time.Time) {
+		{"commander change in a live append", "Other Commander", true, func(r *publicationRig, now time.Time) {
 			read := r.svc.Snapshot().EventsRead
 			appendTo(r.t, r.startup, strings.TrimSuffix(journalHead(now, "SYNTHETIC-B"), "\n"))
 			r.waitRead(read + 2)
@@ -177,16 +205,20 @@ func TestAutomaticPublicationRequiresVerifiedAppend(t *testing.T) {
 			defer r.stop()
 			r.startup = startup
 			tc.act(r, now)
-			if got := r.outboundAfter(700 * time.Millisecond); got != tc.want {
-				t.Fatalf("outbound requests = %d, want %d", got, tc.want)
+			if got := r.phase(tc.system); (got == journal.Live) != tc.live {
+				t.Fatalf("%s reached providers as %q, want live=%v", tc.system, got, tc.live)
+			}
+			if got := r.outboundAfter(700 * time.Millisecond); got != 0 {
+				t.Fatalf("outbound requests = %d in the physical gameplay preview, want 0", got)
 			}
 		})
 	}
 }
 
-// Consent and restart: a verified append without upload consent sends
-// nothing; after a restart, the catch-up of records written while closed
-// sends nothing; a new append with consent is the only publication.
+// Consent and restart: a verified append is publishable, records written
+// while closed catch up as Replay, and a new append after the restart is
+// publishable again. With the preview boundary nothing is sent at any point,
+// including from the previously enabled profile after the restart.
 func TestAutomaticPublicationConsentAndRestart(t *testing.T) {
 	dir, profile := t.TempDir(), t.TempDir()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -196,6 +228,9 @@ func TestAutomaticPublicationConsentAndRestart(t *testing.T) {
 	}
 	r := startPublicationRig(t, dir, profile, false)
 	appendTo(t, startup, jump("Without Consent", now))
+	if r.phase("Without Consent") != journal.Live {
+		t.Fatal("verified append not publishable")
+	}
 	if got := r.outboundAfter(700 * time.Millisecond); got != 0 {
 		t.Fatalf("published without consent: %d", got)
 	}
@@ -203,11 +238,17 @@ func TestAutomaticPublicationConsentAndRestart(t *testing.T) {
 	appendTo(t, startup, jump("Written While Closed", time.Now().UTC()))
 	r = startPublicationRig(t, dir, profile, true)
 	defer r.stop()
+	if r.phase("Written While Closed") != journal.Replay {
+		t.Fatal("restart catch-up publishable")
+	}
 	if got := r.outboundAfter(700 * time.Millisecond); got != 0 {
 		t.Fatalf("restart catch-up published: %d", got)
 	}
 	appendTo(t, startup, jump("After Restart", time.Now().UTC()))
-	if got := r.outboundAfter(2 * time.Second); got != 1 {
-		t.Fatalf("verified append after restart: %d requests, want 1", got)
+	if r.phase("After Restart") != journal.Live {
+		t.Fatal("verified append after restart not publishable")
+	}
+	if got := r.outboundAfter(2 * time.Second); got != 0 {
+		t.Fatalf("verified append after restart: %d requests in the preview, want 0", got)
 	}
 }

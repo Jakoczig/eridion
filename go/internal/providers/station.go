@@ -12,31 +12,44 @@ import (
 	"time"
 )
 
+// stationSession holds the current dock for local station evidence. Local
+// evidence accepts the dock and its markers whatever their publication
+// phase; publication additionally needs Live for both (Live and LiveMarkers).
 type stationSession struct {
 	Market, Name, System string
+	Live                 bool
 	Markers              map[string]journal.Event
+	LiveMarkers          map[string]bool
 	Files                map[string]sidecar.Change
+}
+
+func newStationSession() stationSession {
+	return stationSession{Markers: map[string]journal.Event{}, LiveMarkers: map[string]bool{}, Files: map[string]sidecar.Change{}}
 }
 
 // stationEventLocked consumes the payload Observe already decoded (with
 // UseNumber), so exact MarketIDs are preserved without a second decode.
 func (m *Manager) stationEventLocked(e journal.Event, phase journal.Phase, v map[string]any) {
 	if e.Type == "Fileheader" || e.Type == "LoadGame" || e.Type == "Shutdown" || e.Type == "Undocked" || e.Type == "StartJump" {
-		m.station = stationSession{Markers: map[string]journal.Event{}, Files: map[string]sidecar.Change{}}
+		m.station = newStationSession()
 		return
 	}
-	if e.Type == "Docked" && phase == journal.Live && m.identity != "" && validID(v["MarketID"]) && text(v["StationName"]) != "" && text(v["StarSystem"]) == m.system {
+	// Local evidence does not depend on publication eligibility: a dock in a
+	// file's initial contents still identifies the station for local quotes.
+	if e.Type == "Docked" && m.identity != "" && validID(v["MarketID"]) && text(v["StationName"]) != "" && text(v["StarSystem"]) == m.system {
 		n, _ := v["MarketID"].(json.Number)
-		m.station = stationSession{Market: string(n), Name: text(v["StationName"]), System: m.system, Markers: map[string]journal.Event{}, Files: map[string]sidecar.Change{}}
+		m.station = newStationSession()
+		m.station.Market, m.station.Name, m.station.System, m.station.Live = string(n), text(v["StationName"]), m.system, phase == journal.Live
 	}
 	if e.Type != "Market" && e.Type != "Shipyard" && e.Type != "Outfitting" {
 		return
 	}
 	age := m.opts.Now().Sub(e.Timestamp)
-	if phase != journal.Live || e.Timestamp.IsZero() || age < -5*time.Second || age > 2*time.Minute || m.station.Market == "" || m.station.Markers == nil {
+	if e.Timestamp.IsZero() || age < -5*time.Second || age > 2*time.Minute || m.station.Market == "" || m.station.Markers == nil {
 		return
 	}
 	m.station.Markers[e.Type] = e
+	m.station.LiveMarkers[e.Type] = phase == journal.Live
 	m.publishStationLocked(e.Type)
 }
 func (m *Manager) ObserveSidecar(c sidecar.Change) {
@@ -78,6 +91,10 @@ func (m *Manager) publishStationLocked(kind string) {
 		if s != nil && s.config.Upload {
 			s.lastError = "Station source persistence failed"
 		}
+		return
+	}
+	// Publication needs a Live dock and marker, and an available boundary.
+	if !m.station.Live || !m.station.LiveMarkers[kind] || !publicationAvailable() {
 		return
 	}
 	if !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz") || s == nil || !s.config.Upload || s.config.Paused || s.config.CommanderHash != m.identity {

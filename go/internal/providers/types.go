@@ -76,6 +76,11 @@ type Status struct {
 	RetryAt           string            `json:"retryAt"`
 	Counts            map[string]uint64 `json:"counts"`
 	Snapshot          *Snapshot         `json:"snapshot,omitempty"`
+
+	// PublicationAvailable is false when this build submits no uploads; the
+	// notice explains it wherever the provider offers upload categories.
+	PublicationAvailable bool   `json:"publicationAvailable"`
+	PublicationNotice    string `json:"publicationNotice,omitempty"`
 }
 type Point struct {
 	SystemName  string     `json:"systemName,omitempty"`
