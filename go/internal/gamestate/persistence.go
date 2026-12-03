@@ -187,8 +187,12 @@ func (s *Service) CommitRecords(records []journal.Record, cp journal.Checkpoint)
 		return err
 	}
 	if s.opts.ProviderEvent != nil {
+		// Outbound providers see Live only for records appended to an
+		// established source (final verification B4). Gameplay above keeps
+		// the reader's phase; restored or newly discovered contents reach
+		// the providers as Replay and never publish automatically.
 		for _, r := range applyRecords {
-			s.opts.ProviderEvent(r.Event, r.Phase)
+			s.opts.ProviderEvent(r.Event, publicationPhase(r))
 		}
 	}
 	if live || time.Since(s.lastPersistPublish) > 100*time.Millisecond {
@@ -227,4 +231,11 @@ func (s *Service) History() (*history.Store, string) {
 
 func (s *Service) ResolveCopy(src journal.Source, head, anchor []byte, current *os.File) (journal.Checkpoint, bool, error) {
 	return s.store.ResolveCopy(src, head, anchor, current)
+}
+
+func publicationPhase(r journal.Record) journal.Phase {
+	if r.Phase == journal.Live && r.Publishable {
+		return journal.Live
+	}
+	return journal.Replay
 }

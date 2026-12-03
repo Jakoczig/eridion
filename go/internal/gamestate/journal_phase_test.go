@@ -82,10 +82,11 @@ func jump(system string, at time.Time) string {
 	return fmt.Sprintf(`{"event":"FSDJump","timestamp":%q,"StarSystem":%q,"SystemAddress":%d,"StarPos":[0,0,0]}`, at.UTC().Format(time.RFC3339), system, 7000+len(system))
 }
 
-// G4G re-audit H-03: live versus replay comes from file evidence. Startup
-// history and restart catch-up replay; records appended while running are
-// live with the game clock 30 s behind or ahead; an older-named journal
-// discovered later is history; a newer journal (rollover) is live.
+// G4G re-audit H-03 and final verification B4, as seen by the provider hook
+// (publication phase): startup history and restart catch-up replay; records
+// appended to an established source are live with the game clock 30 s
+// behind or ahead; an older-named journal discovered later is history; a
+// rollover's initial contents replay and its later appends are live.
 func TestJournalPhaseUsesFileEvidence(t *testing.T) {
 	dir, profile := t.TempDir(), t.TempDir()
 	path := filepath.Join(dir, "Journal.2026-12-01T100000.01.log")
@@ -111,8 +112,14 @@ func TestJournalPhaseUsesFileEvidence(t *testing.T) {
 	if err := os.WriteFile(rollover, []byte(`{"event":"Fileheader","timestamp":"`+next+`","part":1}`+"\n"+`{"event":"LoadGame","timestamp":"`+next+`","FID":"SYNTHETIC-A","Commander":"Fixture"}`+"\n"+jump("Phase Rollover", time.Now().Add(32*time.Second))+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if p := waitPhase(t, log, "Phase Rollover"); p != journal.Live {
-		t.Fatalf("rollover journal replayed: %s", p)
+	// Final verification B4: a new file's initial contents never publish,
+	// even for a genuine rollover. Gameplay keeps them live (reader tests).
+	if p := waitPhase(t, log, "Phase Rollover"); p != journal.Replay {
+		t.Fatalf("rollover initial contents reached publication as %s", p)
+	}
+	appendTo(t, rollover, jump("Phase Rollover Append", time.Now().Add(33*time.Second)))
+	if p := waitPhase(t, log, "Phase Rollover Append"); p != journal.Live {
+		t.Fatalf("append to the established rollover journal: %s", p)
 	}
 	copied := filepath.Join(dir, "Journal.2026-11-01T100000.01.log")
 	if err := os.WriteFile(copied, []byte(`{"event":"LoadGame","timestamp":"2026-11-01T10:00:00Z","FID":"SYNTHETIC-A","Commander":"Fixture"}`+"\n"+jump("Phase Copied", time.Now())+"\n"), 0600); err != nil {
@@ -128,7 +135,7 @@ func TestJournalPhaseUsesFileEvidence(t *testing.T) {
 
 	// Companion restart: records written while it was closed replay, and
 	// nothing seen before is delivered again.
-	appendTo(t, rollover, jump("Phase While Closed", time.Now().Add(33*time.Second)))
+	appendTo(t, rollover, jump("Phase While Closed", time.Now().Add(34*time.Second)))
 	s2, log2, stop2 := phaseService(t, profile, dir)
 	defer stop2()
 	waitState(t, s2, func(v Summary) bool { return !v.ImportInProgress && v.SourceState == "live" })
@@ -136,7 +143,7 @@ func TestJournalPhaseUsesFileEvidence(t *testing.T) {
 		t.Fatalf("catch-up after restart was live: %s", p)
 	}
 	time.Sleep(100 * time.Millisecond)
-	for _, old := range []string{"Phase Startup", "Phase Behind", "Phase Ahead", "Phase Copied", "Phase Rollover"} {
+	for _, old := range []string{"Phase Startup", "Phase Behind", "Phase Ahead", "Phase Copied", "Phase Rollover", "Phase Rollover Append"} {
 		if p, ok := log2.get(old); ok {
 			t.Fatalf("restart delivered %s again (%s)", old, p)
 		}

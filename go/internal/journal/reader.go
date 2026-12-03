@@ -72,10 +72,12 @@ type ReaderStats struct {
 type cursor struct {
 	info                os.FileInfo
 	offset, replayUntil int64
-	id                  string
-	sequence            uint64
-	prefix, anchor      []byte
-	discard, pending    bool
+	// publishFrom is the file size when this run first observed the file.
+	publishFrom      int64
+	id               string
+	sequence         uint64
+	prefix, anchor   []byte
+	discard, pending bool
 }
 type Reader struct {
 	currentFile string
@@ -470,7 +472,7 @@ func (r *Reader) readFile(ctx context.Context, name string, emit func(Event, Pha
 				return errors.New("journal source changed; private history retained for recovery")
 			}
 			source.ID = saved.Source.ID
-			c = &cursor{id: source.ID, offset: saved.Offset, sequence: saved.Sequence, discard: saved.Discard, replayUntil: r.watermark(name, info.Size(), false)}
+			c = &cursor{id: source.ID, offset: saved.Offset, sequence: saved.Sequence, discard: saved.Discard, replayUntil: r.watermark(name, info.Size(), false), publishFrom: info.Size()}
 			r.cursors[name] = c
 			reset = false
 		} else if reset {
@@ -487,7 +489,7 @@ func (r *Reader) readFile(ctx context.Context, name string, emit func(Event, Pha
 	if reset {
 		r.serial++
 		replaced := r.cursors[name] != nil
-		c = &cursor{id: strconv.FormatUint(r.serial, 10), replayUntil: r.watermark(name, info.Size(), replaced)}
+		c = &cursor{id: strconv.FormatUint(r.serial, 10), replayUntil: r.watermark(name, info.Size(), replaced), publishFrom: info.Size()}
 		if replaced {
 			r.change(func(s *ReaderStats) { s.Resets++ })
 		}
@@ -549,7 +551,9 @@ func (r *Reader) readFile(ctx context.Context, name string, emit func(Event, Pha
 						phase = Replay
 					}
 					if r.opts.Durable != nil {
-						batch = append(batch, Record{Event: e, Phase: phase})
+						// The record must start at or after the size first
+						// observed in this run: appended while running.
+						batch = append(batch, Record{Event: e, Phase: phase, Publishable: phase == Live && start >= c.publishFrom})
 					} else if err := emit(e, phase); err != nil {
 						return err
 					}

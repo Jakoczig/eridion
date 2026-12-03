@@ -678,7 +678,9 @@ func (s *Service) apply(event journal.Event, phase journal.Phase) error {
 	defer s.mu.Unlock()
 	s.applyEventLocked(event, phase)
 	if s.opts.ProviderEvent != nil {
-		s.opts.ProviderEvent(event, phase)
+		// Without the durable history pipeline there is no publication
+		// evidence (final verification B4): providers only observe.
+		s.opts.ProviderEvent(event, journal.Replay)
 	}
 	if phase == journal.Live {
 		s.publishLocked()
