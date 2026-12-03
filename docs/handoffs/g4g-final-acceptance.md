@@ -1,6 +1,6 @@
 # G4G final correctness and acceptance
 
-The independent pre-release audit of `59c0694` and its corrections are recorded in [G4G independent audit corrections](g4g-audit-corrections.md).
+The independent pre-release audit of `59c0694` and its corrections are recorded in [G4G independent audit corrections](g4g-audit-corrections.md). The re-audit of `be0d0ca` and its corrections are recorded in [G4G state identity and lifecycle corrections](g4g-reaudit-corrections.md).
 
 G4G starts from draft PR #39 at `e53b5d15047926fb8159893394f19d4bfd5bc4a7`. The pinned original DAEDALUS interface remains the gameplay frontend. The preview uses the existing Go service, journal reader, SQLite writer, provider scheduler and signed Galaxy Painter atlas.
 
@@ -20,7 +20,7 @@ G4G starts from draft PR #39 at `e53b5d15047926fb8159893394f19d4bfd5bc4a7`. The 
 
 Use the archive whose build identity matches the draft PR head. Compare its SHA-256 checksums before running. The Windows and Linux builds are unsigned maintenance previews.
 
-Back up the current ERIDION data directory before launching a preview with an existing profile. Use the same supported per-platform storage settings and preserve the original journal path. A separate data directory and synthetic journals allow installation checks without updating an existing profile. Keep the backup available for rollback, including a consistent copy of the SQLite database and journal checkpoint.
+This preview changes the exploration reducer's cache format. On first start with an existing profile, ERIDION rebuilds its derived views from the retained journal history once, which applies the corrected sampling semantics to recorded history. Back up the current ERIDION data directory before launching a preview with an existing profile. Use the same supported per-platform storage settings and preserve the original journal path. A separate data directory and synthetic journals allow installation checks without updating an existing profile. Keep the backup available for rollback, including a consistent copy of the SQLite database and journal checkpoint.
 
 The astronomy setting limits normalized payload bytes. History, user plans and confirmed discoveries are separate from astronomy eviction. Clearing astronomy removes downloaded system and body cache rows. The shared database can reuse pages after eviction, and its file or WAL can temporarily exceed the configured cache payload target.
 

@@ -81,6 +81,26 @@ Linux, loopback plus the selected private interface, headless Chromium 141, perf
 
 The baseline's single survey read in run 3 falls on the 15 s recovery timer. Movement does not cause it. The corrected build keeps the measured movement responsiveness. The Go regression `TestBioRadarPersistsWhileStationary` also checks that a stationary commander produces no new frame at all (unchanged revision).
 
+## State identity and lifecycle corrections
+
+The re-audit corrections (context generations, Status observation identity, exact-record attribution, Analyse matching, live classification from file evidence, media snapshot revisions) keep the change-driven telemetry path. Ordinary movement still does no journal-store work. The new identity checks are in-memory comparisons. Same host, driver and fixture as above. Three runs, main display plus one LAN display.
+
+| Metric (main / LAN) | Result |
+| --- | ---: |
+| Median visible movement latency, all 30 positions | 27.5 / 27.5 ms (range 25–41 / 25–42 ms) |
+| Positions shown | 30/30 / 30/30 |
+| Full survey reads during movement, per run | 0, 0, 0 / 0, 0, 0 |
+| Radar visible during the 10 s stationary hold, per run | 10, 10, 10 / 10, 10, 10 |
+| Off-surface entry | loader opacity 0, original empty state, on both displays |
+
+The re-audit's own frame-comparison probe, run unchanged, matched all 10 host telemetry frames between the displays: 27 ms median, 10/10, zero survey reads. The resource probe (10,000-event journal, one display) measured:
+
+- route visible after 1.73 s cold and 0.75 s warm;
+- 0.00–0.02 CPU-s per 10 s idle;
+- 31–34 MiB PSS;
+- file descriptors back from 21 to 14 after disconnect;
+- shutdown in 12–42 ms.
+
 ## Long route and astronomy cache
 
 The offline route timing ends when the last of 105 stops is visible. The full mock astronomy timing ends when all 105 stops show community results. The original is checked for 105 complete body status badges. Its journal-backed current system is already in memory, leaving 104 mock body requests. Canonical ERIDION shows the `Community systems 105 / 105` counter and retrieves 105 mock body records. Each stop has one synthetic stellar record. Warm timing uses a page reload in the same service process. Request savings count the difference in intercepted body endpoint calls. The Go clock advances one simulated minute per mock response. The cold canonical reading includes the wait for the background worker to observe newly enabled consent. On a quiet route its normal recheck is five seconds. Production still limits uncached automatic lookups to current and selected stops while provider permissions are outstanding.
