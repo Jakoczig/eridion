@@ -53,18 +53,23 @@ func (s *Service) rebuildDerived(ctx context.Context) error {
 	s.summary = Summary{Stage: "CATCHING_UP", SourceState: "replaying", ImportInProgress: true, Cached: true}
 	s.publishLocked()
 	s.mu.Unlock()
+	// Restore replay inputs earlier builds kept without payload, from
+	// verified original journals only (G4G final verification).
+	_, err = s.store.RecoverReplayPayloads(ctx)
 	last := time.Now()
-	err = s.store.Walk(ctx, func(e journal.Event) error {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.applyEventLocked(e, journal.Replay)
-		s.activeSource = e.Position.FileID
-		if time.Since(last) > 100*time.Millisecond {
-			last = time.Now()
-			s.publishLocked()
-		}
-		return ctx.Err()
-	})
+	if err == nil {
+		err = s.store.Walk(ctx, func(e journal.Event) error {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.applyEventLocked(e, journal.Replay)
+			s.activeSource = e.Position.FileID
+			if time.Since(last) > 100*time.Millisecond {
+				last = time.Now()
+				s.publishLocked()
+			}
+			return ctx.Err()
+		})
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil {

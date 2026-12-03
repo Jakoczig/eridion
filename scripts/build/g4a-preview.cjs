@@ -252,9 +252,10 @@ if (typeof window !== 'undefined') window.setInterval(() => {
   }
   const miningStatistics = path.join(original, 'src/client/pages/mining/statistics.js')
   const miningStatisticsSource = await fs.readFile(miningStatistics, 'utf8')
-  const unknownMiningValue = /(cargo\?\.(?:current|max|fillPercent)|limpets\?\.(?:remaining|synthed)|refined\?\.totalTons|session\?\.goodRocks) \?\? 0/g
+  // limpets.used is omitted when the session tally is incomplete.
+  const unknownMiningValue = /(cargo\?\.(?:current|max|fillPercent)|limpets\?\.(?:remaining|synthed|used)|refined\?\.totalTons|session\?\.goodRocks) \?\? 0/g
   const unknownMiningCount = (miningStatisticsSource.match(unknownMiningValue) || []).length
-  if (unknownMiningCount !== 7) throw Error('Pinned mining statistics defaults changed: ' + unknownMiningCount)
+  if (unknownMiningCount !== 8) throw Error('Pinned mining statistics defaults changed: ' + unknownMiningCount)
   await fs.writeFile(miningStatistics, miningStatisticsSource.replaceAll(unknownMiningValue, "$1 ?? '—'"))
   const controlsLog = path.join(original, 'src/client/pages/controls/log.js')
   const controlsLogSource = await fs.readFile(controlsLog, 'utf8')

@@ -8,6 +8,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -92,12 +93,27 @@ func relevant(kind string) bool {
 	if paritystate.IsExosuitEvent(kind) {
 		return true
 	}
+	if replayInput(kind) {
+		return true
+	}
 	switch kind {
 	case "Market", "Shipyard", "Outfitting", "Fileheader", "LoadGame", "Commander", "Shutdown", "Location", "FSDJump", "CarrierJump", "Docked", "Undocked", "StartJump", "Loadout", "SetUserShipName", "ShipyardBuy", "ShipyardSell", "ShipyardSwap", "ShipyardTransfer", "ModuleBuy", "ModuleSell", "ModuleSwap", "NavRoute", "NavRouteClear", "FSDTarget", "Rank", "Progress", "Reputation", "EngineerProgress", "Died", "SupercruiseEntry", "SupercruiseExit", "ApproachBody", "LeaveBody", "Touchdown", "Liftoff", "FuelScoop", "ReservoirReplenished", "HullDamage", "HeatDamage", "ReceiveText", "CarrierStats", "CarrierJumpRequest":
 		return kind != "ReceiveText"
 	}
 	return false
 }
+
+// replayInput lists events whose payloads the derived reducers consume
+// (mining, missions, cargo/materials, micro-resources, SRV/on-foot and
+// session state). A derived-cache rebuild replays retained payloads only, so
+// these must be retained to reproduce the reducers (G4G final verification:
+// a rebuild lost the collector-limpet subtype of LaunchDrone).
+var replayInputKinds = []string{"LaunchDrone", "ProspectedAsteroid", "AsteroidCracked", "MissionRedirected", "EngineerContribution", "EngineerLegacyConvert",
+	"TradeMicroResources", "TechnologyBroker", "SearchAndRescue", "UseConsumable", "CollectItems", "DropItems",
+	"Embark", "Disembark", "LaunchSRV", "DockSRV", "Resurrect", "Music"}
+
+func replayInput(kind string) bool { return slices.Contains(replayInputKinds, kind) }
+
 func (s *Store) normalize(tx *sql.Tx, source string, records []journal.Record, checkpointSequence uint64) error {
 	var fid, session, system sql.NullString
 	var previous uint64

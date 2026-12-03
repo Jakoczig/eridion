@@ -105,6 +105,8 @@ function miningDashboard (source) {
   source = replace(source, 'const halfPips = weaponPips?.halfPips ?? 8', 'const halfPips = weaponPips?.halfPips')
   source = replace(source, '{halfPips % 2 === 0 ? halfPips / 2 : (halfPips / 2).toFixed(1)} / 4', "{halfPips == null ? '—' : halfPips / 2} / 4")
   source = replace(source, 'MiningSessionCard ({ session, refined, limpets, estimatedProfit, className })', 'MiningSessionCard ({ session, refined, limpets, marketEstimate, saleReceipts, className })')
+  // An incomplete launch tally is unknown, not zero.
+  source = replace(source, 'const { used: limpetsUsed = 0 } = limpets ?? {}', "const { used: limpetsUsed = '—' } = limpets ?? {}")
   const start = source.indexOf('  const profitDisplay =')
   const end = source.indexOf('  return (', start)
   if (start < 0 || end < 0) throw Error('Pinned mining estimate changed')
