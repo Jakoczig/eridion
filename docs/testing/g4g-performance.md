@@ -101,6 +101,24 @@ The re-audit's own frame-comparison probe, run unchanged, matched all 10 host te
 - file descriptors back from 21 to 14 after disconnect;
 - shutdown in 12–42 ms.
 
+## Final blocker corrections
+
+The causal sample attribution adds one bounded Status.json read when a Log or Sample is committed. A second read follows only if the bytes changed, as a forced Status poll within 15 ms. Ordinary movement still does no journal-store work. Same host, driver and fixture as above, main display plus one LAN display.
+
+| Metric (main / LAN) | Result |
+| --- | ---: |
+| Median visible movement latency, three runs | 27, 28, 27 ms / 27, 28, 27 ms |
+| Positions shown | 30/30 / 30/30 |
+| Full survey reads during movement, per run | 0, 0, 0 / 0, 0, 0 |
+| Radar visible during the 10 s stationary hold | all runs / all runs |
+| Off-surface entry | loader opacity 0, original empty state |
+
+- **Unchanged probes from the verification evidence:**
+  - Codex's survey causality probe: three runs, 27–28 ms, 10/10 on both displays, zero survey reads during movement.
+  - The re-audit frame comparison: 10/10 matching frames.
+- **Read timing:** three instrumented runs recorded full survey reads only at page mount and at the sample's reconcile, none during movement.
+- **Resource probe:** route visible after 1.77 s cold and 0.72 s warm; idle about 0.01 CPU-s per 10 s; 31–34 MiB PSS; file descriptors back from 21 to 14 after disconnect; shutdown in 43–45 ms.
+
 ## Long route and astronomy cache
 
 The offline route timing ends when the last of 105 stops is visible. The full mock astronomy timing ends when all 105 stops show community results. The original is checked for 105 complete body status badges. Its journal-backed current system is already in memory, leaving 104 mock body requests. Canonical ERIDION shows the `Community systems 105 / 105` counter and retrieves 105 mock body records. Each stop has one synthetic stellar record. Warm timing uses a page reload in the same service process. Request savings count the difference in intercepted body endpoint calls. The Go clock advances one simulated minute per mock response. The cold canonical reading includes the wait for the background worker to observe newly enabled consent. On a quiet route its normal recheck is five seconds. Production still limits uncached automatic lookups to current and selected stops while provider permissions are outstanding.
