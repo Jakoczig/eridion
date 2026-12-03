@@ -86,9 +86,15 @@ type Reader struct {
 	cursors     map[string]*cursor
 	serial      uint64
 	started     bool
-	startedAt   time.Time
-	roundRobin  int
-	reordered   bool
+	// startupSizes records each journal's size when this reader first listed
+	// the directory. Bytes up to that watermark existed before this run and
+	// replay; records completed beyond it were appended while running. The
+	// classification uses file evidence only, never event timestamps against
+	// the host clock (G4G re-audit B4/H-03: a game clock behind the host made
+	// newly appended records replay).
+	startupSizes map[string]int64
+	roundRobin   int
+	reordered    bool
 	// unreadable holds journals whose open failed this run (permission,
 	// exclusive lock): they are retried by the round-robin, not counted as
 	// backlog, so one locked file cannot hold import open forever (review #2).
@@ -109,7 +115,7 @@ func NewReader(dir string, opts ReaderOptions) (*Reader, error) {
 	if opts.MaxRecordBytes < 1 || opts.MaxRecordBytes > MaxRecordBytes {
 		return nil, errors.New("invalid journal record limit")
 	}
-	return &Reader{dir: dir, opts: opts, cursors: map[string]*cursor{}, startedAt: time.Now(), stats: ReaderStats{SourceState: "waiting", ImportInProgress: true}}, nil
+	return &Reader{dir: dir, opts: opts, cursors: map[string]*cursor{}, stats: ReaderStats{SourceState: "waiting", ImportInProgress: true}}, nil
 }
 func (r *Reader) Stats() ReaderStats          { r.mu.RLock(); defer r.mu.RUnlock(); return r.stats }
 func (r *Reader) change(f func(*ReaderStats)) { r.mu.Lock(); defer r.mu.Unlock(); f(&r.stats) }
@@ -184,6 +190,30 @@ func (r *Reader) Run(ctx context.Context, emit func(Event, Phase) error) error {
 		}
 	}
 }
+
+// watermark returns the byte offset up to which a newly opened journal
+// replays. A journal present at the first listing replays the bytes it had
+// then, including records later caught up from a durable checkpoint. A
+// journal that appears later is live from its first byte only when it is
+// the newest journal (a game rollover). An older-named journal appearing
+// later (a copied or restored file) and a replaced or truncated file replay
+// what they contain when first seen. Records appended afterwards are live.
+func (r *Reader) watermark(name string, observed int64, replaced bool) int64 {
+	if replaced {
+		return observed
+	}
+	if size, ok := r.startupSizes[name]; ok {
+		if size < 0 {
+			return observed
+		}
+		return min(size, observed)
+	}
+	if r.started && name == r.currentFile {
+		return 0
+	}
+	return observed
+}
+
 func journalLess(a, b string) bool {
 	x, y := strings.Split(a, "."), strings.Split(b, ".")
 	if x[1] != y[1] {
@@ -201,6 +231,12 @@ func journalLess(a, b string) bool {
 func (r *Reader) poll(ctx context.Context, emit func(Event, Phase) error) error {
 	if r.dir == "" {
 		return nil
+	}
+	// The first poll is the startup moment, even when the directory does not
+	// exist yet: journals that appear later are new.
+	first := r.startupSizes == nil
+	if first {
+		r.startupSizes = map[string]int64{}
 	}
 	f, err := os.Open(r.dir)
 	if err != nil {
@@ -224,6 +260,13 @@ func (r *Reader) poll(ctx context.Context, emit func(Event, Phase) error) error 
 	for _, entry := range entries {
 		if entry.Type().IsRegular() && journalName.MatchString(entry.Name()) {
 			names = append(names, entry.Name())
+			if first {
+				size := int64(-1) // unknown: every byte present at first open replays
+				if info, err := entry.Info(); err == nil {
+					size = info.Size()
+				}
+				r.startupSizes[entry.Name()] = size
+			}
 		}
 	}
 	sort.Slice(names, func(i, j int) bool { return journalLess(names[i], names[j]) })
@@ -427,10 +470,7 @@ func (r *Reader) readFile(ctx context.Context, name string, emit func(Event, Pha
 				return errors.New("journal source changed; private history retained for recovery")
 			}
 			source.ID = saved.Source.ID
-			c = &cursor{id: source.ID, offset: saved.Offset, sequence: saved.Sequence, discard: saved.Discard, replayUntil: info.Size()}
-			if r.started && saved.Offset == 0 {
-				c.replayUntil = 0
-			}
+			c = &cursor{id: source.ID, offset: saved.Offset, sequence: saved.Sequence, discard: saved.Discard, replayUntil: r.watermark(name, info.Size(), false)}
 			r.cursors[name] = c
 			reset = false
 		} else if reset {
@@ -446,11 +486,9 @@ func (r *Reader) readFile(ctx context.Context, name string, emit func(Event, Pha
 	}
 	if reset {
 		r.serial++
-		c = &cursor{id: strconv.FormatUint(r.serial, 10)}
-		if !r.started {
-			c.replayUntil = info.Size()
-		}
-		if r.cursors[name] != nil {
+		replaced := r.cursors[name] != nil
+		c = &cursor{id: strconv.FormatUint(r.serial, 10), replayUntil: r.watermark(name, info.Size(), replaced)}
+		if replaced {
 			r.change(func(s *ReaderStats) { s.Resets++ })
 		}
 		r.cursors[name] = c
@@ -507,7 +545,7 @@ func (r *Reader) readFile(ctx context.Context, name string, emit func(Event, Pha
 					r.change(func(s *ReaderStats) { s.MalformedLines++ })
 				} else {
 					phase := Live
-					if position <= c.replayUntil || (r.opts.Durable != nil && !e.Timestamp.IsZero() && e.Timestamp.Before(r.startedAt)) {
+					if position <= c.replayUntil {
 						phase = Replay
 					}
 					if r.opts.Durable != nil {

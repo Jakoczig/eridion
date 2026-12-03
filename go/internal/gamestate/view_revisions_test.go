@@ -66,11 +66,17 @@ func TestPerfDomainRevisionDemand(t *testing.T) {
 		t.Fatalf("unchanged navigation was rebuilt: %v", perfstats.Take().Counters)
 	}
 
+	// The first appended record is live (append evidence, not its game
+	// timestamp) and ends the cached state once, which republishes every
+	// domain. Measure demand after that transition.
+	appendEvent(t, dir, `{"event":"Music","timestamp":"2026-11-24T10:00:04Z","MusicTrack":"NoTrack"}`)
+	waitState(t, s, func(v Summary) bool { return v.EventsRead == 3 && !v.Cached })
+
 	// Exploration not demanded: a scan is deferred, yet a read is fresh.
 	s.SetDemand(DomainAll &^ DomainExploration)
 	before := revisionsOf(s)
 	appendEvent(t, dir, `{"event":"Scan","timestamp":"2026-11-24T10:00:05Z","ScanType":"Detailed","StarSystem":"Fixture Alpha","SystemAddress":9007199254740993,"BodyID":3,"BodyName":"Fixture Alpha 3","PlanetClass":"Icy body","DistanceFromArrivalLS":10}`)
-	waitState(t, s, func(v Summary) bool { return v.EventsRead == 3 })
+	waitState(t, s, func(v Summary) bool { return v.EventsRead == 4 })
 	if r := revisionsOf(s); r.Exploration != before.Exploration {
 		t.Fatalf("undemanded exploration was built and published: %+v", r)
 	}
