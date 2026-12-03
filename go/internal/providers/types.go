@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-var InaraApplicationName string                               // set only after application whitelisting
+const InaraApplicationName = "ERIDION"                        // exact name approved by Inara
 var FrontierClientID = "3a7cd51a-f629-4fec-b0c7-967bb7e2fa53" // public client identifier; never a shared secret
 const FrontierRedirectURI = "https://eridion.fitoserver.org/auth/frontier/callback"
 const software = "ERIDION"

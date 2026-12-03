@@ -61,11 +61,18 @@ No status below is live-verified. Automated tests never call production services
 | Item | Contract |
 | --- | --- |
 | Endpoint | `POST https://inara.cz/inapi/v1/` (JSON `header` and `events`). |
-| Auth | A personal API key in `header.APIkey`. The application must be whitelisted by Inara, so the gate stays closed until approval. |
+| Auth | The maintainer confirmed the whitelist for the exact application name `ERIDION`. Preview requests send `appName`, `appVersion`, `isBeingDeveloped: true`, the personal key in `header.APIkey`, and the verified journal commander name when known. The owner stores the key through the launcher and the OS credential vault. |
 | Read | `getCommanderProfile` (needs the verified local commander name) and `getCommunityGoalsRecent`. |
 | Upload | Travel, loadout, materials, ranks (pilot 0–13, navy 0–14 with exact `rankProgress`), and credits (cash and loan from the same session's LoadGame; nothing is sent when either is unknown). |
-| Acceptance | `header.eventStatus` must be 200/202, and every event status must be 200/202. |
-| Evidence | Inara API documentation. **fixture-verified**. |
+| Batching and acceptance | The existing queue batches up to 16 events per request at a minimum 60-second interval. With a 200/202 header, a response must contain exactly one result per input event in request order. Individual 200/202 results confirm their own events. A rejected or ambiguous result does not confirm other entries in its place. |
+| Material inventory | A replacement is sent only for a journal `Materials` snapshot with all three arrays (Raw, Manufactured and Encoded), valid counts and unique material names. Partial or malformed snapshots and incremental pickup events cannot issue a replacement. |
+| Evidence | **Registration approved. Mock contract verified.** Personal authentication and live synchronization are pending. [API documentation](https://inara.cz/elite/inara-api-docs/) · [Developer guide](https://inara.cz/elite/inara-api-devguide/) |
+
+### Maintainer live acceptance
+
+1. After separately authorizing a read, start the verified preview with your own Live commander selected. In the launcher, store your personal Inara key and exact journal commander name. Enable **Read** and leave **Write** and public community-goal consent off.
+2. In the launcher's provider diagnostics, choose Inara **Read profile** once. It uses the existing launcher-only `readGoProvider` action for `inara/profile`. A successful check shows a fresh Inara profile for the exact commander while the upload queue and confirmed upload count remain unchanged. Record the revision, time and result without recording the key. If existing Frontier data or current local facts defer the lookup, record it as deferred and retry only when the normal provider policy permits an Inara gap read.
+3. After successful read acceptance and a separate authorization for each category, enable one upload category at a time for the same commander and verify its resulting event on Inara. Generate a fresh witnessed event appended after journal discovery and check its individual confirmation in ERIDION. Confirm the corresponding remote travel, fitted loadout, materials, pilot rank or credit data as applicable. Use a complete journal materials snapshot before testing materials. Turn the category off after its check.
 
 ## EDAstro
 

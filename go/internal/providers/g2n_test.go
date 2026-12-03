@@ -10,7 +10,7 @@ import (
 
 func TestG2NFrontierSuppressesOverlappingInaraReads(t *testing.T) {
 	calls := 0
-	m := New(context.Background(), t.TempDir(), Options{Vault: &testVault{}, Manual: true, InaraAppName: "fixture", Client: &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
+	m := New(context.Background(), t.TempDir(), Options{Vault: &testVault{}, Manual: true, Client: &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
 		calls++
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`)), Header: http.Header{}}, nil
 	})}})

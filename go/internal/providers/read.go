@@ -179,10 +179,6 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		}
 		method = "POST"
 		ct = "application/json"
-		app := m.opts.InaraAppName
-		if app == "" {
-			app = InaraApplicationName
-		}
 		eventName := "getCommanderProfile"
 		var eventData any = map[string]any{"searchName": commander}
 		if kind == "communitygoals" {
@@ -191,7 +187,7 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		} else if commander == "" {
 			return nil, errors.New("Verified local commander name required for profile lookup")
 		}
-		body, _ = json.Marshal(map[string]any{"header": map[string]any{"appName": app, "appVersion": version, "isBeingDeveloped": true, "APIkey": cred.APIKey}, "events": []any{map[string]any{"eventName": eventName, "eventTimestamp": now.UTC().Format(time.RFC3339), "eventData": eventData}}})
+		body, _ = json.Marshal(map[string]any{"header": m.inaraHeader(cred, commander), "events": []any{map[string]any{"eventName": eventName, "eventTimestamp": now.UTC().Format(time.RFC3339), "eventData": eventData}}})
 	case "edastro":
 		if kind == "gec" {
 			endpoint = "https://edastro.com/gec/json/rare"

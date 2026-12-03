@@ -147,7 +147,7 @@ func (m *Manager) cap(id string) Capability {
 	for _, c := range capabilities() {
 		if c.ID == id {
 			c.Evidence = "Contract-fixture tested; live authentication/publication acceptance not established"
-			if id == "inara" && (m.opts.InaraAppName != "" || InaraApplicationName != "") {
+			if id == "inara" && m.inaraAppName() == InaraApplicationName {
 				c.Gate = ""
 			}
 			if id == "frontier" && (m.opts.FrontierClientID != "" || FrontierClientID != "") {
@@ -617,11 +617,19 @@ func (m *Manager) dispatch(id string) {
 		return
 	}
 	s.noNewLast = false
-	if err == nil && status >= 200 && status < 300 && id == "edsm" {
+	if err == nil && status >= 200 && status < 300 && (id == "edsm" || id == "inara") {
 		// Task 7 / F08: one truthful durable outcome per event from the
 		// per-event receipts; only confirmed events count as sent.
 		confirmed := 0
-		for i, o := range edsmEventOutcomes(raw, len(batch)) {
+		var outcomes []eventOutcome
+		recipient := "EDSM"
+		if id == "inara" {
+			recipient = "Inara"
+			outcomes = inaraEventOutcomes(raw, len(batch))
+		} else {
+			outcomes = edsmEventOutcomes(raw, len(batch))
+		}
+		for i, o := range outcomes {
 			m.outcomeLocked(batch[i:i+1], o.Status, o.Reason)
 			if o.Status == "confirmed" {
 				confirmed++
@@ -636,7 +644,7 @@ func (m *Manager) dispatch(id string) {
 			if confirmed > 0 {
 				s.lastSuccess = m.opts.Now().UTC().Format(time.RFC3339)
 			}
-			s.lastError = "EDSM did not confirm every event; see publication outcomes"
+			s.lastError = recipient + " did not confirm every event; see publication outcomes"
 		}
 		return
 	}
@@ -750,10 +758,13 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 	return raw, resp.StatusCode, nil
 }
 func accepted(id string, b []byte) bool {
-	v := object(b)
 	if id == "eddn" {
 		return true
 	}
+	if id == "inara" {
+		return inaraEventOutcomes(b, 1)[0].Status == "confirmed"
+	}
+	v := object(b)
 	if v == nil {
 		return false
 	}
@@ -762,24 +773,6 @@ func accepted(id string, b []byte) bool {
 		n, _ := v["msgnum"].(json.Number)
 		code, err := n.Int64()
 		return err == nil && code >= 100 && code < 200
-	case "inara":
-		h, _ := v["header"].(map[string]any)
-		n, _ := h["eventStatus"].(json.Number)
-		if n != "200" && n != "202" {
-			return false
-		}
-		events, _ := v["events"].([]any)
-		if len(events) == 0 {
-			return false
-		}
-		for _, e := range events {
-			o, _ := e.(map[string]any)
-			n, _ := o["eventStatus"].(json.Number)
-			if n != "200" && n != "202" {
-				return false
-			}
-		}
-		return true
 	case "edastro":
 		return fmt.Sprint(v["status"]) == "200"
 	}
