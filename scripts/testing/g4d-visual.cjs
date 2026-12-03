@@ -244,7 +244,16 @@ async function main () {
     await c.call('Page.reload')
     await waitFor(() => evaluate('!!(' + bCard + ')'))
     await evaluate('(' + bCard + ').querySelector("button").click()')
-    await waitFor(async () => (await rpc('getGoCommanderOverview')).name === 'Other Fixture Commander')
+    // A request in flight while the displayed commander switches is refused
+    // as stale by design; poll again with a fresh request.
+    await waitFor(async () => {
+      try {
+        return (await rpc('getGoCommanderOverview')).name === 'Other Fixture Commander'
+      } catch (error) {
+        if (/Commander changed/.test(String(error && error.message))) return false
+        throw error
+      }
+    })
     await enter('cmdr/overview', 'Other Fixture Commander')
     assert.equal(await evaluate('!' + panel + '.innerText.includes("PRIVATE_SYNTHETIC")'), true)
     await enter('exploration/log', 'Other Account System')

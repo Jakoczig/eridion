@@ -103,6 +103,11 @@ async function main () {
           resolve(result.message?.player?.lat === 0 && result.message?.player?.lon === 0 && result.message?.player?.heading === 90)
         }
       })`))
+      // A stationary commander's Status is not rewritten after the sample:
+      // stop the refresh so the established fix strictly precedes the Log
+      // (sample positions need causal evidence, G4G final verification B2).
+      clearInterval(refresh)
+      await delay(100)
       send('g4f-organic-log')
       await has(remote, 'Fixture New Bacterium')
       await has(remote, 'Lat 0.0000° Lon 0.0000° Hdg 90°')

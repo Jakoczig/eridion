@@ -149,3 +149,15 @@ Both blockers were reproduced on the unmodified baseline before any change. The 
   - **Cause:** The `g2eFixture` helper rewrites Status.json one second later, then waited only for a known Status. The original snapshot can satisfy that wait before the rewrite is applied.
   - **Evidence:** It reproduces on unmodified `d87c214` (each of three batches of 100 runs at `-cpu 1` failed). It is not caused by this batch.
   - **Fix:** The fixture now waits for the rewritten snapshot itself. After the fix, 500 runs at `-cpu 1` and 30 under race pass. This is a test-only change.
+- **Browser fixture encoding the old attribution:**
+  - **Failure:** `g4f-exploration-visual.cjs` failed once on Linux CI waiting for the sample's exclusion ("Move 500 m to clear zone").
+  - **Cause:** While waiting for the surface, the script rewrites Status.json every 700 ms with a fresh timestamp, and it kept doing so when it sent the Log. When a rewrite lands between the Log and the post-commit read, the newest fix postdates the sample. Under B2 that sample correctly stays unlocated. A stationary commander's game does not rewrite Status like this.
+  - **Fix:** The script now stops the refresh before sending the Log, the same correction as `TestBioPositionsBindToExactRecords`. After the fix the step passed 8/8 locally.
+  - **Separate pre-existing flake:** In 2 of 12 local runs the same script timed out at its earlier prediction-row wait (line 72), right after the fixture's route and scan writes. That wait fails on unmodified `d87c214` as well (1 of 10). It is not changed here.
+- **Stale-epoch race in `g4d-visual.cjs`:**
+  - **Failure:** Windows CI failed once with "Commander changed; … Retry the action" while polling `getGoCommanderOverview` right after the commander switch.
+  - **Cause:** A request in flight during the switch is refused by design. The account epoch follows the commander shown on the displays, which this batch does not change.
+  - **Fix:** The poll now retries after that refusal. It passed 3/3 locally.
+- **Windows BioScan startup stalls (environment):**
+  - **Failure:** In one Windows CI run, five instances of older BioScan tests timed out during harness start. They were still at `RESTORING_CACHE` with 0 events read after the 3 s wait, all within one 30-second window.
+  - **Assessment:** A fresh profile has no cache, so startup never reaches the derived rebuild or the new recovery. The same step passed in both earlier Windows runs of this code. No code change.
