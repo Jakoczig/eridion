@@ -37,6 +37,10 @@ test('no committed library file is hidden by a .gitignore rule', () => {
   let ignored = ''
   try { ignored = execFileSync('git', ['check-ignore', '--no-index', '--stdin'], { cwd: root, input: files.join('\n') }).toString() } catch (e) { ignored = e.stdout ? e.stdout.toString() : '' }
   assert.equal(ignored.trim(), '', 'ignored library files would be missing from commits: ' + ignored)
+  // Pinned bytes must survive checkout on Windows (core.autocrlf): no line-ending conversion.
+  const attrs = execFileSync('git', ['check-attr', 'text', '--stdin'], { cwd: root, input: files.join('\n') }).toString().trim().split('\n')
+  const converted = attrs.filter(line => !line.endsWith(': text: unset'))
+  assert.deepEqual(converted, [], 'library files without -text would change on Windows checkouts')
 })
 
 test('every integrated service has a page, a coverage entry and a mapped integration', () => {
@@ -85,7 +89,7 @@ test('refresh requests are unauthenticated GETs that never follow redirects off 
 
 test('machine-readable documents are validated', () => {
   assert.equal(tool.validate('openapi', Buffer.from('{"swagger":"2.0","paths":{}}')), null)
-  assert.match(tool.validate('openapi', Buffer.from('{"title":"x"}')), /not an OpenAPI/)
+  assert.match(tool.validate('openapi', Buffer.from('{"title":"x"}')), /structural check failed/)
   assert.equal(tool.validate('json-schema', Buffer.from('{"$schema":"http://json-schema.org/draft-04/schema#","type":"object"}')), null)
   assert.match(tool.validate('json', Buffer.from('<html>')), /invalid JSON/)
   assert.equal(tool.validate('text', Buffer.from('anything')), null)
