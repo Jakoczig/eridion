@@ -276,8 +276,11 @@ type Spacing struct {
 	AllLocationsKnown bool     `json:"allLocationsKnown"`
 	// Unknown counts samples of the cycle whose position is genuinely
 	// unavailable (G4I). Distances cover only the located samples.
-	Unknown int    `json:"unknownSamples"`
-	Notice  string `json:"notice"`
+	Unknown int `json:"unknownSamples"`
+	// Estimated counts unknown samples shown at an estimated position
+	// (G4I); they are still unknown for exclusion and clearance.
+	Estimated int    `json:"estimatedSamples"`
+	Notice    string `json:"notice"`
 }
 
 func LiveSpacing(current Position, previous []Position, minimum *float64, complete bool) Spacing {

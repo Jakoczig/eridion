@@ -103,6 +103,10 @@ type LegacyBioRadar struct {
 	// another sample's position is unknown (G4I). Markers never imply an
 	// exclusion zone on their own.
 	Markers []fieldops.Position
+	// Estimated are positions of unlocated samples estimated from a
+	// same-second fix while stationary (G4I P1-02). Never exclusion
+	// evidence and never clearance.
+	Estimated []fieldops.Position
 }
 
 func (s *Service) FieldBio(body string, owner bool) (map[string]any, error) {

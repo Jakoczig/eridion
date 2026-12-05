@@ -20,6 +20,7 @@ const surfaceController = `  const [detail, setDetail] = useState(null)
         scanPositions: active ? (surface.samples || []) : [],
         g4iExclusionComplete: complete,
         g4iUnknownSamples: active ? (surface.unknownSamples || 0) : 0,
+        g4iEstimatedPositions: active ? (surface.estimatedSamples || []) : [],
         g4bNearestScanDistance: complete ? surface.distanceM : null,
         g4bDistanceRemaining: complete ? surface.remainingM : null
       }
@@ -32,7 +33,8 @@ const surfaceController = `  const [detail, setDetail] = useState(null)
       player: surface.player,
       planetRadius: surface.planetRadius,
       g4iCycle: surface.cycle,
-      g4iUnknownSamples: surface.unknownSamples || 0
+      g4iUnknownSamples: surface.unknownSamples || 0,
+      g4iEstimated: surface.estimatedSamples || []
     }
   }, [connected, ready, detail, surface])
 
@@ -130,7 +132,7 @@ function stageBioRadar (source) {
     source = source.replace(from, to)
   }
   replace('function BioRadarMap ({ player: rawPlayer, organisms, planetRadius, shipPosition }) {\n  const player = useSmoothPosition(rawPlayer)\n',
-    'function BioRadarMap ({ player: rawPlayer, organisms, planetRadius, shipPosition, cycle, unknownSamples }) {\n  const player = useSmoothPosition(rawPlayer)\n' +
+    'function BioRadarMap ({ player: rawPlayer, organisms, planetRadius, shipPosition, cycle, unknownSamples, estimatedSamples }) {\n  const player = useSmoothPosition(rawPlayer)\n' +
     '  const track = useRef({ cycle, points: [] })\n' +
     '  if (track.current.cycle !== cycle) track.current = { cycle, points: [] }\n' +
     '  if (Number.isFinite(rawPlayer?.lat) && Number.isFinite(rawPlayer?.lon)) {\n' +
@@ -144,11 +146,12 @@ function stageBioRadar (source) {
   replace("                <circle cx={pos.x} cy={pos.y} r={radiusPx} fill={fillColor} stroke={strokeColor} strokeWidth='2' strokeDasharray={scan.scanType === 'Analyse' ? 'none' : '6,4'} />",
     "                {org.g4iExclusionComplete !== false && <circle cx={pos.x} cy={pos.y} r={radiusPx} fill={fillColor} stroke={strokeColor} strokeWidth='2' strokeDasharray={scan.scanType === 'Analyse' ? 'none' : '6,4'} />}")
   replace('        {/* Player position triangle */}',
+    "        {(estimatedSamples || []).map((p, i) => { const q = toSvg(p.lat, p.lon); return <circle key={'estimated-' + i} className='bio-radar__estimated' cx={q.x} cy={q.y} r='6' fill='none' stroke='rgba(250,150,0,0.85)' strokeWidth='1.5' strokeDasharray='2,2'><title>Estimated sample position: same game second as the last fix, received first, while you stood still. Not used for exclusion zones or clearance.</title></circle> })}\n" +
     "        {track.current.points.length > 1 && <polyline className='bio-radar__track' points={track.current.points.map(p => { const q = toSvg(p.lat, p.lon); return q.x.toFixed(1) + ',' + q.y.toFixed(1) }).join(' ')} fill='none' stroke='rgba(250,150,0,0.35)' strokeWidth='1.5' strokeDasharray='2,3' />}\n\n        {/* Player position triangle */}")
   replace("        <span className='bio-radar__legend-item bio-radar__legend-item--range'>",
-    "        {unknownSamples > 0 && (\n          <span className='bio-radar__legend-item text-warning' title='A sample whose position could not be proven is never given a guessed position. Exclusion zones are drawn when every sample of the cycle is located.'>\n            {unknownSamples === 1 ? '1 sample position unknown' : unknownSamples + ' sample positions unknown'} · exclusion not drawn\n          </span>\n        )}\n        <span className='bio-radar__legend-item bio-radar__legend-item--range'>")
+    "        {unknownSamples > 0 && (\n          <span className='bio-radar__legend-item text-warning' title='A sample whose position could not be proven is never given a guessed position. Exclusion zones are drawn when every sample of the cycle is located.'>\n            {unknownSamples === 1 ? '1 sample position unknown' : unknownSamples + ' sample positions unknown'}{estimatedSamples?.length > 0 ? ' (' + estimatedSamples.length + ' estimated)' : ''} · exclusion not drawn\n          </span>\n        )}\n        <span className='bio-radar__legend-item bio-radar__legend-item--range'>")
   replace('                        planetRadius={data.planetRadius}\n                        shipPosition={data.shipPosition}\n',
-    '                        planetRadius={data.planetRadius}\n                        shipPosition={data.shipPosition}\n                        cycle={data.g4iCycle}\n                        unknownSamples={data.g4iUnknownSamples}\n')
+    '                        planetRadius={data.planetRadius}\n                        shipPosition={data.shipPosition}\n                        cycle={data.g4iCycle}\n                        unknownSamples={data.g4iUnknownSamples}\n                        estimatedSamples={data.g4iEstimated}\n')
   return source
 }
 

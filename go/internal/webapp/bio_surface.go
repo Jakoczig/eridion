@@ -28,6 +28,9 @@ type bioSurfaceFrame struct {
 	Samples           []bioSurfaceSample `json:"samples,omitempty"`
 	ExclusionComplete bool               `json:"exclusionComplete"`
 	Unknown           int                `json:"unknownSamples,omitempty"`
+	// Estimated positions of unknown samples (G4I P1-02): shown distinctly,
+	// never exclusion evidence and never clearance.
+	Estimated []bioSurfaceSample `json:"estimatedSamples,omitempty"`
 }
 
 type bioSurfaceSample struct {
@@ -44,6 +47,9 @@ func bioSurfacePayload(v gamestate.BioSurface) bioSurfaceFrame {
 		out.Unknown = v.Spacing.Unknown
 		for _, p := range radar.Markers {
 			out.Samples = append(out.Samples, bioSurfaceSample{p.Latitude, p.Longitude})
+		}
+		for _, p := range radar.Estimated {
+			out.Estimated = append(out.Estimated, bioSurfaceSample{p.Latitude, p.Longitude})
 		}
 		if v.Spacing.AllLocationsKnown && len(radar.Points) > 0 {
 			out.ExclusionComplete = true

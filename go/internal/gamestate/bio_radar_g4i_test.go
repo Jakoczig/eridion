@@ -4,6 +4,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
 )
 
 func markers(v BioSurface) int {
@@ -151,5 +153,86 @@ func TestBioUnreadableStatusWriteKeepsRadarAndNeverLocatesFromOlderFix(t *testin
 	}
 	if n := h.positions("Log"); n != 0 {
 		t.Fatalf("a sample was located from a snapshot older than an unreadable write: %d positions", n)
+	}
+}
+
+// waitFix waits until the service applied a surface fix with game time at.
+func waitFix(t *testing.T, h *bioHarness, at time.Time) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		h.s.mu.Lock()
+		last := h.s.bioSurface.lastFix
+		h.s.mu.Unlock()
+		if last != nil && last.at.Equal(at) {
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("fix at %s not applied", at)
+}
+
+// G4I P1-02: a same-second fix that the host received before the sample's
+// journal line, while the commander stood still, gives an estimated
+// position. It is shown as an estimate only: no confirmed position is
+// stored, no exclusion is drawn and no clearance is claimed. A fix after
+// movement stays unknown.
+func TestBioSameSecondEstimateRequiresStillness(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		prevLon   float64
+		estimated int
+	}{
+		{"stationary", 0.4, 1},
+		{"moved 174 m before the fix", 0.39, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := startBioHarness(t)
+			defer h.stop()
+			base := time.Now().UTC().Truncate(time.Second)
+			h.status("Fixture Bio 1", tc.prevLon, base.Add(-time.Second))
+			waitFix(t, h, base.Add(-time.Second))
+			h.status("Fixture Bio 1", 0.4, base)
+			waitFix(t, h, base)
+			h.organicAt(base, "Log", speciesA, "fixture-variant", 5)
+			v := h.wait("sample resolved", func(v BioSurface) bool { return v.Species == speciesA && v.Spacing.Unknown == 1 })
+			if v.Spacing.Estimated != tc.estimated || len(v.Radar.Estimated) != tc.estimated {
+				t.Fatalf("estimated %d, want %d: %+v", v.Spacing.Estimated, tc.estimated, v.Radar)
+			}
+			if markers(v) != 0 || points(v) != 0 || v.Spacing.RemainingM != nil || v.Spacing.AllLocationsKnown {
+				t.Fatalf("an estimate became confirmed evidence: %+v %+v", v.Radar, v.Spacing)
+			}
+			if n := h.positions("Log"); n != 0 {
+				t.Fatalf("estimate stored as a confirmed position: %d", n)
+			}
+		})
+	}
+}
+
+// The receive-order condition: a same-second fix delivered after the
+// sample's journal line was applied is never used, even while stationary.
+func TestBioSameSecondEstimateRequiresFixReceivedFirst(t *testing.T) {
+	s := &Service{}
+	at := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	pos := fieldops.Position{Latitude: 0, Longitude: 0.4, Radius: 1e6}
+	s.bioSurface.unknown = 1
+	s.bioSurface.prevFix = &surfaceFix{position: pos, at: at.Add(-time.Second), body: "5"}
+	s.bioSurface.lastFix = &surfaceFix{position: pos, at: at, body: "5"}
+	status := fieldops.StatusObservation{At: at, Position: pos}
+	p := &pendingSample{at: at, observation: 7}
+	s.bioStatusObservation = 7
+	if !s.sameSecondEstimateLocked(p, status, "5") {
+		t.Fatal("fix received before the sample line not estimated")
+	}
+	s.bioStatusObservation = 8
+	if s.sameSecondEstimateLocked(p, status, "5") {
+		t.Fatal("fix received after the sample line was used")
+	}
+	s.bioStatusObservation = 7
+	if s.sameSecondEstimateLocked(p, status, "6") {
+		t.Fatal("fix of another body was used")
+	}
+	if s.sameSecondEstimateLocked(&pendingSample{at: at.Add(time.Second), observation: 7}, status, "5") {
+		t.Fatal("a fix from another second was estimated")
 	}
 }

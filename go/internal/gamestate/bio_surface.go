@@ -44,7 +44,22 @@ type pendingSample struct {
 	// witness orders this sample against Status polls: only a poll that
 	// started after the sample was committed can locate it.
 	witness uint64
+	// observation is the last Status observation delivered before this
+	// sample's journal line was applied (G4I same-second estimate).
+	observation uint64
 }
+
+// surfaceFix is one applied surface Status of the current body.
+type surfaceFix struct {
+	position   fieldops.Position
+	at         time.Time
+	body       string
+	generation uint64
+}
+
+// stationaryEstimateM is the largest movement between the two latest fixes
+// for which a same-second fix may serve as an estimated sample position.
+const stationaryEstimateM = 5.0
 
 // surfaceState keeps these identities apart (G4G re-audit B1-B3):
 //
@@ -79,6 +94,14 @@ type surfaceState struct {
 	// a later sample is located does not start a new display cycle (G4I).
 	unknown  int
 	cycleKey string
+	// estimated holds positions for unlocated samples of this cycle taken
+	// from a same-second fix that the host received before the sample's
+	// journal line, while the commander stood still (G4I P1-02). They are
+	// shown as estimates only: never exclusion evidence, never clearance,
+	// never stored as a confirmed position.
+	estimated []fieldops.Position
+	// lastFix and prevFix are the two latest applied surface fixes.
+	lastFix, prevFix *surfaceFix
 	// restored records the body/cycle already checked for persisted progress,
 	// so a restart reads SQLite once per body rather than on every movement.
 	restored string
@@ -107,7 +130,7 @@ func (s *Service) endBioCycleLocked() {
 	b := &s.bioSurface
 	b.pending = nil
 	b.system, b.body, b.species, b.variant = "", "", "", ""
-	b.points = nil
+	b.points, b.estimated = nil, nil
 	b.minimum = nil
 	b.unknown, b.cycleKey = 0, ""
 	b.restored = ""
@@ -248,7 +271,7 @@ func (s *Service) witnessBioSampleLocked(event journal.Event) {
 	continuing := sample.ScanType == "Sample" && b.species != "" && b.system == event.SystemAddress &&
 		b.body == sample.Body.String() && b.species == sample.Species && b.variant == sample.Variant
 	if !continuing {
-		b.points, b.minimum = nil, nil
+		b.points, b.minimum, b.estimated = nil, nil, nil
 		b.unknown, b.cycleKey = 0, ""
 		b.cycle++
 	}
@@ -264,7 +287,7 @@ func (s *Service) witnessBioSampleLocked(event journal.Event) {
 			ref: history.BioEventRef{Source: event.Position.FileID, Sequence: event.Position.Sequence, Offset: event.Position.Offset,
 				System: event.SystemAddress, Body: sample.Body.String(), Stage: sample.ScanType,
 				Genus: sample.Genus, Species: sample.Species, Variant: sample.Variant},
-			at: event.Timestamp, generation: b.generation, witness: s.bioWitness,
+			at: event.Timestamp, generation: b.generation, witness: s.bioWitness, observation: s.bioObservation,
 		})
 		if len(b.pending) > 8 {
 			b.pending = b.pending[len(b.pending)-8:]
@@ -329,6 +352,9 @@ func (s *Service) captureBioLocked() {
 			s.loadActiveBioLocked(fid, system, body)
 		}
 	}
+	if fix := (surfaceFix{status.Position, status.At, body, b.generation}); b.lastFix == nil || *b.lastFix != fix {
+		b.prevFix, b.lastFix = b.lastFix, &fix
+	}
 	radar := &LegacyBioRadar{Player: status.Position, Heading: status.Heading}
 	v := BioSurface{System: system, Body: body, Radar: radar}
 	if b.system == system && b.body == body && b.species != "" {
@@ -341,6 +367,8 @@ func (s *Service) captureBioLocked() {
 		if b.unknown == 0 {
 			radar.Points = b.points
 		}
+		radar.Estimated = b.estimated
+		v.Spacing.Estimated = len(b.estimated)
 		v.Species, v.Variant = b.species, b.variant
 	}
 	v.Cycle = b.cycle
@@ -371,7 +399,7 @@ func (s *Service) abandonPendingLocked(observed time.Time) {
 
 // sameBioView compares everything a display receives except the revision.
 func sameBioView(a, b BioSurface) bool {
-	if a.System != b.System || a.Body != b.Body || a.Cycle != b.Cycle || a.Species != b.Species || a.Variant != b.Variant || a.Spacing.Unknown != b.Spacing.Unknown ||
+	if a.System != b.System || a.Body != b.Body || a.Cycle != b.Cycle || a.Species != b.Species || a.Variant != b.Variant || a.Spacing.Unknown != b.Spacing.Unknown || a.Spacing.Estimated != b.Spacing.Estimated ||
 		(a.Radar == nil) != (b.Radar == nil) || !sameFloat(a.Spacing.DistanceM, b.Spacing.DistanceM) ||
 		!sameFloat(a.Spacing.RemainingM, b.Spacing.RemainingM) || a.Spacing.AllLocationsKnown != b.Spacing.AllLocationsKnown {
 		return false
@@ -433,11 +461,16 @@ func (s *Service) resolveBioPendingLocked(started uint64) {
 	}
 	body := s.views.exploration.BodyIDByName(fid, system, status.BodyName)
 	located := false
+	unknownBefore, estimatedBefore := b.unknown, len(b.estimated)
 	for _, p := range due {
 		if p.generation != b.generation || p.ref.System != system || p.ref.Body != body || !status.At.Before(p.at) {
 			diaglog.Debug("bioscan.sample", "Sample position left unknown", "stage", p.ref.Stage, "reason", bioUnlocatedReason(p.generation != b.generation, p.ref.Body != body, !status.At.Before(p.at)), "sampleAt", p.at, "statusAt", status.At, "generation", p.generation, "currentGeneration", b.generation)
 			if p.generation == b.generation && p.ref.System == b.system && p.ref.Body == b.body {
 				b.unknown++
+				if s.sameSecondEstimateLocked(p, status, body) {
+					b.estimated = append(b.estimated, status.Position)
+					diaglog.Debug("bioscan.sample", "Sample position estimated from a same-second fix received before the sample while stationary", "stage", p.ref.Stage, "sampleAt", p.at)
+				}
 			}
 			continue
 		}
@@ -449,7 +482,33 @@ func (s *Service) resolveBioPendingLocked(started uint64) {
 	if located && body != "" {
 		s.loadActiveBioLocked(fid, system, body)
 		s.captureBioLocked()
+	} else if b.unknown != unknownBefore || len(b.estimated) != estimatedBefore {
+		// Publish the unknown or estimated sample now rather than with the
+		// next Status change (G4I).
+		s.captureBioLocked()
 	}
+}
+
+// sameSecondEstimateLocked decides whether status, the post-commit fix,
+// may serve as an estimated position for p (G4I P1-02). Whole-second journal
+// time cannot order a fix and a sample from the same second. The estimate
+// needs all of: the same game second; the fix was delivered to the host
+// before the sample's journal line was applied; the same body, context and
+// cycle; and no movement beyond 5 m between the two latest fixes, so a fix
+// written after the commander moved is never assigned to the earlier
+// sample. Anything else stays unknown.
+func (s *Service) sameSecondEstimateLocked(p *pendingSample, status fieldops.StatusObservation, body string) bool {
+	b := &s.bioSurface
+	if !status.At.Equal(p.at) || s.bioStatusObservation > p.observation || b.lastFix == nil || b.prevFix == nil {
+		return false
+	}
+	last, prev := b.lastFix, b.prevFix
+	if !last.at.Equal(status.At) || last.position != status.Position || last.body != body || prev.body != body ||
+		last.generation != b.generation || prev.generation != b.generation {
+		return false
+	}
+	moved, ok := fieldops.SurfaceDistance(prev.position, last.position)
+	return ok && moved <= stationaryEstimateM && len(b.estimated) < b.unknown
 }
 
 // resolveBioCommittedLocked runs right after samples are committed. It reads
@@ -499,7 +558,7 @@ func (s *Service) reloadActiveBioLocked(fid, system, body string) {
 	samples := s.store.ActiveBioSamples(context.Background(), fid, system, body, s.activeSource)
 	if len(samples) == 0 {
 		if len(b.points) > 0 || b.species != "" {
-			b.points, b.minimum = nil, nil
+			b.points, b.minimum, b.estimated = nil, nil, nil
 			b.species, b.variant = "", ""
 			b.unknown, b.cycleKey = 0, ""
 		}
@@ -526,6 +585,9 @@ func (s *Service) setActiveBioLocked(system, body string, samples []history.BioS
 	b.points, b.minimum = points, fieldops.MinimumDistance(samples[0].Genus)
 	b.species, b.variant = samples[0].Species, samples[0].Variant
 	b.unknown = unknown
+	if len(b.estimated) > unknown {
+		b.estimated = b.estimated[:unknown]
+	}
 	log := samples[len(samples)-1]
 	return log.Source + "/" + strconv.FormatInt(log.Event, 10)
 }
