@@ -43,16 +43,17 @@
       ],
       "coverage": {
         "documentation": [
+          "Official Frontier Developer Zone (manual copy, Git-ignored, checksummed)",
           "Community CAPI and OAuth notes (Athanasius/fd-api, MIT, committed)",
           "ERIDION website return protocol",
           "Sanitised live structural fixtures in go/internal/providers/testdata"
         ],
         "missing": [
-          "Frontier's official developer documentation needs a signed-in developer account and cannot be retrieved here"
+          "The Developer Zone needs a signed-in developer account, so updates need a new manual import"
         ],
         "questions": [
-          "Rate limits for CAPI endpoints are not published by Frontier; ERIDION's one-minute spacing is local policy",
-          "Retention and redistribution terms for CAPI data beyond the developer agreement"
+          "Frontier says API keys should not be in open-source code; ERIDION commits a public PKCE client identifier (maintainer decision)",
+          "Rate limits for CAPI endpoints are not published; ERIDION's one-minute spacing is local policy"
         ]
       }
     },
@@ -109,14 +110,17 @@
       ],
       "coverage": {
         "documentation": [
+          "Official API overview, developer guide, documentation and SLEF pages (manual copies, Git-ignored, checksummed)",
           "ERIDION contract notes (service-contracts.md)"
         ],
         "missing": [
-          "Inara's API documentation and developer guide answer automated requests with HTTP 503 (anti-bot page); a maintainer must save them from a browser"
+          "No automated retrieval: Inara refuses automated requests, so updates need a new manual import",
+          "No numeric rate limit is published"
         ],
         "questions": [
-          "Current per-key rate limits and batching limits must be re-read from the official pages",
-          "Application registration identity ERIDION is preserved; its approval scope is outside this library"
+          "ERIDION pairs results positionally and does not use eventCustomID",
+          "commanderFrontierID is optional and not sent",
+          "isBeingDeveloped is always true; a publishing release must decide when to send false"
         ]
       }
     },
@@ -148,15 +152,18 @@
       ],
       "coverage": {
         "documentation": [
-          "ERIDION contract notes (service-contracts.md) and observed msgnum handling"
+          "Official Systems, System, Logs, Journal, Commander and Status API pages (manual copies, Git-ignored, checksummed)",
+          "ERIDION contract notes (service-contracts.md)"
         ],
         "missing": [
-          "Every EDSM documentation page refuses automated fetches (HTTP 403); nothing could be retrieved or checksummed"
+          "No automated retrieval: EDSM refuses automated requests, so updates need a new manual import",
+          "The Journal API page shows no example of the per-event reply structure"
         ],
         "questions": [
-          "Per-endpoint rate limits for public and log APIs",
-          "Full msgnum code list, including the documented 429",
-          "Get-logs date-window limits"
+          "Top-level 5xx is officially an exception, not 'saved for later' as ERIDION labels it",
+          "ERIDION does not read the dynamic discard list or send transient-state fields",
+          "No documented reset time after msgnum 429; ERIDION's 10-minute backoff is local policy",
+          "Rate limits are documented only for get-logs (360 per hour per user)"
         ]
       }
     },
@@ -542,16 +549,25 @@
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "Requires a signed-in Frontier developer account; not retrieved.",
+      "limitations": "Requires a signed-in Frontier developer account, so it cannot be retrieved automatically. A manually saved copy (saved while signed in; checked to contain no account data beyond the page's own examples) is recorded under `manual` and kept in the Git-ignored cache.",
       "id": "frontier-developer-docs",
       "provider": "frontier",
       "title": "Frontier developer documentation (CAPI and OAuth)",
       "classification": "official",
       "canonicalUrl": "https://user.frontierstore.net/developer/docs",
-      "version": "unknown",
+      "version": "page dated 2019-01-22",
       "license": "Frontier developer agreement",
       "redistribution": "unavailable",
-      "refresh": false
+      "refresh": false,
+      "manual": {
+        "file": "Developer_Zone_Developer_Zone.html",
+        "sha256": "5f82f53eefe9dccc796773be5a96880518d30f3449f81842f7478e69be85d870",
+        "bytes": 37482,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved while signed in to the Frontier developer portal; checked to contain no account data beyond the page's own documentation examples.",
+        "canonicalUrl": "https://user.frontierstore.net/developer/docs"
+      }
     },
     {
       "retrieved": "2026-12-05",
@@ -2014,7 +2030,7 @@
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. Do not work around it; save the page signed out in a browser and record it with `import` (README, 'Importing manually saved documentation').",
+      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in inara/README.md is written from it.",
       "id": "inara-api-docs",
       "provider": "inara",
       "title": "Inara API documentation",
@@ -2026,11 +2042,20 @@
       "redistribution": "unavailable",
       "refresh": false,
       "refreshNote": "manual: the site answers automated requests with HTTP 503; use import",
-      "format": "html"
+      "format": "html",
+      "manual": {
+        "file": "Inara_API_-_documentation___Elite_Dangerous___INARA.html",
+        "sha256": "6c449c339cfeb1f6ee82f982bfb8db7accf9f928bc5e9d2de89019649a28ca90",
+        "bytes": 247367,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.",
+        "canonicalUrl": "https://inara.cz/elite/inara-api-docs/"
+      }
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. Do not work around it; save the page signed out in a browser and record it with `import` (README, 'Importing manually saved documentation').",
+      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in inara/README.md is written from it.",
       "id": "inara-api-devguide",
       "provider": "inara",
       "title": "Inara API developer guide",
@@ -2042,71 +2067,216 @@
       "redistribution": "unavailable",
       "refresh": false,
       "refreshNote": "manual: the site answers automated requests with HTTP 503; use import",
-      "format": "html"
+      "format": "html",
+      "manual": {
+        "file": "Inara_API_-_developer_guide___Elite_Dangerous___INARA.html",
+        "sha256": "a4e13c1f5079c26b4c1a154443c9e779f01ccb6c04f6e8d17bcb6f5141f33bef",
+        "bytes": 30188,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.",
+        "canonicalUrl": "https://inara.cz/elite/inara-api-devguide/"
+      }
+    },
+    {
+      "provider": "inara",
+      "classification": "official",
+      "license": "Inara terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site answers automated requests with HTTP 503; use import",
+      "format": "html",
+      "version": "undated",
+      "retrieved": "2026-12-05",
+      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in inara/README.md is written from it.",
+      "id": "inara-api-overview",
+      "title": "Inara API overview (applications and disclaimer)",
+      "url": "https://inara.cz/elite/inara-api/",
+      "canonicalUrl": "https://inara.cz/elite/inara-api/",
+      "manual": {
+        "file": "Inara_API___Elite_Dangerous___INARA.html",
+        "sha256": "addd84b8e05c55790c935c41d57feaf4e32a34219cc4bd0ee6588e1b77392412",
+        "bytes": 26856,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved after signing out; commander links on the page are public tool authors.",
+        "canonicalUrl": "https://inara.cz/elite/inara-api/"
+      }
+    },
+    {
+      "provider": "inara",
+      "classification": "official",
+      "license": "Inara terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site answers automated requests with HTTP 503; use import",
+      "format": "html",
+      "version": "undated",
+      "retrieved": "2026-12-05",
+      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in inara/README.md is written from it.",
+      "id": "inara-slef",
+      "title": "Inara SLEF (Ship Loadout Exchange Format) data format",
+      "url": "https://inara.cz/elite/inara-impexp-slef/",
+      "canonicalUrl": "https://inara.cz/elite/inara-impexp-slef/",
+      "manual": {
+        "file": "Inara_API_-_SLEF_data_format___Elite_Dangerous___INARA.html",
+        "sha256": "0942becb47ecf4bf1430a572a89838ec2b5825a9791fe9e162da8943f088a865",
+        "bytes": 25899,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.",
+        "canonicalUrl": "https://inara.cz/elite/inara-impexp-slef/"
+      }
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.",
+      "limitations": "HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.",
       "id": "edsm-api-v1",
       "provider": "edsm",
       "title": "EDSM Systems API v1",
       "classification": "official",
       "url": "https://www.edsm.net/en/api-v1",
       "canonicalUrl": "https://www.edsm.net/en/api-v1",
-      "version": "unknown",
+      "version": "last revision Oct 6, 2020",
       "license": "EDSM terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
       "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
-      "format": "html"
+      "format": "html",
+      "manual": {
+        "file": "API_Systems_V1___API___EDSM_-_Elite_Dangerous_Star_Map.html",
+        "sha256": "a275e0aa82bff71387aa4fcc2e2ef083ffe0f1e6c8b9a89e757eecf0ced782fb",
+        "bytes": 119595,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.",
+        "canonicalUrl": "https://www.edsm.net/en/api-v1"
+      }
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.",
+      "limitations": "HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.",
       "id": "edsm-api-system-v1",
       "provider": "edsm",
       "title": "EDSM System API v1 (bodies, stations, markets)",
       "classification": "official",
       "url": "https://www.edsm.net/en/api-system-v1",
       "canonicalUrl": "https://www.edsm.net/en/api-system-v1",
-      "version": "unknown",
+      "version": "last revision Mar 20, 2019",
       "license": "EDSM terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
       "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
-      "format": "html"
+      "format": "html",
+      "manual": {
+        "file": "API_System_V1___API___EDSM_-_Elite_Dangerous_Star_Map.html",
+        "sha256": "f5260af32063cc7b9bf7f5bd8804839cc003b06c397d3bc74af6e77f5dfcaf15",
+        "bytes": 137195,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out (the saved-from URL also carried a Cloudflare challenge token, not recorded).",
+        "canonicalUrl": "https://www.edsm.net/en/api-system-v1"
+      }
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.",
+      "limitations": "HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.",
       "id": "edsm-api-logs-v1",
       "provider": "edsm",
       "title": "EDSM Commander logs API v1",
       "classification": "official",
       "url": "https://www.edsm.net/en/api-logs-v1",
       "canonicalUrl": "https://www.edsm.net/en/api-logs-v1",
-      "version": "unknown",
+      "version": "last revision Nov 14, 2019",
       "license": "EDSM terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
       "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
-      "format": "html"
+      "format": "html",
+      "manual": {
+        "file": "API_Logs_V1___API___EDSM_-_Elite_Dangerous_Star_Map.html",
+        "sha256": "dafab1c2461171993c02ae700aaac6ae8d9a8ab5aa3fea3f0c7eb81fe5c3b508",
+        "bytes": 148397,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.",
+        "canonicalUrl": "https://www.edsm.net/en/api-logs-v1"
+      }
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.",
+      "limitations": "HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.",
       "id": "edsm-api-journal-v1",
       "provider": "edsm",
       "title": "EDSM Journal upload API v1",
       "classification": "official",
       "url": "https://www.edsm.net/en/api-journal-v1",
       "canonicalUrl": "https://www.edsm.net/en/api-journal-v1",
-      "version": "unknown",
+      "version": "last revision Nov 30, 2022",
       "license": "EDSM terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
       "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
-      "format": "html"
+      "format": "html",
+      "manual": {
+        "file": "API_Journal_V1___API___EDSM_-_Elite_Dangerous_Star_Map.html",
+        "sha256": "568d03cd1c261225ff033a65bfeea2c3f46184935eee8bbc1f8b639d8f2bda61",
+        "bytes": 204516,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.",
+        "canonicalUrl": "https://www.edsm.net/en/api-journal-v1"
+      }
+    },
+    {
+      "provider": "edsm",
+      "classification": "official",
+      "license": "EDSM terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
+      "format": "html",
+      "retrieved": "2026-12-05",
+      "limitations": "HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.",
+      "id": "edsm-api-commander-v1",
+      "title": "EDSM Commander API v1 (ranks, credits, materials)",
+      "url": "https://www.edsm.net/en/api-commander-v1",
+      "canonicalUrl": "https://www.edsm.net/en/api-commander-v1",
+      "version": "last revision Mar 21, 2019",
+      "manual": {
+        "file": "API_Commander_V1___API___EDSM_-_Elite_Dangerous_Star_Map.html",
+        "sha256": "6424b853b9f65b7f072696aafeb1f31c0f1de593e9c92555f08eea4758fc4c70",
+        "bytes": 103298,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.",
+        "canonicalUrl": "https://www.edsm.net/en/api-commander-v1"
+      }
+    },
+    {
+      "provider": "edsm",
+      "classification": "official",
+      "license": "EDSM terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
+      "format": "html",
+      "retrieved": "2026-12-05",
+      "limitations": "HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.",
+      "id": "edsm-api-status-v1",
+      "title": "EDSM Status API v1",
+      "url": "https://www.edsm.net/en/api-status-v1",
+      "canonicalUrl": "https://www.edsm.net/en/api-status-v1",
+      "version": "last revision Dec 17, 2018",
+      "manual": {
+        "file": "API_Status_V1___API___EDSM_-_Elite_Dangerous_Star_Map.html",
+        "sha256": "6638742244c3892b5b9fe91143bef8b887d50208843815fb12f5722c824dae16",
+        "bytes": 69189,
+        "capturedAt": "2026-12-05",
+        "importedAt": "2026-12-05",
+        "provenance": "Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.",
+        "canonicalUrl": "https://www.edsm.net/en/api-status-v1"
+      }
     },
     {
       "retrieved": "2026-12-05",

@@ -4,13 +4,43 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 
 ## Contract summary
 
-- **[Community] Authentication:** OAuth2 authorization code with PKCE. Authorize at `https://auth.frontierstore.net/auth` with `audience=frontier`, `scope=auth capi`, `response_type=code`, `client_id`, a SHA-256 `code_challenge` and a `state` value. Exchange at `https://auth.frontierstore.net/token`. Access tokens report `expires_in` (observed 14400 s, 4 hours), and refresh uses `grant_type=refresh_token`. Client IDs need Frontier's approval through <https://user.frontierstore.net/>. (`vendor/fd-api/docs/FrontierDevelopments-oAuth2-notes.md`)
-- **[Community] Hosts:** `companion.orerve.net` serves the Live galaxy, `legacy-companion.orerve.net` the Legacy galaxy, and beta builds have had their own host. (`vendor/fd-api/docs/FrontierDevelopments-CAPI-endpoints.md`, "Available CAPI hosts")
-- **[Community] Endpoints:** `/profile`, `/market`, `/shipyard`, `/fleetcarrier` (204 when no carrier is owned), `/communitygoals`, `/journal` (206 for a partial day) and `/visitedstars`. Field-level descriptions are in the same document.
-- **[Community] Request frequency:** "try not to issue more than one query a minute". Frontier has said rate limiting may apply above that. There is no published quota.
-- **[Official]** Frontier's developer documentation at <https://user.frontierstore.net/developer/docs> needs a signed-in developer account. It is not in this library.
-- **[ERIDION]** ERIDION reads `profile` first and requires the profile to match the journal-verified commander before using any other endpoint. It refreshes tokens 30 seconds before expiry and stores tokens only in the OS credential vault. See [service contracts](../../integrations/service-contracts.md#frontier-companion-api) and the [website return protocol](../../protocols/eridion-frontier-website-return.md).
-- **[Observed]** Sanitised structural fixtures of every endpoint ERIDION reads are in `go/internal/providers/testdata/` (no personal data).
+### Official Frontier documentation
+
+From the Developer Zone at <https://user.frontierstore.net/developer/docs>, a signed-in page dated 2019-01-22, saved manually on 2026-12-05 (`manual` copy):
+
+- **[Official] Auth service:** standard OAuth2 with the authorization code grant. PKCE is supported for client-side applications.
+  - The access token is short-lived, a JWE-encrypted JWT, and sent as `Authorization: Bearer <token>`.
+  - **The refresh token is replaced every time a new access token is requested, and may itself expire.** Users must then re-authorize.
+  - Errors return to the callback URL as the specification describes.
+- **[Official] Endpoints on `https://auth.frontierstore.net`:**
+  - `/auth` (authorize);
+  - `/token`;
+  - `/decode` (user details with the full JWT claims; `iss` is always `https://auth.frontierstore.net`, and `iat`/`exp` are UTC timestamps);
+  - `/me` (user details only).
+- **[Official] `audience` on `/auth`:** `xbox`, `psn`, `steam` and `frontier`, comma-separated, or `all` (the default).
+- **[Official] `scope`:** space-separated and additive. `auth` (the default) gives email, first and last name, third-party user ID and platform; `capi` gives Companion API access.
+- **[Official] PKCE details:** the challenge is the SHA-256 **binary** digest of the verifier, Base64URL-encoded. The verifier must be URL-safe random bytes, Base64URL-encoded.
+- **[Official] Client secret:** never send it from a user's browser.
+- **[Official] Personal data:** Frontier treats real names, email addresses and in-game identities (commander names, gamertags and similar) as personal data. API services need a separate consent step that tells players what is used and why. "Your API key SHOULD NOT be included in your open source code"; anyone running an instance of a project needs their own key.
+
+### Community documentation
+
+- **[Community]** CAPI hosts and endpoints: `companion.orerve.net` (Live) and `legacy-companion.orerve.net`, with `/profile`, `/market`, `/shipyard`, `/fleetcarrier` (204 without a carrier), `/communitygoals`, `/journal` (206 for a partial day) and `/visitedstars`. Field descriptions are in `vendor/fd-api/docs/FrontierDevelopments-CAPI-endpoints.md`.
+- **[Community]** "Try not to issue more than one query a minute." Frontier publishes no CAPI quota.
+
+### ERIDION today
+
+- **[ERIDION]** ERIDION authorizes with `audience=frontier`, `scope=auth capi`, PKCE (S256) and no client secret.
+  - It stores the rotated refresh token from each refresh, keeping the previous one only if a reply omits it.
+  - It reads `profile` first, and requires it to match the journal-verified commander before any other endpoint.
+- **[ERIDION]** See [service contracts](../../integrations/service-contracts.md#frontier-companion-api) and the [website return protocol](../../protocols/eridion-frontier-website-return.md).
+- **[Observed]** Sanitised structural fixtures are in `go/internal/providers/testdata/`.
+
+## Findings for future development
+
+1. **Embedded client identifier.** `go/internal/providers/types.go` commits a public PKCE client identifier, while Frontier's FAQ says an API key "SHOULD NOT be included in your open source code" and that other operators need their own. The FAQ is written for projects run as a service. Whether it applies to a desktop PKCE client ID, which is not a secret, is a maintainer decision to confirm with Frontier.
+2. **Identity endpoints.** ERIDION verifies identity through CAPI `/profile`, not `/decode` or `/me`. That is consistent with the documentation, but `/decode` would give token expiry claims without a CAPI call.
+3. **Refresh token expiry.** Handled: a failed refresh asks the owner to reconnect, as the documentation expects.
 
 ## Documents and coverage
 
@@ -34,12 +64,13 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
   - Licence: none (no licence file); copy: link-only
   - Limitations: Same author and content family as fd-api; FDevIDs has no licence file, so the MIT-licensed fd-api copy is the committed reference.
 - **Frontier developer documentation (CAPI and OAuth)** (`frontier-developer-docs`, official)
-  - Source: <https://user.frontierstore.net/developer/docs>; version `unknown`; retrieved 2026-12-05
+  - Source: <https://user.frontierstore.net/developer/docs>; version `page dated 2019-01-22`; retrieved 2026-12-05
   - Licence: Frontier developer agreement; copy: unavailable
-  - Limitations: Requires a signed-in Frontier developer account; not retrieved.
+  - Manual copy: captured 2026-12-05, imported 2026-12-05, `5f82f53eefe9` (37482 bytes), kept in `.cache/manual/frontier-developer-docs/` (Git-ignored). Provenance: Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved while signed in to the Frontier developer portal; checked to contain no account data beyond the page's own documentation examples.
+  - Limitations: Requires a signed-in Frontier developer account, so it cannot be retrieved automatically. A manually saved copy (saved while signed in; checked to contain no account data beyond the page's own examples) is recorded under `manual` and kept in the Git-ignored cache.
 
 **Coverage**
 
-- Missing: Frontier's official developer documentation needs a signed-in developer account and cannot be retrieved here
-- Open questions: Rate limits for CAPI endpoints are not published by Frontier; ERIDION's one-minute spacing is local policy; Retention and redistribution terms for CAPI data beyond the developer agreement
+- Missing: The Developer Zone needs a signed-in developer account, so updates need a new manual import
+- Open questions: Frontier says API keys should not be in open-source code; ERIDION commits a public PKCE client identifier (maintainer decision); Rate limits for CAPI endpoints are not published; ERIDION's one-minute spacing is local policy
 <!-- END GENERATED: documents -->

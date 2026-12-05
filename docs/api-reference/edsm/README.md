@@ -4,18 +4,90 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 
 ## Contract summary
 
-- **[Official]** EDSM's API pages (systems `api-v1`, system `api-system-v1`, logs `api-logs-v1`, journal `api-journal-v1`) are the authority. They answer automated requests with HTTP 403, so **no copy or checksum is in this library**. Do not work around the refusal: save the pages signed out in a browser and record them with `npm run docs:api-reference -- import edsm-api-logs-v1 <file> --captured YYYY-MM-DD --provenance "..."` (see the [library README](../README.md#importing-manually-saved-documentation)). The copy stays Git-ignored.
-- **[ERIDION] Endpoints used:**
-  - `GET /api-v1/system`, `/api-system-v1/bodies` and `/api-system-v1/stations` for community system information;
-  - `GET /api-v1/sphere-systems` and `/api-system-v1/stations[/market|/shipyard|/outfitting]` for public reference;
-  - `POST /api-logs-v1/get-logs` for the account flight log;
-  - `POST /api-journal-v1` for uploads, which are unavailable in this build.
-- **[Observed] msgnum:** 1xx is success, 203 means the commander name or API key was not found, and 429 is EDSM's API rate limit (the maintainer reports it is documented). Upload receipts are interpreted as the EDMC EDSM plugin does: 1xx confirmed, 2xx refused, 5xx saved for later.
-- **[ERIDION]** All EDSM requests share one durable budget of one request per minute. A `msgnum` 429 without `Retry-After` causes a 10-minute backoff. See [service contracts](../../integrations/service-contracts.md#edsm).
+Written from the official pages saved manually on 2026-12-05 (`manual` copies; revision dates in the manifest). EDSM refuses automated requests, so these copies are the only local source.
 
-## Unresolved
+### General
 
-The official per-endpoint rate limits, the full `msgnum` list and the get-logs date-window limits must be re-read in a browser. Until then, keep ERIDION's conservative budget.
+- **[Official]** Responses are JSON. Most queries are documented as GET and "should also be compatible with POST". The private endpoints need `commanderName` plus an `apiKey`, which the user generates under *Settings → My API Key*.
+- **[Official]** Common `msgnum` codes:
+
+  | Code | Meaning |
+  | --- | --- |
+  | 100 | OK |
+  | 201 | Missing commander name |
+  | 202 | Missing API key |
+  | 203 | Commander name/API key not found |
+  | 429 | Rate limit exceeded (documented for `get-logs`) |
+
+### Rate limits
+
+- **[Official]** `api-logs-v1/get-logs` allows **360 requests per hour per user** ("around 1 request every 10 seconds"), with `msgnum` 429 "Rate limit exceeded" when exceeded.
+- **[Official]** No other saved page states a rate limit or rate-limit headers.
+
+### Systems API v1 (`/api-v1/...`)
+
+- **[Official]** `GET /api-v1/system`: `systemName`* plus `showId`, `showCoordinates`, `showPermit`, `showInformation`, `showPrimaryStar`, `includeHidden`.
+- **[Official]** `GET /api-v1/systems`: `systemName` (array form), `startDateTime`/`endDateTime` with a **3-day** maximum interval, and coordinate filters.
+- **[Official]** `GET /api-v1/sphere-systems`: `systemName`*, `minRadius`, `radius` (maximum **100 ly**).
+- **[Official]** `GET /api-v1/cube-systems`: `systemName`*, `size` (maximum **200 ly**).
+
+### System API v1 (`/api-system-v1/...`)
+
+- **[Official]** `bodies`, `estimated-value`, `stations`, `factions` (`showHistory`), `traffic` and `deaths` take `systemName`*, with `systemId` to pick among systems that share a name.
+- **[Official]** `stations/market`, `stations/shipyard` and `stations/outfitting` take `marketId`*, or `systemName`* with `stationName`.
+
+### Commander logs API v1 (`/api-logs-v1/...`)
+
+- **[Official]** `get-logs`: `commanderName`*, `apiKey`*, optional `systemName`, `startDateTime`/`endDateTime` (together or alone, maximum interval **1 week**) and `showId`. Codes 100, 201, 202, 203, 302 (system not in database), 303 (system probably non-existent) and 429.
+- **[Official]** `get-position` (`apiKey` optional for public profiles; `showId`, `showCoordinates`).
+- **[Official]** Comment endpoints `set-comment`, `get-comment` and `get-comments`.
+
+### Commander API v1 (`/api-commander-v1/...`)
+
+- **[Official]** `get-ranks`: `apiKey` optional; ranks are returned only for public profiles without it. Codes 100, 201, 203, 207 (no ranks stored).
+- **[Official]** `get-credits`: `apiKey`* and `period` (`7DAY`, `1MONTH`, `3MONTH`, `6MONTH`). Codes 100, 201, 203, 208.
+- **[Official]** `get-materials`: `type`. Codes 100, 201, 203, 204 (wrong type).
+- **[ERIDION]** ERIDION does not use the Commander API.
+
+### Journal API v1
+
+- **[Official]** `POST /api-journal-v1`. Parameters can be a raw JSON body or form/multipart; "GET request will not be followed".
+- **[Official] Required parameters:** `commanderName`, `apiKey`, `fromSoftware`, `fromSoftwareVersion`, `fromGameVersion`, `fromGameBuild` (mandatory since 2022-11-29; **only the Live game version is accepted**), and `message`.
+- **[Official] Batching:** `message` is one unmodified journal line, or a list of lines for batching. When events are sent one by one, transient-state fields carry the game state: `_systemAddress`, `_systemName`, `_systemCoordinates`, `_marketId`, `_stationName`, `_shipId`.
+- **[Official] Caching:** each event is cached for about 300 seconds to stop several programs submitting the same event (code 103).
+- **[Official] Discarded events:** `GET /api-journal-v1/discard` returns the current list of discarded event names. The page describes the list as dynamic, so software need not change when events are added.
+- **[Official] Codes:**
+
+  | Range | Codes |
+  | --- | --- |
+  | 1xx | 100 OK, 101 already stored, 102 older than stored, 103 duplicate request, 104 crew session |
+  | 2xx | 201–208: missing commander, missing key, not found, software not found, blacklisted software, cannot decode JSON, game/build not found, game/build too old |
+  | 3xx | 301 message not found, 302 cannot decode message, 303 missing timestamp/event, **304 discarded event** |
+  | 4xx | 401 category unknown, 402 item unknown, 451 system probably non-existent, 452/453 an entry for the same system just before/after the visit |
+  | 5xx | 500 "Exception: %%", 501 "%%" |
+
+  The saved page shows no example of the per-event reply structure.
+
+### Status API v1
+
+- **[Official]** `GET /api-status-v1/elite-server` returns `lastUpdate`, `type` (`success`/`warning`/`danger`), `message` and `status`.
+- **[ERIDION]** ERIDION does not use the Status API.
+
+### ERIDION today
+
+- **[ERIDION]** Endpoints used: `api-v1/system`, `api-system-v1/bodies` and `stations` for community information; `api-v1/sphere-systems` (radius 1–100) and the `stations/*` reference reads; `api-logs-v1/get-logs` (24-hour window; the diagnostic uses one minute); and `api-journal-v1` uploads, which are unavailable in this build.
+- **[ERIDION]** All of them share one durable budget of one request per minute. See [service contracts](../../integrations/service-contracts.md#edsm).
+
+## Findings for future development
+
+These are contradictions or gaps between the official pages and ERIDION's current code. They are recorded here, not changed.
+
+1. **Upload batch code 5xx.** ERIDION, following the EDMC plugin, labels a top-level 5xx as `accepted_for_later` ("saved for later processing"). The official codes are 500 "Exception: %%" and 501 "%%", with no statement that events were saved. The outcome is safe, since the events stay unconfirmed, but the label is unsupported by EDSM's documentation (`edsm_receipts.go`).
+2. **Per-event code families.** Officially the "discarded event" code is **304** (3xx); 4xx means unknown category or item, and 451–453 are system-history conflicts. ERIDION describes every 4xx as "discarded as an ignorable error". Both are treated as rejected, so only the wording differs. ERIDION counts every 1xx as confirmed, including 104 "Crew session", whose storage the page does not state.
+3. **Dynamic discard list.** ERIDION uploads a fixed set of categories and never reads `GET /api-journal-v1/discard`, which is also not in its endpoint allowlist. Read it before uploads are enabled.
+4. **One event per request without transient state.** ERIDION sends each journal line in its own request and does not add the `_system*`, `_marketId`, `_stationName` or `_shipId` transient fields that the documentation asks for when events are sent one by one.
+5. **Rate limit and backoff.** ERIDION's one-request-per-minute budget is far below the documented 360 per hour for `get-logs`. The 10-minute backoff after `msgnum` 429 without `Retry-After` is a local choice, since EDSM documents no reset time. Public endpoints have no documented limit, so the shared budget stays conservative.
+6. **Duplicate system names.** EDSM offers `systemId` on the System API. ERIDION queries by `systemName` and verifies the returned id64, which fails safely for duplicate names but cannot resolve them.
 
 ## Documents and coverage
 
@@ -31,24 +103,38 @@ The official per-endpoint rate limits, the full `msgnum` list and the get-logs d
 **Reference documents** (from `manifest.json`)
 
 - **EDSM Systems API v1** (`edsm-api-v1`, official)
-  - Source: <https://www.edsm.net/en/api-v1>; version `unknown`; retrieved 2026-12-05
+  - Source: <https://www.edsm.net/en/api-v1>; version `last revision Oct 6, 2020`; retrieved 2026-12-05
   - Licence: EDSM terms; no redistribution licence; copy: unavailable
-  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.
+  - Manual copy: captured 2026-12-05, imported 2026-12-05, `a275e0aa82bf` (119595 bytes), kept in `.cache/manual/edsm-api-v1/` (Git-ignored). Provenance: Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.
+  - Limitations: HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.
 - **EDSM System API v1 (bodies, stations, markets)** (`edsm-api-system-v1`, official)
-  - Source: <https://www.edsm.net/en/api-system-v1>; version `unknown`; retrieved 2026-12-05
+  - Source: <https://www.edsm.net/en/api-system-v1>; version `last revision Mar 20, 2019`; retrieved 2026-12-05
   - Licence: EDSM terms; no redistribution licence; copy: unavailable
-  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.
+  - Manual copy: captured 2026-12-05, imported 2026-12-05, `f5260af32063` (137195 bytes), kept in `.cache/manual/edsm-api-system-v1/` (Git-ignored). Provenance: Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out (the saved-from URL also carried a Cloudflare challenge token, not recorded).
+  - Limitations: HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.
 - **EDSM Commander logs API v1** (`edsm-api-logs-v1`, official)
-  - Source: <https://www.edsm.net/en/api-logs-v1>; version `unknown`; retrieved 2026-12-05
+  - Source: <https://www.edsm.net/en/api-logs-v1>; version `last revision Nov 14, 2019`; retrieved 2026-12-05
   - Licence: EDSM terms; no redistribution licence; copy: unavailable
-  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.
+  - Manual copy: captured 2026-12-05, imported 2026-12-05, `dafab1c24611` (148397 bytes), kept in `.cache/manual/edsm-api-logs-v1/` (Git-ignored). Provenance: Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.
+  - Limitations: HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.
 - **EDSM Journal upload API v1** (`edsm-api-journal-v1`, official)
-  - Source: <https://www.edsm.net/en/api-journal-v1>; version `unknown`; retrieved 2026-12-05
+  - Source: <https://www.edsm.net/en/api-journal-v1>; version `last revision Nov 30, 2022`; retrieved 2026-12-05
   - Licence: EDSM terms; no redistribution licence; copy: unavailable
-  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.
+  - Manual copy: captured 2026-12-05, imported 2026-12-05, `568d03cd1c26` (204516 bytes), kept in `.cache/manual/edsm-api-journal-v1/` (Git-ignored). Provenance: Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.
+  - Limitations: HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.
+- **EDSM Commander API v1 (ranks, credits, materials)** (`edsm-api-commander-v1`, official)
+  - Source: <https://www.edsm.net/en/api-commander-v1>; version `last revision Mar 21, 2019`; retrieved 2026-12-05
+  - Licence: EDSM terms; no redistribution licence; copy: unavailable
+  - Manual copy: captured 2026-12-05, imported 2026-12-05, `6424b853b9f6` (103298 bytes), kept in `.cache/manual/edsm-api-commander-v1/` (Git-ignored). Provenance: Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.
+  - Limitations: HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.
+- **EDSM Status API v1** (`edsm-api-status-v1`, official)
+  - Source: <https://www.edsm.net/en/api-status-v1>; version `last revision Dec 17, 2018`; retrieved 2026-12-05
+  - Licence: EDSM terms; no redistribution licence; copy: unavailable
+  - Manual copy: captured 2026-12-05, imported 2026-12-05, `6638742244c3` (69189 bytes), kept in `.cache/manual/edsm-api-status-v1/` (Git-ignored). Provenance: Supplied by the repository owner in Downloads.zip (2026-12-05) as a browser 'save page' copy; only the HTML document was imported, browser resources (scripts, trackers, styles) were discarded. Identified by its title and saved-from URL; tracking query parameters were removed from the recorded URL. Saved signed out.
+  - Limitations: HTTP 403 for automated requests; not retrieved automatically. A manually saved copy is recorded under `manual` and kept in the Git-ignored cache; the contract summary in edsm/README.md is written from it.
 
 **Coverage**
 
-- Missing: Every EDSM documentation page refuses automated fetches (HTTP 403); nothing could be retrieved or checksummed
-- Open questions: Per-endpoint rate limits for public and log APIs; Full msgnum code list, including the documented 429; Get-logs date-window limits
+- Missing: No automated retrieval: EDSM refuses automated requests, so updates need a new manual import; The Journal API page shows no example of the per-event reply structure
+- Open questions: Top-level 5xx is officially an exception, not 'saved for later' as ERIDION labels it; ERIDION does not read the dynamic discard list or send transient-state fields; No documented reset time after msgnum 429; ERIDION's 10-minute backoff is local policy; Rate limits are documented only for get-logs (360 per hour per user)
 <!-- END GENERATED: documents -->
