@@ -1,6 +1,6 @@
 # External service contracts
 
-This file records what ERIDION actually sends to and accepts from each external service, and how well each contract has been verified. It describes the code at G3I (`go/internal/providers`). Adding an endpoint, parameter or permission means changing `allowedEndpoint` (`adapters.go`), the capability table (`types.go`) and this document in the same change.
+This file records what ERIDION actually sends to and accepts from each external service, and how well each contract has been verified. The pinned upstream documentation for each service, with versions, licences and open questions, is in the [API reference library](../api-reference/README.md). It describes the code at G3I (`go/internal/providers`). Adding an endpoint, parameter or permission means changing `allowedEndpoint` (`adapters.go`), the capability table (`types.go`) and this document in the same change.
 
 ## Rules shared by every service
 
@@ -126,7 +126,7 @@ No status below is live-verified. Automated tests never call production services
 | --- | --- |
 | Endpoint | `GET https://spansh.co.uk/api/{system,body,station,dump}/<decimal id>`, with no query string. |
 | Validation | The response entity must have the exact requested ID (`id64` or `market_id`). Body and station replies must carry a parent `system_id64`, and coordinates must be valid. |
-| Not used | Route-plotting job APIs. |
+| Route planner | Used by `spansh_plan.go`: jobs at `/api/route`, `/api/riches/route`, `/api/exobiology/route`, `/api/tourist/route` and `/api/colonisation/route`, results at `/api/results/{job}`, and the Powerplay search `POST /api/systems/search`. These endpoints are **not** in Spansh's published OpenAPI document; treat them as observed behaviour (see the [API reference library](../api-reference/spansh/README.md)). |
 | Auth | None. |
 | Evidence | docs.spansh.co.uk (OpenAPI). **fixture-verified**. |
 
