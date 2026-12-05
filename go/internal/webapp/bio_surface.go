@@ -22,6 +22,17 @@ type bioSurfaceFrame struct {
 	Remaining *float64          `json:"remainingM"`
 	Species   string            `json:"speciesId,omitempty"`
 	Variant   string            `json:"variantId,omitempty"`
+	// G4I: located samples of the active cycle (markers), whether every
+	// sample of the cycle is located (exclusion zones may be drawn), and how
+	// many positions are unknown. Markers never imply an exclusion zone.
+	Samples           []bioSurfaceSample `json:"samples,omitempty"`
+	ExclusionComplete bool               `json:"exclusionComplete"`
+	Unknown           int                `json:"unknownSamples,omitempty"`
+}
+
+type bioSurfaceSample struct {
+	Latitude  float64 `json:"lat"`
+	Longitude float64 `json:"lon"`
 }
 
 func bioSurfacePayload(v gamestate.BioSurface) bioSurfaceFrame {
@@ -29,9 +40,14 @@ func bioSurfacePayload(v gamestate.BioSurface) bioSurfaceFrame {
 	if radar := v.Radar; radar != nil {
 		out.Player = &bioSurfacePlayer{radar.Player.Latitude, radar.Player.Longitude, radar.Heading}
 		out.At, out.Radius = radar.Player.At, &radar.Player.Radius
-		if v.Spacing.AllLocationsKnown {
+		out.Species, out.Variant = v.Species, v.Variant
+		out.Unknown = v.Spacing.Unknown
+		for _, p := range radar.Markers {
+			out.Samples = append(out.Samples, bioSurfaceSample{p.Latitude, p.Longitude})
+		}
+		if v.Spacing.AllLocationsKnown && len(radar.Points) > 0 {
+			out.ExclusionComplete = true
 			out.Distance, out.Remaining = v.Spacing.DistanceM, v.Spacing.RemainingM
-			out.Species, out.Variant = v.Species, v.Variant
 		}
 	}
 	return out

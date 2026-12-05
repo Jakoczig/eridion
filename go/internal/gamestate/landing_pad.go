@@ -24,7 +24,7 @@ func (s *Service) observeLandingPadLocked(event journal.Event, phase journal.Pha
 }
 
 func (s *Service) landingPadViewLocked() docking.Assignment {
-	if s.summary.Cached || s.summary.SourceState != "live" {
+	if s.summary.Cached || !s.liveTailingLocked() {
 		s.landingPad.Clear()
 		return docking.Assignment{}
 	}

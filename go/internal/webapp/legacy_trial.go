@@ -3,6 +3,7 @@ package webapp
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -225,7 +226,8 @@ func legacySurveyBiology(view map[string]any, survey explorestate.ExplorationVie
 				continue
 			}
 			detail = append(detail, map[string]any{"genus": fieldops.GenusName(c.Genus), "genusId": c.Genus,
-				"species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "evidenceState": c.Inference})
+				"species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "evidenceState": c.Inference,
+				"genusConfirmed": slices.Contains(body.GenusIDs, c.Genus)})
 		}
 		if len(detail) > 0 {
 			rows[i]["speciesDetail"] = detail
@@ -537,32 +539,82 @@ func addLegacyRouteBioValue(route map[string]any, observations map[string][]expl
 	}
 }
 
-func addLegacyRouteBodyCounts(route map[string]any, reports func(map[string]string) map[string]community.RouteBodyReport) {
+// addLegacyRouteCommunity adds each stop's community evidence (G4I): body
+// coverage, the cartographic estimate of scanning and mapping the recorded
+// bodies (no discovery bonus: a provider record proves the bodies are known),
+// community-reported biological signals and EDSM's first submitter of the
+// main star. Unknown, unrecorded, incomplete and complete are distinct.
+func addLegacyRouteCommunity(route map[string]any, summaries func(map[string]string) map[string]community.RouteSummary) {
 	systems := make(map[string]string)
 	for _, row := range route["route"].([]map[string]any) {
-		if row["bodyCount"] == nil {
-			systems[row["address"].(string)] = row["system"].(string)
-		}
+		systems[row["address"].(string)] = row["system"].(string)
 	}
-	coverageByAddress := reports(systems)
+	byAddress := summaries(systems)
 	for _, row := range route["route"].([]map[string]any) {
-		if row["bodyCount"] != nil {
+		address, _ := row["address"].(string)
+		summary, ok := byAddress[address]
+		if !ok {
 			continue
 		}
-		address, _ := row["address"].(string)
-		if coverage := coverageByAddress[address]; coverage.Count != nil {
-			source := "EDSM"
-			if coverage.Source == "spansh" {
-				source = "Spansh"
+		source := "EDSM"
+		if summary.Source == "spansh" {
+			source = "Spansh"
+		}
+		journal := row["bodyCount"] != nil
+		switch summary.Status {
+		case "unrecorded":
+			if !journal {
+				row["bodyStatus"] = "unrecorded"
+				row["bodyStatusText"] = "Unrecorded"
+				row["bodyStatusTitle"] = "Neither Spansh nor EDSM has a record of this system"
 			}
-			row["bodyCount"] = *coverage.Count
+			continue
+		case "complete":
+			if !journal {
+				row["bodyStatus"] = "complete"
+				row["bodyStatusText"] = fmt.Sprintf("%d %s", summary.Bodies, map[bool]string{true: "body", false: "bodies"}[summary.Bodies == 1])
+			}
+		default:
+			if !journal {
+				row["bodyStatus"] = "partial"
+				if summary.Reported != nil && *summary.Reported > summary.Bodies {
+					row["bodyStatusText"] = fmt.Sprintf("%d/%d recorded", summary.Bodies, *summary.Reported)
+				} else if summary.Bodies == 0 {
+					row["bodyStatusText"] = "No bodies recorded"
+				} else {
+					row["bodyStatusText"] = fmt.Sprintf("%d recorded · incomplete", summary.Bodies)
+				}
+			}
+		}
+		title := source + " community record"
+		if summary.Status != "complete" {
+			title += "; incomplete, so values cover only the recorded bodies"
+		}
+		if summary.Stale {
+			title += " (older cached copy)"
+		}
+		if !journal {
+			row["bodyStatusTitle"] = title
+			if summary.Reported != nil {
+				row["bodyCount"] = *summary.Reported
+			} else {
+				row["bodyCount"] = summary.Bodies
+			}
 			row["bodyCountSource"] = source + " community record"
-			row["bodyStatus"] = "partial"
-			label := fmt.Sprintf("%d bodies reported by %s", *coverage.Count, source)
-			if coverage.Stale {
-				label += " (stale cache)"
-			}
-			row["bodyStatusText"] = label
+		}
+		// With journal survey data the display uses the journal's own values
+		// (journal evidence wins over provider records).
+		if summary.Value > 0 && !journal {
+			row["bodyValue"] = summary.Value
+			row["bodyValueBasis"] = "Scan and map every recorded body, without first-discovery bonuses. " + title
+			row["valuableBodies"] = summary.ValuableBodies
+		}
+		if summary.BioSignals != nil && row["valuableBiologicals"] == nil {
+			row["valuableBiologicals"] = *summary.BioSignals
+			row["bioSignalEvidence"] = "Biological signals reported by " + source
+		}
+		if summary.Discoverer != "" {
+			row["discoverer"] = summary.Discoverer
 		}
 	}
 }

@@ -95,35 +95,39 @@ type Service struct {
 	// sidecar reader; bioStatusObservation is the number of bioStatus.
 	bioObservation       uint64
 	bioStatusObservation uint64
-	bioSurface           surfaceState
-	bioCache             bioInference
-	maintenance          chan maintenanceRequest
-	hasFreshLive         bool
-	activeSource         string
-	store                *history.Store
-	databaseError        string
-	lastPersistPublish   time.Time
-	restored             bool
-	cachedProjection     *Projections
-	cachedProjectionFID  string
-	navigationContext    *navcontext.Model
-	navSignal            navContextSignal
-	reorderPending       bool // a chronological rebuild after a discovery backlog is pending
-	mu                   perfstats.Mutex
-	views                projectionState
-	opts                 Options
-	summary              Summary
-	details              SourceDetails
-	commanders           map[string]commanderState
-	order                []string
-	unknown              commanderState
-	active               string
-	stopped              bool
-	subscribers          map[chan Summary]struct{}
-	selectSource         chan selection
-	done                 chan struct{}
-	closed               bool
-	running              atomic.Bool
+	// bioStatusUnreadable: the latest Status delivery could not be read (a
+	// write in progress). bioStatus keeps the last valid snapshot for the
+	// radar; sample location waits for the next valid read (G4I).
+	bioStatusUnreadable bool
+	bioSurface          surfaceState
+	bioCache            bioInference
+	maintenance         chan maintenanceRequest
+	hasFreshLive        bool
+	activeSource        string
+	store               *history.Store
+	databaseError       string
+	lastPersistPublish  time.Time
+	restored            bool
+	cachedProjection    *Projections
+	cachedProjectionFID string
+	navigationContext   *navcontext.Model
+	navSignal           navContextSignal
+	reorderPending      bool // a chronological rebuild after a discovery backlog is pending
+	mu                  perfstats.Mutex
+	views               projectionState
+	opts                Options
+	summary             Summary
+	details             SourceDetails
+	commanders          map[string]commanderState
+	order               []string
+	unknown             commanderState
+	active              string
+	stopped             bool
+	subscribers         map[chan Summary]struct{}
+	selectSource        chan selection
+	done                chan struct{}
+	closed              bool
+	running             atomic.Bool
 
 	// bioWitness numbers committed live samples; bioPollRequest asks the
 	// service loop for a Status poll that starts after such a commit.
@@ -172,6 +176,24 @@ func (s *Service) Details() SourceDetails {
 	}
 	return d
 }
+
+// liveTailingLocked reports a live journal source: no historical import and a
+// live tail, including one holding an unterminated line ("partial") or that
+// saw a malformed line earlier ("parse_warning"). Those states describe the
+// reader, not stale gameplay; requiring exactly "live" blanked the radar on
+// every split journal write and disabled it for the rest of a session after
+// one malformed line (G4I).
+func (s *Service) liveTailingLocked() bool {
+	if s.summary.ImportInProgress {
+		return false
+	}
+	switch s.summary.SourceState {
+	case "live", "partial", "parse_warning":
+		return true
+	}
+	return false
+}
+
 func (s *Service) publishLocked() {
 	if state := s.summary.Stage + "/" + s.summary.SourceState + "/" + strconv.FormatBool(s.summary.ImportInProgress); s.logState.Changed("summary", state) {
 		diaglog.Info("journal.state", "Journal service state changed", "stage", s.summary.Stage, "source", s.summary.SourceState, "importing", s.summary.ImportInProgress, "eventsRead", s.summary.EventsRead, "cached", s.summary.Cached)
@@ -770,7 +792,7 @@ func (s *Service) applyEventLocked(event journal.Event, phase journal.Phase) {
 func (s *Service) SystemIdentity() (string, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.summary.ImportInProgress || s.summary.SourceState != "live" || s.active == "" || s.displayFIDLocked() != s.active {
+	if !s.liveTailingLocked() || s.active == "" || s.displayFIDLocked() != s.active {
 		return "", ""
 	}
 	c := s.commanders[s.active]

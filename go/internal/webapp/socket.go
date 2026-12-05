@@ -859,14 +859,11 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				if s.community != nil {
 					revision, enabled := s.community.Revision()
 					communityBase.Store(revision + 1)
-					addLegacyRouteBodyCounts(route, func(systems map[string]string) map[string]community.RouteBodyReport {
-						return s.community.RouteBodyReports(readCtx, systems)
+					addLegacyRouteCommunity(route, func(systems map[string]string) map[string]community.RouteSummary {
+						return s.community.RouteSummaries(readCtx, systems)
 					})
 					route["communityEnabled"] = enabled
 					if progress := s.routeEnrichment; progress != nil {
-						if enabled && !query.CacheOnly && query.Selected != "" {
-							progress.selectStop(query.Selected)
-						}
 						state, statuses, _ := progress.snapshot(enabled, s.community.ActiveAstronomy())
 						for _, row := range route["route"].([]map[string]any) {
 							if status := statuses[row["address"].(string)]; status != "" {
@@ -1055,13 +1052,17 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				result := legacyBiology(bio)
 				if name, address := s.game.SystemIdentity(); bio != nil && address != "" && address == surface.System {
-					var previously *bool
+					evidenceBody := fieldops.WitnessedOrganism{BodyID: body}
 					for _, b := range s.game.Exploration().Bodies {
 						if b.BodyID == body {
-							previously = b.PreviouslyDiscovered
+							evidenceBody.PreviouslyDiscovered, evidenceBody.PreviouslyFootfalled = b.PreviouslyDiscovered, b.PreviouslyFootfalled
+							markGenusConfirmed(result, b.GenusIDs)
 						}
 					}
-					addLegacyBiologicalsFirstLogged(result, body, previously, s.bioProviderEvidence(readCtx, name, address))
+					addLegacyBiologicalsFirstLoggedBody(result, evidenceBody, s.bioProviderEvidence(readCtx, name, address))
+				}
+				if s.providers != nil && s.providers.ReadEnabled("canonn") {
+					addLegacyBioImages(result)
 				}
 				result["surface"] = bioSurfacePayload(latest)
 				result["systemAddress"], result["bodyId"] = surface.System, body

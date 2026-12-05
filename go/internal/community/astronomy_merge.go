@@ -106,6 +106,8 @@ func mergeAstronomy(current *View, old history.AstronomyRecord) {
 		mergeBodyField(&detail.AxialTiltDegrees, prior.AxialTiltDegrees, "axialTiltDegrees", inherit)
 		mergeBodyField(&detail.TidalLock, prior.TidalLock, "tidalLock", inherit)
 		mergeBodyField(&detail.Luminosity, prior.Luminosity, "luminosity", inherit)
+		mergeBodyField(&detail.Discoverer, prior.Discoverer, "discoverer", inherit)
+		mergeBodyField(&detail.MainStar, prior.MainStar, "mainStar", inherit)
 		mergeBodyList(&detail.Parents, prior.Parents, "parents", inherit)
 		mergeBodyList(&detail.Rings, prior.Rings, "rings", inherit)
 		mergeBodyList(&detail.Materials, prior.Materials, "materials", inherit)

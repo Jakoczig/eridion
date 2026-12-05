@@ -12,13 +12,10 @@ import (
 )
 
 type routeEnrichment struct {
-	mu           sync.Mutex
-	progress     map[string]string
-	points       []navcontext.Point
-	change       chan struct{}
-	reprioritize chan struct{}
-	selected     string
-	bulk         bool
+	mu       sync.Mutex
+	progress map[string]string
+	points   []navcontext.Point
+	change   chan struct{}
 }
 
 type routeEnrichmentView struct {
@@ -32,14 +29,15 @@ type routeEnrichmentView struct {
 	Failed          int  `json:"failed"`
 	Loading         int  `json:"loading"`
 	RateLimited     int  `json:"rateLimited"`
-	PolicyLimited   int  `json:"policyLimited"`
 	ConsentRequired int  `json:"consentRequired"`
 	Terminal        int  `json:"terminal"`
-	Bulk            bool `json:"bulk"`
 	Enabled         bool `json:"enabled"`
 }
 
-func enrichmentPoints(route navstate.NavigationView, current *navcontext.Point, selected string) []navcontext.Point {
+// enrichmentPoints lists every route stop once, in lookup priority order:
+// the current system, the upcoming jumps in route order, then the stops
+// already passed (G4I: every waypoint is looked up automatically).
+func enrichmentPoints(route navstate.NavigationView, current *navcontext.Point) []navcontext.Point {
 	if current == nil {
 		return nil
 	}
@@ -59,11 +57,6 @@ func enrichmentPoints(route navstate.NavigationView, current *navcontext.Point, 
 	appendHop := func(hop navstate.Hop) {
 		add(navcontext.Point{Name: hop.Name, Address: hop.Address, Source: "verified_route"})
 	}
-	if selected != "" {
-		if n := slices.IndexFunc(route.Hops, func(hop navstate.Hop) bool { return hop.Address == selected }); n >= 0 {
-			appendHop(route.Hops[n])
-		}
-	}
 	for i := index + 1; i < len(route.Hops); i++ {
 		appendHop(route.Hops[i])
 	}
@@ -71,21 +64,6 @@ func enrichmentPoints(route navstate.NavigationView, current *navcontext.Point, 
 		appendHop(route.Hops[i])
 	}
 	return points
-}
-
-func (r *routeEnrichment) selectStop(address string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if address == r.selected {
-		return
-	}
-	if slices.ContainsFunc(r.points, func(p navcontext.Point) bool { return p.Address == address }) {
-		r.selected = address
-		select {
-		case r.reprioritize <- struct{}{}:
-		default:
-		}
-	}
 }
 
 func (r *routeEnrichment) changed() <-chan struct{} {
@@ -99,19 +77,15 @@ func (r *routeEnrichment) changed() <-chan struct{} {
 func (r *routeEnrichment) snapshot(enabled bool, active string) (routeEnrichmentView, map[string]string, <-chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	view := routeEnrichmentView{Total: len(r.points), Bulk: r.bulk, Enabled: enabled}
+	view := routeEnrichmentView{Total: len(r.points), Enabled: enabled}
 	states := make(map[string]string, len(r.points))
-	for i, p := range r.points {
+	for _, p := range r.points {
 		status := r.progress[p.Address]
 		switch {
 		case !enabled:
 			status = "consent_required"
 		case status == "" || status == "not_cached" || status == "disabled":
-			if r.bulk || i == 0 || p.Address == r.selected {
-				status = "queued"
-			} else {
-				status = "policy_limited"
-			}
+			status = "queued"
 		}
 		if enabled && active != "" && p.Address == active && (status == "queued" || status == "stale" || status == "stale_partial") {
 			status = "loading"
@@ -138,13 +112,11 @@ func (r *routeEnrichment) snapshot(enabled bool, active string) (routeEnrichment
 			view.RateLimited++
 		case "queued":
 			view.Queued++
-		case "policy_limited":
-			view.PolicyLimited++
 		case "consent_required":
 			view.ConsentRequired++
 		}
 	}
-	view.Terminal = view.Available + view.Partial + view.NotRecorded + view.Unavailable + view.PolicyLimited + view.ConsentRequired
+	view.Terminal = view.Available + view.Partial + view.NotRecorded + view.Unavailable + view.ConsentRequired
 	return view, states, r.change
 }
 
@@ -166,8 +138,11 @@ func (r *routeEnrichment) status(address, status string) {
 	}
 }
 
-func (s *Server) startRouteEnrichment(ctx context.Context, bulk bool) {
-	r := &routeEnrichment{progress: make(map[string]string), change: make(chan struct{}), reprioritize: make(chan struct{}, 1), bulk: bulk}
+// startRouteEnrichment runs one bounded scheduler for every route stop. Each
+// lookup goes through the community manager's single lookup slot and the
+// providers' own astronomy request spacing and rate-limit backoff.
+func (s *Server) startRouteEnrichment(ctx context.Context) {
+	r := &routeEnrichment{progress: make(map[string]string), change: make(chan struct{})}
 	s.routeEnrichment = r
 	go s.runRouteEnrichment(ctx, r)
 }
@@ -195,15 +170,9 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 		_, enabled := s.community.Revision()
 		fid := s.game.FieldCommander()
 		nav := s.game.NavigationContext()
-		r.mu.Lock()
-		selected := r.selected
-		if fid != commander {
-			selected, r.selected = "", ""
-		}
-		r.mu.Unlock()
 		var points []navcontext.Point
 		if fid != "" && nav.Fresh {
-			points = enrichmentPoints(s.game.Navigation(), nav.Current, selected)
+			points = enrichmentPoints(s.game.Navigation(), nav.Current)
 		}
 		r.mu.Lock()
 		replaced := fid != commander || !slices.EqualFunc(points, r.points, func(a, b navcontext.Point) bool { return a.Address == b.Address && a.Name == b.Name })
@@ -213,21 +182,26 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 			}
 			work = newRouteWork(ctx)
 			addresses := make([]string, len(points))
+			systems := make(map[string]string, len(points))
 			for i, p := range points {
 				addresses[i] = p.Address
+				systems[p.Address] = p.Name
 			}
 			s.community.ProtectRoute(addresses)
-			if r.points != nil || len(points) > 0 {
-				diaglog.Info("route.enrichment", "Route stops replaced; superseded lookups cancelled", "stops", len(points), "commander", diaglog.Commander(fid), "selected", selected, "bulk", r.bulk)
-			}
+			s.community.SetRouteSystems(systems)
+			counts := map[string]int{}
 			r.points = points
 			r.progress = make(map[string]string, len(points))
-			for i, p := range points {
+			for _, p := range points {
 				status := s.community.AstronomyStatus(p.Name, p.Address)
-				if status == "not_cached" && (r.bulk || i == 0 || p.Address == selected) {
+				if status == "not_cached" {
 					status = "queued"
 				}
+				counts[status]++
 				r.progress[p.Address] = status
+			}
+			if len(points) > 0 || commander != "" {
+				diaglog.Info("route.enrichment", "Route stops replaced; every stop is checked automatically", "stops", len(points), "commander", diaglog.Commander(fid), "cached", counts["cached"]+counts["stale"], "partial", counts["partial"]+counts["stale_partial"], "unrecorded", counts["not_recorded"], "queued", counts["queued"])
 			}
 			close(r.change)
 			r.change = make(chan struct{})
@@ -236,10 +210,7 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 		r.mu.Unlock()
 		var pending <-chan struct{}
 		if enabled {
-			for i, p := range points {
-				if !r.bulk && i > 0 && p.Address != selected {
-					continue
-				}
+			for _, p := range points {
 				r.mu.Lock()
 				last := r.progress[p.Address]
 				r.mu.Unlock()
@@ -276,7 +247,6 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 		select {
 		case <-ctx.Done():
 		case <-navChanged:
-		case <-r.reprioritize:
 		case <-pending:
 		case <-timer.C:
 		}

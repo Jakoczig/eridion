@@ -131,7 +131,7 @@
       "integrations": [
         {
           "code": "go/internal/community/community.go",
-          "use": "Public system, bodies and stations lookups (api-v1/system, api-system-v1/bodies, api-system-v1/stations)"
+          "use": "Public system, bodies and stations lookups (api-v1/system, api-system-v1/bodies, api-system-v1/stations) and the route metadata batch (api-v1/systems with systemName[])"
         },
         {
           "code": "go/internal/providers/edsm_reference.go",

@@ -29,18 +29,21 @@ type Options struct {
 	DesktopWindows    func() map[string]bool
 	GameInput         func([]string) gamecontrol.Input
 	// CommunityClient is injectable for offline tests; no endpoint is browser-configurable.
-	CommunityClient   *http.Client
-	CommunityNow      func() time.Time
-	StorageDir        string
-	EnableJournal     bool
-	EnableNavigation  bool
-	EnableExploration bool
-	EnableDashboard   bool
-	EnableParity      bool
-	NavigationSmoke   bool
-	JournalDir        string
-	Discovery         journal.DiscoveryOptions
-	PollInterval      time.Duration
+	CommunityClient *http.Client
+	CommunityNow    func() time.Time
+	// CommunityAstronomySpacing overrides the route astronomy request
+	// spacing for fixtures and tests only; zero keeps the default.
+	CommunityAstronomySpacing time.Duration
+	StorageDir                string
+	EnableJournal             bool
+	EnableNavigation          bool
+	EnableExploration         bool
+	EnableDashboard           bool
+	EnableParity              bool
+	NavigationSmoke           bool
+	JournalDir                string
+	Discovery                 journal.DiscoveryOptions
+	PollInterval              time.Duration
 
 	// Diagnostics (G4H): native save, clipboard and log-folder actions.
 	SaveDiagnostics func(string, string) error

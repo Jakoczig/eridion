@@ -18,7 +18,7 @@ func (s *Service) GameActionSnapshot() gamecontrol.Snapshot {
 	fid := s.displayFIDLocked()
 	out := gamecontrol.Snapshot{Commander: fid}
 	if fid == "" || fid != s.active || s.activeSource == "" || s.stopped ||
-		s.summary.SourceState != "live" || s.summary.Cached || s.summary.ImportInProgress {
+		!s.liveTailingLocked() || s.summary.Cached {
 		return out
 	}
 	commander := s.commanders[fid]
@@ -43,6 +43,7 @@ func (s *Service) GameActionSnapshot() gamecontrol.Snapshot {
 	}
 	out.Ready = true
 	out.GuiFocus, out.GearDown, out.Supercruise = *status.GuiFocus, flags.LandingGearDown, flags.Supercruise
+	out.LightsOn, out.NightVision = flags.LightsOn, flags.NightVision
 	out.PlotDestination, out.PlotAt = s.views.navigation.LivePlotEvidence(fid)
 	if s.store != nil && s.store.BuiltinEnabled("itinerary") {
 		stop, err := s.store.NextControlRouteStop(fid)

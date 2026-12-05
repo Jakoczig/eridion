@@ -36,8 +36,12 @@ type BodyView struct {
 	BioSignals           *int           `json:"bioSignals"`
 	GeoSignals           *int           `json:"geoSignals"`
 	PreviouslyDiscovered *bool          `json:"previouslyDiscovered"`
-	PreviouslyMapped     *bool          `json:"previouslyMapped"`
-	DSSMapped            bool           `json:"dssMapped"`
+	// PreviouslyFootfalled is the game's WasFootfalled on Scan: whether
+	// anyone had set foot on the body. It is biological evidence, separate
+	// from astronomical discovery (G4I).
+	PreviouslyFootfalled *bool `json:"previouslyFootfalled,omitempty"`
+	PreviouslyMapped     *bool `json:"previouslyMapped"`
+	DSSMapped            bool  `json:"dssMapped"`
 	// Genuses are localized display labels paired by index with GenusIDs,
 	// the stable journal genus symbols used for identity and inference.
 	Genuses  []string `json:"genuses"`
@@ -249,6 +253,7 @@ func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 		BodyName, StarType, PlanetClass       string
 		Atmosphere, Volcanism                 *string
 		Landable, WasDiscovered, WasMapped    *bool
+		WasFootfalled                         *bool
 		TerraformState                        *string
 		SurfaceGravity, DistanceFromArrivalLS *json.Number
 		BodyCount, Progress, Count            *json.Number
@@ -360,6 +365,9 @@ func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 		}
 		if data.WasDiscovered != nil {
 			b.PreviouslyDiscovered = copyPtr(data.WasDiscovered)
+		}
+		if data.WasFootfalled != nil {
+			b.PreviouslyFootfalled = copyPtr(data.WasFootfalled)
 		}
 		if data.WasMapped != nil {
 			b.PreviouslyMapped = copyPtr(data.WasMapped)
@@ -551,6 +559,7 @@ type RouteSpecies struct {
 	// refine first-logged eligibility per body (G4H).
 	BodyID               string
 	PreviouslyDiscovered *bool
+	PreviouslyFootfalled *bool
 }
 
 // RouteSpeciesByAddress snapshots retained, commander-scoped survey evidence.
@@ -572,7 +581,7 @@ func (m *Model) RouteSpeciesByAddress(commander string, hops map[string]string) 
 				}
 			}
 			for id, complete := range species {
-				result[key.address] = append(result[key.address], RouteSpecies{SpeciesID: id, Complete: complete, BodyID: body.view.BodyID, PreviouslyDiscovered: copyPtr(body.view.PreviouslyDiscovered)})
+				result[key.address] = append(result[key.address], RouteSpecies{SpeciesID: id, Complete: complete, BodyID: body.view.BodyID, PreviouslyDiscovered: copyPtr(body.view.PreviouslyDiscovered), PreviouslyFootfalled: copyPtr(body.view.PreviouslyFootfalled)})
 			}
 		}
 	}

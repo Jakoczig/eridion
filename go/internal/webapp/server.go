@@ -128,6 +128,9 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 				opts.CommunityClient = server.providers.PublicReadClient()
 			}
 			server.community = community.NewWithClock(dir, opts.CommunityClient, opts.CommunityNow)
+			if opts.CommunityAstronomySpacing > 0 {
+				server.community.SetAstronomySpacing(opts.CommunityAstronomySpacing)
+			}
 			if opts.EnableJournal {
 				server.community.RequireHistory()
 			}
@@ -141,7 +144,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 				if opts.LANRemote && server.providers != nil {
 					server.community.SetPreferredAstronomy(server.providers.ReadSpanshAstronomy)
 				}
-				server.startRouteEnrichment(server.gameContext, opts.FixtureWholeRoute && opts.CommunityClient != nil)
+				server.startRouteEnrichment(server.gameContext)
 			}
 		}
 		// Normal mode with no display: prepare no view-only projections.

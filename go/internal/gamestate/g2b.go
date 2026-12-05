@@ -3,6 +3,7 @@ package gamestate
 import (
 	"context"
 	"github.com/Jakoczig/eridion/go/internal/activitystate"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/docking"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/journal"
@@ -13,6 +14,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/shipstate"
 	"github.com/Jakoczig/eridion/go/internal/sidecar"
 	"sync"
+	"time"
 )
 
 // Projections is an internal, immutable, coalesced notification. Transport sends
@@ -216,21 +218,48 @@ func (s *Service) applyProjectionsLocked(e journal.Event, phase journal.Phase) {
 	s.views.dirty = true
 	s.navSignal.gen++
 }
+
+// bioUnreadableGrace is how long an unreadable or missing Status may last
+// before the radar is hidden. A write in progress is followed by a valid read
+// within milliseconds; persistent malformed or missing telemetry still hides
+// the radar (G4I).
+const bioUnreadableGrace = time.Second
+
 func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 	if c.Kind == "Status" {
 		// Keep the latest valid snapshot even during import; capture applies
 		// the live-source, commander and context checks.
 		s.bioObservation++
-		s.bioStatus = nil
-		s.bioStatusObservation = s.bioObservation
-		if c.Valid {
-			s.bioStatus = append([]byte(nil), c.Raw...)
+		if !c.Valid {
+			// An unreadable Status is usually a write in progress (the game
+			// rewrites the file constantly while moving): the radar keeps the
+			// last valid position and no frame is published. Telemetry that
+			// stays unreadable or missing for bioUnreadableGrace still hides
+			// the radar. Sample location waits for the next valid read, so an
+			// older snapshot is never used after an unknown newer write (G4I).
+			s.bioStatusUnreadable = true
+			observation := s.bioObservation
+			diaglog.Debug("bioscan.status", "Unreadable Status write; telemetry kept, sample location deferred", "observation", observation)
+			time.AfterFunc(bioUnreadableGrace, func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				if s.bioStatusUnreadable && s.bioObservation == observation {
+					diaglog.Debug("bioscan.status", "Status still unreadable or missing; radar hidden", "observation", observation)
+					s.bioStatus = nil
+					s.bioStatusObservation = observation
+					s.captureBioLocked()
+				}
+			})
+			return
 		}
+		s.bioStatusUnreadable = false
+		s.bioStatusObservation = s.bioObservation
+		s.bioStatus = append([]byte(nil), c.Raw...)
 		s.captureBioLocked()
 	}
 	if s.opts.EnableParity {
 		s.views.parity.ApplySidecar(s.active, c)
-		if c.Kind == "Status" && !s.summary.ImportInProgress && s.summary.SourceState == "live" {
+		if c.Kind == "Status" && s.liveTailingLocked() {
 			if s.navigationContext.Status(s.active, s.views.parity.Status(s.active)) {
 				s.navSignal.gen++
 			}

@@ -8,10 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
 )
@@ -191,6 +196,60 @@ func (m *Manager) ActivateSpanshPlan(fid, id, name string) error {
 	return err
 }
 
+// spanshErrorText extracts Spansh's "error" message from a reply, as plain
+// printable text of at most 160 characters. Planner requests carry no
+// credentials, so the reply holds no secret; it may repeat a system name the
+// commander entered.
+func spanshErrorText(raw []byte) string {
+	var reply struct {
+		Error any `json:"error"`
+	}
+	if json.Unmarshal(raw, &reply) != nil {
+		return ""
+	}
+	text, _ := reply.Error.(string)
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(text) {
+		if b.Len() >= 160 {
+			b.WriteString("…")
+			break
+		}
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// spanshFieldShapes describes a submitted form without its values, for
+// local diagnostics: field names with the value kind and text length.
+func spanshFieldShapes(form string) string {
+	values, err := url.ParseQuery(form)
+	if err != nil {
+		return "unparseable"
+	}
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		kinds := make([]string, 0, len(values[k]))
+		for _, v := range values[k] {
+			if _, err := strconv.ParseFloat(v, 64); err == nil {
+				kinds = append(kinds, "number")
+			} else if v == "" {
+				kinds = append(kinds, "empty")
+			} else {
+				kinds = append(kinds, "text("+strconv.Itoa(len(v))+")")
+			}
+		}
+		parts = append(parts, k+"="+strings.Join(kinds, "|"))
+	}
+	return strings.Join(parts, " ")
+}
+
 func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j history.PlannerJob, q SpanshPlanRequest, path, form string) {
 	defer m.wg.Done()
 	defer run.cancel()
@@ -245,7 +304,19 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 			return
 		}
 		if code < 200 || code >= 300 {
-			finish("rejected", "Spansh did not accept the calculation")
+			// G4I: Spansh's planner contract is undocumented. Its own reason
+			// and the submitted field shapes (no values) are recorded locally
+			// so a rejection can be diagnosed; the reason is shown, bounded.
+			reason := spanshErrorText(raw)
+			diaglog.Warn("spansh.planner", "Spansh did not accept the planner request", "mode", q.Mode, "method", method,
+				"endpoint", diaglog.Endpoint(endpoint), "status", code, "fields", spanshFieldShapes(form), "providerError", reason)
+			message := "Spansh did not accept the calculation"
+			if reason != "" {
+				message += ": " + reason
+			} else {
+				message += " (HTTP " + strconv.Itoa(code) + ")"
+			}
+			finish("rejected", message)
 			return
 		}
 		var r spanshResponse
@@ -269,7 +340,13 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 			return
 		}
 		if r.Status == "error" || r.State == "failed" {
-			finish("rejected", "Spansh could not calculate a route for these inputs")
+			reason := spanshErrorText(raw)
+			diaglog.Info("spansh.planner", "Spansh could not calculate the route", "mode", q.Mode, "providerError", reason)
+			message := "Spansh could not calculate a route for these inputs"
+			if reason != "" {
+				message += ": " + reason
+			}
+			finish("rejected", message)
 			return
 		}
 		if r.Job != "" && (!spanshJobID.MatchString(r.Job) || (j.ProviderJob != "" && j.ProviderJob != r.Job)) {

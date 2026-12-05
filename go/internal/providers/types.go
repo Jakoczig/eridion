@@ -135,6 +135,9 @@ type providerState struct {
 	counts                 map[string]uint64
 	snapshot               *Snapshot
 	busy                   bool
+	// backoff is the end of a provider rate-limit wait seen by a route
+	// astronomy read (G4I), which does not use next's one-minute spacing.
+	backoff time.Time
 }
 
 func capabilities() []Capability {
