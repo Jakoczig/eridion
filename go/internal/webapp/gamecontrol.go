@@ -15,7 +15,28 @@ const gameControlsFile = "game-controls.json"
 func validGameControls(config gamecontrol.Config) bool {
 	return (config.Preset == "" || validLegacyPreset(config.Preset)) &&
 		(config.GearKey == "" || gamecontrol.ScanCode(config.GearKey) != 0) &&
-		(config.MapKey == "" || gamecontrol.ScanCode(config.MapKey) != 0)
+		(config.MapKey == "" || gamecontrol.ScanCode(config.MapKey) != 0) &&
+		(config.LightsKey == "" || gamecontrol.ScanCode(config.LightsKey) != 0) &&
+		(config.NightVisionKey == "" || gamecontrol.ScanCode(config.NightVisionKey) != 0)
+}
+
+// presetBindingNote explains an installed binding that cannot be sent: one
+// that exists only on a controller or another device, or needs a modifier.
+// ERIDION sends single keyboard keys only and installs no virtual drivers.
+func presetBindingNote(control legacyControl) string {
+	if presetGameKey(control) != "" {
+		return ""
+	}
+	for _, slot := range []*legacyBinding{control.Primary, control.Secondary, control.Binding} {
+		if slot == nil || slot.Key == "" || slot.Device == "{NoDevice}" {
+			continue
+		}
+		if slot.Device != "Keyboard" {
+			return "Bound only to " + slot.Device + ". ERIDION sends single keyboard keys only; add a keyboard binding in the game or choose a key here."
+		}
+		return "The keyboard binding uses a modifier or an unsupported key. Choose a single key here."
+	}
+	return "Not bound in the installed preset. Choose a key here."
 }
 
 func presetGameKey(control legacyControl) string {
@@ -28,14 +49,36 @@ func presetGameKey(control legacyControl) string {
 }
 
 func resolvedGameBindings(config gamecontrol.Config) gamecontrol.Bindings {
-	keys := gamecontrol.Bindings{Gear: config.GearKey, Map: config.MapKey}
-	if config.Preset == "" || (keys.Gear != "" && keys.Map != "") {
-		return keys
+	keys, _ := resolvedGameBindingsWithNotes(config)
+	// G4I: a lights or night vision key that collides with another action
+	// stays unresolved, so it can neither send the wrong action nor disable
+	// the landing gear and Galaxy Map actions.
+	for _, other := range []string{keys.Gear, keys.Map} {
+		if keys.Lights == other {
+			keys.Lights = ""
+		}
+		if keys.NightVision == other {
+			keys.NightVision = ""
+		}
+	}
+	if keys.Lights == keys.NightVision {
+		keys.Lights, keys.NightVision = "", ""
+	}
+	return keys
+}
+
+// resolvedGameBindingsWithNotes also explains unusable lights and night
+// vision bindings from the installed preset (G4I).
+func resolvedGameBindingsWithNotes(config gamecontrol.Config) (gamecontrol.Bindings, [2]string) {
+	keys := gamecontrol.Bindings{Gear: config.GearKey, Map: config.MapKey, Lights: config.LightsKey, NightVision: config.NightVisionKey}
+	var notes [2]string
+	if config.Preset == "" || (keys.Gear != "" && keys.Map != "" && keys.Lights != "" && keys.NightVision != "") {
+		return keys, notes
 	}
 	raw, _ := json.Marshal(map[string]string{"preset": config.Preset})
 	value, err := legacyKeybinds("getKeybinds", raw)
 	if err != nil {
-		return keys
+		return keys, notes
 	}
 	preset, _ := value.(map[string]any)
 	bindings, _ := preset["bindings"].(map[string]legacyControl)
@@ -45,7 +88,15 @@ func resolvedGameBindings(config gamecontrol.Config) gamecontrol.Bindings {
 	if keys.Map == "" {
 		keys.Map = presetGameKey(bindings["GalaxyMapOpen"])
 	}
-	return keys
+	if keys.Lights == "" {
+		keys.Lights = presetGameKey(bindings["ShipSpotLightToggle"])
+		notes[0] = presetBindingNote(bindings["ShipSpotLightToggle"])
+	}
+	if keys.NightVision == "" {
+		keys.NightVision = presetGameKey(bindings["NightVisionToggle"])
+		notes[1] = presetBindingNote(bindings["NightVisionToggle"])
+	}
+	return keys, notes
 }
 
 func (s *Server) initGameControls(opts Options) {
@@ -63,6 +114,7 @@ func (s *Server) initGameControls(opts Options) {
 	if bindings.Gear != "" && bindings.Gear == bindings.Map {
 		config.Enabled, bindings = false, gamecontrol.Bindings{}
 	}
+
 	observe := func() gamecontrol.Snapshot {
 		epoch := s.account.current()
 		snapshot := s.game.GameActionSnapshot()
@@ -83,6 +135,13 @@ func (s *Server) initGameControls(opts Options) {
 
 func (s *Server) gameControlSettings() gamecontrol.Settings {
 	view := s.gameControls.Settings()
+	_, notes := resolvedGameBindingsWithNotes(view.Config)
+	if view.ResolvedLights == "" {
+		view.LightsNote = notes[0]
+	}
+	if view.ResolvedNightVision == "" {
+		view.NightVisionNote = notes[1]
+	}
 	value, err := legacyKeybinds("getKeybindFiles", nil)
 	if err != nil {
 		return view
@@ -139,7 +198,8 @@ func (s *Server) gameControlRPC(ctx context.Context, name string, raw json.RawMe
 		verifyBinding := func() bool {
 			config := s.gameControls.Settings()
 			current := resolvedGameBindings(config.Config)
-			return current.Gear == config.ResolvedGear && current.Map == config.ResolvedMap
+			return current.Gear == config.ResolvedGear && current.Map == config.ResolvedMap &&
+				current.Lights == config.ResolvedLights && current.NightVision == config.ResolvedNightVision
 		}
 		return s.gameControls.Start(ctx, request, authorized, verifyBinding)
 	default:

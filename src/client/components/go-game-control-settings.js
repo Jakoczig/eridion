@@ -41,13 +41,13 @@ export default function GameControlSettings ({ sendEvent }) {
               {(settings.presets || []).map(preset => <option value={preset} key={preset}>{preset}</option>)}
             </select>
           </label>
-          {[['gearKey', 'Landing gear binding', settings.resolvedGear], ['mapKey', 'Open Galaxy Map binding', settings.resolvedMap]].map(([field, label, resolved]) => (
+          {[['gearKey', 'Landing gear binding', settings.resolvedGear], ['mapKey', 'Open Galaxy Map binding', settings.resolvedMap], ['lightsKey', 'Ship lights binding', settings.resolvedLights, settings.lightsNote], ['nightVisionKey', 'Night vision binding', settings.resolvedNightVision, settings.nightVisionNote]].map(([field, label, resolved, note]) => (
             <label key={field}>{label}
               <select value={draft[field] || ''} onChange={event => update(field, event.target.value)}>
                 <option value=''>Detect from installed preset</option>
                 {(settings.keys || []).map(key => <option value={key} key={key}>{key}</option>)}
               </select>
-              <small>Resolved · {resolved || 'Unavailable'}</small>
+              <small>Resolved · {resolved || 'Unavailable'}{note ? ' · ' + note : ''}</small>
             </label>
           ))}
           <button type='submit' disabled={busy}>Save Key Controls</button>
