@@ -95,3 +95,16 @@ html:has(.go-launcher){zoom:1}
 .go-launcher .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
 .go-launcher .go-diagnostics__log label{font-size:1rem;display:flex;gap:.6rem;align-items:center;margin:.4rem 0}
+.go-launcher .go-diagnostics__job{color:var(--color-secondary);font-size:.9rem;margin-bottom:.2rem}
+/* G4H follow-up: launcher control states. Focus and hover are not active
+   states: an open panel (aria-expanded), an open native window (data-active)
+   and an open <details> stay highlighted; a press is highlighted for about
+   500 ms (.go-pressed); keyboard focus shows an outline only. Scoped to the
+   launcher; the gameplay terminal's buttons are unchanged. */
+.go-launcher button:focus:not([disabled]):not(:active):not([aria-expanded=true]):not([data-active=true]):not(.go-pressed):not(.button--active),.go-launcher button:hover:not([disabled]):not(:active):not([aria-expanded=true]):not([data-active=true]):not(.go-pressed):not(.button--active){background:var(--color-primary-dark);color:var(--color-primary);text-shadow:var(--text-shadow);box-shadow:0 0 1.5rem .5rem rgba(0,0,0,.3) inset;filter:none}
+.go-launcher button:hover:not([disabled]):not(:active):not([aria-expanded=true]):not([data-active=true]):not(.go-pressed):not(.button--active){box-shadow:0 0 1.5rem .5rem rgba(0,0,0,.3) inset,0 0 0 1px var(--color-primary)}
+.go-launcher button[aria-expanded=true]:not([disabled]),.go-launcher button[data-active=true]:not([disabled]),.go-launcher button.go-pressed:not([disabled]){background:var(--color-primary);color:var(--color-primary-dark);text-shadow:0 0 1rem var(--color-primary-dark),0 0 2rem var(--color-primary-dark);box-shadow:0 0 1.5rem .5rem rgba(var(--color-primary-dark-r),var(--color-primary-dark-g),var(--color-primary-dark-b),.3) inset,0 0 .25rem var(--color-primary);filter:var(--filter-active-element)}
+.go-launcher button:focus-visible,.go-launcher summary:focus-visible{outline:2px solid var(--color-info);outline-offset:2px}
+.go-launcher button:focus:not(:focus-visible),.go-launcher summary:focus:not(:focus-visible){outline:none}
+.go-launcher details>summary{border-left:3px solid transparent;padding-left:.4rem}
+.go-launcher details[open]>summary,.go-launcher summary.go-pressed{border-left-color:var(--color-primary);color:var(--color-primary)}

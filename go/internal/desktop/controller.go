@@ -23,6 +23,7 @@ type Controller struct {
 	chooseAvatar  func() ([]byte, error)
 	quitOnClose   atomic.Bool
 
+	windowState     func() map[string]bool
 	saveDiagnostics func(string, string) error
 }
 
@@ -92,7 +93,27 @@ func WithController(ctx context.Context, c *Controller) context.Context {
 	return context.WithValue(ctx, controllerKey{}, c)
 }
 func (c *Controller) Bind(f func(string) error) { c.mu.Lock(); defer c.mu.Unlock(); c.handle = f }
-func (c *Controller) SetCloseMode(mode string)  { c.quitOnClose.Store(mode == "quit") }
+
+// BindWindowState reports the native windows' real visibility (G4H
+// follow-up), so launcher buttons show an open window as active.
+func (c *Controller) BindWindowState(f func() map[string]bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.windowState = f
+}
+
+// WindowState returns which native windows are open and visible; nil before
+// the native host binds it.
+func (c *Controller) WindowState() map[string]bool {
+	c.mu.Lock()
+	f := c.windowState
+	c.mu.Unlock()
+	if f == nil {
+		return nil
+	}
+	return f()
+}
+func (c *Controller) SetCloseMode(mode string) { c.quitOnClose.Store(mode == "quit") }
 func (c *Controller) Action(action string) error {
 	switch action {
 	case "dashboard", "launcher", "hide", "closeDashboard", "closeLauncher", "quit":

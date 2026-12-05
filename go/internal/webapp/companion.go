@@ -33,6 +33,7 @@ type companionState struct {
 	config   displayConfig
 	notice   string
 	action   func(string) error
+	windows  func() map[string]bool
 	setClose func(string)
 	// policyChanged is closed (and replaced) when the display policy changes,
 	// so navigation-context delivery reacts without sampling (G3L).
@@ -57,7 +58,7 @@ func (s *Server) initCompanion(opts Options) {
 	s.saveFieldCSV = opts.SaveFieldCSV
 	s.chooseAvatar = opts.ChooseAvatar
 	s.diagnostics = diagnosticsHooks{save: opts.SaveDiagnostics, copy: opts.CopyDiagnostics, openFolder: opts.OpenLogFolder}
-	s.companion = &companionState{config: displayConfig{Restore: true, CloseMode: "tray"}, action: opts.DesktopAction, setClose: opts.DesktopCloseMode}
+	s.companion = &companionState{config: displayConfig{Restore: true, CloseMode: "tray"}, action: opts.DesktopAction, windows: opts.DesktopWindows, setClose: opts.DesktopCloseMode}
 	if raw, err := privatefs.Read(opts.StorageDir, "companion.json"); err == nil {
 		var c displayConfig
 		if json.Unmarshal(raw, &c) == nil && validDisplayConfig(c) {
@@ -124,8 +125,14 @@ func (s *Server) saveDisplayConfig(raw []byte) error {
 }
 func (s *Server) launcherView() any {
 	s.companion.mu.Lock()
-	c, native, notice := s.companion.config, s.companion.action != nil, s.companion.notice
+	c, native, notice, windowState := s.companion.config, s.companion.action != nil, s.companion.notice, s.companion.windows
 	s.companion.mu.Unlock()
+	windows := map[string]bool{}
+	if windowState != nil {
+		if w := windowState(); w != nil {
+			windows = w
+		}
+	}
 	devices := []map[string]string{}
 	connected := 0
 	lan := false
@@ -148,5 +155,5 @@ func (s *Server) launcherView() any {
 		v := s.community.View(a, b)
 		provider = map[string]any{"enabled": v.Enabled, "status": v.Status, "fetchedAt": v.FetchedAt, "expiresAt": v.ExpiresAt, "notice": v.Notice}
 	}
-	return map[string]any{"config": c, "notice": notice, "native": native, "lan": lan, "devices": devices, "connectedDevices": connected, "journal": s.game.Snapshot(), "provider": provider}
+	return map[string]any{"config": c, "notice": notice, "native": native, "lan": lan, "devices": devices, "connectedDevices": connected, "journal": s.game.Snapshot(), "provider": provider, "windows": windows}
 }

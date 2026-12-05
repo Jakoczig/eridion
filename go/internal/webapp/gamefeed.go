@@ -26,6 +26,7 @@ type Options struct {
 	SaveFieldCSV      func(string, string) error
 	ChooseAvatar      func() ([]byte, error)
 	DesktopCloseMode  func(string)
+	DesktopWindows    func() map[string]bool
 	GameInput         func([]string) gamecontrol.Input
 	// CommunityClient is injectable for offline tests; no endpoint is browser-configurable.
 	CommunityClient   *http.Client
