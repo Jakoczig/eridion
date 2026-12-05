@@ -29,7 +29,8 @@
     "build:go-assets": "npm run build:client && node scripts/build/g4a-preview.cjs --assets-only",
     "build:go-reference-assets": "npm run build:client && node scripts/build/export-go-assets.cjs",
     "test:go-assets": "node --test tests/build/*.test.cjs",
-    "lint:go-assets": "standard scripts/build/galaxy-density.cjs scripts/build/export-go-assets.cjs scripts/build/package-go-preview.cjs scripts/build/go-build-identity.cjs scripts/build/journal-smoke-fixture.cjs scripts/build/navigation-smoke-fixture.cjs tests/build/*.test.cjs scripts/testing/*.cjs"
+    "lint:go-assets": "standard scripts/build/galaxy-density.cjs scripts/build/export-go-assets.cjs scripts/build/package-go-preview.cjs scripts/build/go-build-identity.cjs scripts/build/journal-smoke-fixture.cjs scripts/build/navigation-smoke-fixture.cjs tests/build/*.test.cjs scripts/testing/*.cjs scripts/docs/*.cjs",
+    "docs:api-reference": "node scripts/docs/api-reference.cjs"
   },
   "keywords": [],
   "author": "",

@@ -1,6 +1,6 @@
 # External service contracts
 
-This file records what ERIDION actually sends to and accepts from each external service, and how well each contract has been verified. It describes the code at G3I (`go/internal/providers`). Adding an endpoint, parameter or permission means changing `allowedEndpoint` (`adapters.go`), the capability table (`types.go`) and this document in the same change.
+This file records what ERIDION actually sends to and accepts from each external service, and how well each contract has been verified. The pinned upstream documentation for each service, with versions, licences and open questions, is in the [API reference library](../api-reference/README.md). It describes the code at G3I (`go/internal/providers`). Adding an endpoint, parameter or permission means changing `allowedEndpoint` (`adapters.go`), the capability table (`types.go`) and this document in the same change.
 
 ## Rules shared by every service
 
@@ -46,7 +46,7 @@ No status below is live-verified. Automated tests never call production services
 | Receipts | The top-level `msgnum` is 1xx OK, 2xx batch refused, or 5xx saved for later (`accepted_for_later`). Each event pairs positionally with a per-event reply: 1xx confirmed, 2xx/3xx rejected, 4xx rejected as an ignorable discard. Unreadable or uncorrelatable replies are `unknown_delivery`. Only confirmed events count as sent (`edsm_receipts.go`). |
 | Rate limits (G4H follow-up) | ERIDION keeps one shared local budget, `edsm`, for every EDSM request: account flight log, public reference and community system information. It allows one request per minute, stored durably. An HTTP 429 (with `Retry-After`) and a JSON `msgnum` 429 are provider rate limits, recorded as a durable backoff for the shared budget. Without a `Retry-After` header, the JSON form waits 10 minutes, a conservative local choice. Diagnostics report a busy local slot as `local_cooldown`/`local_spacing` (no request is made or recorded), a remembered provider wait as `provider_backoff`, and fresh refusals as `provider_http_429` or `provider_api_429`. |
 | Attribution | Outcomes are recorded per service and operation (`get-logs`, `stations`, `system`), not per host. An account success requires an accepted authenticated request (`msgnum` 1xx); an HTTP 200 carrying `msgnum` 203 or 429 is a failure. |
-| Evidence | EDSM journal API as cited by the EDMC EDSM plugin. The EDSM documentation pages refuse automated fetches, so endpoint-specific allowances could not be re-read for G4H. The shared one-minute budget was therefore kept, not loosened. **fixture-verified**. |
+| Evidence | EDSM journal API as cited by the EDMC EDSM plugin. The EDSM documentation pages refuse automated fetches. The official pages were later saved manually and recorded in the [API reference library](../api-reference/edsm/README.md), which documents 360 requests per hour per user for `get-logs` and lists findings where this implementation differs (5xx labelling, the discard list, transient state). The shared one-minute budget is unchanged. **fixture-verified**. |
 
 ## EDDN
 
@@ -126,7 +126,7 @@ No status below is live-verified. Automated tests never call production services
 | --- | --- |
 | Endpoint | `GET https://spansh.co.uk/api/{system,body,station,dump}/<decimal id>`, with no query string. |
 | Validation | The response entity must have the exact requested ID (`id64` or `market_id`). Body and station replies must carry a parent `system_id64`, and coordinates must be valid. |
-| Not used | Route-plotting job APIs. |
+| Route planner | Used by `spansh_plan.go`: jobs at `/api/route`, `/api/riches/route`, `/api/exobiology/route`, `/api/tourist/route` and `/api/colonisation/route`, results at `/api/results/{job}`, and the Powerplay search `POST /api/systems/search`. These endpoints are **not** in Spansh's published OpenAPI document; treat them as observed behaviour (see the [API reference library](../api-reference/spansh/README.md)). |
 | Auth | None. |
 | Evidence | docs.spansh.co.uk (OpenAPI). **fixture-verified**. |
 
