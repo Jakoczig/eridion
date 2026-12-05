@@ -1052,13 +1052,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				result := legacyBiology(bio)
 				if name, address := s.game.SystemIdentity(); bio != nil && address != "" && address == surface.System {
-					var previously *bool
+					evidenceBody := fieldops.WitnessedOrganism{BodyID: body}
 					for _, b := range s.game.Exploration().Bodies {
 						if b.BodyID == body {
-							previously = b.PreviouslyDiscovered
+							evidenceBody.PreviouslyDiscovered, evidenceBody.PreviouslyFootfalled = b.PreviouslyDiscovered, b.PreviouslyFootfalled
 						}
 					}
-					addLegacyBiologicalsFirstLogged(result, body, previously, s.bioProviderEvidence(readCtx, name, address))
+					addLegacyBiologicalsFirstLoggedBody(result, evidenceBody, s.bioProviderEvidence(readCtx, name, address))
 				}
 				result["surface"] = bioSurfacePayload(latest)
 				result["systemAddress"], result["bodyId"] = surface.System, body

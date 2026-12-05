@@ -39,6 +39,11 @@ type WitnessedOrganism struct {
 	Analysed  bool
 	// PreviouslyDiscovered is the game's WasDiscovered for the body.
 	PreviouslyDiscovered *bool
+	// PreviouslyFootfalled is the game's WasFootfalled for the body. Organic
+	// samples are taken on foot, so a body nobody had set foot on has no
+	// logged species, even when someone else discovered it (G4I: biological
+	// and astronomical first discovery are separate).
+	PreviouslyFootfalled *bool
 }
 
 // ProviderEvidence is the first conclusive community answer for a system.
@@ -79,6 +84,9 @@ type BioValuation struct {
 
 // OrganismEligibility decides one organism's first-logged eligibility.
 func OrganismEligibility(o WitnessedOrganism, e ProviderEvidence) (string, string) {
+	if o.PreviouslyFootfalled != nil && !*o.PreviouslyFootfalled && (o.PreviouslyDiscovered == nil || *o.PreviouslyDiscovered) {
+		return FirstLoggedPossible, "Nobody had set foot on this body before you (game journal)"
+	}
 	if o.PreviouslyDiscovered != nil {
 		if !*o.PreviouslyDiscovered {
 			return FirstLoggedPossible, "Body undiscovered before your scan (game journal)"

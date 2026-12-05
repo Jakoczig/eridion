@@ -42,13 +42,12 @@ function routePage (source) {
   const end = source.indexOf('\n                        </td>', start)
   if (start < 0 || end < 0) throw Error('Pinned route values changed')
   source = source.slice(0, start) + `                          {entry.bodyValue > 0 && <div title={entry.bodyValueBasis}>Cartographic estimate {entry.bodyValue.toLocaleString()} Cr</div>}
-                          {entry.bioValue > 0 && <div title={entry.bioValueCoverage}>
-                            Biology base estimate {entry.bioValue.toLocaleString()} Cr
-                            {entry.bioValueExtracted > 0 && <div>Analysed base {entry.bioValueExtracted.toLocaleString()} Cr</div>}
-                            {entry.bioFirstLogged?.firstLoggedBonus > 0 && <div className='text-secondary' title={entry.bioFirstLogged.basis}>+{entry.bioFirstLogged.firstLoggedBonus.toLocaleString()} Cr if first logged</div>}
-                            {entry.bioFirstLogged?.firstLogged === 'unknown' && <div className='text-muted' title={entry.bioFirstLogged.basis}>First-logged bonus unknown</div>}
+                          {entry.bioValue > 0 && <div title={entry.bioValueCoverage + (entry.bioFirstLogged?.firstLogged && entry.bioFirstLogged.firstLogged !== 'possible' ? ' · first-logged bonus ' + entry.bioFirstLogged.firstLogged + ': ' + (entry.bioFirstLogged.basis ?? '') : '')}>
+                            Biology {entry.bioValue.toLocaleString()} Cr
+                            {entry.bioFirstLogged?.firstLoggedBonus > 0 && <span className='text-secondary' title={'Possible extra if first logged (5× base in total). ' + (entry.bioFirstLogged.basis ?? '')}> +{entry.bioFirstLogged.firstLoggedBonus.toLocaleString()}</span>}
+                            {entry.bioValueExtracted > 0 && <div className='text-muted'>Analysed {entry.bioValueExtracted.toLocaleString()} Cr</div>}
                           </div>}
-                          {entry.bioFirstLogged?.confirmedSale > 0 && <div>Sold {entry.bioFirstLogged.confirmedSale.toLocaleString()} Cr{entry.bioFirstLogged.confirmedBonus > 0 ? ' + ' + entry.bioFirstLogged.confirmedBonus.toLocaleString() + ' Cr bonus' : ''}</div>}
+                          {entry.bioFirstLogged?.confirmedSale > 0 && <div className='text-muted' title='Vista Genomics sale receipts'>Sold {entry.bioFirstLogged.confirmedSale.toLocaleString()} Cr{entry.bioFirstLogged.confirmedBonus > 0 ? ' +' + entry.bioFirstLogged.confirmedBonus.toLocaleString() : ''}</div>}
                           {entry.bioSalesLinked > 0 && <div>{entry.bioSalesLinked} samples linked to sale receipts</div>}
                           {!entry.bodyValue && !entry.bioValue && !entry.bioSalesLinked && <span className='text-muted'>—</span>}` + source.slice(end)
   source = replace(source, "              <table className='exploration-route__table", `              {enrichment?.enabled && enrichment.total > 0 && <p className='text-muted' role='status'>

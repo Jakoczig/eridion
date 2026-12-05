@@ -435,6 +435,7 @@ func CloneBody(b BodyView) BodyView {
 	b.BioSignals = copyPtr(b.BioSignals)
 	b.GeoSignals = copyPtr(b.GeoSignals)
 	b.PreviouslyDiscovered = copyPtr(b.PreviouslyDiscovered)
+	b.PreviouslyFootfalled = copyPtr(b.PreviouslyFootfalled)
 	b.PreviouslyMapped = copyPtr(b.PreviouslyMapped)
 	b.Genuses = append([]string{}, b.Genuses...)
 	b.GenusIDs = append([]string{}, b.GenusIDs...)

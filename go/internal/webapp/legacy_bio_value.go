@@ -39,7 +39,7 @@ func addLegacyRouteFirstLogged(route map[string]any, observations map[string][]e
 		name, _ := row["system"].(string)
 		organisms := make([]fieldops.WitnessedOrganism, 0, len(observations[address]))
 		for _, o := range observations[address] {
-			organisms = append(organisms, fieldops.WitnessedOrganism{SpeciesID: o.SpeciesID, BodyID: o.BodyID, Analysed: o.Complete, PreviouslyDiscovered: o.PreviouslyDiscovered})
+			organisms = append(organisms, fieldops.WitnessedOrganism{SpeciesID: o.SpeciesID, BodyID: o.BodyID, Analysed: o.Complete, PreviouslyDiscovered: o.PreviouslyDiscovered, PreviouslyFootfalled: o.PreviouslyFootfalled})
 		}
 		sold := sales[address]
 		if len(organisms) == 0 && sold.Value == 0 {
@@ -65,16 +65,12 @@ func addLegacySystemFirstLogged(view map[string]any, survey explorestate.Explora
 			if o.SpeciesID == "" {
 				continue
 			}
-			all = append(all, fieldops.WitnessedOrganism{SpeciesID: o.SpeciesID, BodyID: body.BodyID, Analysed: o.Complete, PreviouslyDiscovered: body.PreviouslyDiscovered})
+			all = append(all, fieldops.WitnessedOrganism{SpeciesID: o.SpeciesID, BodyID: body.BodyID, Analysed: o.Complete, PreviouslyDiscovered: body.PreviouslyDiscovered, PreviouslyFootfalled: body.PreviouslyFootfalled})
 		}
 		detail, _ := rows[i]["speciesDetail"].([]map[string]any)
 		for _, d := range detail {
-			if confirmed, _ := d["isConfirmed"].(bool); !confirmed {
-				continue
-			}
-			id, _ := d["speciesId"].(string)
-			state, basis := fieldops.OrganismEligibility(fieldops.WitnessedOrganism{SpeciesID: id, BodyID: body.BodyID, PreviouslyDiscovered: body.PreviouslyDiscovered}, evidence)
-			d["firstLogged"], d["firstLoggedBasis"] = state, basis
+			confirmed, _ := d["isConfirmed"].(bool)
+			markFirstLogged(d, fieldops.WitnessedOrganism{BodyID: body.BodyID, PreviouslyDiscovered: body.PreviouslyDiscovered, PreviouslyFootfalled: body.PreviouslyFootfalled}, evidence, !confirmed)
 		}
 	}
 	if len(all) == 0 && sold.Value == 0 {
@@ -88,13 +84,37 @@ func addLegacySystemFirstLogged(view map[string]any, survey explorestate.Explora
 // addLegacyBiologicalsFirstLogged marks each witnessed organism on the
 // Biologicals page with its eligibility and potential bonus.
 func addLegacyBiologicalsFirstLogged(result map[string]any, bodyID string, previouslyDiscovered *bool, evidence fieldops.ProviderEvidence) {
+	addLegacyBiologicalsFirstLoggedBody(result, fieldops.WitnessedOrganism{BodyID: bodyID, PreviouslyDiscovered: previouslyDiscovered}, evidence)
+}
+
+// addLegacyBiologicalsFirstLoggedBody marks witnessed organisms and, before
+// sampling, the plausible species predicted for the body (G4I). A plausible
+// species carries its own potential bonus, labelled as plausible; it is
+// never added to any total, since predictions exclude each other.
+func addLegacyBiologicalsFirstLoggedBody(result map[string]any, body fieldops.WitnessedOrganism, evidence fieldops.ProviderEvidence) {
 	organisms, _ := result["organisms"].([]map[string]any)
 	for _, row := range organisms {
-		id, _ := row["speciesId"].(string)
-		state, basis := fieldops.OrganismEligibility(fieldops.WitnessedOrganism{SpeciesID: id, BodyID: bodyID, PreviouslyDiscovered: previouslyDiscovered}, evidence)
-		row["firstLogged"], row["firstLoggedBasis"] = state, basis
-		if value := fieldops.BioBaseValue(id); value != nil && state == fieldops.FirstLoggedPossible {
-			row["firstLoggedBonus"] = 4 * *value
-		}
+		markFirstLogged(row, body, evidence, false)
+	}
+	predictions, _ := result["predictions"].([]map[string]any)
+	for _, row := range predictions {
+		markFirstLogged(row, body, evidence, true)
+	}
+}
+
+// markFirstLogged sets firstLogged, firstLoggedBasis and, when possible,
+// firstLoggedBonus (4× base) on one species row. Plausible rows are marked
+// so pages word them as conditional on the species being present.
+func markFirstLogged(row map[string]any, body fieldops.WitnessedOrganism, evidence fieldops.ProviderEvidence, plausible bool) {
+	id, _ := row["speciesId"].(string)
+	o := body
+	o.SpeciesID = id
+	state, basis := fieldops.OrganismEligibility(o, evidence)
+	row["firstLogged"], row["firstLoggedBasis"] = state, basis
+	if plausible {
+		row["firstLoggedPlausible"] = true
+	}
+	if value := fieldops.BioBaseValue(id); value != nil && state == fieldops.FirstLoggedPossible {
+		row["firstLoggedBonus"] = 4 * *value
 	}
 }
