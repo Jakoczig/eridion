@@ -50,7 +50,7 @@ func TestSpanshPlannerRejectionKeepsProviderReasonWithoutValues(t *testing.T) {
 		t.Fatal("rejection not recorded")
 	}
 	fields := fmt.Sprint(record.Attrs["fields"])
-	if fields != "efficiency=number from=text(15) range=number supercharge_multiplier=number to=text(12) via=text(11)" {
+	if fields != "from=text(15) range=number supercharge_multiplier=number to=text(12) via=text(11)" {
 		t.Fatalf("field shapes %q (form %s)", fields, form)
 	}
 	for _, value := range []string{"Fixture Beta", "Fixture Via", "56.5"} {

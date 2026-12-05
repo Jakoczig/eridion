@@ -16,10 +16,12 @@ const spanshPlannerHost = "https://spansh.co.uk"
 const spanshPlannerMaxStops = 256
 
 type SpanshPlanRequest struct {
-	Mode                  string   `json:"mode"`
-	Origin                string   `json:"origin"`
-	Destination           string   `json:"destination,omitempty"`
-	Range                 float64  `json:"range,omitempty"`
+	Mode        string  `json:"mode"`
+	Origin      string  `json:"origin"`
+	Destination string  `json:"destination,omitempty"`
+	Range       float64 `json:"range,omitempty"`
+	// Efficiency is accepted for compatibility and ignored: Spansh's current
+	// neutron plotter has no efficiency parameter (G4I).
 	Efficiency            int      `json:"efficiency,omitempty"`
 	Vias                  []string `json:"vias,omitempty"`
 	SuperchargeMultiplier int      `json:"superchargeMultiplier,omitempty"`
@@ -80,7 +82,10 @@ func (q SpanshPlanRequest) submission() (string, url.Values, error) {
 		}
 		values.Set("from", q.Origin)
 		values.Set("to", q.Destination)
-		values.Set("efficiency", strconv.Itoa(q.Efficiency))
+		// G4I P1-01: Spansh's current first-party plotter sends range, from,
+		// to, repeated via and supercharge_multiplier, and no efficiency
+		// (docs/api-reference/spansh). Efficiency is still accepted from
+		// older displays but no longer sent.
 		values.Set("supercharge_multiplier", strconv.Itoa(q.SuperchargeMultiplier))
 		for _, via := range q.Vias {
 			values.Add("via", via)

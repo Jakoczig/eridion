@@ -25,7 +25,6 @@ export function NativePlanner () {
   const [origin, setOrigin] = useState('')
   const [destination, setDestination] = useState('')
   const [range, setRange] = useState('')
-  const [efficiency, setEfficiency] = useState('60')
   const [confirmed, setConfirmed] = useState(false)
   const nav = useRead('getGoNavigation')
   const context = useRead('getGoNavigationContext')
@@ -60,7 +59,7 @@ export function NativePlanner () {
             origin: origin.trim(),
             destination: destination.trim(),
             ...(needsRange ? { range: Number(range) } : {}),
-            ...(mode === 'neutron' ? { efficiency: Number(efficiency), superchargeMultiplier: Number(multiplier), vias: visits } : {}),
+            ...(mode === 'neutron' ? { superchargeMultiplier: Number(multiplier), vias: visits } : {}),
             ...(mode === 'tourist' ? { vias: visits, loop } : {}),
             ...(discoveries ? { radius: Number(radius), maxResults: Number(maxResults), maxArrivalLS: Number(maxArrivalLS), loop, avoidThargoids } : {}),
             ...(allowsValue ? { minValue: Number(minValue) } : {}),
@@ -85,7 +84,6 @@ export function NativePlanner () {
             <button type='button' disabled={!(reportedRange > 0)} onClick={() => edit(setRange, String(reportedRange))}>Use reported maximum</button>
           </>
         )}
-        {mode === 'neutron' && <label>Efficiency (%) <input type='number' min='0' max='100' value={efficiency} required onChange={event => edit(setEfficiency, event.target.value)} /></label>}
         {mode === 'neutron' && (
           <label>Supercharge multiplier
             <select value={multiplier} onChange={event => edit(setMultiplier, event.target.value)}><option value='4'>4×</option><option value='6'>6× (compatible drive)</option></select>

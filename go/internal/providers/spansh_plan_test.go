@@ -152,7 +152,10 @@ func TestSpanshNativeJobSharedConsentAndAtomicActivation(t *testing.T) {
 		}
 		switch calls.Add(1) {
 		case 1:
-			if r.Method != "POST" || r.URL.Path != "/api/route" || r.ParseForm() != nil || r.Form.Get("from") != "Sol" || r.Form.Get("to") != "Beta" || r.Form.Get("supercharge_multiplier") != "4" || len(r.Form) != 5 {
+			// G4I: four fields (range, from, to, supercharge_multiplier), as
+			// Spansh's current first-party plotter sends; the former fifth
+			// field, efficiency, is absent from that client entirely.
+			if r.Method != "POST" || r.URL.Path != "/api/route" || r.ParseForm() != nil || r.Form.Get("from") != "Sol" || r.Form.Get("to") != "Beta" || r.Form.Get("supercharge_multiplier") != "4" || r.Form.Has("efficiency") || len(r.Form) != 4 {
 				t.Errorf("unexpected submitted form %s %v", r.URL, r.Form)
 			}
 			return spanshMock(202, `{"status":"queued","job":"mock-1"}`), nil

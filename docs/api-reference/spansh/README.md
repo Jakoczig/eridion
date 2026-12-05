@@ -32,13 +32,22 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 - **[Observed]** Replies:
   - A queued job answers `{"status":"queued","job":…}`.
   - An error answers `{"status":"error","error":…}` or a non-2xx status with a body.
-- **[Observed] Discrepancy:** ERIDION's neutron request also sends `efficiency`, which the current web client no longer sends. Physical tests on G4H saw HTTP 400 from `POST /api/route` (2026-12-04 13:12:09 and 13:13:14 UTC) without the reply body. Whether `efficiency`, an unknown system name or another value caused it is **unverified**.
-  - Since G4I the local log records Spansh's `error` text and the submitted field shapes, without values.
-  - The planner shows the reason. The request itself is unchanged until a reply confirms the cause.
+- **[Observed] `efficiency` (resolved in G4I follow-up):** the current web client sends no `efficiency` parameter. The word does not occur anywhere in the first-party application bundle (`elite-dangerous-gui-7da3a87ed2a536a18714b3049b234f9c.js`, SHA-256 `215659dce0b1a44dcd775b0cec9c0e12d85eb219e029599a844515915b4f6c95`, re-checked 2026-12-05).
+  - ERIDION no longer sends it. It is still accepted from older displays and ignored.
+  - The regression test now expects the four-field neutron form.
+- **[Observed] Physical HTTP 400, cause still unverified:** physical tests on G4H saw HTTP 400 from `POST /api/route` at 2026-12-04 13:12:09 and 13:13:14 UTC. The G4H log has no reply body.
+  - The rejected request still sent `efficiency`. The current client's other fields and serialization (form-urlencoded, repeated `via`) match ERIDION's.
+  - Systems unknown to Spansh are a second candidate. The web client resolves names through its own search before plotting; ERIDION sends the typed name.
+  - Since G4I the local log records Spansh's `error` text and the submitted field shapes (never values), and the planner shows the reason.
+- **Physical test procedure** (no credentials involved):
+  1. Enable verbose logging in the launcher.
+  2. Plan a neutron route between two well-known systems (for example Sol to Colonia) at a realistic jump range.
+  3. If it is rejected, read the planner's reason and the `spansh.planner` record in the exported diagnostics.
+  4. Repeat once with an intentionally misspelled origin to see Spansh's unknown-system reply.
 
 ## Unresolved
 
-Rate limits are not published. The planner contract is undocumented; the field table above is observed from the web client, not a published contract. The cause of the G4H HTTP 400 is open.
+Rate limits are not published. The planner contract is undocumented; the field table above is observed from the web client, not a published contract. The cause of the G4H HTTP 400 is open; `efficiency` is no longer sent (see above).
 
 ## Documents and coverage
 
