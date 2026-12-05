@@ -47,9 +47,10 @@ function routePage (source) {
                             {entry.bioFirstLogged?.firstLoggedBonus > 0 && <span className='text-secondary' title={'Possible extra if first logged (5× base in total). ' + (entry.bioFirstLogged.basis ?? '')}> +{entry.bioFirstLogged.firstLoggedBonus.toLocaleString()}</span>}
                             {entry.bioValueExtracted > 0 && <div className='text-muted'>Analysed {entry.bioValueExtracted.toLocaleString()} Cr</div>}
                           </div>}
+                          {!(entry.bioValue > 0) && entry.bioPotential && <div className='text-muted' title={entry.bioPotential.maxBase > 0 ? 'Prediction, not an observation: the most valuable plausible species (' + entry.bioPotential.species + ' on ' + entry.bioPotential.body + ') among ' + entry.bioPotential.signalBodies + ' bodies with biological signals in the ' + entry.bioPotential.source + ' record. Not part of any total.' : 'The ' + entry.bioPotential.source + ' record lists biological signals but lacks the body details needed to predict species.'}>{entry.bioPotential.maxBase > 0 ? 'Bio potential up to ' + entry.bioPotential.maxBase.toLocaleString() + ' Cr' : 'Bio potential unknown'}</div>}
                           {entry.bioFirstLogged?.confirmedSale > 0 && <div className='text-muted' title='Vista Genomics sale receipts'>Sold {entry.bioFirstLogged.confirmedSale.toLocaleString()} Cr{entry.bioFirstLogged.confirmedBonus > 0 ? ' +' + entry.bioFirstLogged.confirmedBonus.toLocaleString() : ''}</div>}
                           {entry.bioSalesLinked > 0 && <div>{entry.bioSalesLinked} samples linked to sale receipts</div>}
-                          {!entry.bodyValue && !entry.bioValue && !entry.bioSalesLinked && <span className='text-muted'>—</span>}` + source.slice(end)
+                          {!entry.bodyValue && !entry.bioValue && !entry.bioSalesLinked && !entry.bioPotential && <span className='text-muted'>—</span>}` + source.slice(end)
   source = replace(source, "              <table className='exploration-route__table", `              {enrichment?.enabled && enrichment.total > 0 && <p className='text-muted' role='status'>
                 Community systems {enrichment.available + enrichment.partial} / {enrichment.total}
                 {enrichment.partial > 0 && ' · ' + enrichment.partial + ' partial'}

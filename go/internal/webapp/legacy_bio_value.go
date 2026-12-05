@@ -72,7 +72,8 @@ func addLegacySystemFirstLogged(view map[string]any, survey explorestate.Explora
 		detail, _ := rows[i]["speciesDetail"].([]map[string]any)
 		for _, d := range detail {
 			confirmed, _ := d["isConfirmed"].(bool)
-			markFirstLogged(d, fieldops.WitnessedOrganism{BodyID: body.BodyID, PreviouslyDiscovered: body.PreviouslyDiscovered, PreviouslyFootfalled: body.PreviouslyFootfalled}, evidence, !confirmed)
+			identified, _ := d["codexIdentified"].(bool)
+			markFirstLogged(d, fieldops.WitnessedOrganism{BodyID: body.BodyID, PreviouslyDiscovered: body.PreviouslyDiscovered, PreviouslyFootfalled: body.PreviouslyFootfalled}, evidence, !confirmed && !identified)
 		}
 	}
 	if len(all) == 0 && sold.Value == 0 {
@@ -100,7 +101,8 @@ func addLegacyBiologicalsFirstLoggedBody(result map[string]any, body fieldops.Wi
 	}
 	predictions, _ := result["predictions"].([]map[string]any)
 	for _, row := range predictions {
-		markFirstLogged(row, body, evidence, true)
+		identified, _ := row["codexIdentified"].(bool)
+		markFirstLogged(row, body, evidence, !identified)
 	}
 }
 
@@ -129,6 +131,18 @@ func markGenusConfirmed(result map[string]any, genusIDs []string) {
 	for _, row := range predictions {
 		genus, _ := row["genusId"].(string)
 		row["genusConfirmed"] = genus != "" && slices.Contains(genusIDs, genus)
+	}
+}
+
+// markCodexIdentified labels predictions whose species a Codex entry for
+// this body identified (G4I P1-03); they stay out of witnessed totals.
+func markCodexIdentified(result map[string]any, species []string) {
+	predictions, _ := result["predictions"].([]map[string]any)
+	for _, row := range predictions {
+		id, _ := row["speciesId"].(string)
+		if id != "" && slices.Contains(species, id) {
+			row["codexIdentified"] = true
+		}
 	}
 }
 

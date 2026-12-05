@@ -87,3 +87,28 @@ func TestPredictedSpeciesCarryGenusConfirmation(t *testing.T) {
 		t.Fatalf("biologicals rows %+v", rows)
 	}
 }
+
+// G4I P1-03: a Codex-identified species is labelled identified on System
+// and Biologicals, is never "plausible", and never enters witnessed totals.
+func TestCodexIdentifiedSpeciesStayOutOfTotals(t *testing.T) {
+	const tubus = "$Codex_Ent_Tubus_01_Name;"
+	no := false
+	survey := explorestate.ExplorationView{Bodies: []explorestate.BodyView{{BodyID: "1", PreviouslyDiscovered: &no, CodexSpecies: []string{tubus}, CodexNames: []string{"Tubus Conifer"}}}}
+	view := map[string]any{"bodies": []map[string]any{{}}}
+	legacySurveyBiology(view, survey, map[string][]fieldops.Candidate{})
+	addLegacySystemFirstLogged(view, survey, fieldops.ProviderEvidence{}, history.OrganicSaleTotals{})
+	rows := view["bodies"].([]map[string]any)
+	detail := rows[0]["speciesDetail"].([]map[string]any)
+	if len(detail) != 1 || detail[0]["codexIdentified"] != true || detail[0]["isConfirmed"] != nil || detail[0]["firstLoggedPlausible"] != nil {
+		t.Fatalf("codex row %+v", detail)
+	}
+	if view["bioFirstLogged"] != nil || rows[0]["bioValue"] != nil {
+		t.Fatalf("an identified, unsampled species entered a total: %v %v", view["bioFirstLogged"], rows[0]["bioValue"])
+	}
+	bio := map[string]any{"predictions": []map[string]any{{"speciesId": tubus}}}
+	markCodexIdentified(bio, survey.Bodies[0].CodexSpecies)
+	addLegacyBiologicalsFirstLoggedBody(bio, fieldops.WitnessedOrganism{BodyID: "1", PreviouslyDiscovered: &no}, fieldops.ProviderEvidence{})
+	if p := bio["predictions"].([]map[string]any)[0]; p["codexIdentified"] != true || p["firstLoggedPlausible"] != nil {
+		t.Fatalf("Biologicals prediction %+v", p)
+	}
+}

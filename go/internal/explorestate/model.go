@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,8 +41,15 @@ type BodyView struct {
 	// anyone had set foot on the body. It is biological evidence, separate
 	// from astronomical discovery (G4I).
 	PreviouslyFootfalled *bool `json:"previouslyFootfalled,omitempty"`
-	PreviouslyMapped     *bool `json:"previouslyMapped"`
-	DSSMapped            bool  `json:"dssMapped"`
+	// CodexSpecies are species identified on this body by a biological
+	// CodexEntry naming its BodyID (G4I P1-03), with their localised names.
+	// A Codex entry is written only for a discovery new to the commander's
+	// Codex: it identifies a species on the body, it is not a sample, and
+	// its absence proves nothing.
+	CodexSpecies     []string `json:"codexSpecies,omitempty"`
+	CodexNames       []string `json:"codexNames,omitempty"`
+	PreviouslyMapped *bool    `json:"previouslyMapped"`
+	DSSMapped        bool     `json:"dssMapped"`
 	// Genuses are localized display labels paired by index with GenusIDs,
 	// the stable journal genus symbols used for identity and inference.
 	Genuses  []string `json:"genuses"`
@@ -226,7 +234,7 @@ func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 		return
 	}
 	switch e.Type {
-	case "Scan", "SAAScanComplete", "FSSBodySignals", "SAASignalsFound", "FSSDiscoveryScan", "FSSAllBodiesFound", "ScanOrganic":
+	case "Scan", "SAAScanComplete", "FSSBodySignals", "SAASignalsFound", "FSSDiscoveryScan", "FSSAllBodiesFound", "ScanOrganic", "CodexEntry":
 	default:
 		return
 	}
@@ -246,6 +254,10 @@ func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 		if !s.pending {
 			m.organic(target, s, e)
 		}
+		return
+	}
+	if e.Type == "CodexEntry" {
+		m.codex(target, e)
 		return
 	}
 	var data struct {
@@ -586,4 +598,64 @@ func (m *Model) RouteSpeciesByAddress(commander string, hops map[string]string) 
 		}
 	}
 	return result
+}
+
+// CodexSpeciesSymbol maps a Codex variant symbol
+// ("$Codex_Ent_Tubus_01_A_Name;") to its species symbol
+// ("$Codex_Ent_Tubus_01_Name;"); "" when the form is not a variant. Callers
+// accept the result only for a species in the biological catalogue.
+func CodexSpeciesSymbol(variant string) string {
+	if !strings.HasPrefix(variant, "$Codex_Ent_") || !strings.HasSuffix(variant, "_Name;") {
+		return ""
+	}
+	core := strings.TrimSuffix(variant, "_Name;")
+	i := strings.LastIndex(core, "_")
+	if i < 0 {
+		return ""
+	}
+	letter := core[i+1:]
+	if len(letter) < 1 || len(letter) > 2 || strings.Trim(letter, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
+		return ""
+	}
+	return core[:i] + "_Name;"
+}
+
+// codex records a biological CodexEntry for a body of the current system.
+func (m *Model) codex(target *systemState, e journal.Event) {
+	var data struct {
+		Name, Name_Localised, SubCategory string
+		BodyID                            *json.Number
+	}
+	d := json.NewDecoder(bytes.NewReader(e.Raw))
+	d.UseNumber()
+	if d.Decode(&data) != nil || data.SubCategory != "$Codex_SubCategory_Organic_Structures;" || data.BodyID == nil {
+		return // geology, anomalies, or an entry without a body (older journals)
+	}
+	id, ok := identifier(*data.BodyID)
+	species := CodexSpeciesSymbol(data.Name)
+	if !ok || species == "" {
+		return
+	}
+	body := target.bodies[id]
+	if body == nil {
+		if len(target.bodies) >= MaxBodies {
+			target.overflow = true
+			return
+		}
+		body = &bodyState{view: BodyView{BodyID: id, Genuses: []string{}, GenusIDs: []string{}}}
+		target.bodies[id] = body
+	}
+	b := &body.view
+	if slices.Contains(b.CodexSpecies, species) || len(b.CodexSpecies) >= 16 {
+		return
+	}
+	name := data.Name_Localised
+	if i := strings.Index(name, " - "); i > 0 {
+		name = name[:i] // "Tubus Conifer - Indigo" names the variant
+	}
+	if !text(name) {
+		name = species
+	}
+	b.CodexSpecies = append(b.CodexSpecies, species)
+	b.CodexNames = append(b.CodexNames, name)
 }

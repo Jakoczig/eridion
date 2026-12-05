@@ -221,13 +221,26 @@ func legacySurveyBiology(view map[string]any, survey explorestate.ExplorationVie
 			}
 			confirmed[o.SpeciesID] = true
 		}
+		listed := map[string]bool{}
 		for _, c := range candidates[body.BodyID] {
-			if c.Inference == fieldops.Excluded || confirmed[c.Symbol] {
+			if confirmed[c.Symbol] || (c.Inference == fieldops.Excluded && !slices.Contains(body.CodexSpecies, c.Symbol)) {
 				continue
 			}
+			listed[c.Symbol] = true
 			detail = append(detail, map[string]any{"genus": fieldops.GenusName(c.Genus), "genusId": c.Genus,
 				"species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "evidenceState": c.Inference,
-				"genusConfirmed": slices.Contains(body.GenusIDs, c.Genus)})
+				"genusConfirmed": slices.Contains(body.GenusIDs, c.Genus), "codexIdentified": slices.Contains(body.CodexSpecies, c.Symbol)})
+		}
+		// Species identified by a Codex entry for this body but not
+		// predicted (G4I P1-03): identified, not sampled.
+		for i, symbol := range body.CodexSpecies {
+			reward := fieldops.BioBaseValue(symbol)
+			if confirmed[symbol] || listed[symbol] || reward == nil || i >= len(body.CodexNames) {
+				continue
+			}
+			name := body.CodexNames[i]
+			genus, _, _ := strings.Cut(name, " ")
+			detail = append(detail, map[string]any{"genus": genus, "species": name, "speciesId": symbol, "reward": reward, "codexIdentified": true})
 		}
 		if len(detail) > 0 {
 			rows[i]["speciesDetail"] = detail
@@ -615,6 +628,10 @@ func addLegacyRouteCommunity(route map[string]any, summaries func(map[string]str
 		}
 		if summary.Discoverer != "" {
 			row["discoverer"] = summary.Discoverer
+		}
+		if p := summary.BioPotential; p != nil {
+			// A prediction from the record (G4I P1-03); never a total.
+			row["bioPotential"] = map[string]any{"maxBase": p.MaxBase, "species": p.Species, "body": p.Body, "signalBodies": p.SignalBodies, "source": source}
 		}
 	}
 }
