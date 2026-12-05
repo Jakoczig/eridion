@@ -62,7 +62,7 @@ func TestAstronomyProviderFailureMatrix(t *testing.T) {
 	for _, test := range []struct{ next, name, id, status string }{
 		{"missing", "Fixture Missing", "3", "not_recorded"},
 		{"partial", "Fixture Partial", "2", "partial"},
-		{"malformed", "Fixture Malformed", "4", "unavailable"},
+		{"malformed", "Fixture Malformed", "4", "failed"},
 		{"limited", "Fixture Limited", "5", "rate_limited"},
 	} {
 		clock = clock.Add(time.Minute)

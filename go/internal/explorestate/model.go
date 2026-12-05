@@ -547,6 +547,10 @@ func (m *Model) CachedSystem(key, address string) ExplorationView {
 type RouteSpecies struct {
 	SpeciesID string
 	Complete  bool
+	// BodyID and PreviouslyDiscovered (the game's WasDiscovered on Scan)
+	// refine first-logged eligibility per body (G4H).
+	BodyID               string
+	PreviouslyDiscovered *bool
 }
 
 // RouteSpeciesByAddress snapshots retained, commander-scoped survey evidence.
@@ -568,7 +572,7 @@ func (m *Model) RouteSpeciesByAddress(commander string, hops map[string]string) 
 				}
 			}
 			for id, complete := range species {
-				result[key.address] = append(result[key.address], RouteSpecies{SpeciesID: id, Complete: complete})
+				result[key.address] = append(result[key.address], RouteSpecies{SpeciesID: id, Complete: complete, BodyID: body.view.BodyID, PreviouslyDiscovered: copyPtr(body.view.PreviouslyDiscovered)})
 			}
 		}
 	}

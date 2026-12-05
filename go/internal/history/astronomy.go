@@ -43,6 +43,11 @@ CREATE TRIGGER astronomy_delete AFTER DELETE ON astronomy_system BEGIN
 	UPDATE astronomy_policy SET used_bytes=used_bytes-old.bytes;
 END;`
 
+// ErrAstronomyNotRecorded is a conclusive provider reply that it holds no
+// record for the requested system (for example HTTP 404). Timeouts, refusals
+// and policy limits are never reported with it.
+var ErrAstronomyNotRecorded = errors.New("provider holds no record for this system")
+
 type AstronomyRecord struct {
 	Address, Name, Provider, FetchedAt string
 	UpdatedAt                          string                  `json:"updatedAt,omitempty"`

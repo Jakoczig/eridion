@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"errors"
+	"github.com/Jakoczig/eridion/go/internal/history"
 	"io"
 	"net/http"
 	"strconv"
@@ -46,11 +47,16 @@ func (m *Manager) ReadSpanshAstronomy(ctx context.Context, address string) ([]by
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "ERIDION-Go/2 (bounded astronomy lookup)")
+	started := m.opts.Now()
+	req, connected := traceConnection(req)
 	res, err := m.client.Do(req)
 	if err != nil {
+		failure := classifyTransport(reqCtx, err, connected.Load())
+		m.logRequest(req, 0, started, &failure)
 		return nil, err
 	}
 	defer res.Body.Close()
+	m.logRequest(req, res.StatusCode, started, nil)
 	if res.StatusCode == http.StatusTooManyRequests {
 		wait := time.Minute
 		if seconds, err := strconv.ParseUint(res.Header.Get("Retry-After"), 10, 31); err == nil {
@@ -63,6 +69,9 @@ func (m *Manager) ReadSpanshAstronomy(ctx context.Context, address string) ([]by
 		m.mu.Lock()
 		p.next = until
 		m.mu.Unlock()
+	}
+	if res.StatusCode == http.StatusNotFound {
+		return nil, history.ErrAstronomyNotRecorded
 	}
 	if res.StatusCode != http.StatusOK {
 		return nil, errors.New("Spansh astronomy reply unavailable")

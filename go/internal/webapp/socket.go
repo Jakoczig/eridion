@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/Jakoczig/eridion/go/internal/community"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/docking"
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
@@ -86,6 +88,10 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	}
 	s.sockets[conn] = principal.scope
 	s.socketMu.Unlock()
+	if principal.lan {
+		diaglog.Info("lan.display", "LAN display connected", "device", diaglog.Commander(principal.deviceID))
+		defer diaglog.Info("lan.display", "LAN display disconnected", "device", diaglog.Commander(principal.deviceID))
+	}
 	defer func() { _ = conn.CloseNow(); s.socketMu.Lock(); delete(s.sockets, conn); s.socketMu.Unlock() }()
 	conn.SetReadLimit(1 << 20)
 	readCtx, cancelRead := context.WithCancel(context.Background())
@@ -845,6 +851,10 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 							row["bioSalesLinked"] = count
 						}
 					}
+					totals, _ := db.RouteOrganicSaleTotals(readCtx, s.game.FieldCommander(), addresses)
+					addLegacyRouteFirstLogged(route, species, func(name, address string) fieldops.ProviderEvidence {
+						return s.bioProviderEvidence(readCtx, name, address)
+					}, totals)
 				}
 				if s.community != nil {
 					revision, enabled := s.community.Revision()
@@ -857,7 +867,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						if enabled && !query.CacheOnly && query.Selected != "" {
 							progress.selectStop(query.Selected)
 						}
-						state, statuses, _ := progress.snapshot(enabled)
+						state, statuses, _ := progress.snapshot(enabled, s.community.ActiveAstronomy())
 						for _, row := range route["route"].([]map[string]any) {
 							if status := statuses[row["address"].(string)]; status != "" {
 								row["g4gCommunityStatus"] = status
@@ -920,6 +930,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					}
 				}
 				legacySurveyBiology(view, survey, s.game.LegacyBioSurvey(readCtx, survey))
+				var sold history.OrganicSaleTotals
+				if db, _ := s.game.History(); db != nil && address != "" {
+					if totals, err := db.RouteOrganicSaleTotals(readCtx, s.game.FieldCommander(), []string{address}); err == nil {
+						sold = totals[address]
+					}
+				}
+				addLegacySystemFirstLogged(view, survey, s.bioProviderEvidence(readCtx, name, address), sold)
 				response["message"] = view
 			case "getShipStatus":
 				response["message"] = legacyShip(s.game.Workspace().Parity)
@@ -1037,6 +1054,15 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					bio = nil
 				}
 				result := legacyBiology(bio)
+				if name, address := s.game.SystemIdentity(); bio != nil && address != "" && address == surface.System {
+					var previously *bool
+					for _, b := range s.game.Exploration().Bodies {
+						if b.BodyID == body {
+							previously = b.PreviouslyDiscovered
+						}
+					}
+					addLegacyBiologicalsFirstLogged(result, body, previously, s.bioProviderEvidence(readCtx, name, address))
+				}
 				result["surface"] = bioSurfacePayload(latest)
 				result["systemAddress"], result["bodyId"] = surface.System, body
 				result["cycle"] = surface.Cycle
@@ -1295,6 +1321,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			}
 		case "getGoAccounts", "setGoAccounts", "getGoCommanderOverview", "setGoAvatar", "chooseGoAvatar":
 			value, err := s.accountRPC(readCtx, request.Name, request.Message)
+			if err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = value
+			}
+		case "getGoDiagnostics", "testGoService", "testGoServices", "setGoVerboseLogging", "exportGoDiagnostics", "copyGoDiagnostics", "openGoLogFolder":
+			value, err := s.diagnosticsRPC(readCtx, request.Name, request.Message)
 			if err != nil {
 				response["error"] = err.Error()
 			} else {

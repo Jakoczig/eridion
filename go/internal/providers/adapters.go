@@ -17,7 +17,7 @@ func allowedEndpoint(u *url.URL) bool {
 	switch u.Host {
 	case "cms.zaonce.net":
 		return u.String() == galnetEndpoint
-	case "elitebgs.app", "api.canonn.tech", ravenHost:
+	case "elitebgs.app", canonnHost, ravenHost:
 		return communityPath(u)
 	case "spansh.co.uk":
 		return u.RawQuery == "" && (spanshPath(u.Path) || u.Path == "/api/systems/search")

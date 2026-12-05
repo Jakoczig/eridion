@@ -16,12 +16,19 @@ func TestRouteEnrichmentClassifiesEveryStop(t *testing.T) {
 		},
 		selected: "1",
 	}
-	state, states, _ := r.snapshot(true)
+	state, states, _ := r.snapshot(true, "")
 	if state.Total != 6 || state.Terminal != 5 || state.PolicyLimited != 1 || state.Unavailable != 1 ||
 		states["6"] != "policy_limited" || states["4"] != "not_recorded" {
 		t.Fatalf("unexpected accounting: %+v %+v", state, states)
 	}
-	state, states, _ = r.snapshot(false)
+	// G4H: the lookup in progress is loading; offline and failed are
+	// distinguished (both still count as temporarily unavailable).
+	r.progress["5"], r.progress["3"] = "offline", "failed"
+	state, states, _ = r.snapshot(true, "1")
+	if states["1"] != "loading" || state.Loading != 1 || state.Offline != 1 || state.Failed != 1 || state.Unavailable != 2 || state.Queued != 0 {
+		t.Fatalf("loading/offline/failed accounting: %+v %+v", state, states)
+	}
+	state, states, _ = r.snapshot(false, "")
 	if state.Terminal != state.Total || state.ConsentRequired != 6 || states["2"] != "consent_required" {
 		t.Fatalf("disabled view exposed cache: %+v %+v", state, states)
 	}

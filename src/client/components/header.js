@@ -131,7 +131,7 @@ export default function Header () {
     <header>
       <hr className='small' />
       <h1 className='text-info' style={{ padding: '.6rem 0 .25rem 5.5rem' }}>
-        <i className='icon daedalus-terminal-logo' style={{ position: 'absolute', fontSize: '5rem', left: '-.5rem', top: '.7rem', textShadow: '0 0 1px' }} />DAEDALUS <span className='hidden-small'>Terminal</span>
+        <i className='icon daedalus-terminal-logo' style={{ position: 'absolute', fontSize: '5rem', left: '-.5rem', top: '.7rem', textShadow: '0 0 1px' }} />ERIDION <span className='hidden-small'>Terminal</span>
       </h1>
       {integrationWarnings.length > 0 && (
         <p style={{

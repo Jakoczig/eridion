@@ -3,6 +3,7 @@ package webapp
 import (
 	"encoding/json"
 	"errors"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"os"
 	"slices"
@@ -23,12 +24,16 @@ type displayConfig struct {
 	// LowLatency ("Low latency: keep views ready", default off) keeps a
 	// bounded set of gameplay views prepared while no display shows them.
 	LowLatency bool `json:"lowLatency"`
+	// VerboseLogging (G4H, default off) keeps debug records in the local
+	// diagnostic log.
+	VerboseLogging bool `json:"verboseLogging"`
 }
 type companionState struct {
 	mu       sync.Mutex
 	config   displayConfig
 	notice   string
 	action   func(string) error
+	windows  func() map[string]bool
 	setClose func(string)
 	// policyChanged is closed (and replaced) when the display policy changes,
 	// so navigation-context delivery reacts without sampling (G3L).
@@ -52,7 +57,8 @@ func (s *Server) initCompanion(opts Options) {
 	s.copyWaypoint = opts.CopyWaypoint
 	s.saveFieldCSV = opts.SaveFieldCSV
 	s.chooseAvatar = opts.ChooseAvatar
-	s.companion = &companionState{config: displayConfig{Restore: true, CloseMode: "tray"}, action: opts.DesktopAction, setClose: opts.DesktopCloseMode}
+	s.diagnostics = diagnosticsHooks{save: opts.SaveDiagnostics, copy: opts.CopyDiagnostics, openFolder: opts.OpenLogFolder}
+	s.companion = &companionState{config: displayConfig{Restore: true, CloseMode: "tray"}, action: opts.DesktopAction, windows: opts.DesktopWindows, setClose: opts.DesktopCloseMode}
 	if raw, err := privatefs.Read(opts.StorageDir, "companion.json"); err == nil {
 		var c displayConfig
 		if json.Unmarshal(raw, &c) == nil && validDisplayConfig(c) {
@@ -66,6 +72,7 @@ func (s *Server) initCompanion(opts Options) {
 	if opts.DesktopCloseMode != nil {
 		opts.DesktopCloseMode(s.companion.config.CloseMode)
 	}
+	diaglog.SetVerbose(s.companion.config.VerboseLogging)
 }
 func validDisplayConfig(c displayConfig) bool {
 	if c.CloseMode != "tray" && c.CloseMode != "quit" || len(c.Devices) > 64 {
@@ -104,6 +111,7 @@ func (s *Server) saveDisplayConfig(raw []byte) error {
 	}
 	s.companion.config = c
 	s.companion.notice = ""
+	diaglog.SetVerbose(c.VerboseLogging)
 	if s.companion.policyChanged != nil {
 		close(s.companion.policyChanged)
 		s.companion.policyChanged = nil
@@ -117,8 +125,14 @@ func (s *Server) saveDisplayConfig(raw []byte) error {
 }
 func (s *Server) launcherView() any {
 	s.companion.mu.Lock()
-	c, native, notice := s.companion.config, s.companion.action != nil, s.companion.notice
+	c, native, notice, windowState := s.companion.config, s.companion.action != nil, s.companion.notice, s.companion.windows
 	s.companion.mu.Unlock()
+	windows := map[string]bool{}
+	if windowState != nil {
+		if w := windowState(); w != nil {
+			windows = w
+		}
+	}
 	devices := []map[string]string{}
 	connected := 0
 	lan := false
@@ -141,5 +155,5 @@ func (s *Server) launcherView() any {
 		v := s.community.View(a, b)
 		provider = map[string]any{"enabled": v.Enabled, "status": v.Status, "fetchedAt": v.FetchedAt, "expiresAt": v.ExpiresAt, "notice": v.Notice}
 	}
-	return map[string]any{"config": c, "notice": notice, "native": native, "lan": lan, "devices": devices, "connectedDevices": connected, "journal": s.game.Snapshot(), "provider": provider}
+	return map[string]any{"config": c, "notice": notice, "native": native, "lan": lan, "devices": devices, "connectedDevices": connected, "journal": s.game.Snapshot(), "provider": provider, "windows": windows}
 }

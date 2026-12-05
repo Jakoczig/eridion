@@ -61,6 +61,38 @@ func (s *Store) RecordNestedRead(provider, kind string, now time.Time) error {
 
 var ErrProviderCooldown = errors.New("Persistent provider cooldown active")
 
+// Reasons ReadAvailability reports for a wait.
+const (
+	// WaitLocalSpacing is ERIDION's own one-request-per-minute spacing.
+	WaitLocalSpacing = "local_spacing"
+	// WaitProviderBackoff is a wait the provider asked for (HTTP 429 or an
+	// API-level rate-limit reply), recorded with RecordReadBackoff.
+	WaitProviderBackoff = "provider_backoff"
+)
+
+// ReadAvailability reports when AuthorizeRead would next admit a request for
+// provider, and why it would refuse before then. It never records a request,
+// so asking does not extend any cooldown.
+func (s *Store) ReadAvailability(provider string, now time.Time) (time.Time, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var backoff, last string
+	if err := s.writer.QueryRow("SELECT until_at FROM provider_read_backoff WHERE provider=?", provider).Scan(&backoff); err != nil && err != sql.ErrNoRows {
+		return time.Time{}, "", err
+	}
+	if err := s.writer.QueryRow("SELECT requested_at FROM provider_requests WHERE provider=? ORDER BY id DESC LIMIT 1", provider).Scan(&last); err != nil && err != sql.ErrNoRows {
+		return time.Time{}, "", err
+	}
+	at, reason := now, ""
+	if t, err := time.Parse(time.RFC3339Nano, last); err == nil && now.Before(t.Add(time.Minute)) {
+		at, reason = t.Add(time.Minute), WaitLocalSpacing
+	}
+	if t, err := time.Parse(time.RFC3339Nano, backoff); err == nil && t.After(at) {
+		at, reason = t, WaitProviderBackoff
+	}
+	return at, reason, nil
+}
+
 func (s *Store) recordReferenceRead(provider, kind string, now time.Time, first bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

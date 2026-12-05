@@ -432,7 +432,7 @@ function SocketProvider ({ children }) {
 
   return (
     <SocketContext.Provider value={socketState}>
-      {socketState.role ? socketState.prototype ? <PrototypeShell /> : children : socketState.needsPairing ? <PairDisplay shortCode={socketState.pairingCodeLength === 6} /> : <p>Connecting to DAEDALUS…</p>}
+      {socketState.role ? socketState.prototype ? <PrototypeShell /> : children : socketState.needsPairing ? <PairDisplay shortCode={socketState.pairingCodeLength === 6} /> : <p>Connecting to ERIDION…</p>}
     </SocketContext.Provider>
   )
 }
@@ -464,7 +464,7 @@ function PrototypeShell () {
   const items = menus[group] ? menus[group](page, {}).filter(item => item.url) : []
   return (
     <>
-      <header><h1>DAEDALUS Terminal</h1><PrimaryNavigation /></header>
+      <header><h1>ERIDION Terminal</h1><PrimaryNavigation /></header>
       <p role='status'>{stage} {['G2A', 'G2B', 'G2C', 'G2D', 'G2E'].includes(stage) ? 'local journal' : 'offline'} preview: {status}</p>
       {['G1B', 'G2A', 'G2B', 'G2C'].includes(stage) && role === 'owner' && <RemoteDisplays />}
       {stage === 'G2A' && <GoJournalStatus stage={stage} connected={connected} ready={ready} role={role} sendEvent={sendEvent} eventListener={eventListener} />}
@@ -516,7 +516,7 @@ function PairDisplay ({ shortCode }) {
   return (
     <main style={{ maxWidth: '36rem', margin: '4rem auto', padding: '2rem' }}>
       <h1>Pair this display</h1>
-      <p>Open DAEDALUS settings on the host desktop to create a pairing code. Remote displays require the configured HTTPS address and a trusted certificate.</p>
+      <p>Open ERIDION settings on the host desktop to create a pairing code. Remote displays require the configured HTTPS address and a trusted certificate.</p>
       <form onSubmit={pair}>
         <label>Pairing code <input type={shortCode ? 'text' : 'password'} required minLength={shortCode ? 6 : undefined} maxLength={shortCode ? 6 : undefined} pattern={shortCode ? '[0-9A-HJKMNP-TV-Z]{6}' : undefined} inputMode='text' autoCapitalize={shortCode ? 'characters' : 'none'} autoCorrect='off' spellCheck={false} autoComplete='off' placeholder={shortCode ? '7K4M9P' : undefined} style={shortCode ? { fontSize: '2rem', letterSpacing: '.2em', width: '9em', maxWidth: '100%', boxSizing: 'border-box' } : undefined} value={code} onChange={e => setCode(shortCode ? e.target.value.toUpperCase() : e.target.value)} /></label>
         {shortCode && <p>Enter the six-character code from the owner. It expires after 5 minutes and can be used once. Letters I, L, O and U are not used.</p>}

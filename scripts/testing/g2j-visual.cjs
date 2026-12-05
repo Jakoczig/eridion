@@ -17,6 +17,7 @@ async function main () {
       await c.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Advanced").click()')
       await waitFor(() => evaluate('!!document.querySelector(".go-data-history")'))
+      await evaluate('document.querySelector(".go-maintenance").open=true')
       await evaluate('document.querySelector(".go-data-history").open=true')
       await waitFor(() => evaluate('document.querySelector(".go-history-health")?.innerText.includes("verified")&&!!document.querySelector(".go-history-rows details")'))
       await waitFor(() => evaluate('document.querySelector(".go-history-workspace").textContent.includes("WAITING_FOR_GAME")&&document.querySelector(".go-history-workspace").textContent.includes("Last-known cached data")')).catch(async err => { report.failedSource = await evaluate('document.querySelector(".go-history-workspace").textContent'); throw err })

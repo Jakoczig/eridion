@@ -13,6 +13,29 @@ One read of HIP 87621 returned matching Elite address `147882789259` from both p
 
 Production may use journal and exact-identity cache evidence for every verified stop, plus its existing bounded, consented current and explicitly selected lookups. A terminal result describes available evidence at the time of evaluation. `Available` means the stop has usable enrichment with its supported coverage satisfied. `Partial` means exact-identity evidence is present with gaps. `Unrecorded` requires a conclusive provider miss and applies to the consulted records. `Unavailable` covers an uncached stop when lookup is policy-gated or when offline, throttled, failed, or identity validation prevents using a reply. Such cases provide no evidence that the stop went unrecorded in the community. The automated all-stop live enrichment gate remains blocked pending policy confirmation or a permitted reference-data path. A synthetic route run can verify terminal accounting without establishing live coverage.
 
+### Automatic route lookups in production (G4H)
+
+The production restriction stays until provider authorization is established. Within it, ERIDION looks up automatically, without any page open and without a manual poll:
+
+| Stop | Automatic lookup |
+| --- | --- |
+| The current system (after a live arrival) | Yes, on arrival and on every route change |
+| A stop you select (clicking or pressing Enter on its route row) | Yes, once selected |
+| A system you open on the System or Navigation page | Yes, for that system |
+| A stop already in the astronomy cache (fresh, partial or older) | Shown from the cache, no request |
+| A stop with a conclusive "no record" answer in the last 24 hours | Shown as unrecorded, no request (also across restarts) |
+| Every other uncached stop | **Policy-limited:** not requested. The route row says "Select to look up" |
+
+- **Request spacing and budgets:**
+  - One lookup runs at a time, at least one minute after the previous one, sharing the provider read budget.
+  - Spansh is tried first with a 6-second share.
+  - EDSM is the complementary fallback within a 16-second lookup.
+- **Retries:**
+  - **Offline (network unreachable or timeout) and failed (provider error, unusable or mismatched reply):** retried automatically after 30 seconds, then 1, 2, 4 and 8 minutes, at most 15 minutes apart.
+  - **Rate limited:** retried after the provider's own retry time.
+- **Shared and cancelled work:** main and LAN displays share the same host lookups. Route work that a new route or commander supersedes is cancelled.
+- **Status names** in the route list: lookup queued, looking up, partial community record, unrecorded by provider, offline, lookup failed, provider rate limited, older cached record, and "Select to look up" for policy-limited stops.
+
 ## Downloadable reference data
 
 Archive sizes below are compressed `Content-Length` from HTTPS HEAD responses. Coverage comes from the publishers’ catalogues and schemas.

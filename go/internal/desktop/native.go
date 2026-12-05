@@ -73,6 +73,7 @@ func (h *nativeHost) Bind(c *Controller) {
 	h.profile = c.windowProfile
 	c.mu.Unlock()
 	c.Bind(h.Action)
+	c.BindWindowState(h.windowState)
 	c.BindAvatar(func() ([]byte, error) {
 		if !h.started.Load() || h.stopped.Load() || !h.launcher.IsFocused() {
 			return nil, errors.New("Focus the native launcher before choosing a portrait")
@@ -97,6 +98,13 @@ func (h *nativeHost) Bind(c *Controller) {
 			return false
 		}
 		return application.InvokeSyncWithResult(func() bool { return h.app.Clipboard.SetText(name) })
+	})
+	c.BindDiagnostics(func(name, data string) error {
+		path, err := h.app.Dialog.SaveFile().SetFilename(name).AddFilter("Text", "*.txt").PromptForSingleSelection()
+		if err != nil || path == "" {
+			return errors.New("Export cancelled")
+		}
+		return os.WriteFile(path, []byte(data), 0o600)
 	})
 	c.BindCSV(func(name, data string) error {
 		path, err := h.app.Dialog.SaveFile().SetFilename(name).AddFilter("CSV", "*.csv").PromptForSingleSelection()
@@ -206,6 +214,13 @@ func (h *nativeHost) Action(action string) error {
 		return errors.New("unsupported desktop action")
 	}
 	return nil
+}
+
+// windowState reports whether the dashboard window exists and is shown
+// (not hidden or minimised).
+func (h *nativeHost) windowState() map[string]bool {
+	d := h.dashboard.Load()
+	return map[string]bool{"dashboard": d != nil && d.IsVisible() && !d.IsMinimised()}
 }
 func (h *nativeHost) Run() error { defer h.stopped.Store(true); return h.app.Run() }
 func (h *nativeHost) Quit() {

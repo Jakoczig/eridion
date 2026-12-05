@@ -142,3 +142,69 @@ func (s *Store) RouteOrganicSaleCounts(ctx context.Context, fid string, addresse
 	}
 	return output, rows.Err()
 }
+
+// OrganicSaleTotals are owner-confirmed sale receipt lines for one system:
+// the receipt's own Value and Bonus for each linked completed sample.
+type OrganicSaleTotals struct {
+	Value, Bonus float64
+	Species      []string
+}
+
+// RouteOrganicSaleTotals sums, per source system, the receipt line that
+// matches each owner-confirmed sample link (G4H). Each receipt line is used
+// at most once, so two links never claim the same payout.
+func (s *Store) RouteOrganicSaleTotals(ctx context.Context, fid string, addresses []string) (map[string]OrganicSaleTotals, error) {
+	output := map[string]OrganicSaleTotals{}
+	if fid == "" || len(addresses) == 0 || len(addresses) > 2048 {
+		return output, nil
+	}
+	filter, err := json.Marshal(addresses)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.reader.QueryContext(ctx, `SELECT b.system_address, coalesce(json_extract(b.raw_json,'$.Species'),''), s.source_event_id, s.raw_json
+		FROM bio_completed b JOIN sale_item_links l ON l.observation_event_id=b.source_event_id
+		JOIN organic_sales s ON s.source_event_id=l.sale_event_id AND s.commander_fid=b.commander_fid
+		WHERE b.commander_fid=? AND l.confidence='owner_confirmed' AND b.system_address IN (SELECT value FROM json_each(?))
+		ORDER BY s.source_event_id, b.source_event_id`, fid, string(filter))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	used := map[int64]map[int]bool{}
+	for rows.Next() {
+		var address, species, raw string
+		var sale int64
+		if err := rows.Scan(&address, &species, &sale, &raw); err != nil {
+			return nil, err
+		}
+		var receipt struct {
+			BioData []struct {
+				Species string
+				Value   *float64
+				Bonus   *float64
+			}
+		}
+		if json.Unmarshal([]byte(raw), &receipt) != nil {
+			continue
+		}
+		if used[sale] == nil {
+			used[sale] = map[int]bool{}
+		}
+		for i, line := range receipt.BioData {
+			if used[sale][i] || line.Species != species || line.Value == nil {
+				continue
+			}
+			used[sale][i] = true
+			t := output[address]
+			t.Value += *line.Value
+			if line.Bonus != nil {
+				t.Bonus += *line.Bonus
+			}
+			t.Species = append(t.Species, species)
+			output[address] = t
+			break
+		}
+	}
+	return output, rows.Err()
+}

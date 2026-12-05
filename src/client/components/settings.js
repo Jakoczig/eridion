@@ -564,7 +564,7 @@ function IntegrationsSettings ({ visible }) {
       <h3 className='text-primary'>Integrations</h3>
       <PairingSettings />
       <p>
-        Connect DAEDALUS Terminal to external Elite Dangerous services to share
+        Connect ERIDION Terminal to external Elite Dangerous services to share
         your flight log, market data, and commander status automatically.
       </p>
 
@@ -777,7 +777,7 @@ function IntegrationsSettings ({ visible }) {
         <p style={{ fontSize: '.9rem', margin: 0 }}>
           <a href='https://www.spansh.co.uk' target='_blank' rel='noopener noreferrer' style={{ color: 'var(--color-secondary)' }}>Spansh</a>&nbsp;
           provides neutron routing, fleet carrier routing, and station finding tools.
-          System and station links in DAEDALUS will open on Spansh when enabled. No credentials required.
+          System and station links in ERIDION will open on Spansh when enabled. No credentials required.
         </p>
         <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer', marginTop: '.5rem' }}>
           <input

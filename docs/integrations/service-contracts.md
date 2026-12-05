@@ -44,7 +44,9 @@ No status below is live-verified. Automated tests never call production services
 | Read (public) | `GET /api-v1/sphere-systems` (`systemName`, `radius`, `showId`, `showCoordinates`), `GET /api-system-v1/stations?systemName=` and `/api-system-v1/stations/{market,shipyard,outfitting}?marketId=`. These run only for the owner-selected system, with no fan-out. |
 | Auth | A personal API key bound to the commander. Public reads send no key. |
 | Receipts | The top-level `msgnum` is 1xx OK, 2xx batch refused, or 5xx saved for later (`accepted_for_later`). Each event pairs positionally with a per-event reply: 1xx confirmed, 2xx/3xx rejected, 4xx rejected as an ignorable discard. Unreadable or uncorrelatable replies are `unknown_delivery`. Only confirmed events count as sent (`edsm_receipts.go`). |
-| Evidence | EDSM journal API as cited by the EDMC EDSM plugin. The EDSM documentation pages refuse automated fetches. **fixture-verified**. |
+| Rate limits (G4H follow-up) | ERIDION keeps one shared local budget, `edsm`, for every EDSM request: account flight log, public reference and community system information. It allows one request per minute, stored durably. An HTTP 429 (with `Retry-After`) and a JSON `msgnum` 429 are provider rate limits, recorded as a durable backoff for the shared budget. Without a `Retry-After` header, the JSON form waits 10 minutes, a conservative local choice. Diagnostics report a busy local slot as `local_cooldown`/`local_spacing` (no request is made or recorded), a remembered provider wait as `provider_backoff`, and fresh refusals as `provider_http_429` or `provider_api_429`. |
+| Attribution | Outcomes are recorded per service and operation (`get-logs`, `stations`, `system`), not per host. An account success requires an accepted authenticated request (`msgnum` 1xx); an HTTP 200 carrying `msgnum` 203 or 429 is a failure. |
+| Evidence | EDSM journal API as cited by the EDMC EDSM plugin. The EDSM documentation pages refuse automated fetches, so endpoint-specific allowances could not be re-read for G4H. The shared one-minute budget was therefore kept, not loosened. **fixture-verified**. |
 
 ## EDDN
 
@@ -87,21 +89,27 @@ No status below is live-verified. Automated tests never call production services
 
 | Item | Contract |
 | --- | --- |
-| Endpoints | `GET https://elitebgs.app/api/ebgs/v5/{systems,factions,stations}?name=<exact>&page=<1..10>` and `/ticks`. |
+| Endpoints | `GET https://elitebgs.app/api/ebgs/v5/{systems,factions,stations}?name=<exact>&page=<1..10>` and `/ticks?timeMin=<ms>&timeMax=<ms>`. |
+| Ticks (G4H follow-up) | Always a bounded window: the last eight days, in epoch milliseconds, which the specification checks against `updated_at`. The allowlist refuses an unbounded `/ticks` request or a window longer than 31 days. Replies are validated: an array of tick records with an RFC 3339 `time`, or the specification's `TickTimesV5` shape (`last_tick` with a `history` of `{time}`), at most 32 ticks. Anything else is a malformed reply. |
 | Current vs history | Current lookups send **only** `name` and `page`. On these routes `count` is "Number of history records" and switches the reply to history mode (it disables `timeMin`/`timeMax`). It is never sent for a current lookup (G3I Task 17). Historical lookups are not implemented. |
 | Pagination | `page` is the server's page number. The reply envelope reports `page`, `pages` and `total`, which are surfaced as facts. Pages are capped at 10, with at most 32 docs per page. |
 | Validation | Every returned doc must match the requested name, case-insensitively; otherwise the reply is refused. An empty `docs` list is a valid empty result. An error body or non-JSON reply is refused. |
 | Auth | None. These are community observations, never treated as causal attribution, and nothing is uploaded. |
-| Evidence | `elite-kode/elitebgs` `server/routes/elite_bgs_api/v5/{systems,factions,stations}.js` at `d458e6fc2709e178b0d05bf89169de6d8f71717d`; the public docs site is a client-rendered app with no fetchable specification. **source-verified + fixture-verified**. |
+| Evidence | `elite-kode/elitebgs` `server/routes/elite_bgs_api/v5/{systems,factions,stations}.js` at `d458e6fc2709e178b0d05bf89169de6d8f71717d`. G4H follow-up: the published Swagger 2.0 specification `https://elitebgs.app/api/ebgs/v5/api-docs.json` (V5 5.0.0, fetched 2026-12-05) lists `name` and `page` for systems, factions and stations, the page envelope `docs`/`total`/`limit`/`page`/`pages`, and every field the adapter reads. `/ticks` takes only `timeMin` and `timeMax`. **specification-verified + fixture-verified**. |
+| Live status (2026-12-05) | Name lookup, TCP and TLS complete in under 0.1 s, and the specification route answers in 0.17 s, but the data routes (`/ticks`, bounded or not, and `/systems?name=Sol`) sent no first byte within 25 s. The physical timeouts came from the data API not answering, not from the unbounded query. Diagnostics report this as "connected, no reply" (`reply_timeout`), separately from name lookup, TLS, connection, HTTP, retirement and malformed-reply failures. Timeouts were not increased. |
 
 ## Canonn
 
 | Item | Contract |
 | --- | --- |
-| Endpoint | `GET https://api.canonn.tech/<collection>?system.id64=<id64>&_limit=32&_start=<offset>`, for the Guardian, Thargoid, biology and generation-ship collections. |
-| Validation | Every site must carry the exact requested `system.id64`. Contributor names (for example `discoveredBy`) are dropped. |
-| Auth | None; nothing is uploaded. |
-| Evidence | Canonn API documentation. **fixture-verified**. |
+| Retired (G4H follow-up) | `api.canonn.tech` (CAPIv2 collections `grsites`, `tssites`, `bmsites`, `gensites`) was retired. EDMC-Canonn 7.4.1 notes "Removed API calls for api.canonn.tech", and on 2026-12-05 the host resolved but did not accept connections. ERIDION no longer contacts it, and the allowlist refuses it. |
+| Endpoint | `GET https://us-central1-canonn-api-236217.cloudfunctions.net/query/getSystemPoi?system=<exact name>&odyssey=Y`, the per-system read that Canonn's own EDMC plugin uses. ERIDION never sends the plugin's optional `cmdr` parameter, and the allowlist refuses it. One reply per system, with no pages. |
+| Reply | `{system, odyssey, cmdrName, codex[], ScanOrganic[], SAAsignals[]}`. Codex and organic entries carry `body`, `english_name`, `entryid`, `hud_category`, `latitude`, `longitude`, `index_id` and `scanned`. Signal entries carry `body`, `count`, `english_name` and `hud_category`. Verified on Sol and on a known Guardian-ruins system. |
+| Capabilities | **Guardian**, **Thargoid** and **biology** come from the entries whose `hud_category` is `Guardian`, `Thargoid` or `Biology`. They are community codex reports, not the curated site records the retired API held, with no site IDs and no verification flag. **Generation ships are unavailable**: Canonn now publishes them only as a spreadsheet, with no per-system API. The launcher shows this reason. |
+| Validation | The reply identifies its system only by echoing the requested name, which must match (ignoring case); otherwise it is refused. `cmdrName` and `scanned` (commander-specific) are never read. Up to 2048 entries per list are parsed and 100 facts kept, and organic species already listed from the codex are not repeated. |
+| Limits, cache, attribution | Canonn publishes no API documentation, rate limits, caching terms or attribution text for this function. ERIDION keeps its existing conservative rules: owner-initiated reads only, one request per minute, and a one-hour bounded reference cache. Attribution reads "Canonn Research Group community codex reports". |
+| Auth | None; read-only, nothing is uploaded. |
+| Evidence | EDMC-Canonn 7.4.1 release notes and master `canonn/codex.py` (the `getSystemPoi` URL pattern). Two public, unauthenticated probes on 2026-12-05 (Sol, and Synuefe EU-Q c21-10). **source-verified + probe-verified + fixture-verified**. |
 
 ## Raven Colonial
 

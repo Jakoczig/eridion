@@ -26,21 +26,20 @@ function routePage (source) {
 
   source = replace(source, 'Refuel before leaving <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> or this route will strand the ship.', 'The next jump from <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> exceeds the estimated range.')
   source = replace(source, '                              Refuel here', '                              Estimated range exceeded')
-  source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {['partial', 'not_recorded', 'unavailable', 'policy_limited', 'rate_limited', 'stale', 'stale_partial'].includes(entry.g4gCommunityStatus) &&
-                            <small className='text-muted'>{({
+  source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {['queued', 'loading', 'partial', 'not_recorded', 'unavailable', 'offline', 'failed', 'policy_limited', 'rate_limited', 'stale', 'stale_partial'].includes(entry.g4gCommunityStatus) &&
+                            <small className='text-muted' title={entry.g4gCommunityStatus === 'policy_limited' ? 'Provider policy allows automatic lookups only for the current system and the stop you select' : undefined}>{({
+                              queued: 'Lookup queued',
+                              loading: 'Looking up…',
                               partial: 'Partial community record',
                               not_recorded: 'Unrecorded by provider',
-                              unavailable: 'Provider unavailable',
-                              policy_limited: 'Automatic lookup unavailable',
-                              rate_limited: 'Provider rate limited',
+                              unavailable: 'Provider unavailable · retrying',
+                              offline: 'Offline · retrying',
+                              failed: 'Lookup failed · retrying',
+                              policy_limited: 'Select to look up',
+                              rate_limited: 'Provider rate limited · retrying',
                               stale: 'Older cached record',
                               stale_partial: 'Older partial cached record'
                             })[entry.g4gCommunityStatus]}</small>}
-                          {explorationRoute.communityEnabled &&
-                            <button type='button' className='button' onClick={async () => {
-                              const data = await fetchRoute({ selectedAddress: entry.address })
-                              if (data) setExplorationRoute(data)
-                            }}>Look up</button>}
                           {entry.fuelRunsOutHere &&`)
   const start = source.indexOf('                          {(() => {\n                            const hasBody')
   const end = source.indexOf('\n                        </td>', start)
@@ -49,7 +48,10 @@ function routePage (source) {
                           {entry.bioValue > 0 && <div title={entry.bioValueCoverage}>
                             Biology base estimate {entry.bioValue.toLocaleString()} Cr
                             {entry.bioValueExtracted > 0 && <div>Analysed base {entry.bioValueExtracted.toLocaleString()} Cr</div>}
+                            {entry.bioFirstLogged?.firstLoggedBonus > 0 && <div className='text-secondary' title={entry.bioFirstLogged.basis}>+{entry.bioFirstLogged.firstLoggedBonus.toLocaleString()} Cr if first logged</div>}
+                            {entry.bioFirstLogged?.firstLogged === 'unknown' && <div className='text-muted' title={entry.bioFirstLogged.basis}>First-logged bonus unknown</div>}
                           </div>}
+                          {entry.bioFirstLogged?.confirmedSale > 0 && <div>Sold {entry.bioFirstLogged.confirmedSale.toLocaleString()} Cr{entry.bioFirstLogged.confirmedBonus > 0 ? ' + ' + entry.bioFirstLogged.confirmedBonus.toLocaleString() + ' Cr bonus' : ''}</div>}
                           {entry.bioSalesLinked > 0 && <div>{entry.bioSalesLinked} samples linked to sale receipts</div>}
                           {!entry.bodyValue && !entry.bioValue && !entry.bioSalesLinked && <span className='text-muted'>—</span>}` + source.slice(end)
   source = replace(source, "              <table className='exploration-route__table", `              {enrichment?.enabled && enrichment.total > 0 && <p className='text-muted' role='status'>
@@ -57,11 +59,30 @@ function routePage (source) {
                 {enrichment.partial > 0 && ' · ' + enrichment.partial + ' partial'}
                 {enrichment.queued > 0 && ' · ' + enrichment.queued + ' queued'}
                 {enrichment.notRecorded > 0 && ' · ' + enrichment.notRecorded + ' unrecorded'}
-                {enrichment.unavailable > 0 && ' · ' + enrichment.unavailable + ' temporarily unavailable'}
+                {enrichment.loading > 0 && ' · looking up'}
+                {enrichment.offline > 0 && ' · ' + enrichment.offline + ' offline'}
+                {enrichment.failed > 0 && ' · ' + enrichment.failed + ' failed'}
+                {enrichment.unavailable - (enrichment.offline ?? 0) - (enrichment.failed ?? 0) > 0 && ' · ' + (enrichment.unavailable - (enrichment.offline ?? 0) - (enrichment.failed ?? 0)) + ' temporarily unavailable'}
                 {enrichment.rateLimited > 0 && ' · ' + enrichment.rateLimited + ' rate limited'}
-                {enrichment.policyLimited > 0 && ' · ' + enrichment.policyLimited + ' unavailable for automatic lookup'}
+                {enrichment.policyLimited > 0 && ' · ' + enrichment.policyLimited + ' not looked up automatically (select a stop)'}
               </p>}
               <table className='exploration-route__table`)
+  // Selecting a stop is the explicit choice that provider policy allows for
+  // an automatic lookup (G4H). It replaces the former Look up button.
+  source = replace(source, '  useEffect(animateTableEffect, [explorationRoute])', `  const selectStop = async (entry) => {
+    if (!explorationRoute?.communityEnabled || entry.isCurrentSystem) return
+    const data = await fetchRoute({ selectedAddress: entry.address })
+    if (data) setExplorationRoute(data)
+  }
+
+  useEffect(animateTableEffect, [explorationRoute])`)
+  source = replace(source, `                        className={\`\${entry.isCurrentSystem ? 'table__row--highlighted' : 'table__row--highlight-primary-hover'} \${isPast ? 'exploration-route__row--past' : ''}\`}
+                        tabIndex={0}
+                      >`, `                        className={\`\${entry.isCurrentSystem ? 'table__row--highlighted' : 'table__row--highlight-primary-hover'} \${isPast ? 'exploration-route__row--past' : ''}\`}
+                        tabIndex={0}
+                        onClick={() => selectStop(entry)}
+                        onKeyDown={(event) => { if (event.key === 'Enter') selectStop(entry) }}
+                      >`)
   const distanceCell = '                                {entry.distance != null ? `$' + "{entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 })} Ly` : '—'}"
   return replace(source, distanceCell, `                                {entry.distance != null ? entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' Ly' : '—'}
                                 {entry.fuelRequiredFromPrevious != null && <div>Est. jump fuel {entry.fuelRequiredFromPrevious} t</div>}

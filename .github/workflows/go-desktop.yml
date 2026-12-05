@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, security/phase-1a-foundations, go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g2e-feature-parity, go/g2f-usability-edsm, go/g2g-navigation-launcher, go/g2h-unified-navigation-integrations, go/g2j-persistent-history-integrations, go/g2k-native-field-operations, go/g2l-fleet-economy-commander-operations, go/g2m-a-eridion-identity-frontier, go/g2m-b-navigation-field-context, go/g2m-c-live-audit-functional-corrections, go/g2n-commander-fleet-completion, go/g2o-signed-galaxy-atlas-client, go/g2p-launcher-settings-frontier, go/g2q-galaxy-map-fidelity, go/g3c-hybrid-spatial-galaxy, go/g3d-unified-galaxy-map, go/g3e-galaxy-geometry-search, go/g3f-galaxy-viewport-slices, go/g3g-audit-corrections, go/g3h-provider-export-corrections, go/g3i-catalog-provider-modernization, go/g3j-bioscan-correctness, go/g3k-native-performance, go/g4a-original-frontend-trial, go/g4b-functional-restoration, 'go/g4c-*', 'go/g4d-*', 'go/g4e-*', go/g4f-native-integrations]
   push:
-    branches: [go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g4g-final-acceptance]
+    branches: [go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g4g-final-acceptance, go/g4h-physical-feedback]
 
 permissions:
   contents: read
@@ -487,13 +487,23 @@ jobs:
 
       - name: Generate canonical preview identity
         id: canonical_identity
-        run: node scripts/build/go-build-identity.cjs --milestone g4g
+        run: node scripts/build/go-build-identity.cjs --milestone g4h
+      - name: Generate Windows version resource (G4H)
+        if: runner.os == 'Windows'
+        run: node scripts/build/windows-version-resource.cjs "${{ steps.canonical_identity.outputs.version }}"
       - name: Build canonical original frontend and desktop
         run: |
           npm run build:go-assets
           go -C go build -buildvcs=true -ldflags "${{ steps.canonical_identity.outputs.ldflags }}" -o bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/daedalus
           go -C go build -o bin/g2d-visual-fixture${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/visual-fixture
           node scripts/testing/g4a-visual.cjs
+      - name: Verify Windows executable identity (G4H)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $info = (Get-Item go/bin/eridion-canonical.exe).VersionInfo
+          $info | Format-List ProductName, FileDescription, ProductVersion, FileVersion, OriginalFilename
+          if ($info.ProductName -ne 'ERIDION' -or $info.FileDescription -ne 'ERIDION' -or -not $info.ProductVersion.StartsWith('${{ steps.canonical_identity.outputs.version }}')) { throw 'Windows version resource missing or wrong' }
       - name: Exercise the 16 restored original pages
         run: node scripts/testing/g4d-visual.cjs
       - name: Exercise canonical Galaxy Map geometry and flight switching
@@ -547,7 +557,7 @@ jobs:
           mkdir -p build/g4g-preview
           cp go/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} build/g4g-preview/
           cp docs/handoffs/g4g-final-acceptance.md build/g4g-preview/README.md
-          cp docs/testing/g4g-physical-gameplay.md docs/testing/g4g-performance.md docs/integrations/g4g-provider-policy.md docs/integrations/lan-remote-displays.md docs/handoffs/g4g-audit-corrections.md docs/handoffs/g4g-reaudit-corrections.md docs/handoffs/g4g-final-blocker-corrections.md docs/handoffs/g4g-publication-safety.md docs/integrations/publication-trust-model.md docs/maintenance/migration-backups.md build/g4g-preview/
+          cp docs/testing/g4g-physical-gameplay.md docs/testing/g4g-performance.md docs/integrations/g4g-provider-policy.md docs/integrations/lan-remote-displays.md docs/handoffs/g4g-audit-corrections.md docs/handoffs/g4g-reaudit-corrections.md docs/handoffs/g4g-final-blocker-corrections.md docs/handoffs/g4g-publication-safety.md docs/handoffs/g4h-physical-feedback.md docs/integrations/publication-trust-model.md docs/maintenance/migration-backups.md build/g4g-preview/
           cd build/g4g-preview
           ./eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} --build-info > BUILD-IDENTITY.json
           sha256sum eridion-canonical* BUILD-IDENTITY.json > SHA256SUMS

@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
@@ -79,6 +80,9 @@ type Manager struct {
 	protected      []string
 	outcomes       map[string]lookupOutcome
 	preferred      func(context.Context, string) ([]byte, error)
+	// G4H: retry attempts per system and first conclusive evidence.
+	attempts map[string]int
+	evidence map[string]Evidence
 }
 
 func New(profile string, client *http.Client) *Manager {
@@ -345,9 +349,11 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	m.busy = true
 	m.next = m.now().Add(m.cooldown)
 	gen := m.generation
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 16*time.Second)
 	m.cancel = cancel
 	m.mu.Unlock()
+	started := m.now()
+	diaglog.Debug("astronomy.lookup", "Community lookup started", "system", name, "address", address, "astronomyOnly", ctx.Value(astronomyOnlyKey{}) != nil)
 	ctx = context.WithValue(ctx, lookupRequestsKey{}, requests)
 	query, astronomy := ctx.Value(astronomyOnlyKey{}).(astronomyQuery)
 	coords := query.coordinates
@@ -402,23 +408,28 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	}
 	if err != nil {
 		v = m.viewLocked(name, address)
-		status, delay := "unavailable", 5*time.Minute
-		var failure providerFailure
-		if errors.As(err, &failure) {
-			switch failure.status {
-			case http.StatusNotFound, http.StatusNoContent:
-				status, delay = "not_recorded", 24*time.Hour
-			case http.StatusTooManyRequests:
-				status, delay = "rate_limited", failure.retry
-				if delay <= 0 {
-					delay = time.Minute
-				}
-				if until := m.now().Add(delay); until.After(m.next) {
-					m.next = until
-				}
+		status, delay := m.classifyLookupLocked(key(name, address), err)
+		switch status {
+		case "rate_limited":
+			if until := m.now().Add(delay); until.After(m.next) {
+				m.next = until
 			}
+		case "not_recorded":
+			delete(m.attempts, key(name, address))
+			checked := map[string]string{"edsm": "no_record"}
+			if errors.Is(err, history.ErrAstronomyNotRecorded) {
+				checked = map[string]string{"spansh": "no_record"}
+			} else if requests.spanshMiss {
+				checked["spansh"] = "no_record"
+			}
+			m.recordEvidenceLocked(address, "not_recorded", checked, nil)
 		}
 		m.saveOutcomeLocked(key(name, address), status, delay)
+		level := diaglog.Warn
+		if status == "not_recorded" {
+			level = diaglog.Info
+		}
+		level("astronomy.lookup", "Community lookup finished without a record", "system", name, "address", address, "status", status, "retryIn", delay, "latency", m.now().Sub(started), "error", err)
 		if v.Status != "stale" {
 			v.Status = status
 		}
@@ -438,6 +449,17 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	}
 	k := key(name, address)
 	delete(m.outcomes, k)
+	delete(m.attempts, k)
+	bodyIDs := make([]string, 0, len(loaded.Bodies))
+	for _, b := range loaded.Bodies {
+		bodyIDs = append(bodyIDs, b.BodyID)
+	}
+	checked := map[string]string{loaded.Source: "record"}
+	if loaded.Source == "edsm" && requests.spanshMiss {
+		checked["spansh"] = "no_record"
+	}
+	m.recordEvidenceLocked(loaded.SystemAddress, "recorded", checked, bodyIDs)
+	diaglog.Info("astronomy.lookup", "Community lookup stored", "system", loaded.SystemName, "address", loaded.SystemAddress, "provider", loaded.Source, "bodies", len(loaded.Bodies), "latency", m.now().Sub(started))
 	for i, x := range m.order {
 		if x == k {
 			m.order = append(m.order[:i], m.order[i+1:]...)
@@ -463,6 +485,8 @@ type lookupRequestsKey struct{}
 type lookupRequests struct {
 	db       *history.Store
 	admitted bool
+	// spanshMiss records a conclusive Spansh "no record" before falling back.
+	spanshMiss bool
 }
 
 func (m *Manager) get(ctx context.Context, path, name string, out any) error {
@@ -490,7 +514,7 @@ func (m *Manager) get(ctx context.Context, path, name string, out any) error {
 			account.admitted = err == nil
 		}
 		if errors.Is(err, history.ErrProviderCooldown) {
-			return providerFailure{status: http.StatusTooManyRequests, retry: time.Minute}
+			return providerFailure{status: http.StatusTooManyRequests, retry: time.Minute, local: true}
 		}
 		if err != nil {
 			return err
@@ -614,12 +638,25 @@ func (m *Manager) SetPreferredAstronomy(load func(context.Context, string) ([]by
 
 func (m *Manager) load(ctx context.Context, name, address string, astronomy bool) (View, error) {
 	if astronomy && m.preferred != nil && checkLookup(ctx) == nil {
-		if bytes, err := m.preferred(ctx, address); err == nil {
+		// Spansh gets its own share of the lookup budget so a slow reply
+		// still leaves time for the complementary EDSM lookup.
+		preferredCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		bytes, err := m.preferred(preferredCtx, address)
+		cancel()
+		if err == nil {
 			var dump struct{ System astronomyReply }
 			if json.Unmarshal(bytes, &dump) == nil && dump.System.Bodies != nil &&
 				history.EqualAstronomyIdentity(name, address, dump.System.Name, exactID(dump.System.ID64.String())) {
 				return m.normalizeBodies(dump.System, name, address, "spansh"), nil
 			}
+			diaglog.Debug("astronomy.fallback", "Spansh reply unusable; trying EDSM", "address", address)
+		} else {
+			if errors.Is(err, history.ErrAstronomyNotRecorded) {
+				if account, _ := ctx.Value(lookupRequestsKey{}).(*lookupRequests); account != nil {
+					account.spanshMiss = true
+				}
+			}
+			diaglog.Debug("astronomy.fallback", "Spansh unavailable for this lookup; trying EDSM", "address", address, "reason", err)
 		}
 	}
 	var raw astronomyReply
@@ -772,6 +809,9 @@ func fractions(raw map[string]float64) []explorestate.FractionView {
 type providerFailure struct {
 	status int
 	retry  time.Duration
+	// local: ERIDION's own request budget refused the request; nothing was
+	// sent and the provider did not ask for a wait.
+	local bool
 }
 
 func (e providerFailure) Error() string { return "EDSM request unavailable" }
@@ -844,6 +884,15 @@ func (m *Manager) AstronomyStatus(name, address string) string {
 			return "stale_partial"
 		}
 		return "stale"
+	}
+	// A conclusive "no record" survives restarts for its 24-hour freshness.
+	if m.evidence == nil {
+		m.loadEvidenceLocked()
+	}
+	if e, ok := m.evidence[address]; ok && e.Status == "not_recorded" {
+		if checked, err := time.Parse(time.RFC3339, e.At); err == nil && m.now().Before(checked.Add(24*time.Hour)) {
+			return "not_recorded"
+		}
 	}
 	return "not_cached"
 }

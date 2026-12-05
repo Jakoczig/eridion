@@ -37,7 +37,7 @@ func vaultKey(dir string, create bool) ([]byte, error) {
 	if _, err = rand.Read(key); err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, "secret-tool", "store", "--label=DAEDALUS provider vault", "application", "daedalus", "profile", profile)
+	cmd := exec.CommandContext(ctx, "secret-tool", "store", "--label=ERIDION provider vault", "application", "daedalus", "profile", profile)
 	cmd.Stdin = strings.NewReader(base64.StdEncoding.EncodeToString(key))
 	if cmd.Run() != nil {
 		return nil, errors.New("Unlock Secret Service and install secret-tool")

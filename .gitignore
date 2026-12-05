@@ -15,3 +15,6 @@ Preferences.json
 /go/internal/frontend/dist/
 /go/internal/frontend/dist.staging-*/
 /go/bin/
+
+# G4H: generated Windows version resource (see scripts/build/windows-version-resource.cjs)
+go/cmd/daedalus/rsrc_windows_amd64.syso

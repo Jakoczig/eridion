@@ -108,7 +108,7 @@ func (m *Manager) CompleteAuthorization(ctx context.Context, redirect, state, co
 	stop := context.AfterFunc(ctx, cancel)
 	defer stop()
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {f.verifier}, "redirect_uri": {f.redirect}, "client_id": {f.clientID}}
-	raw, status, err := m.request(tokenCtx, "POST", "https://auth.frontierstore.net/token", "application/x-www-form-urlencoded", []byte(form.Encode()), "")
+	raw, status, err := m.request(withRequestTag(tokenCtx, "frontier", "token", false), "POST", "https://auth.frontierstore.net/token", "application/x-www-form-urlencoded", []byte(form.Encode()), "")
 	if err != nil || status != 200 {
 		return errors.New("Frontier token exchange failed; approval and registered callback must match")
 	}
