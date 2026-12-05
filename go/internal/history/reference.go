@@ -50,13 +50,37 @@ func (s *Store) SaveReference(ctx context.Context, provider, key string, raw jso
 	return tx.Commit()
 }
 func (s *Store) AuthorizeRead(provider, kind string, now time.Time) error {
-	return s.recordReferenceRead(provider, kind, now, true)
+	return s.recordReferenceRead(provider, kind, now, true, time.Minute, "")
+}
+
+// AuthorizeReadEvery admits one request on budget when its last request is at
+// least spacing old and no provider backoff is active on the budget itself or
+// on parent (the provider whose HTTP 429 also applies, for example "spansh"
+// for "spansh-astronomy"). Route astronomy uses its own budgets so that the
+// authenticated account quotas and interactive reads keep their one-minute
+// spacing (G4I).
+func (s *Store) AuthorizeReadEvery(budget, parent, kind string, now time.Time, spacing time.Duration) error {
+	return s.recordReferenceRead(budget, kind, now, true, spacing, parent)
+}
+
+// ReadAvailabilityEvery is ReadAvailability for a budget with its own spacing
+// and parent backoff. It records nothing.
+func (s *Store) ReadAvailabilityEvery(budget, parent string, now time.Time, spacing time.Duration) (time.Time, string, error) {
+	at, reason, err := s.readAvailability(budget, now, spacing)
+	if err != nil || parent == "" {
+		return at, reason, err
+	}
+	pat, preason, err := s.readAvailability(parent, now, 0)
+	if err == nil && pat.After(at) {
+		at, reason = pat, preason
+	}
+	return at, reason, err
 }
 
 // RecordNestedRead counts each extra HTTP request within an admitted lookup.
 // The logical lookup cooldown already reserved the group.
 func (s *Store) RecordNestedRead(provider, kind string, now time.Time) error {
-	return s.recordReferenceRead(provider, kind, now, false)
+	return s.recordReferenceRead(provider, kind, now, false, time.Minute, "")
 }
 
 var ErrProviderCooldown = errors.New("Persistent provider cooldown active")
@@ -74,6 +98,10 @@ const (
 // provider, and why it would refuse before then. It never records a request,
 // so asking does not extend any cooldown.
 func (s *Store) ReadAvailability(provider string, now time.Time) (time.Time, string, error) {
+	return s.readAvailability(provider, now, time.Minute)
+}
+
+func (s *Store) readAvailability(provider string, now time.Time, spacing time.Duration) (time.Time, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var backoff, last string
@@ -84,8 +112,8 @@ func (s *Store) ReadAvailability(provider string, now time.Time) (time.Time, str
 		return time.Time{}, "", err
 	}
 	at, reason := now, ""
-	if t, err := time.Parse(time.RFC3339Nano, last); err == nil && now.Before(t.Add(time.Minute)) {
-		at, reason = t.Add(time.Minute), WaitLocalSpacing
+	if t, err := time.Parse(time.RFC3339Nano, last); err == nil && spacing > 0 && now.Before(t.Add(spacing)) {
+		at, reason = t.Add(spacing), WaitLocalSpacing
 	}
 	if t, err := time.Parse(time.RFC3339Nano, backoff); err == nil && t.After(at) {
 		at, reason = t, WaitProviderBackoff
@@ -93,7 +121,7 @@ func (s *Store) ReadAvailability(provider string, now time.Time) (time.Time, str
 	return at, reason, nil
 }
 
-func (s *Store) recordReferenceRead(provider, kind string, now time.Time, first bool) error {
+func (s *Store) recordReferenceRead(provider, kind string, now time.Time, first bool, spacing time.Duration, parent string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.writer.Begin()
@@ -109,13 +137,22 @@ func (s *Store) recordReferenceRead(provider, kind string, now time.Time, first 
 	if until, err := time.Parse(time.RFC3339Nano, backoff); err == nil && now.Before(until) {
 		return ErrProviderCooldown
 	}
+	if parent != "" {
+		var parentBackoff string
+		if err = tx.QueryRow("SELECT until_at FROM provider_read_backoff WHERE provider=?", parent).Scan(&parentBackoff); err != nil && err != sql.ErrNoRows {
+			return err
+		}
+		if until, err := time.Parse(time.RFC3339Nano, parentBackoff); err == nil && now.Before(until) {
+			return ErrProviderCooldown
+		}
+	}
 	if first {
 		var last string
 		err = tx.QueryRow("SELECT requested_at FROM provider_requests WHERE provider=? ORDER BY id DESC LIMIT 1", provider).Scan(&last)
 		if err != nil && err != sql.ErrNoRows {
 			return err
 		}
-		if at, err := time.Parse(time.RFC3339Nano, last); err == nil && now.Before(at.Add(time.Minute)) {
+		if at, err := time.Parse(time.RFC3339Nano, last); err == nil && now.Before(at.Add(spacing)) {
 			return ErrProviderCooldown
 		}
 	}

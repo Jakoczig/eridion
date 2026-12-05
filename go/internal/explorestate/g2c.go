@@ -28,7 +28,10 @@ type FieldEvidence struct {
 }
 
 type BodyDetails struct {
-	Provider              string                   `json:"provider,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	// MainStar and Discoverer come from an EDSM bodies record (G4I route).
+	MainStar              bool                     `json:"mainStar,omitempty"`
+	Discoverer            string                   `json:"discoverer,omitempty"`
 	SignalProvider        string                   `json:"signalProvider,omitempty"`
 	ProviderBodyID        string                   `json:"providerBodyId,omitempty"`
 	ProviderUpdatedAt     string                   `json:"providerUpdatedAt,omitempty"`

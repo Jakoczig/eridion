@@ -859,14 +859,11 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				if s.community != nil {
 					revision, enabled := s.community.Revision()
 					communityBase.Store(revision + 1)
-					addLegacyRouteBodyCounts(route, func(systems map[string]string) map[string]community.RouteBodyReport {
-						return s.community.RouteBodyReports(readCtx, systems)
+					addLegacyRouteCommunity(route, func(systems map[string]string) map[string]community.RouteSummary {
+						return s.community.RouteSummaries(readCtx, systems)
 					})
 					route["communityEnabled"] = enabled
 					if progress := s.routeEnrichment; progress != nil {
-						if enabled && !query.CacheOnly && query.Selected != "" {
-							progress.selectStop(query.Selected)
-						}
 						state, statuses, _ := progress.snapshot(enabled, s.community.ActiveAstronomy())
 						for _, row := range route["route"].([]map[string]any) {
 							if status := statuses[row["address"].(string)]; status != "" {

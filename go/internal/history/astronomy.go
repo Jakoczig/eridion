@@ -149,7 +149,10 @@ func (s *Store) AstronomyAvailability(ctx context.Context, address, name string)
 	err = s.reader.QueryRowContext(ctx, `SELECT fetched_at, coalesce(
 		json_extract(metadata,'$.truncated') IS NOT 1 AND
 		json_extract(metadata,'$.bodyCount') <= coalesce(json_extract(metadata,'$.returnedBodies'),
-			(SELECT count(*) FROM astronomy_body WHERE astronomy_body.address=astronomy_system.address)), 0)
+			(SELECT count(*) FROM astronomy_body WHERE astronomy_body.address=astronomy_system.address)) AND
+		-- G4I: a record without bodies is incomplete; every system has one.
+		coalesce(json_extract(metadata,'$.returnedBodies'),
+			(SELECT count(*) FROM astronomy_body WHERE astronomy_body.address=astronomy_system.address)) > 0, 0)
 		FROM astronomy_system WHERE address=? AND name=? COLLATE NOCASE`, address, name).Scan(&fetched, &complete)
 	return
 }
