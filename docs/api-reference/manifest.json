@@ -2014,7 +2014,7 @@
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. Save the page from a browser into docs/api-reference/.cache/manual/inara/ when needed.",
+      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. Do not work around it; save the page signed out in a browser and record it with `import` (README, 'Importing manually saved documentation').",
       "id": "inara-api-docs",
       "provider": "inara",
       "title": "Inara API documentation",
@@ -2025,12 +2025,12 @@
       "license": "Inara terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
-      "refreshNote": "manual: the site answers automated requests with HTTP 503",
+      "refreshNote": "manual: the site answers automated requests with HTTP 503; use import",
       "format": "html"
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "As above.",
+      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. Do not work around it; save the page signed out in a browser and record it with `import` (README, 'Importing manually saved documentation').",
       "id": "inara-api-devguide",
       "provider": "inara",
       "title": "Inara API developer guide",
@@ -2041,12 +2041,12 @@
       "license": "Inara terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
-      "refreshNote": "manual: the site answers automated requests with HTTP 503",
+      "refreshNote": "manual: the site answers automated requests with HTTP 503; use import",
       "format": "html"
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal.",
+      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.",
       "id": "edsm-api-v1",
       "provider": "edsm",
       "title": "EDSM Systems API v1",
@@ -2057,12 +2057,12 @@
       "license": "EDSM terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
-      "refreshNote": "manual: the site refuses automated requests (HTTP 403)",
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
       "format": "html"
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal.",
+      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.",
       "id": "edsm-api-system-v1",
       "provider": "edsm",
       "title": "EDSM System API v1 (bodies, stations, markets)",
@@ -2073,12 +2073,12 @@
       "license": "EDSM terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
-      "refreshNote": "manual: the site refuses automated requests (HTTP 403)",
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
       "format": "html"
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal.",
+      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.",
       "id": "edsm-api-logs-v1",
       "provider": "edsm",
       "title": "EDSM Commander logs API v1",
@@ -2089,12 +2089,12 @@
       "license": "EDSM terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
-      "refreshNote": "manual: the site refuses automated requests (HTTP 403)",
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
       "format": "html"
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal.",
+      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.",
       "id": "edsm-api-journal-v1",
       "provider": "edsm",
       "title": "EDSM Journal upload API v1",
@@ -2105,7 +2105,7 @@
       "license": "EDSM terms; no redistribution licence",
       "redistribution": "unavailable",
       "refresh": false,
-      "refreshNote": "manual: the site refuses automated requests (HTTP 403)",
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403); use import",
       "format": "html"
     },
     {
@@ -2473,7 +2473,7 @@
       "classification": "community",
       "canonicalUrl": "https://github.com/canonn-science/EDMC-Canonn/tree/472820fbb14dd6b41dffc483369baad7b161e098",
       "version": "git:canonn-science/EDMC-Canonn@472820fbb14dd6b41dffc483369baad7b161e098",
-      "license": "GPL-3.0",
+      "license": "GPL-3.0 (cache-only by conservative project choice; the licence permits redistribution under its terms)",
       "redistribution": "cache-only",
       "format": "text",
       "git": {
@@ -2823,7 +2823,7 @@
       "classification": "community",
       "canonicalUrl": "https://github.com/iaincollins/ardent-api/tree/8531e4cea1043c02465adc2430d980035ed8d43c",
       "version": "git:iaincollins/ardent-api@8531e4cea1043c02465adc2430d980035ed8d43c",
-      "license": "AGPL-3.0",
+      "license": "AGPL-3.0 (cache-only by conservative project choice; the licence permits redistribution under its terms)",
       "redistribution": "cache-only",
       "format": "text",
       "git": {

@@ -5,6 +5,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 ## Contract summary
 
 - **[Community] Retirement:** EDMC-Canonn 7.4.1 notes "Removed API calls for api.canonn.tech". ERIDION observed on 2026-12-05 that the host no longer accepts connections.
+- **Licence note:** the plugin source is GPL-3.0 and is kept cache-only by a conservative project choice. The GPL permits redistribution under its terms.
 - **[Community] Current per-system read:** Canonn's plugin (`canonn/codex.py` at the pinned commit) calls `GET https://us-central1-canonn-api-236217.cloudfunctions.net/query/getSystemPoi?system=<name>&odyssey=<Y|N>&cmdr=<name>`.
 - **[Observed]** The reply contains `system` (an echo of the requested name), `odyssey`, `cmdrName`, `codex[]`, `ScanOrganic[]` and `SAAsignals[]`, with `hud_category` values such as `Guardian`, `Thargoid`, `Biology`, `Geology` and `Ring`. Two probes (Sol, Synuefe EU-Q c21-10) confirmed it.
 - **[ERIDION]** ERIDION never sends `cmdr`, requires the echoed name to match, keeps one request per minute and a one-hour cache, and marks generation ships unavailable. See [service contracts](../../integrations/service-contracts.md#canonn).
@@ -25,7 +26,7 @@ Canonn publishes no documentation, terms, limits or attribution text for `getSys
 
 - **EDMC-Canonn README, POI_API.md and canonn/codex.py** (`canonn-plugin-source`, community)
   - Source: <https://github.com/canonn-science/EDMC-Canonn/tree/472820fbb14dd6b41dffc483369baad7b161e098>; version `git:canonn-science/EDMC-Canonn@472820fbb14dd6b41dffc483369baad7b161e098`; retrieved 2026-12-05
-  - Licence: GPL-3.0; copy: cache-only (`.cache/pinned/canonn-plugin-source/`, 4 files)
+  - Licence: GPL-3.0 (cache-only by conservative project choice; the licence permits redistribution under its terms); copy: cache-only (`.cache/pinned/canonn-plugin-source/`, 4 files)
   - Limitations: Plugin source, not API documentation. The getSystemPoi URL pattern is read from codex.py.
 - **EDMC-Canonn release 7.4.1 ('Removed API calls for api.canonn.tech')** (`canonn-release-7.4.1`, community)
   - Source: <https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.4.1>; version `7.4.1`; retrieved 2026-12-05

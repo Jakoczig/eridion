@@ -96,7 +96,7 @@ Generated from `manifest.json` (`npm run docs:api-reference -- render`).
 | [edastro-api-info](https://edastro.com/api-info.html) | edastro | official | unknown | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/edastro-api-info/` | `891a6656028a` |
 | [edastro-api-details](https://edastro.com/api-details.html) | edastro | official | unknown | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/edastro-api-details/` | `d264fa8ee4be` |
 | [edastro-edmc-core](https://github.com/EDCD/EDMarketConnector/blob/main/plugins/edastro_core.py) | edastro | community | unpinned | 2026-12-05 | GPL-2.0 (EDMarketConnector) | link-only | — | — |
-| [canonn-plugin-source](https://github.com/canonn-science/EDMC-Canonn/tree/472820fbb14dd6b41dffc483369baad7b161e098) | canonn | community | git:canonn-science/EDMC-Canonn@472820fbb14dd6b41dffc483369baad7b161e098 | 2026-12-05 | GPL-3.0 | cache-only | cache: `.cache/pinned/canonn-plugin-source/` | 4 files |
+| [canonn-plugin-source](https://github.com/canonn-science/EDMC-Canonn/tree/472820fbb14dd6b41dffc483369baad7b161e098) | canonn | community | git:canonn-science/EDMC-Canonn@472820fbb14dd6b41dffc483369baad7b161e098 | 2026-12-05 | GPL-3.0 (cache-only by conservative project choice; the licence permits redistribution under its terms) | cache-only | cache: `.cache/pinned/canonn-plugin-source/` | 4 files |
 | [canonn-release-7.4.1](https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.4.1) | canonn | community | 7.4.1 | 2026-12-05 | GitHub page; GPL-3.0 project | cache-only | cache: `.cache/pinned/canonn-release-7.4.1/` | `742a2afa1bb2` |
 | [elitebgs-swagger](https://elitebgs.app/api/ebgs/v5/api-docs.json) | elitebgs | official | info.version 5.0.0 | 2026-12-05 | Apache-2.0 (generated from the elite-kode/elitebgs source) | committed | `elitebgs/vendor/api-docs.json` | `38e5d422c2c5` |
 | [elitebgs-source](https://github.com/elite-kode/elitebgs/tree/d458e6fc2709e178b0d05bf89169de6d8f71717d) | elitebgs | official | git:elite-kode/elitebgs@d458e6fc2709e178b0d05bf89169de6d8f71717d | 2026-12-05 | Apache-2.0 | committed | `elitebgs/vendor/elitebgs` | 28 files |
@@ -104,7 +104,7 @@ Generated from `manifest.json` (`npm run docs:api-reference -- render`).
 | [raven-openapi](https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/openapi/v1.json) | raven | official | see document info.version | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/raven-openapi/` | `477065ddcd5a` |
 | [galnet-cms-endpoint](https://cms.zaonce.net/en-GB/jsonapi/node/galnet_article) | galnet | observed | observed | 2026-12-05 | Frontier Developments content | link-only | — | — |
 | [fdevids-readme-and-notes](https://github.com/EDCD/FDevIDs/tree/c7c29f7a13df543d4bc8b947eab29f88e06100fa) | fdevids | community | git:EDCD/FDevIDs@c7c29f7a13df543d4bc8b947eab29f88e06100fa | 2026-12-05 | none (no licence file) | cache-only | cache: `.cache/pinned/fdevids-readme-and-notes/` | 6 files |
-| [ardent-api-source](https://github.com/iaincollins/ardent-api/tree/8531e4cea1043c02465adc2430d980035ed8d43c) | legacy-service | community | git:iaincollins/ardent-api@8531e4cea1043c02465adc2430d980035ed8d43c | 2026-12-05 | AGPL-3.0 | cache-only | cache: `.cache/pinned/ardent-api-source/` | 10 files |
+| [ardent-api-source](https://github.com/iaincollins/ardent-api/tree/8531e4cea1043c02465adc2430d980035ed8d43c) | legacy-service | community | git:iaincollins/ardent-api@8531e4cea1043c02465adc2430d980035ed8d43c | 2026-12-05 | AGPL-3.0 (cache-only by conservative project choice; the licence permits redistribution under its terms) | cache-only | cache: `.cache/pinned/ardent-api-source/` | 10 files |
 <!-- END GENERATED: sources -->
 
 ## Refresh workflow
@@ -112,10 +112,11 @@ Generated from `manifest.json` (`npm run docs:api-reference -- render`).
 The refresh command is bounded, explicit and read-only towards providers:
 
 ```sh
-npm run docs:api-reference -- check            # offline: manifest, committed checksums, schemas, generated tables
+npm run docs:api-reference -- check            # offline: manifest, committed checksums, structural checks, generated tables
 npm run docs:api-reference -- restore          # fill .cache/pinned/ with the pinned cache-only documents
 npm run docs:api-reference -- fetch [ids...]   # download approved sources and write a change report
-npm run docs:api-reference -- accept <ids...>  # pin reviewed results of the last fetch
+npm run docs:api-reference -- accept <ids...>  # pin the reviewed results of the last fetch, named one by one
+npm run docs:api-reference -- import <id> <file> --captured YYYY-MM-DD --provenance "..."   # record a manually saved copy
 npm run docs:api-reference -- render           # regenerate the tables in the README files
 ```
 
@@ -127,13 +128,22 @@ What the tool guarantees (`scripts/docs/api-reference.cjs`):
   - URLs carrying credential-like query parameters (`key`, `apikey`, `token`, `password`, `code`, `cmdr`, …) are refused;
   - Git listings run with credential helpers disabled.
   - It never performs authenticated requests or provider uploads.
-- **Nothing replaced silently:** `fetch` writes only to `.cache/runs/<time>/`, with `report.md` (readable) and `run.json` (machine-readable). Pinned documents and the manifest change only when `accept` names the sources.
+- **Nothing replaced silently:** `fetch` writes only to `.cache/runs/<time>/`, with `report.md` (readable) and `run.json` (machine-readable). Pinned documents and the manifest change only when `accept` names each reviewed source ID; there is no "accept everything" shortcut.
+- **Verified, all-or-nothing acceptance:**
+  - Before writing anything, `accept` checks every selected download against the SHA-256 and byte count the fetch recorded, repeats the structural check, and confirms each committed collection still contains its licence file.
+  - If any selected source fails, nothing is written, not even the sources that passed.
+  - Files are then replaced atomically, with backups, and the manifest is written last. A failure part-way restores every previous file.
+- **Incomplete collections cannot be accepted:** if a file listed in a successful upstream tree listing fails to download, the collection is reported as `incomplete`, never as a removal. Only files absent from a successful listing count as removed upstream.
 - **Change detection:**
   - changed and newly available documents;
   - removed documents (HTTP 404/410);
   - unreachable sources, with refusals by sites that block automation named as such;
-  - for Git collections: moved upstream branches, and added, changed or removed files.
-- **Validation:** every JSON, OpenAPI/Swagger and JSON Schema document is checked.
+  - for Git collections: moved upstream branches, and added, changed, removed or failed files.
+- **Structural checks, not conformance:**
+  - Every JSON document must parse.
+  - An OpenAPI/Swagger document must be a JSON object declaring `openapi` or `swagger` with a `paths` object.
+  - A JSON Schema document must be a JSON object with at least one schema keyword.
+  - These checks catch truncated, malformed or wrong-type downloads (including `null`, arrays and scalars) without crashing, but they do **not** validate full OpenAPI or JSON Schema conformance. Treat a passing check as "structurally plausible", not "valid against the specification".
 - **Scope:** writes only inside `docs/api-reference/` and never modifies application code. Sources marked `refresh: false` (blocked sites, login-only pages, link-only references) are reported as skipped.
 
 ### Reviewing and committing an update
@@ -141,13 +151,30 @@ What the tool guarantees (`scripts/docs/api-reference.cjs`):
 1. Run `fetch` for the sources to refresh and read `.cache/runs/<time>/report.md`.
 2. For each change, compare the new document with the pinned one: open the downloaded file next to the committed or restored copy. For Git collections, read the upstream diff between the pinned and new commits.
 3. Check that the licence still permits the copy status. If a licence changed, update `license`, `licenseFile` and `redistribution` in the manifest first.
-4. Run `accept <ids>` for the reviewed sources only, then `render` and `check`.
+4. Run `accept <id> [<id>...]` naming only the reviewed sources, then `render` and `check`. An `incomplete`, `invalid`, `removed`, `unreachable` or `error` outcome cannot be accepted: fix the cause and fetch again.
 5. Update the affected service page: the contract summary, contradictions, open questions, and corrections to ERIDION notes such as `docs/integrations/service-contracts.md`.
 6. Commit the manifest, vendor files and pages together, in one commit per service where practical, with the upstream versions in the message. Never commit `.cache/`.
 
 ### Adding a source
 
 Add an entry to `manifest.json` with `id`, `provider`, `title`, `classification`, `canonicalUrl`, `version`, `license`, `redistribution`, `limitations`, and either `url` (single document) or `git` (`repo`, `ref`, `commit`, `include` patterns). Add its host to `approvedHosts` only after checking that it is the provider's own documentation host. Then run `fetch <id>`, review, and `accept <id>`.
+
+### Importing manually saved documentation
+
+EDSM and Inara refuse automated requests, and that refusal must not be worked around. When their documentation is needed offline:
+
+1. Open the page in a normal browser, **signed out**, so the copy contains no account or commander data. Save it (for example *Save Page As → HTML only*, or *Print → PDF*).
+2. Record it:
+
+   ```sh
+   npm run docs:api-reference -- import edsm-api-logs-v1 ~/Downloads/api-logs-v1.html \
+     --captured 2026-12-05 --provenance "Saved signed out from https://www.edsm.net/en/api-logs-v1 with Firefox, HTML only"
+   ```
+
+   The copy goes to `.cache/manual/<id>/`, which is Git-ignored and never committed. The manifest gains a `manual` record: file name, SHA-256, byte count, capture date, import date, provenance and canonical URL. The source's copy status stays `unavailable`.
+3. Run `render` and `check`, then commit the manifest and page changes. `check` verifies the local copy against its recorded checksum whenever the copy is present.
+
+Do not import pages saved while signed in, pages showing API keys, or private correspondence.
 
 ## Licensing and security
 
@@ -156,7 +183,9 @@ Add an entry to `manifest.json` with `id`, `provider`, `title`, `classification`
   - jixxed/ed-journal-schemas: Apache-2.0;
   - elite-kode/elitebgs: Apache-2.0;
   - Athanasius/fd-api: MIT, with earlier revisions under CC-BY-4.0.
-- Documents without a redistribution licence are cache-only or link-only: Frontier's Journal manual, Spansh, EDAstro, Raven Colonial, FDevIDs, and the GPL/AGPL plugin and service sources used only as references.
+- Documents without a redistribution licence are cache-only or link-only: Frontier's Journal manual, Spansh, EDAstro, Raven Colonial and FDevIDs.
+- The GPL-3.0 EDMC-Canonn and AGPL-3.0 Ardent sources are cache-only by a **conservative project choice**, not because those licences forbid redistribution. Both permit redistribution under their terms. They are reference code, not documentation, and committing them would add copyleft notice and source-offer obligations to the library for little benefit. A maintainer may commit them later with their licences if that trade-off changes.
+- Committed vendor files are marked `-text` in `.gitattributes`, so Windows checkouts keep their pinned bytes (no line-ending conversion).
 - The library contains no API keys, OAuth tokens, commander data, authenticated responses or private correspondence. Committed sources were scanned for credentials and personal data before they were pinned. Live structural fixtures elsewhere in the repository are sanitised (`go/internal/providers/testdata/README.md`).
 - No galaxy databases or data dumps are downloaded. Only their schemas are referenced.
 

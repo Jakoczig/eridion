@@ -4,7 +4,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 
 ## Contract summary
 
-- **[Official]** The API documentation (<https://inara.cz/elite/inara-api-docs/>) and developer guide (<https://inara.cz/elite/inara-api-devguide/>) are the authority. On 2026-12-05 both answered automated requests with HTTP 503, an anti-bot page, so **no copy is in this library**. Do not work around the refusal. A maintainer can save the pages from a browser into `.cache/manual/inara/`, which is Git-ignored, and record the date.
+- **[Official]** The API documentation (<https://inara.cz/elite/inara-api-docs/>) and developer guide (<https://inara.cz/elite/inara-api-devguide/>) are the authority. On 2026-12-05 both answered automated requests with HTTP 503, an anti-bot page, so **no copy is in this library**. Do not work around the refusal. A maintainer can save the pages signed out in a browser and record them with `npm run docs:api-reference -- import inara-api-docs <file> --captured YYYY-MM-DD --provenance "..."`. The copy stays Git-ignored, and the manifest records its checksum, capture date and provenance (see the [library README](../README.md#importing-manually-saved-documentation)).
 - **[ERIDION]** ERIDION sends `POST https://inara.cz/inapi/v1/` with a JSON `header` (`appName` `ERIDION`, `appVersion`, `isBeingDeveloped`, `APIkey`, optional `commanderName`) and `events`. It reads `getCommanderProfile` and `getCommunityGoalsRecent`. Uploads batch up to 16 events at least 60 s apart, and are unavailable in the current build. Details: [service contracts](../../integrations/service-contracts.md#inara).
 - **[Observed]** A header `eventStatus` of 400 means the request or key was rejected. Per-event statuses 200 and 202 confirm their own events.
 
@@ -26,11 +26,11 @@ Re-read the official pages for rate limits, batching limits and event schemas, b
 - **Inara API documentation** (`inara-api-docs`, official)
   - Source: <https://inara.cz/elite/inara-api-docs/>; version `unknown`; retrieved 2026-12-05
   - Licence: Inara terms; no redistribution licence; copy: unavailable
-  - Limitations: HTTP 503 anti-bot page for automated requests on 2026-12-05. Save the page from a browser into docs/api-reference/.cache/manual/inara/ when needed.
+  - Limitations: HTTP 503 anti-bot page for automated requests on 2026-12-05. Do not work around it; save the page signed out in a browser and record it with `import` (README, 'Importing manually saved documentation').
 - **Inara API developer guide** (`inara-api-devguide`, official)
   - Source: <https://inara.cz/elite/inara-api-devguide/>; version `unknown`; retrieved 2026-12-05
   - Licence: Inara terms; no redistribution licence; copy: unavailable
-  - Limitations: As above.
+  - Limitations: HTTP 503 anti-bot page for automated requests on 2026-12-05. Do not work around it; save the page signed out in a browser and record it with `import` (README, 'Importing manually saved documentation').
 
 **Coverage**
 

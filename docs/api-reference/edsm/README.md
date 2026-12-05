@@ -4,7 +4,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 
 ## Contract summary
 
-- **[Official]** EDSM's API pages (systems `api-v1`, system `api-system-v1`, logs `api-logs-v1`, journal `api-journal-v1`) are the authority. They answer automated requests with HTTP 403, so **no copy or checksum is in this library**. Do not work around the refusal; read them in a browser.
+- **[Official]** EDSM's API pages (systems `api-v1`, system `api-system-v1`, logs `api-logs-v1`, journal `api-journal-v1`) are the authority. They answer automated requests with HTTP 403, so **no copy or checksum is in this library**. Do not work around the refusal: save the pages signed out in a browser and record them with `npm run docs:api-reference -- import edsm-api-logs-v1 <file> --captured YYYY-MM-DD --provenance "..."` (see the [library README](../README.md#importing-manually-saved-documentation)). The copy stays Git-ignored.
 - **[ERIDION] Endpoints used:**
   - `GET /api-v1/system`, `/api-system-v1/bodies` and `/api-system-v1/stations` for community system information;
   - `GET /api-v1/sphere-systems` and `/api-system-v1/stations[/market|/shipyard|/outfitting]` for public reference;
@@ -33,19 +33,19 @@ The official per-endpoint rate limits, the full `msgnum` list and the get-logs d
 - **EDSM Systems API v1** (`edsm-api-v1`, official)
   - Source: <https://www.edsm.net/en/api-v1>; version `unknown`; retrieved 2026-12-05
   - Licence: EDSM terms; no redistribution licence; copy: unavailable
-  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal.
+  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.
 - **EDSM System API v1 (bodies, stations, markets)** (`edsm-api-system-v1`, official)
   - Source: <https://www.edsm.net/en/api-system-v1>; version `unknown`; retrieved 2026-12-05
   - Licence: EDSM terms; no redistribution licence; copy: unavailable
-  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal.
+  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.
 - **EDSM Commander logs API v1** (`edsm-api-logs-v1`, official)
   - Source: <https://www.edsm.net/en/api-logs-v1>; version `unknown`; retrieved 2026-12-05
   - Licence: EDSM terms; no redistribution licence; copy: unavailable
-  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal.
+  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.
 - **EDSM Journal upload API v1** (`edsm-api-journal-v1`, official)
   - Source: <https://www.edsm.net/en/api-journal-v1>; version `unknown`; retrieved 2026-12-05
   - Licence: EDSM terms; no redistribution licence; copy: unavailable
-  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal.
+  - Limitations: HTTP 403 for automated requests; not retrieved. Do not work around the refusal; save the page signed out in a browser and record it with `import`.
 
 **Coverage**
 
