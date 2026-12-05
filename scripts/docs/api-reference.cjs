@@ -401,8 +401,6 @@ function preflight (manifest, ids, lib) {
       if (s.redistribution === 'committed') {
         const keep = new Set(r.files.map(f => path.join(lib.root, s.localPath, f.path)))
         for (const file of walk(inside(lib, s.localPath))) if (!keep.has(file)) removals.push(file)
-        if (s.licenseFile && !keep.has(path.join(lib.root, s.licenseFile)) && !fs.existsSync(path.join(lib.root, s.licenseFile))) problems.push(`${id}: the licence file ${s.licenseFile} would be missing`)
-        if (s.licenseFile && path.resolve(lib.root, s.licenseFile).startsWith(inside(lib, s.localPath) + path.sep) && !keep.has(path.join(lib.root, s.licenseFile))) problems.push(`${id}: the fetched collection no longer contains its licence file ${s.licenseFile}`)
       }
       s.git.commit = r.head
       s.version = `git:${s.git.repo}@${r.head}`
@@ -418,6 +416,18 @@ function preflight (manifest, ids, lib) {
       s.bytes = r.bytes
     }
     s.retrieved = report.date
+  }
+  // Licence presence is judged on the files as they will be after this
+  // acceptance: an existing licence scheduled for removal does not count.
+  // Every committed source is checked, not only the selected ones, because a
+  // collection can hold the licence another source relies on.
+  const removed = new Set(removals)
+  const written = new Set(writes.map(w => w.dest))
+  for (const s of next.sources) {
+    if (s.redistribution !== 'committed' || !s.licenseFile) continue
+    const licence = path.join(lib.root, s.licenseFile)
+    const present = written.has(licence) || (fs.existsSync(licence) && !removed.has(licence))
+    if (!present) problems.push(`${s.id}: its licence file ${s.licenseFile} would be missing after this acceptance`)
   }
   return { problems, writes, removals, next }
 }

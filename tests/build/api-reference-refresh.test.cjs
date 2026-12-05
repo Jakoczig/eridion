@@ -201,3 +201,23 @@ test('generated tables stay current when a checkout converts README line endings
   }
   assert.deepEqual(tool.check(manifest, lib).errors, [])
 })
+
+test('a licence file scheduled for removal does not satisfy the licence requirement of any source', async () => {
+  const { lib, manifest } = tempLibrary()
+  // A committed single document whose licence lives inside the collection,
+  // as the EliteBGS Swagger document relies on the EliteBGS source licence.
+  const single = '{"openapi":"3.1.0","paths":{}}'
+  fs.writeFileSync(path.join(lib.dir, 'p/vendor/api.json'), single)
+  manifest.sources.push({ id: 'single', provider: 'p', title: 'Single', classification: 'official', url: 'https://docs.example.test/single.json', canonicalUrl: 'https://docs.example.test/single.json', version: '1', license: 'MIT', licenseFile: 'docs/api-reference/p/vendor/coll/LICENSE', redistribution: 'committed', localPath: 'docs/api-reference/p/vendor/api.json', format: 'openapi', retrieved: '2026-01-01', limitations: '', sha256: tool.sha256(Buffer.from(single)), bytes: single.length })
+  fs.writeFileSync(lib.manifest, JSON.stringify(manifest, null, 2) + '\n')
+  tool.applyBlocks(manifest, true, lib)
+  const before = snapshot(lib)
+  // Upstream drops LICENSE from a successful listing: a genuine removal.
+  const { report } = await tool.fetchSources(tool.readManifest(lib), ['coll'], { fetchImpl: transport({ 'a.json': '{"type":"object"}', 'b.md': '# B\n' }), list: listing(['a.json', 'b.md']), lib })
+  assert.ok(report.results[0].changes.includes('removed LICENSE'))
+  const plan = tool.preflight(tool.readManifest(lib), ['coll'], lib)
+  assert.ok(plan.problems.some(p => p.startsWith('coll:') && p.includes('licence')), plan.problems.join('; '))
+  assert.ok(plan.problems.some(p => p.startsWith('single:') && p.includes('licence')), 'the unselected source relying on that licence is protected: ' + plan.problems.join('; '))
+  assert.throws(() => tool.accept(tool.readManifest(lib), ['coll'], { lib }), /licence/)
+  assert.deepEqual(snapshot(lib), before, 'nothing changed')
+})
