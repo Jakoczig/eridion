@@ -14,13 +14,13 @@ const patches = [
     "<span className='text-success'>{systemValue.bioValue.toLocaleString()} Cr bio</span>\n                {systemData?.bioFirstLogged?.firstLoggedBonus > 0 && <span className='text-secondary' title={'Witnessed organisms: possible extra if first logged (5× base in total). ' + (systemData.bioFirstLogged.basis ?? '')}> +{systemData.bioFirstLogged.firstLoggedBonus.toLocaleString()}</span>}\n                {systemData?.bioFirstLogged?.confirmedSale > 0 && <span className='text-muted' title='Vista Genomics sale receipts'> · sold {systemData.bioFirstLogged.confirmedSale.toLocaleString()} Cr{systemData.bioFirstLogged.confirmedBonus > 0 ? ' +' + systemData.bioFirstLogged.confirmedBonus.toLocaleString() : ''}</span>}"],
   ['src/client/pages/exploration/system.js',
     "<span>{Number.isFinite(species.reward) ? species.reward.toLocaleString() + ' Cr' : '—'}</span>",
-    "<span>{Number.isFinite(species.reward) ? species.reward.toLocaleString() + ' Cr' : '—'}</span>\n        {species.firstLoggedBonus > 0 && <small className='text-secondary' title={" + tip('species') + "}> +{species.firstLoggedBonus.toLocaleString()}</small>}"],
+    "<span>{Number.isFinite(species.reward) ? species.reward.toLocaleString() + ' Cr' : '—'}</span>\n        {species.firstLoggedBonus > 0 && <small className='text-secondary' title={" + tip('species') + '}> +{species.firstLoggedBonus.toLocaleString()}</small>}'],
   ['src/client/pages/exploration/biologicals.js',
     "              ? <span>{displayReward.toLocaleString()} Cr</span>\n              : <span className='text-muted'>Unknown value</span>}",
-    "              ? <span>{displayReward.toLocaleString()} Cr</span>\n              : <span className='text-muted'>Unknown value</span>}\n            {bio.firstLoggedBonus > 0 && <small className='text-secondary' title={" + tip('bio') + "}> +{bio.firstLoggedBonus.toLocaleString()}</small>}"],
+    "              ? <span>{displayReward.toLocaleString()} Cr</span>\n              : <span className='text-muted'>Unknown value</span>}\n            {bio.firstLoggedBonus > 0 && <small className='text-secondary' title={" + tip('bio') + '}> +{bio.firstLoggedBonus.toLocaleString()}</small>}'],
   ['src/client/pages/exploration/biologicals.js',
     "          ? <span>{displayReward.toLocaleString()} Cr</span>\n          : <span className='text-muted'>—</span>}",
-    "          ? <span>{displayReward.toLocaleString()} Cr</span>\n          : <span className='text-muted'>—</span>}\n        {bio.firstLoggedBonus > 0 && <small className='text-secondary' title={" + tip('bio') + "}> +{bio.firstLoggedBonus.toLocaleString()}</small>}"]
+    "          ? <span>{displayReward.toLocaleString()} Cr</span>\n          : <span className='text-muted'>—</span>}\n        {bio.firstLoggedBonus > 0 && <small className='text-secondary' title={" + tip('bio') + '}> +{bio.firstLoggedBonus.toLocaleString()}</small>}']
 ]
 
 async function stageBioValue (original) {

@@ -75,8 +75,8 @@ function routePage (source) {
     )
   }
   if (bodyStatus === 'unknown') {`)
-  source = replace(source, `      <span className='exploration-route__body-status exploration-route__body-status--partial'>`, `      <span className='exploration-route__body-status exploration-route__body-status--partial' title={bodyStatusTitle}>`)
-  source = replace(source, `    <span className='exploration-route__body-status exploration-route__body-status--complete'>`, `    <span className='exploration-route__body-status exploration-route__body-status--complete' title={bodyStatusTitle}>`)
+  source = replace(source, '      <span className=\'exploration-route__body-status exploration-route__body-status--partial\'>', '      <span className=\'exploration-route__body-status exploration-route__body-status--partial\' title={bodyStatusTitle}>')
+  source = replace(source, '    <span className=\'exploration-route__body-status exploration-route__body-status--complete\'>', '    <span className=\'exploration-route__body-status exploration-route__body-status--complete\' title={bodyStatusTitle}>')
   source = replace(source, '<BodyStatusBadge bodyStatus={entry.bodyStatus} bodyStatusText={entry.bodyStatusText} />', '<BodyStatusBadge bodyStatus={entry.bodyStatus} bodyStatusText={entry.bodyStatusText} bodyStatusTitle={entry.bodyStatusTitle} />')
   const distanceCell = '                                {entry.distance != null ? `$' + "{entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 })} Ly` : '—'}"
   return replace(source, distanceCell, `                                {entry.distance != null ? entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' Ly' : '—'}
