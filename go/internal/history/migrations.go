@@ -27,7 +27,11 @@ CREATE TABLE engineering_wishlist (
 	commander_fid TEXT PRIMARY KEY REFERENCES commander(fid),
 	revision INTEGER NOT NULL CHECK(revision > 0),
 	data_json TEXT NOT NULL CHECK(json_valid(data_json))
-); `, routeSchema, astronomySchema)
+); `, routeSchema, astronomySchema,
+		// G4I: the Data Inventory reads a commander's newest observations; this
+		// index lets SQLite stop after the bounded page instead of sorting the
+		// whole history (the physical "Data Inventory not loading" report).
+		`CREATE INDEX body_commander_time ON body_observations(commander_fid,observed_at DESC,source_event_id DESC);`)
 }
 
 func migrate(db *sql.DB, dir string) error {
