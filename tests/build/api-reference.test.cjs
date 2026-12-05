@@ -53,7 +53,7 @@ test('every integrated service has a page, a coverage entry and a mapped integra
     for (const i of p.integrations) assert.ok(fs.existsSync(path.join(root, i.code)), `${p.id}: ${i.code} exists`)
   }
   // Every provider host the Go runtime may contact is covered by a page.
-  const adapters = fs.readFileSync(path.join(root, 'go/internal/providers/adapters.go'), 'utf8')
+  const adapters = fs.readFileSync(path.join(root, 'go/internal/providers/adapters.go'), 'utf8').replace(/\r\n/g, '\n')
   const allow = adapters.slice(adapters.indexOf('func allowedEndpoint'), adapters.indexOf('\n}\n', adapters.indexOf('func allowedEndpoint')))
   const consts = Object.fromEntries([...fs.readFileSync(path.join(root, 'go/internal/providers/community_reference.go'), 'utf8').matchAll(/(\w+Host)\s*=\s*"([^"]+)"/g)].map(m => [m[1], m[2]]))
   const hosts = [...allow.matchAll(/^\s*case (.+):\s*$/gm)].flatMap(m => m[1].split(',').map(x => x.trim()).map(x => x.startsWith('"') ? x.slice(1, -1) : consts[x]))
