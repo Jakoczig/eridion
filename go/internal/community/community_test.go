@@ -63,7 +63,7 @@ func TestIdentityMismatchPayloadLimitAndCooldown(t *testing.T) {
 		})})
 		m.SetEnabled(true)
 		v := m.Refresh(context.Background(), "Fixture Alpha", "9007199254740993")
-		if v.Status != "unavailable" || len(v.Bodies) != 0 {
+		if v.Status != "failed" || len(v.Bodies) != 0 {
 			t.Fatal("untrusted response accepted")
 		}
 		m.Refresh(context.Background(), "Fixture Alpha", "9007199254740993")

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/navstate"
 )
@@ -27,6 +28,9 @@ type routeEnrichmentView struct {
 	Queued          int  `json:"queued"`
 	NotRecorded     int  `json:"notRecorded"`
 	Unavailable     int  `json:"unavailable"`
+	Offline         int  `json:"offline"`
+	Failed          int  `json:"failed"`
+	Loading         int  `json:"loading"`
 	RateLimited     int  `json:"rateLimited"`
 	PolicyLimited   int  `json:"policyLimited"`
 	ConsentRequired int  `json:"consentRequired"`
@@ -90,7 +94,9 @@ func (r *routeEnrichment) changed() <-chan struct{} {
 	return r.change
 }
 
-func (r *routeEnrichment) snapshot(enabled bool) (routeEnrichmentView, map[string]string, <-chan struct{}) {
+// snapshot reports each stop's status. active is the address of the lookup
+// in progress, shown as loading.
+func (r *routeEnrichment) snapshot(enabled bool, active string) (routeEnrichmentView, map[string]string, <-chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	view := routeEnrichmentView{Total: len(r.points), Bulk: r.bulk, Enabled: enabled}
@@ -107,6 +113,9 @@ func (r *routeEnrichment) snapshot(enabled bool) (routeEnrichmentView, map[strin
 				status = "policy_limited"
 			}
 		}
+		if enabled && active != "" && p.Address == active && (status == "queued" || status == "stale" || status == "stale_partial") {
+			status = "loading"
+		}
 		states[p.Address] = status
 		switch status {
 		case "cached", "stale":
@@ -117,6 +126,14 @@ func (r *routeEnrichment) snapshot(enabled bool) (routeEnrichmentView, map[strin
 			view.NotRecorded++
 		case "unavailable":
 			view.Unavailable++
+		case "offline":
+			view.Offline++
+			view.Unavailable++
+		case "failed":
+			view.Failed++
+			view.Unavailable++
+		case "loading":
+			view.Loading++
 		case "rate_limited":
 			view.RateLimited++
 		case "queued":
@@ -129,6 +146,14 @@ func (r *routeEnrichment) snapshot(enabled bool) (routeEnrichmentView, map[strin
 	}
 	view.Terminal = view.Available + view.Partial + view.NotRecorded + view.Unavailable + view.PolicyLimited + view.ConsentRequired
 	return view, states, r.change
+}
+
+// notify tells displays to re-read statuses derived at read time (loading).
+func (r *routeEnrichment) notify() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	close(r.change)
+	r.change = make(chan struct{})
 }
 
 func (r *routeEnrichment) status(address, status string) {
@@ -192,6 +217,9 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 				addresses[i] = p.Address
 			}
 			s.community.ProtectRoute(addresses)
+			if r.points != nil || len(points) > 0 {
+				diaglog.Info("route.enrichment", "Route stops replaced; superseded lookups cancelled", "stops", len(points), "commander", diaglog.Commander(fid), "selected", selected, "bulk", r.bulk)
+			}
 			r.points = points
 			r.progress = make(map[string]string, len(points))
 			for i, p := range points {
@@ -216,11 +244,13 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 				last := r.progress[p.Address]
 				r.mu.Unlock()
 				status := s.community.AstronomyStatus(p.Name, p.Address)
-				if status == "cached" || status == "partial" || status == "not_recorded" || status == "rate_limited" || status == "unavailable" {
+				// Terminal or waiting-for-retry states: the lookup is retried
+				// automatically when its backoff or freshness expires.
+				if status == "cached" || status == "partial" || status == "not_recorded" || status == "rate_limited" || status == "unavailable" || status == "offline" || status == "failed" {
 					r.status(p.Address, status)
 					continue
 				}
-				if last == "rate_limited" || last == "unavailable" || last == "not_recorded" {
+				if last == "rate_limited" || last == "unavailable" || last == "not_recorded" || last == "offline" || last == "failed" {
 					r.status(p.Address, "queued")
 				}
 				if status != "stale" && status != "stale_partial" {
@@ -233,7 +263,11 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 				})
 				if ticket.Admitted {
 					pending = ticket.Done
+					if ticket.Immediate {
+						r.notify()
+					}
 				}
+				diaglog.Debug("route.enrichment", "Automatic lookup scheduled", "system", name, "address", addr, "admitted", ticket.Admitted, "immediate", ticket.Immediate, "previous", last)
 				break
 			}
 		}
