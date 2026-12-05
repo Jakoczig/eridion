@@ -14,7 +14,7 @@ const bioCardStyle = `
 .bio-list__row-info .bio-list__species-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bio-list__row-terrain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bio-list__row-value { flex: 0 0 auto; white-space: nowrap; text-align: right; }
-.bio-list__row-status { flex: 0 0 5.5rem; white-space: nowrap; text-align: right; }
+.bio-list__row-status { flex: 0 0 7rem; white-space: normal; line-height: 1.2; text-align: right; }
 `
 
 async function stageBioCards (original) {
@@ -55,8 +55,11 @@ const settingsPatches = [
   ['src/client/components/settings.js', `        {activeSettingsPanel === 'Sounds' && <SoundSettings visible={visible} />}
         {activeSettingsPanel === 'Exploration' && <ExplorationSettings visible={visible} />}
         {activeSettingsPanel === 'Integrations' && <IntegrationsSettings visible={visible} />}
-`, `        <p className='text-muted' style={{ marginTop: '1rem' }}>Provider settings are in the ERIDION launcher on the host computer.</p>
-`]
+`, ''],
+  ['src/client/components/settings.js', `          <button className='float-right' onClick={toggleVisible}>
+            Close`, `          <span className='text-muted' style={{ lineHeight: '2.5rem' }}>Provider settings are in the ERIDION launcher on the host computer.</span>
+          <button className='float-right' onClick={toggleVisible}>
+            Close`]
 ]
 
 async function stageSettings (original) {
@@ -70,8 +73,9 @@ async function stageSettings (original) {
 
 // The Controls section leaves the terminal's primary navigation (G4I). Its
 // pages stay valid destinations, so bookmarks and direct links keep working
-// (the button pane is an authorized canonical route). Ship lights and night
-// vision run from Ship › Status through the host's native game control.
+// (the button pane is an authorized canonical route). The Ship › Status
+// switches for ship lights and night vision run through the host's native
+// game control and keep showing the game's Status flags.
 async function stageControls (original) {
   const client = path.join(original, 'src/client')
   const nav = path.join(client, 'components/primary-navigation.js')
@@ -80,17 +84,22 @@ async function stageControls (original) {
   if (navSource.split(entry).length !== 2) throw Error('Pinned primary navigation changed')
   await fs.writeFile(nav, navSource.replace(entry, "  { name: 'Media', abbr: 'Media', path: '/media' }\n"))
   await fs.copyFile(path.join(__dirname, 'g4i/native-toggles.js'), path.join(client, 'components/g4i-native-toggles.js'))
-  const status = path.join(client, 'pages/ship/status.js')
-  let source = await fs.readFile(status, 'utf8')
+  const instrumentation = path.join(client, 'components/panels/ship/ship-status/ship-instrumentation.js')
+  let source = await fs.readFile(instrumentation, 'utf8')
+  const switches = '<table className={`ship-panel__switches table--layout ' + '$' + "{!ship.onBoard ? 'text-muted' : ''}`}>"
   const anchors = [
-    ["import ShipModuleInspectorPanel from 'components/panels/ship/ship-module-inspector-panel'\n", "import ShipModuleInspectorPanel from 'components/panels/ship/ship-module-inspector-panel'\nimport NativeShipToggles from 'components/g4i-native-toggles'\n"],
-    ['      <Panel>\n        <ShipModuleInspectorPanel module={selectedModule} setSelectedModule={setSelectedModule} />', '      <Panel>\n        <NativeShipToggles />\n        <ShipModuleInspectorPanel module={selectedModule} setSelectedModule={setSelectedModule} />']
+    ["import { useEffect, useRef } from 'react'\n", "import { useEffect, useRef } from 'react'\nimport { useNativeShipToggles } from 'components/g4i-native-toggles'\n"],
+    ['  const scaledContent = useRef()\n', '  const scaledContent = useRef()\n  const native = useNativeShipToggles()\n'],
+    [switches, switches.slice(0, -1) + " style={{ pointerEvents: 'auto' }}>"],
+    ["                    onChange={() => toggleSwitch('lights')}\n                    disabled\n", "                    onChange={() => native.run('shipLights.toggle')}\n                    disabled={!native.can('shipLights.toggle')}\n"],
+    ["                    onChange={() => toggleSwitch('nightVision')}\n                    disabled\n", "                    onChange={() => native.run('nightVision.toggle')}\n                    disabled={!native.can('nightVision.toggle')}\n"],
+    ['          </tbody>\n        </table>\n\n        <table className={`ship-panel__ship-stats visible-medium', "          </tbody>\n        </table>\n        {native.message && <p className='text-primary text-center' role='status' style={{ margin: '.5rem 0 0' }}>{native.message}</p>}\n\n        <table className={`ship-panel__ship-stats visible-medium"]
   ]
   for (const [anchor, replacement] of anchors) {
-    if (source.split(anchor).length !== 2) throw Error('Pinned ship status anchor changed')
+    if (source.split(anchor).length !== 2) throw Error('Pinned ship instrumentation anchor changed: ' + anchor.slice(0, 40))
     source = source.replace(anchor, replacement)
   }
-  await fs.writeFile(status, source)
+  await fs.writeFile(instrumentation, source)
 }
 
 // Biological evidence levels (G4I): a signal count says organisms are

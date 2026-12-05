@@ -572,7 +572,7 @@ func addLegacyRouteCommunity(route map[string]any, summaries func(map[string]str
 		case "complete":
 			if !journal {
 				row["bodyStatus"] = "complete"
-				row["bodyStatusText"] = fmt.Sprintf("%d bodies", summary.Bodies)
+				row["bodyStatusText"] = fmt.Sprintf("%d %s", summary.Bodies, map[bool]string{true: "body", false: "bodies"}[summary.Bodies == 1])
 			}
 		default:
 			if !journal {

@@ -39,6 +39,18 @@ func (f *astronomyFixture) now() time.Time {
 
 func (f *astronomyFixture) RoundTrip(req *http.Request) (*http.Response, error) {
 	name := req.URL.Query().Get("systemName")
+	if req.URL.Host == "www.edsm.net" && req.URL.Path == "/api-v1/systems" {
+		// G4I route metadata batch: the synthetic hops are known, nothing else.
+		f.calls.Add(1)
+		known := []string{}
+		for _, n := range req.URL.Query()["systemName[]"] {
+			if match := hopName.FindStringSubmatch(n); match != nil {
+				index, _ := strconv.Atoi(match[1])
+				known = append(known, fmt.Sprintf(`{"name":%q,"id64":%d}`, n, 7100001+index))
+			}
+		}
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("[" + strings.Join(known, ",") + "]"))}, nil
+	}
 	if req.URL.Host != "www.edsm.net" || req.URL.Path != "/api-system-v1/bodies" {
 		return nil, fmt.Errorf("unexpected synthetic astronomy request for %s", req.URL.Host)
 	}
@@ -46,7 +58,9 @@ func (f *astronomyFixture) RoundTrip(req *http.Request) (*http.Response, error) 
 	if name != "Perf Surface System" {
 		match := hopName.FindStringSubmatch(name)
 		if match == nil {
-			return nil, fmt.Errorf("unexpected synthetic system %q", name)
+			// Mock time also moves for a refused system, as real time would.
+			f.calls.Add(1)
+			return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("{}"))}, nil
 		}
 		index, _ = strconv.Atoi(match[1])
 	}
