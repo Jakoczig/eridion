@@ -41,6 +41,12 @@ func TestLightsAndNightVisionAreConfirmedByStatus(t *testing.T) {
 		state.change(func(v *Snapshot) { tc.apply(v); v.StatusAt = time.Now().Add(time.Second) })
 		awaitOp(t, s, "confirmed")
 		input.focus(Window{})
+		// The finished operation releases its slot just after recording the
+		// confirmation; the next click needs the fresh ticket.
+		deadline := time.Now().Add(2 * time.Second)
+		for s.View().Ticket == "" && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
 	}
 	if v := s.View(); !v.LightsOn || !v.NightVisionOn {
 		t.Fatalf("Status-confirmed state not reported: %+v", v)

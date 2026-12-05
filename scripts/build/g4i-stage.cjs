@@ -19,7 +19,7 @@ const bioCardStyle = `
 
 async function stageBioCards (original) {
   const css = path.join(original, 'src/client/css/panels/exploration-panel.css')
-  const source = await fs.readFile(css, 'utf8')
+  const source = (await fs.readFile(css, 'utf8')).replaceAll('\r\n', '\n')
   if (!source.includes('.bio-list__thumb {') || !source.includes('.bio-list__row-value')) throw Error('Pinned Biologicals card styles changed')
   await fs.writeFile(css, source + bioCardStyle)
 }
@@ -79,13 +79,13 @@ async function stageSettings (original) {
 async function stageControls (original) {
   const client = path.join(original, 'src/client')
   const nav = path.join(client, 'components/primary-navigation.js')
-  const navSource = await fs.readFile(nav, 'utf8')
+  const navSource = (await fs.readFile(nav, 'utf8')).replaceAll('\r\n', '\n')
   const entry = "  { name: 'Media', abbr: 'Media', path: '/media' },\n  { name: 'Controls', abbr: 'Ctrl', path: '/controls' }\n"
   if (navSource.split(entry).length !== 2) throw Error('Pinned primary navigation changed')
   await fs.writeFile(nav, navSource.replace(entry, "  { name: 'Media', abbr: 'Media', path: '/media' }\n"))
   await fs.copyFile(path.join(__dirname, 'g4i/native-toggles.js'), path.join(client, 'components/g4i-native-toggles.js'))
   const instrumentation = path.join(client, 'components/panels/ship/ship-status/ship-instrumentation.js')
-  let source = await fs.readFile(instrumentation, 'utf8')
+  let source = (await fs.readFile(instrumentation, 'utf8')).replaceAll('\r\n', '\n')
   const switches = '<table className={`ship-panel__switches table--layout ' + '$' + "{!ship.onBoard ? 'text-muted' : ''}`}>"
   const anchors = [
     ["import { useEffect, useRef } from 'react'\n", "import { useEffect, useRef } from 'react'\nimport { useNativeShipToggles } from 'components/g4i-native-toggles'\n"],
