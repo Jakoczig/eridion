@@ -487,13 +487,23 @@ jobs:
 
       - name: Generate canonical preview identity
         id: canonical_identity
-        run: node scripts/build/go-build-identity.cjs --milestone g4g
+        run: node scripts/build/go-build-identity.cjs --milestone g4h
+      - name: Generate Windows version resource (G4H)
+        if: runner.os == 'Windows'
+        run: node scripts/build/windows-version-resource.cjs "${{ steps.canonical_identity.outputs.version }}"
       - name: Build canonical original frontend and desktop
         run: |
           npm run build:go-assets
           go -C go build -buildvcs=true -ldflags "${{ steps.canonical_identity.outputs.ldflags }}" -o bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/daedalus
           go -C go build -o bin/g2d-visual-fixture${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/visual-fixture
           node scripts/testing/g4a-visual.cjs
+      - name: Verify Windows executable identity (G4H)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $info = (Get-Item go/bin/eridion-canonical.exe).VersionInfo
+          $info | Format-List ProductName, FileDescription, ProductVersion, FileVersion, OriginalFilename
+          if ($info.ProductName -ne 'ERIDION' -or $info.FileDescription -ne 'ERIDION' -or -not $info.ProductVersion.StartsWith('${{ steps.canonical_identity.outputs.version }}')) { throw 'Windows version resource missing or wrong' }
       - name: Exercise the 16 restored original pages
         run: node scripts/testing/g4d-visual.cjs
       - name: Exercise canonical Galaxy Map geometry and flight switching

@@ -43,7 +43,7 @@ export default function GoOperations (props) {
     return () => { active = false; if (timer) timer() }
   }, [props.connected, props.ready, props.sendEvent, query, revision, kind])
   const change = setter => event => { setter(event.target.value); setBefore(''); setPreview(null); setAck(false) }
-  if (initial === 'external') return <section className='go-page'><h2>{title}</h2><p>External community reference only. DAEDALUS has no verified consumable PTN/FCOC feed. No scraping or automatic external request.</p><a href={props.path.endsWith('/ptn') ? 'https://pilotstradenetwork.com/' : 'https://inara.cz/elite/squadron/7636/'} target='_blank' rel='noreferrer'>Open community website</a></section>
+  if (initial === 'external') return <section className='go-page'><h2>{title}</h2><p>External community reference only. ERIDION has no verified consumable PTN/FCOC feed. No scraping or automatic external request.</p><a href={props.path.endsWith('/ptn') ? 'https://pilotstradenetwork.com/' : 'https://inara.cz/elite/squadron/7636/'} target='_blank' rel='noreferrer'>Open community website</a></section>
   if (!props.connected || !props.ready) return <p role='status'>Operations disconnected. Waiting for authenticated recovery.</p>
   if (initial === 'goals') return <GoCommunityGoals {...props} page={page} onRefresh={() => setRevision(v => v + 1)} />
   if (kind === 'modules') return <GoStoredModules page={page} onOlder={() => setBefore(page.next)} onNewest={() => setBefore('')} hasBefore={!!before} onFleet={initial === 'fleet' ? () => { setKind('fleet'); setBefore('') } : null} onHistory={() => { setKind('module-events'); setBefore('') }} />

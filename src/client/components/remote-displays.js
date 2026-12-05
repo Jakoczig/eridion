@@ -82,7 +82,7 @@ export default function RemoteDisplays () {
             <p>Browser address: <a href={state.url} target='_blank' rel='noreferrer'>{state.url}</a></p>
             <p>Transfer the public CA certificate securely to your device and verify its SHA256 fingerprint before trusting it. Import it into that device/browser trust store; never bypass a certificate warning. Private keys stay on this host.</p>
             <p>Certificate fingerprint: <code style={{ overflowWrap: 'anywhere' }}>{state.fingerprint}</code></p>
-            <a download='daedalus-display-ca.crt' href={`data:application/x-pem-file;charset=utf-8,${encodeURIComponent(state.ca)}`}>Download public CA certificate</a>
+            <a download='eridion-display-ca.crt' href={`data:application/x-pem-file;charset=utf-8,${encodeURIComponent(state.ca)}`}>Download public CA certificate</a>
             <button disabled={pending} onClick={() => act('pair')}>Create pairing code</button>
             <button disabled={pending} onClick={() => act('status')}>Refresh devices</button>
             <button disabled={pending} onClick={() => act('disable')}>Disable remote displays and revoke all devices</button>

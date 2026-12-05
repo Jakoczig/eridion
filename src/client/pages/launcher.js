@@ -83,10 +83,10 @@ export default function IndexPage () {
       />
       <div style={{ padding: 'calc(.5rem + var(--window-chrome-offset, 0px)) 1rem .5rem 1rem', opacity: connected ? 1 : 0, zoom: '1.2', fontWeight: 'bold' }}>
         <h1 className='text-info' style={{ marginBottom: '.5rem', position: 'relative', paddingLeft: '4.5rem' }}>
-          <i className='icon daedalus-terminal-logo' style={{ position: 'absolute', left: '-.25rem', top: '.1rem', fontSize: '4rem', textShadow: '0 0 1px' }} />DAEDALUS
+          <i className='icon daedalus-terminal-logo' style={{ position: 'absolute', left: '-.25rem', top: '.1rem', fontSize: '4rem', textShadow: '0 0 1px' }} />ERIDION
         </h1>
         <span className='launcher-title'>
-          <h3 className='text-primary'>DAEDALUS Terminal</h3>
+          <h3 className='text-primary'>ERIDION Terminal</h3>
           <h4 className='text-primary text-muted'>Version {packageJson.version}</h4>
           <div style={{ marginTop: '.75rem' }}>
             <button onClick={() => refreshUpdateStatus()} disabled={checkingForUpdate}>
