@@ -18,7 +18,7 @@ func (s *Service) GameActionSnapshot() gamecontrol.Snapshot {
 	fid := s.displayFIDLocked()
 	out := gamecontrol.Snapshot{Commander: fid}
 	if fid == "" || fid != s.active || s.activeSource == "" || s.stopped ||
-		s.summary.SourceState != "live" || s.summary.Cached || s.summary.ImportInProgress {
+		!s.liveTailingLocked() || s.summary.Cached {
 		return out
 	}
 	commander := s.commanders[fid]

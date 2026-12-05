@@ -274,7 +274,10 @@ type Spacing struct {
 	DistanceM         *float64 `json:"distanceM"`
 	RemainingM        *float64 `json:"remainingM"`
 	AllLocationsKnown bool     `json:"allLocationsKnown"`
-	Notice            string   `json:"notice"`
+	// Unknown counts samples of the cycle whose position is genuinely
+	// unavailable (G4I). Distances cover only the located samples.
+	Unknown int    `json:"unknownSamples"`
+	Notice  string `json:"notice"`
 }
 
 func LiveSpacing(current Position, previous []Position, minimum *float64, complete bool) Spacing {
