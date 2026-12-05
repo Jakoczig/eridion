@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"maps"
 	"time"
 
@@ -240,6 +241,7 @@ func (s *Service) witnessBioSampleLocked(event journal.Event) {
 	b.system, b.body = event.SystemAddress, sample.Body.String()
 	if sample.ScanType == "Log" || sample.ScanType == "Sample" {
 		s.bioWitness++
+		diaglog.Debug("bioscan.sample", "Sample witnessed; waiting for post-commit Status evidence", "stage", sample.ScanType, "body", sample.Body.String())
 		b.pending = append(b.pending, &pendingSample{
 			ref: history.BioEventRef{Source: event.Position.FileID, Sequence: event.Position.Sequence, Offset: event.Position.Offset,
 				System: event.SystemAddress, Body: sample.Body.String(), Stage: sample.ScanType,
@@ -401,10 +403,12 @@ func (s *Service) resolveBioPendingLocked(started uint64) {
 	located := false
 	for _, p := range due {
 		if p.generation != b.generation || p.ref.System != system || p.ref.Body != body || !status.At.Before(p.at) {
+			diaglog.Debug("bioscan.sample", "Sample position left unknown", "stage", p.ref.Stage, "reason", bioUnlocatedReason(p.generation != b.generation, p.ref.Body != body, !status.At.Before(p.at)))
 			continue
 		}
 		if err := s.store.RecordBioPosition(fid, p.ref, status.Position, history.BioPositionLatest, s.activeSource); err == nil {
 			located = true
+			diaglog.Debug("bioscan.sample", "Sample located from post-commit Status evidence", "stage", p.ref.Stage)
 		}
 	}
 	if located && body != "" {
@@ -502,4 +506,16 @@ func sameGameplayStatus(previous []byte, change sidecar.Change) bool {
 		delete(next, name)
 	}
 	return maps.EqualFunc(old, next, func(a, b json.RawMessage) bool { return bytes.Equal(a, b) })
+}
+
+func bioUnlocatedReason(generation, body, sameOrLater bool) string {
+	switch {
+	case generation:
+		return "context changed after the sample"
+	case body:
+		return "Status names another body"
+	case sameOrLater:
+		return "no fix strictly earlier than the sample"
+	}
+	return "unknown"
 }

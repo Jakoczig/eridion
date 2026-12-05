@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/frontend"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"github.com/Jakoczig/eridion/go/internal/providers"
@@ -172,6 +173,10 @@ func main() {
 	if g4fSpansh {
 		providerOptions.Client = &http.Client{Transport: &g4fSpanshTransport{}}
 	}
+	// The diagnostic log behaves as in the native app (G4H).
+	_ = diaglog.Init(filepath.Join(root, "profile"), false)
+	defer diaglog.Close()
+	diaglog.Info("app.start", "Synthetic visual fixture starting", "stage", *stage)
 	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, LANRemote: g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)

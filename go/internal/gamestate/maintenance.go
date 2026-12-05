@@ -3,6 +3,7 @@ package gamestate
 import (
 	"context"
 	"errors"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"time"
 )
@@ -29,7 +30,16 @@ func (s *Service) RebuildDerived(ctx context.Context, source string) error {
 		return errors.New("Journal service stopped")
 	}
 }
-func (s *Service) rebuildDerived(ctx context.Context) error {
+func (s *Service) rebuildDerived(ctx context.Context) (err error) {
+	started := time.Now()
+	diaglog.Info("history.rebuild", "Rebuilding derived views from journal history")
+	defer func() {
+		if err != nil {
+			diaglog.Error("history.rebuild", "Derived view rebuild failed; previous cache kept", "error", err, "duration", time.Since(started))
+		} else {
+			diaglog.Info("history.rebuild", "Derived views rebuilt", "duration", time.Since(started))
+		}
+	}()
 	s.mu.Lock()
 	if s.store == nil {
 		s.mu.Unlock()

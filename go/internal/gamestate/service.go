@@ -3,8 +3,10 @@ package gamestate
 import (
 	"context"
 	"errors"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/perfstats"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -130,6 +132,10 @@ type Service struct {
 	// bioSidecar is the current sidecar reader, used for the post-commit
 	// Status read that locates samples without waiting for the next poll.
 	bioSidecar *sidecar.Reader
+
+	// Diagnostic log state (G4H): log transitions, not steady state.
+	logState          diaglog.Changes
+	lastLiveCommander string
 }
 
 func NewService(opts Options) (*Service, error) {
@@ -167,6 +173,9 @@ func (s *Service) Details() SourceDetails {
 	return d
 }
 func (s *Service) publishLocked() {
+	if state := s.summary.Stage + "/" + s.summary.SourceState + "/" + strconv.FormatBool(s.summary.ImportInProgress); s.logState.Changed("summary", state) {
+		diaglog.Info("journal.state", "Journal service state changed", "stage", s.summary.Stage, "source", s.summary.SourceState, "importing", s.summary.ImportInProgress, "eventsRead", s.summary.EventsRead, "cached", s.summary.Cached)
+	}
 	if s.opts.DisplayAccount != nil {
 		fid := s.displayFIDLocked()
 		s.opts.DisplayAccount(fid, !s.accounts.Multiple && s.legacyPairingFID != "" && s.legacyPairingFID == fid && len(s.commanders) == 1, fid != "" && fid == s.hostAccountLocked())
@@ -386,6 +395,7 @@ func (s *Service) Run(ctx context.Context) error {
 		found = result.Found
 		if result.Directory != directory || reset {
 			stopReader()
+			diaglog.Info("journal.directory", "Journal directory selected", "found", result.Found, "path", diaglog.Path(result.Directory), "reset", reset)
 			directory = result.Directory
 			reader = nil
 			snapshots = nil
@@ -690,6 +700,10 @@ func (s *Service) apply(event journal.Event, phase journal.Phase) error {
 func (s *Service) applyEventLocked(event journal.Event, phase journal.Phase) {
 	if bioContextBoundary(event.Type) {
 		s.bioBoundaryLocked(event)
+		if phase == journal.Live {
+			// Historical replay is not logged record by record.
+			diaglog.Debug("bioscan.context", "BioScan context boundary", "event", event.Type, "generation", s.bioSurface.generation)
+		}
 	}
 	s.summary.EventsRead++
 	switch event.Type {
@@ -702,6 +716,10 @@ func (s *Service) applyEventLocked(event journal.Event, phase journal.Phase) {
 		s.unknown = commanderState{}
 		s.stopped = false
 		if safeText(event.FID) {
+			if phase == journal.Live {
+				diaglog.Info("commander.session", "Live game session started", "commander", diaglog.Commander(event.FID), "previous", diaglog.Commander(s.lastLiveCommander))
+				s.lastLiveCommander = event.FID
+			}
 			s.active = event.FID
 			if _, ok := s.commanders[s.active]; !ok {
 				if len(s.order) >= 64 {

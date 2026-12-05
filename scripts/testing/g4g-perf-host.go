@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"io"
 	"net/http"
 	"os"
@@ -76,6 +77,27 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	// G4H: the diagnostic log as in the app; ERIDION_PERF_VERBOSE=1 measures
+	// verbose logging, and ERIDION_PERF_LOG_STATS appends what it wrote.
+	_ = diaglog.Init(*profile, os.Getenv("ERIDION_PERF_VERBOSE") == "1")
+	defer func() {
+		if path := os.Getenv("ERIDION_PERF_LOG_STATS"); path != "" {
+			stats := diaglog.CurrentStats()
+			var onDisk int64
+			files, _ := filepath.Glob(filepath.Join(*profile, "logs", "*"))
+			for _, f := range files {
+				if info, err := os.Stat(f); err == nil {
+					onDisk += info.Size()
+				}
+			}
+			line, _ := json.Marshal(map[string]any{"verbose": stats.Verbose, "bytesWritten": stats.BytesWritten, "bytesOnDisk": onDisk, "records": len(diaglog.Recent(0))})
+			if f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+				_, _ = f.Write(append(line, '\n'))
+				f.Close()
+			}
+		}
+		diaglog.Close()
+	}()
 	fixture := &astronomyFixture{profile: *profile, start: time.Now()}
 	server, err := webapp.StartLocalWithOptions(context.Background(), assets, webapp.Options{
 		StorageDir: *profile, JournalDir: *journal,
@@ -86,6 +108,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	// The stored launcher setting applies at server start; the measurement
+	// switch wins afterwards.
+	diaglog.SetVerbose(os.Getenv("ERIDION_PERF_VERBOSE") == "1")
 	fmt.Println("PERF_HOST_URL=" + server.URL())
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() && scanner.Text() != "quit" {
