@@ -50,3 +50,6 @@ resources/data/edcd/fdevids/shipyard.csv -text
 # Generated BioScan data is byte-compared with its generator output.
 go/internal/fieldops/bio-rules.json -text
 go/internal/fieldops/predicate-support.json -text
+# API reference library: committed upstream documents are pinned by SHA-256
+# (docs/api-reference/manifest.json) and must be byte-identical everywhere.
+docs/api-reference/*/vendor/** -text
