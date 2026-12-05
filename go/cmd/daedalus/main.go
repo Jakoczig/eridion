@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/buildinfo"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/desktop"
 	"github.com/Jakoczig/eridion/go/internal/frontend"
 	"github.com/Jakoczig/eridion/go/internal/webapp"
@@ -113,6 +114,15 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 			return err
 		}
 	}
+	// Local diagnostic log (G4H): warnings, errors and lifecycle records are
+	// always kept; debug records follow the launcher's verbose setting.
+	if err := diaglog.Init(*dataDir, false); err != nil {
+		fmt.Fprintln(out, "Diagnostic log unavailable:", err)
+	}
+	defer diaglog.Close()
+	identity := buildinfo.Current()
+	diaglog.Info("app.start", "ERIDION starting", "version", identity.Version, "revision", identity.ShortRevision, "os", identity.Target.OS, "arch", identity.Target.Arch, "smokeModes", modes)
+	defer diaglog.Info("app.stop", "ERIDION stopped")
 	controller := &desktop.Controller{}
 	controller.SetWindowProfile(*dataDir)
 	if modes == 0 || *nativeCompanionSmoke {
@@ -122,7 +132,14 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	if modes != 0 {
 		gameInput = nil // Smoke modes never create a native game-input driver.
 	}
-	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{GameInput: gameInput, LANRemote: canonicalFrontend(assets), LegacyTrial: canonicalFrontend(assets) || compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, DesktopCloseMode: controller.SetCloseMode, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
+	var saveDiagnostics func(string, string) error
+	var copyDiagnostics func(string) error
+	var openLogFolder func() error
+	if modes == 0 {
+		saveDiagnostics, copyDiagnostics = controller.SaveDiagnostics, controller.CopyDiagnostics
+		openLogFolder = func() error { return desktop.OpenFolder(diaglog.Dir()) }
+	}
+	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{SaveDiagnostics: saveDiagnostics, CopyDiagnostics: copyDiagnostics, OpenLogFolder: openLogFolder, GameInput: gameInput, LANRemote: canonicalFrontend(assets), LegacyTrial: canonicalFrontend(assets) || compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, DesktopCloseMode: controller.SetCloseMode, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
 	if err != nil {
 		return errors.New("cannot start embedded local service")
 	}

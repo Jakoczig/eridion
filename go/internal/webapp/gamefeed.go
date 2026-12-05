@@ -40,6 +40,11 @@ type Options struct {
 	JournalDir        string
 	Discovery         journal.DiscoveryOptions
 	PollInterval      time.Duration
+
+	// Diagnostics (G4H): native save, clipboard and log-folder actions.
+	SaveDiagnostics func(string, string) error
+	CopyDiagnostics func(string) error
+	OpenLogFolder   func() error
 }
 
 func (s *Server) startGame(ctx context.Context, opts Options) {

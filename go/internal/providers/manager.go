@@ -10,10 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"slices"
@@ -65,6 +67,11 @@ type Manager struct {
 	layers                                         Layers
 	oauth                                          *oauthFlow
 	closed                                         bool
+
+	// Diagnostics (G4H): newest request success/failure per provider and the
+	// last owner-initiated connection test.
+	outcomes map[string]*[2]*serviceOutcome
+	tests    map[string]ServiceTest
 }
 
 func New(parent context.Context, dir string, opts Options) *Manager {
@@ -123,6 +130,17 @@ func New(parent context.Context, dir string, opts Options) *Manager {
 		m.secrets = c
 	} else if e != nil {
 		m.notice = "Credential vault unavailable. Windows uses DPAPI; Linux requires an unlocked Secret Service and secret-tool."
+		diaglog.Warn("provider.vault", "Credential vault unavailable; external access disabled", "error", e)
+	}
+	stored := []string{}
+	for id, c := range m.secrets {
+		if c.APIKey != "" || c.RefreshToken != "" {
+			stored = append(stored, id)
+		}
+	}
+	diaglog.Info("provider.credentials", "Stored provider credentials loaded", "providers", stored)
+	if !publicationAvailable() {
+		diaglog.Info("publication.boundary", PublicationUnavailable)
 	}
 	if len(m.uploader) != 32 {
 		b := make([]byte, 16)
@@ -272,8 +290,10 @@ func (m *Manager) SetCredential(id string, c Credential) error {
 	vaultErr := m.opts.Vault.Save(next)
 	m.mu.Lock()
 	if vaultErr != nil {
+		diaglog.Warn("provider.credentials", "Credential could not be stored in the OS vault", "provider", id, "error", vaultErr)
 		return errors.New("Cannot store credential in OS vault; no key was accepted")
 	}
+	diaglog.Info("provider.credentials", "Credential stored", "provider", id, "apiKeyPresent", c.APIKey != "", "accountNamePresent", c.Commander != "")
 	m.secrets = next
 	s := m.states[id]
 	s.cancel()
@@ -490,6 +510,13 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 			m.address = v["SystemAddress"]
 		}
 	}
+	if !publicationAvailable() && phase == journal.Live && diaglog.Enabled(slog.LevelDebug) {
+		for _, id := range ids {
+			if st := m.states[id]; st.config.Upload && slices.Contains(st.config.Categories, category(id, e.Type)) {
+				diaglog.Debug("publication.suppressed", "Event not queued: automatic publication is unavailable in this build", "provider", id, "event", e.Type)
+			}
+		}
+	}
 	if !publicationAvailable() || m.blocked || (m.opts.RequireHistory && m.history == nil) || phase != journal.Live || (m.pinnedAccount != "" && m.pinnedAccount != m.fid) || (m.accountFID != "" && m.accountFID != m.fid) || m.identity == "" || !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz") {
 		return
 	}
@@ -567,6 +594,7 @@ func (m *Manager) dispatch(id string) {
 	if !publicationAvailable() {
 		// Final outbound boundary: queued work and retries never leave the
 		// host in this build; they are held for review, never resent.
+		diaglog.Warn("publication.held", "Queued uploads held at the publication boundary", "provider", id, "count", len(s.queue), "reason", publicationHeld)
 		m.outcomeLocked(s.queue, "held", publicationHeld)
 		s.queue = nil
 		m.mu.Unlock()
@@ -726,13 +754,18 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 	until := m.hostCooldown[req.URL.Host]
 	m.mu.Unlock()
 	if m.opts.Now().Before(until) {
+		diaglog.Debug("provider.request", "Request held by a provider cooldown", "provider", providerForHost(req.URL.Host), "endpoint", diaglog.Endpoint(req.URL.String()), "until", until)
 		return nil, 429, nil
 	}
+	started := m.opts.Now()
 	resp, err := m.client.Do(req)
 	if err != nil {
-		return nil, 0, errors.New("Provider request failed")
+		failure := classifyTransport(ctx, err)
+		m.logRequest(req, 0, started, &failure)
+		return nil, 0, failure
 	}
 	defer resp.Body.Close()
+	m.logRequest(req, resp.StatusCode, started, nil)
 	if resp.StatusCode == 429 {
 		wait := time.Minute
 		if seconds, e := strconv.Atoi(resp.Header.Get("Retry-After")); e == nil && seconds > 0 {

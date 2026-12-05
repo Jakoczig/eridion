@@ -3,6 +3,7 @@ package webapp
 import (
 	"encoding/json"
 	"errors"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"os"
 	"slices"
@@ -23,6 +24,9 @@ type displayConfig struct {
 	// LowLatency ("Low latency: keep views ready", default off) keeps a
 	// bounded set of gameplay views prepared while no display shows them.
 	LowLatency bool `json:"lowLatency"`
+	// VerboseLogging (G4H, default off) keeps debug records in the local
+	// diagnostic log.
+	VerboseLogging bool `json:"verboseLogging"`
 }
 type companionState struct {
 	mu       sync.Mutex
@@ -52,6 +56,7 @@ func (s *Server) initCompanion(opts Options) {
 	s.copyWaypoint = opts.CopyWaypoint
 	s.saveFieldCSV = opts.SaveFieldCSV
 	s.chooseAvatar = opts.ChooseAvatar
+	s.diagnostics = diagnosticsHooks{save: opts.SaveDiagnostics, copy: opts.CopyDiagnostics, openFolder: opts.OpenLogFolder}
 	s.companion = &companionState{config: displayConfig{Restore: true, CloseMode: "tray"}, action: opts.DesktopAction, setClose: opts.DesktopCloseMode}
 	if raw, err := privatefs.Read(opts.StorageDir, "companion.json"); err == nil {
 		var c displayConfig
@@ -66,6 +71,7 @@ func (s *Server) initCompanion(opts Options) {
 	if opts.DesktopCloseMode != nil {
 		opts.DesktopCloseMode(s.companion.config.CloseMode)
 	}
+	diaglog.SetVerbose(s.companion.config.VerboseLogging)
 }
 func validDisplayConfig(c displayConfig) bool {
 	if c.CloseMode != "tray" && c.CloseMode != "quit" || len(c.Devices) > 64 {
@@ -104,6 +110,7 @@ func (s *Server) saveDisplayConfig(raw []byte) error {
 	}
 	s.companion.config = c
 	s.companion.notice = ""
+	diaglog.SetVerbose(c.VerboseLogging)
 	if s.companion.policyChanged != nil {
 		close(s.companion.policyChanged)
 		s.companion.policyChanged = nil

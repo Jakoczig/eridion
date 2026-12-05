@@ -30,6 +30,10 @@ type Server struct {
 	copyWaypoint              func(string) error
 	gameControls              *gamecontrol.Service
 	saveFieldCSV              func(string, string) error
+	diagnostics               diagnosticsHooks
+	diagMu                    sync.Mutex
+	communityTest             *community.ConnectionTest
+	diagRunning               map[string]bool
 	chooseAvatar              func() ([]byte, error)
 	providers                 *providers.Manager
 	openAuthorization         func(string) error

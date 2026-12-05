@@ -98,6 +98,13 @@ func (h *nativeHost) Bind(c *Controller) {
 		}
 		return application.InvokeSyncWithResult(func() bool { return h.app.Clipboard.SetText(name) })
 	})
+	c.BindDiagnostics(func(name, data string) error {
+		path, err := h.app.Dialog.SaveFile().SetFilename(name).AddFilter("Text", "*.txt").PromptForSingleSelection()
+		if err != nil || path == "" {
+			return errors.New("Export cancelled")
+		}
+		return os.WriteFile(path, []byte(data), 0o600)
+	})
 	c.BindCSV(func(name, data string) error {
 		path, err := h.app.Dialog.SaveFile().SetFilename(name).AddFilter("CSV", "*.csv").PromptForSingleSelection()
 		if err != nil {
