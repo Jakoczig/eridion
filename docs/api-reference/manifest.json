@@ -472,7 +472,7 @@
   "sources": [
     {
       "retrieved": "2026-12-05",
-      "limitations": "Community notes by an EDCD maintainer, not Frontier documentation. The endpoint list reflects the author's observations at the pinned commit.",
+      "limitations": "Community notes by an EDCD maintainer, not Frontier documentation. The endpoint list reflects the author's observations at the pinned commit. docs/TODO.md (the author's to-do list) is excluded: the repository ignores TODO*.md files.",
       "id": "fdapi-docs",
       "provider": "frontier",
       "title": "Frontier CAPI and OAuth notes (Athanasius/fd-api docs)",
@@ -491,7 +491,7 @@
         "include": [
           "^LICENSE\\.md$",
           "^README\\.md$",
-          "^docs/(FrontierDevelopments-[A-Za-z0-9-]+|README|TODO)\\.md$"
+          "^docs/(FrontierDevelopments-[A-Za-z0-9-]+|README)\\.md$"
         ]
       },
       "files": [
@@ -524,11 +524,6 @@
           "path": "docs/README.md",
           "sha256": "acc8c978c6361bfe30c48ce444e790d489fb66e12c2b5674876a65700ce53d82",
           "bytes": 1561
-        },
-        {
-          "path": "docs/TODO.md",
-          "sha256": "f212e70eeb614676c011d964b85351c6b5fc1eaa00bb1ae497fec734055355ab",
-          "bytes": 3194
         }
       ]
     },

@@ -27,8 +27,8 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 
 - **Frontier CAPI and OAuth notes (Athanasius/fd-api docs)** (`fdapi-docs`, community)
   - Source: <https://github.com/Athanasius/fd-api/tree/5781f61b4a17758cb0a84789b67616d0c8e33883/docs>; version `git:Athanasius/fd-api@5781f61b4a17758cb0a84789b67616d0c8e33883`; retrieved 2026-12-05
-  - Licence: MIT for changes after 2021-05-28; earlier revisions CC-BY-4.0 (both permit redistribution with attribution; see LICENSE.md); copy: committed (`frontier/vendor/fd-api`, 7 files)
-  - Limitations: Community notes by an EDCD maintainer, not Frontier documentation. The endpoint list reflects the author's observations at the pinned commit.
+  - Licence: MIT for changes after 2021-05-28; earlier revisions CC-BY-4.0 (both permit redistribution with attribution; see LICENSE.md); copy: committed (`frontier/vendor/fd-api`, 6 files)
+  - Limitations: Community notes by an EDCD maintainer, not Frontier documentation. The endpoint list reflects the author's observations at the pinned commit. docs/TODO.md (the author's to-do list) is excluded: the repository ignores TODO*.md files.
 - **EDCD FDevIDs 'Frontier API' notes (cited by ERIDION's CAPI fixtures)** (`fdevids-frontier-api`, community)
   - Source: <https://github.com/EDCD/FDevIDs/tree/c7c29f7a13df543d4bc8b947eab29f88e06100fa/Frontier%20API>; version `git:EDCD/FDevIDs@c7c29f7a13df543d4bc8b947eab29f88e06100fa`; retrieved 2026-12-05
   - Licence: none (no licence file); copy: link-only

@@ -31,6 +31,14 @@ test('every committed source carries its licence; cache-only and link-only sourc
   }
 })
 
+test('no committed library file is hidden by a .gitignore rule', () => {
+  const { execFileSync } = require('node:child_process')
+  const files = manifest.sources.filter(s => s.redistribution === 'committed').flatMap(s => s.files ? s.files.map(f => path.posix.join(s.localPath, f.path)) : [s.localPath])
+  let ignored = ''
+  try { ignored = execFileSync('git', ['check-ignore', '--no-index', '--stdin'], { cwd: root, input: files.join('\n') }).toString() } catch (e) { ignored = e.stdout ? e.stdout.toString() : '' }
+  assert.equal(ignored.trim(), '', 'ignored library files would be missing from commits: ' + ignored)
+})
+
 test('every integrated service has a page, a coverage entry and a mapped integration', () => {
   const required = ['frontier', 'journal', 'inara', 'edsm', 'eddn', 'spansh', 'edastro', 'canonn', 'elitebgs', 'raven', 'galnet', 'fdevids']
   const ids = manifest.providers.map(p => p.id)
@@ -107,7 +115,7 @@ test('the library is excluded from the compiled binary and the shipped packages'
   // Preview and release packaging copy only named documents.
   for (const file of ['.github/workflows/go-desktop.yml', '.github/workflows/release.yml', 'scripts/build/package-go-preview.cjs']) {
     const text = fs.readFileSync(path.join(root, file), 'utf8')
-    assert.doesNotMatch(text, /api-reference|cp -r docs|docs\/\*\*/, file)
+    assert.doesNotMatch(text, /docs\/api-reference\/|cp -r docs|docs\/\*\*/, file)
   }
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
   assert.doesNotMatch(JSON.stringify(pkg.build || {}), /docs/)

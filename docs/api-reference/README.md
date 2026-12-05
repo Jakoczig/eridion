@@ -75,7 +75,7 @@ Generated from `manifest.json` (`npm run docs:api-reference -- render`).
 <!-- BEGIN GENERATED: sources -->
 | Source | Service | Class | Version | Retrieved | Licence | Copy | Location | SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [fdapi-docs](https://github.com/Athanasius/fd-api/tree/5781f61b4a17758cb0a84789b67616d0c8e33883/docs) | frontier | community | git:Athanasius/fd-api@5781f61b4a17758cb0a84789b67616d0c8e33883 | 2026-12-05 | MIT for changes after 2021-05-28; earlier revisions CC-BY-4.0 (both permit redistribution with attribution; see LICENSE.md) | committed | `frontier/vendor/fd-api` | 7 files |
+| [fdapi-docs](https://github.com/Athanasius/fd-api/tree/5781f61b4a17758cb0a84789b67616d0c8e33883/docs) | frontier | community | git:Athanasius/fd-api@5781f61b4a17758cb0a84789b67616d0c8e33883 | 2026-12-05 | MIT for changes after 2021-05-28; earlier revisions CC-BY-4.0 (both permit redistribution with attribution; see LICENSE.md) | committed | `frontier/vendor/fd-api` | 6 files |
 | [fdevids-frontier-api](https://github.com/EDCD/FDevIDs/tree/c7c29f7a13df543d4bc8b947eab29f88e06100fa/Frontier%20API) | frontier | community | git:EDCD/FDevIDs@c7c29f7a13df543d4bc8b947eab29f88e06100fa | 2026-12-05 | none (no licence file) | link-only | — | — |
 | [frontier-developer-docs](https://user.frontierstore.net/developer/docs) | frontier | official | unknown | 2026-12-05 | Frontier developer agreement | unavailable | — | — |
 | [journal-manual-v38](https://hosting.zaonce.net/community/journal/v38/Journal_Manual_v38.pdf) | journal | official | v38 | 2026-12-05 | Frontier Developments copyright; no redistribution licence | cache-only | cache: `.cache/pinned/journal-manual-v38/` | `931b7d3a75b8` |
