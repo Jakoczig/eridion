@@ -63,3 +63,27 @@ func TestPlausibleSpeciesFirstLoggedNeverSummed(t *testing.T) {
 		t.Fatalf("missing evidence produced a plausible bonus: %+v", p)
 	}
 }
+
+// G4I item 6: presence (signals), genus (own DSS) and species (sampler) are
+// distinct. A prediction in a DSS-reported genus is "genus confirmed" on
+// both System and Biologicals; one outside it is not.
+func TestPredictedSpeciesCarryGenusConfirmation(t *testing.T) {
+	three := 3
+	survey := explorestate.ExplorationView{Bodies: []explorestate.BodyView{{BodyID: "1", BioSignals: &three, GenusIDs: []string{"$Codex_Ent_Stratum_Genus_Name;"}}}}
+	view := map[string]any{"bodies": []map[string]any{{}}}
+	candidates := map[string][]fieldops.Candidate{"1": {
+		{Genus: "$Codex_Ent_Stratum_Genus_Name;", Symbol: "$Codex_Ent_Stratum_05_Name;", Name: "Stratum Fixture", Inference: fieldops.Possible},
+		{Genus: "$Codex_Ent_Bacterial_Genus_Name;", Symbol: "$Codex_Ent_Bacterial_01_Name;", Name: "Bacterium Fixture", Inference: fieldops.Unknown},
+	}}
+	legacySurveyBiology(view, survey, candidates)
+	detail := view["bodies"].([]map[string]any)[0]["speciesDetail"].([]map[string]any)
+	if detail[0]["genusConfirmed"] != true || detail[1]["genusConfirmed"] != false {
+		t.Fatalf("system rows %+v", detail)
+	}
+	bio := map[string]any{"predictions": []map[string]any{{"genusId": "$Codex_Ent_Stratum_Genus_Name;"}, {"genusId": "$Codex_Ent_Bacterial_Genus_Name;"}}}
+	markGenusConfirmed(bio, survey.Bodies[0].GenusIDs)
+	rows := bio["predictions"].([]map[string]any)
+	if rows[0]["genusConfirmed"] != true || rows[1]["genusConfirmed"] != false {
+		t.Fatalf("biologicals rows %+v", rows)
+	}
+}

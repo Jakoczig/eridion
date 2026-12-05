@@ -3,6 +3,7 @@ package webapp
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -225,7 +226,8 @@ func legacySurveyBiology(view map[string]any, survey explorestate.ExplorationVie
 				continue
 			}
 			detail = append(detail, map[string]any{"genus": fieldops.GenusName(c.Genus), "genusId": c.Genus,
-				"species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "evidenceState": c.Inference})
+				"species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "evidenceState": c.Inference,
+				"genusConfirmed": slices.Contains(body.GenusIDs, c.Genus)})
 		}
 		if len(detail) > 0 {
 			rows[i]["speciesDetail"] = detail

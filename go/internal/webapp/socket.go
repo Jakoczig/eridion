@@ -1056,6 +1056,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					for _, b := range s.game.Exploration().Bodies {
 						if b.BodyID == body {
 							evidenceBody.PreviouslyDiscovered, evidenceBody.PreviouslyFootfalled = b.PreviouslyDiscovered, b.PreviouslyFootfalled
+							markGenusConfirmed(result, b.GenusIDs)
 						}
 					}
 					addLegacyBiologicalsFirstLoggedBody(result, evidenceBody, s.bioProviderEvidence(readCtx, name, address))

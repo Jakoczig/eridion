@@ -238,7 +238,7 @@ if (typeof window !== 'undefined') window.setInterval(() => {
       if (vb == null) return -1
       return vb - va
     }
-    const name = bio => [bio.genus, bio.species, bio.variant ?? '', bio.source === 'scanned' ? 0 : 1].join('\u0000')
+    const name = bio => [bio.genus, bio.species, bio.variant ?? '', bio.source === 'scanned' ? 0 : 1].join(' | ')
     return name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0
   })
 

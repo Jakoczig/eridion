@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"slices"
 
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
@@ -117,6 +118,17 @@ func markFirstLogged(row map[string]any, body fieldops.WitnessedOrganism, eviden
 	}
 	if value := fieldops.BioBaseValue(id); value != nil && state == fieldops.FirstLoggedPossible {
 		row["firstLoggedBonus"] = 4 * *value
+	}
+}
+
+// markGenusConfirmed labels predicted species whose genus the commander's
+// own Detailed Surface Scan reported (SAASignalsFound Genuses): presence and
+// genus are journal facts, the species is still a prediction (G4I).
+func markGenusConfirmed(result map[string]any, genusIDs []string) {
+	predictions, _ := result["predictions"].([]map[string]any)
+	for _, row := range predictions {
+		genus, _ := row["genusId"].(string)
+		row["genusConfirmed"] = genus != "" && slices.Contains(genusIDs, genus)
 	}
 }
 

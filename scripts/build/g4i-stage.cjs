@@ -93,10 +93,34 @@ async function stageControls (original) {
   await fs.writeFile(status, source)
 }
 
+// Biological evidence levels (G4I): a signal count says organisms are
+// present (FSS or DSS), a genus comes from the commander's own Detailed
+// Surface Scan, a species only from the genetic sampler. A predicted species
+// in a DSS-confirmed genus reads "Genus confirmed"; provider data never
+// changes these labels.
+const evidencePatches = [
+  ['src/client/pages/exploration/system.js',
+    "<span className={species.isConfirmed ? '' : 'text-muted'}>{species.isScanned ? 'Analysed' : species.isConfirmed ? (Number.isFinite(species.samples) ? species.samples + ' / 3' : 'Observed') : species.evidenceState === 'possible' ? 'Plausible' : 'Uncertain'}</span>",
+    "<span className={species.isConfirmed ? '' : 'text-muted'} title={species.isConfirmed ? 'Species confirmed by your genetic sampler' : species.genusConfirmed ? 'Genus confirmed by your Detailed Surface Scan; the species is predicted from the body conditions' : 'Predicted from the body conditions; not observed'}>{species.isScanned ? 'Analysed' : species.isConfirmed ? (Number.isFinite(species.samples) ? species.samples + ' / 3' : 'Observed') : species.genusConfirmed ? 'Genus confirmed' : species.evidenceState === 'possible' ? 'Plausible' : 'Uncertain'}</span>"],
+  ['src/client/pages/exploration/biologicals.js',
+    "{!isScanned && bio.probability == null && <span className='text-muted'>Predicted</span>}",
+    "{!isScanned && bio.probability == null && <span className='text-muted' title={bio.genusConfirmed ? 'Genus confirmed by your Detailed Surface Scan; the species is predicted' : 'Predicted from the body conditions; not observed'}>{bio.genusConfirmed ? 'Genus confirmed' : 'Predicted'}</span>}"]
+]
+
+async function stageEvidence (original) {
+  for (const [file, anchor, replacement] of evidencePatches) {
+    const target = path.join(original, file)
+    const source = (await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')
+    if (source.split(anchor).length !== 2) throw Error('Pinned biological evidence anchor changed: ' + file)
+    await fs.writeFile(target, source.replace(anchor, replacement))
+  }
+}
+
 async function stageG4I (original) {
+  await stageEvidence(original)
   await stageBioCards(original)
   await stageSettings(original)
   await stageControls(original)
 }
 
-module.exports = { stageG4I, bioCardStyle, settingsPatches }
+module.exports = { stageG4I, bioCardStyle, settingsPatches, evidencePatches }
