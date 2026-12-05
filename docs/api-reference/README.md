@@ -1,0 +1,167 @@
+# ERIDION API reference library
+
+This library holds versioned, locally readable API contracts for every service ERIDION integrates with. Coding agents and maintainers should **read these documents before browsing provider websites**, and should cite them when changing integration code.
+
+The library is documentation only. It is never compiled into ERIDION or shipped in application packages (see [Not shipped](#not-shipped)).
+
+## How to use it
+
+1. Find the service in the [coverage matrix](#coverage-matrix) and open its page (for example [`eddn/README.md`](eddn/README.md)). Each page lists:
+   - the ERIDION code that uses the service;
+   - the reference documents, each with its version, retrieval date, licence and location;
+   - a contract summary with labelled claims;
+   - missing documents and open questions.
+2. Read the committed upstream documents under `<service>/vendor/` directly. They work offline.
+3. For **cache-only** sources (no licence to redistribute), run `npm run docs:api-reference -- restore` once. It downloads them into the Git-ignored `.cache/pinned/` and keeps only files that match the pinned checksums.
+4. If the local documentation is outdated, incomplete or contradicted by observed behaviour, check the newer authoritative source and say so in your change. Never present an undocumented assumption as a confirmed contract. Record it as **[Observed]** or as an open question.
+
+### Labels
+
+| Label | Meaning |
+| --- | --- |
+| **[Official]** | The provider's own documentation, specification or source |
+| **[Community]** | Documentation maintained by the community (for example EDCD or plugin authors) |
+| **[Observed]** | Behaviour ERIDION saw in probes, fixtures or physical tests; not a published contract |
+| **[ERIDION]** | An ERIDION implementation decision or local policy, not a provider rule |
+
+In `manifest.json`, the same distinction is the `classification` field: `official`, `community`, `observed` or `eridion`.
+
+### Copy status
+
+| Status | Meaning |
+| --- | --- |
+| `committed` | The licence permits redistribution. The document is in `<service>/vendor/` with its licence file. |
+| `cache-only` | Redistribution is not authorised or is unclear. Only the source link, checksum and notes are committed; `restore` fills the local cache. |
+| `link-only` | Linked for reference; not downloaded (no licence, or not useful to pin). |
+| `unavailable` | The source cannot be retrieved automatically: it needs a login, or the site refuses automated requests. Read it in a browser. |
+
+## Layout
+
+```
+docs/api-reference/
+  README.md            this index (tables generated from manifest.json)
+  manifest.json        machine-readable manifest: every source, checksum, licence and location
+  <service>/README.md  contract notes and the integration map for one service
+  <service>/vendor/    redistributable upstream documents, unmodified, with their licences
+  .cache/              Git-ignored: pinned cache-only copies, refresh downloads and reports
+```
+
+## Coverage matrix
+
+Generated from `manifest.json` (`npm run docs:api-reference -- render`).
+
+<!-- BEGIN GENERATED: coverage -->
+| Service | ERIDION integration | Local documentation | Missing | Open questions |
+| --- | --- | --- | --- | --- |
+| [Frontier CAPI and OAuth](frontier/README.md) | `go/internal/providers/oauth.go`<br>`go/internal/providers/read.go`<br>`go/internal/providers/capi_snapshots.go`<br>`go/internal/providers/types.go`<br>`docs/protocols/eridion-frontier-website-return.md` | Community CAPI and OAuth notes (Athanasius/fd-api, MIT, committed); ERIDION website return protocol; Sanitised live structural fixtures in go/internal/providers/testdata | Frontier's official developer documentation needs a signed-in developer account and cannot be retrieved here | Rate limits for CAPI endpoints are not published by Frontier; ERIDION's one-minute spacing is local policy; Retention and redistribution terms for CAPI data beyond the developer agreement |
+| [Elite Dangerous Journal and sidecar files](journal/README.md) | `go/internal/journal`<br>`go/internal/sidecar/snapshots.go`<br>`go/internal/gamestate` | Frontier Journal Manual v38 (current) and v37 (cited by the code), cache-only; Community JSON Schemas for every journal event and sidecar (jixxed/ed-journal-schemas, Apache-2.0, committed); EDDN journal schemas (see eddn) | Frontier publishes no machine-readable schema | ERIDION polls a Materials.json sidecar; check whether the current manual defines one; Frontier's PDF has no explicit redistribution licence, so it stays cache-only |
+| [Inara](inara/README.md) | `go/internal/providers/read.go`<br>`go/internal/providers/diagnostics.go`<br>`go/internal/providers/manager.go` | ERIDION contract notes (service-contracts.md) | Inara's API documentation and developer guide answer automated requests with HTTP 503 (anti-bot page); a maintainer must save them from a browser | Current per-key rate limits and batching limits must be re-read from the official pages; Application registration identity ERIDION is preserved; its approval scope is outside this library |
+| [EDSM](edsm/README.md) | `go/internal/community/community.go`<br>`go/internal/providers/edsm_reference.go`<br>`go/internal/providers/read.go`<br>`go/internal/providers/edsm_receipts.go`<br>`src/service/lib/edsm.js` | ERIDION contract notes (service-contracts.md) and observed msgnum handling | Every EDSM documentation page refuses automated fetches (HTTP 403); nothing could be retrieved or checksummed | Per-endpoint rate limits for public and log APIs; Full msgnum code list, including the documented 429; Get-logs date-window limits |
+| [EDDN](eddn/README.md) | `go/internal/providers/station.go`<br>`go/internal/providers/manager.go` | EDDN README, Developers guide and every live schema with its README (EDCD/EDDN live branch, BSD-3-Clause, committed) | — | The upload gateway's rate limiting is described only informally |
+| [Spansh](spansh/README.md) | `go/internal/providers/reference.go`<br>`go/internal/providers/spansh_plan.go`<br>`go/internal/providers/spansh_astronomy.go`<br>`go/internal/providers/spansh_contract.go` | Published OpenAPI document and the galaxy and systems JSON Schemas (cache-only); Spansh documentation index (cache-only) | No licence or redistribution statement for the documentation; Route planner, results and Powerplay search endpoints are not in the published OpenAPI document | Rate limits are not published; Planner job and result endpoints are observed behaviour |
+| [EDAstro](edastro/README.md) | `go/internal/providers/read.go`<br>`go/internal/providers/manager.go` | EDAstro API information and details pages (cache-only); Sanitised GEC structural fixture (go/internal/providers/testdata) | No licence or redistribution statement | Rate limits and caching expectations for the GEC JSON |
+| [Canonn](canonn/README.md) | `go/internal/providers/community_reference.go`<br>`go/internal/providers/diagnostics.go` | EDMC-Canonn source at a pinned commit (GPL-3.0, cache-only): README, POI_API.md and canonn/codex.py; EDMC-Canonn 7.4.1 release page (retirement of api.canonn.tech); Observed probe results (2026-12-05) | Canonn publishes no API documentation, rate limits, caching terms or attribution text for getSystemPoi; No supported per-system source for generation ships | Whether getSystemPoi is a supported public contract or plugin-internal; Permitted caching and attribution wording |
+| [EliteBGS](elitebgs/README.md) | `go/internal/providers/community_reference.go`<br>`go/internal/history/ticks.go` | Served Swagger 2.0 document (V5 5.0.0) and the Apache-2.0 source it is generated from: swagger definitions and v5 routes at a pinned commit (committed) | The documentation site is a client-rendered app; its text is not separately archived | The Swagger TickTimesV5 definition (last_tick/history) contradicts the route source, which returns {time, updated_at} records; On 2026-12-05 the data routes accepted TLS but sent no reply; the live tick reply could not be observed; Rate limits are not published |
+| [Raven Colonial](raven/README.md) | `go/internal/providers/community_reference.go` | Raven Colonial About page and OpenAPI 3.1.1 document (cache-only) | GET /api/system/{id64}, which ERIDION reads, is not in the published OpenAPI document; No licence or rate-limit statement | Canonical host and write authentication model (writes are disabled) |
+| [GalNet](galnet/README.md) | `go/internal/providers/galnet.go` | ERIDION notes on the observed endpoint | Frontier publishes no documentation for the GalNet CMS endpoint | The endpoint, its fields and its retention are observed behaviour only |
+| [EDCD FDevIDs and related catalogues](fdevids/README.md) | `go/internal/catalog`<br>`resources/data/edcd/fdevids`<br>`upstream-sources.lock.json`<br>`go/cmd/upstream-sources` | FDevIDs README and Frontier API notes at the pinned revision (cache-only; no licence file); Existing pins in upstream-sources.lock.json and go/internal/catalog/PROVENANCE.md | FDevIDs has no licence file; only attribution is possible | Redistribution status of the CSV data beyond the existing bundled copies |
+| [Community models and plugins](community-catalogues/README.md) | `go/internal/catalog/PROVENANCE.md`<br>`go/internal/history/modules.go`<br>`go/internal/fieldops/bioconvert/convert.go`<br>`docs/licenses/g2k` | Pinned revisions and licences already recorded in the repository | — | — |
+| [ERIDION's own services and protocols](eridion-services/README.md) | `go/internal/atlas/protocol.go`<br>`docs/protocols/eridion-frontier-website-return.md` | Repository documents (ERIDION-specific) | — | — |
+| [Integrations of the legacy reference service](legacy-service/README.md) | `src/service/lib/event-handlers/mining.js`<br>`src/service/lib/edsm.js`<br>`src/service/lib/video-manager.js` | Ardent API source and README at a pinned commit (AGPL-3.0, cache-only) | These integrations belong to the bundled reference service, not the Go canonical build | Ardent rate limits and terms |
+<!-- END GENERATED: coverage -->
+
+## Source index
+
+<!-- BEGIN GENERATED: sources -->
+| Source | Service | Class | Version | Retrieved | Licence | Copy | Location | SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [fdapi-docs](https://github.com/Athanasius/fd-api/tree/5781f61b4a17758cb0a84789b67616d0c8e33883/docs) | frontier | community | git:Athanasius/fd-api@5781f61b4a17758cb0a84789b67616d0c8e33883 | 2026-12-05 | MIT for changes after 2021-05-28; earlier revisions CC-BY-4.0 (both permit redistribution with attribution; see LICENSE.md) | committed | `frontier/vendor/fd-api` | 7 files |
+| [fdevids-frontier-api](https://github.com/EDCD/FDevIDs/tree/c7c29f7a13df543d4bc8b947eab29f88e06100fa/Frontier%20API) | frontier | community | git:EDCD/FDevIDs@c7c29f7a13df543d4bc8b947eab29f88e06100fa | 2026-12-05 | none (no licence file) | link-only | — | — |
+| [frontier-developer-docs](https://user.frontierstore.net/developer/docs) | frontier | official | unknown | 2026-12-05 | Frontier developer agreement | unavailable | — | — |
+| [journal-manual-v38](https://hosting.zaonce.net/community/journal/v38/Journal_Manual_v38.pdf) | journal | official | v38 | 2026-12-05 | Frontier Developments copyright; no redistribution licence | cache-only | cache: `.cache/pinned/journal-manual-v38/` | `931b7d3a75b8` |
+| [journal-manual-v37](https://hosting.zaonce.net/community/journal/v37/Journal_Manual_v37.pdf) | journal | official | v37 | 2026-12-05 | Frontier Developments copyright; no redistribution licence | cache-only | cache: `.cache/pinned/journal-manual-v37/` | `9570a379c27e` |
+| [journal-schemas](https://github.com/jixxed/ed-journal-schemas/tree/6ec57e102fdd9a0b1acf9755b14d095e012a60e5) | journal | community | git:jixxed/ed-journal-schemas@6ec57e102fdd9a0b1acf9755b14d095e012a60e5 | 2026-12-05 | Apache-2.0 | committed | `journal/vendor/ed-journal-schemas` | 280 files |
+| [inara-api-docs](https://inara.cz/elite/inara-api-docs/) | inara | official | unknown | 2026-12-05 | Inara terms; no redistribution licence | unavailable | — | — |
+| [inara-api-devguide](https://inara.cz/elite/inara-api-devguide/) | inara | official | unknown | 2026-12-05 | Inara terms; no redistribution licence | unavailable | — | — |
+| [edsm-api-v1](https://www.edsm.net/en/api-v1) | edsm | official | unknown | 2026-12-05 | EDSM terms; no redistribution licence | unavailable | — | — |
+| [edsm-api-system-v1](https://www.edsm.net/en/api-system-v1) | edsm | official | unknown | 2026-12-05 | EDSM terms; no redistribution licence | unavailable | — | — |
+| [edsm-api-logs-v1](https://www.edsm.net/en/api-logs-v1) | edsm | official | unknown | 2026-12-05 | EDSM terms; no redistribution licence | unavailable | — | — |
+| [edsm-api-journal-v1](https://www.edsm.net/en/api-journal-v1) | edsm | official | unknown | 2026-12-05 | EDSM terms; no redistribution licence | unavailable | — | — |
+| [eddn-docs-and-schemas](https://github.com/EDCD/EDDN/tree/4ad669bb7bbe1eae080e4c354e786dca4db91f35) | eddn | official | git:EDCD/EDDN@4ad669bb7bbe1eae080e4c354e786dca4db91f35 | 2026-12-05 | BSD-3-Clause | committed | `eddn/vendor/EDDN` | 41 files |
+| [spansh-openapi](https://docs.spansh.co.uk/api.openapi.json) | spansh | official | see document info.version | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/spansh-openapi/` | `410cfab139c9` |
+| [spansh-galaxy-schema](https://docs.spansh.co.uk/galaxy.schema.json) | spansh | official | unknown | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/spansh-galaxy-schema/` | `beb1189091ef` |
+| [spansh-systems-schema](https://docs.spansh.co.uk/systems.schema.json) | spansh | official | unknown | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/spansh-systems-schema/` | `759a496d8bc3` |
+| [spansh-docs-index](https://docs.spansh.co.uk/) | spansh | official | unknown | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/spansh-docs-index/` | `8d2487df2801` |
+| [spansh-schemas-repo](https://github.com/spansh/elite_dangerous_schemas/tree/9355a09c054ebf0975a1e662a62dec46b303e990) | spansh | community | git:spansh/elite_dangerous_schemas@9355a09c054ebf0975a1e662a62dec46b303e990 | 2026-12-05 | none (no licence file) | link-only | — | — |
+| [edastro-api-info](https://edastro.com/api-info.html) | edastro | official | unknown | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/edastro-api-info/` | `891a6656028a` |
+| [edastro-api-details](https://edastro.com/api-details.html) | edastro | official | unknown | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/edastro-api-details/` | `d264fa8ee4be` |
+| [edastro-edmc-core](https://github.com/EDCD/EDMarketConnector/blob/main/plugins/edastro_core.py) | edastro | community | unpinned | 2026-12-05 | GPL-2.0 (EDMarketConnector) | link-only | — | — |
+| [canonn-plugin-source](https://github.com/canonn-science/EDMC-Canonn/tree/472820fbb14dd6b41dffc483369baad7b161e098) | canonn | community | git:canonn-science/EDMC-Canonn@472820fbb14dd6b41dffc483369baad7b161e098 | 2026-12-05 | GPL-3.0 | cache-only | cache: `.cache/pinned/canonn-plugin-source/` | 4 files |
+| [canonn-release-7.4.1](https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.4.1) | canonn | community | 7.4.1 | 2026-12-05 | GitHub page; GPL-3.0 project | cache-only | cache: `.cache/pinned/canonn-release-7.4.1/` | `742a2afa1bb2` |
+| [elitebgs-swagger](https://elitebgs.app/api/ebgs/v5/api-docs.json) | elitebgs | official | info.version 5.0.0 | 2026-12-05 | Apache-2.0 (generated from the elite-kode/elitebgs source) | committed | `elitebgs/vendor/api-docs.json` | `38e5d422c2c5` |
+| [elitebgs-source](https://github.com/elite-kode/elitebgs/tree/d458e6fc2709e178b0d05bf89169de6d8f71717d) | elitebgs | official | git:elite-kode/elitebgs@d458e6fc2709e178b0d05bf89169de6d8f71717d | 2026-12-05 | Apache-2.0 | committed | `elitebgs/vendor/elitebgs` | 28 files |
+| [raven-about](https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/About) | raven | official | unknown | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/raven-about/` | `59f96c459d49` |
+| [raven-openapi](https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/openapi/v1.json) | raven | official | see document info.version | 2026-12-05 | no licence statement | cache-only | cache: `.cache/pinned/raven-openapi/` | `477065ddcd5a` |
+| [galnet-cms-endpoint](https://cms.zaonce.net/en-GB/jsonapi/node/galnet_article) | galnet | observed | observed | 2026-12-05 | Frontier Developments content | link-only | — | — |
+| [fdevids-readme-and-notes](https://github.com/EDCD/FDevIDs/tree/c7c29f7a13df543d4bc8b947eab29f88e06100fa) | fdevids | community | git:EDCD/FDevIDs@c7c29f7a13df543d4bc8b947eab29f88e06100fa | 2026-12-05 | none (no licence file) | cache-only | cache: `.cache/pinned/fdevids-readme-and-notes/` | 6 files |
+| [ardent-api-source](https://github.com/iaincollins/ardent-api/tree/8531e4cea1043c02465adc2430d980035ed8d43c) | legacy-service | community | git:iaincollins/ardent-api@8531e4cea1043c02465adc2430d980035ed8d43c | 2026-12-05 | AGPL-3.0 | cache-only | cache: `.cache/pinned/ardent-api-source/` | 10 files |
+<!-- END GENERATED: sources -->
+
+## Refresh workflow
+
+The refresh command is bounded, explicit and read-only towards providers:
+
+```sh
+npm run docs:api-reference -- check            # offline: manifest, committed checksums, schemas, generated tables
+npm run docs:api-reference -- restore          # fill .cache/pinned/ with the pinned cache-only documents
+npm run docs:api-reference -- fetch [ids...]   # download approved sources and write a change report
+npm run docs:api-reference -- accept <ids...>  # pin reviewed results of the last fetch
+npm run docs:api-reference -- render           # regenerate the tables in the README files
+```
+
+What the tool guarantees (`scripts/docs/api-reference.cjs`):
+- **Approved sources only:** GET requests over HTTPS to hosts in `manifest.json` → `approvedHosts`. Redirects are followed only to approved hosts.
+- **Bounded:** 30-second timeout, 25 MiB per document, at most 400 files per Git collection.
+- **No credentials:**
+  - no credentials, cookies or authorization headers are sent;
+  - URLs carrying credential-like query parameters (`key`, `apikey`, `token`, `password`, `code`, `cmdr`, …) are refused;
+  - Git listings run with credential helpers disabled.
+  - It never performs authenticated requests or provider uploads.
+- **Nothing replaced silently:** `fetch` writes only to `.cache/runs/<time>/`, with `report.md` (readable) and `run.json` (machine-readable). Pinned documents and the manifest change only when `accept` names the sources.
+- **Change detection:**
+  - changed and newly available documents;
+  - removed documents (HTTP 404/410);
+  - unreachable sources, with refusals by sites that block automation named as such;
+  - for Git collections: moved upstream branches, and added, changed or removed files.
+- **Validation:** every JSON, OpenAPI/Swagger and JSON Schema document is checked.
+- **Scope:** writes only inside `docs/api-reference/` and never modifies application code. Sources marked `refresh: false` (blocked sites, login-only pages, link-only references) are reported as skipped.
+
+### Reviewing and committing an update
+
+1. Run `fetch` for the sources to refresh and read `.cache/runs/<time>/report.md`.
+2. For each change, compare the new document with the pinned one: open the downloaded file next to the committed or restored copy. For Git collections, read the upstream diff between the pinned and new commits.
+3. Check that the licence still permits the copy status. If a licence changed, update `license`, `licenseFile` and `redistribution` in the manifest first.
+4. Run `accept <ids>` for the reviewed sources only, then `render` and `check`.
+5. Update the affected service page: the contract summary, contradictions, open questions, and corrections to ERIDION notes such as `docs/integrations/service-contracts.md`.
+6. Commit the manifest, vendor files and pages together, in one commit per service where practical, with the upstream versions in the message. Never commit `.cache/`.
+
+### Adding a source
+
+Add an entry to `manifest.json` with `id`, `provider`, `title`, `classification`, `canonicalUrl`, `version`, `license`, `redistribution`, `limitations`, and either `url` (single document) or `git` (`repo`, `ref`, `commit`, `include` patterns). Add its host to `approvedHosts` only after checking that it is the provider's own documentation host. Then run `fetch <id>`, review, and `accept <id>`.
+
+## Licensing and security
+
+- Committed upstream documents are unmodified and keep their licence file next to them:
+  - EDDN: BSD-3-Clause;
+  - jixxed/ed-journal-schemas: Apache-2.0;
+  - elite-kode/elitebgs: Apache-2.0;
+  - Athanasius/fd-api: MIT, with earlier revisions under CC-BY-4.0.
+- Documents without a redistribution licence are cache-only or link-only: Frontier's Journal manual, Spansh, EDAstro, Raven Colonial, FDevIDs, and the GPL/AGPL plugin and service sources used only as references.
+- The library contains no API keys, OAuth tokens, commander data, authenticated responses or private correspondence. Committed sources were scanned for credentials and personal data before they were pinned. Live structural fixtures elsewhere in the repository are sanitised (`go/internal/providers/testdata/README.md`).
+- No galaxy databases or data dumps are downloaded. Only their schemas are referenced.
+
+## Not shipped
+
+- The canonical binary embeds only the built frontend (`go/internal/frontend/dist`).
+- The preview archives copy named documents from `docs/handoffs`, `docs/testing`, `docs/integrations` and `docs/maintenance`, never `docs/api-reference`.
+- `tests/build/api-reference.test.cjs` checks the packaging configuration, and the delivery notes for this library record a built-binary check.

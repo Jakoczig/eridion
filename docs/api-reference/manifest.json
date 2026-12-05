@@ -1,0 +1,2899 @@
+{
+  "schema": "eridion-api-reference/1",
+  "description": "Versioned API reference library. Run `npm run docs:api-reference -- check` (offline) or see README.md, 'Refresh workflow'.",
+  "approvedHosts": [
+    "github.com",
+    "raw.githubusercontent.com",
+    "hosting.zaonce.net",
+    "docs.spansh.co.uk",
+    "edastro.com",
+    "elitebgs.app",
+    "ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net",
+    "inara.cz",
+    "www.edsm.net",
+    "user.frontierstore.net",
+    "cms.zaonce.net"
+  ],
+  "providers": [
+    {
+      "id": "frontier",
+      "name": "Frontier CAPI and OAuth",
+      "directory": "frontier",
+      "integrations": [
+        {
+          "code": "go/internal/providers/oauth.go",
+          "use": "OAuth2 PKCE sign-in and token refresh against auth.frontierstore.net"
+        },
+        {
+          "code": "go/internal/providers/read.go",
+          "use": "CAPI reads: /profile, /market, /shipyard, /fleetcarrier, /communitygoals"
+        },
+        {
+          "code": "go/internal/providers/capi_snapshots.go",
+          "use": "CAPI snapshot normalisation"
+        },
+        {
+          "code": "go/internal/providers/types.go",
+          "use": "Frontier capability declaration and the registered return URL"
+        },
+        {
+          "code": "docs/protocols/eridion-frontier-website-return.md",
+          "use": "ERIDION's website return protocol (ERIDION-specific)"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "Community CAPI and OAuth notes (Athanasius/fd-api, MIT, committed)",
+          "ERIDION website return protocol",
+          "Sanitised live structural fixtures in go/internal/providers/testdata"
+        ],
+        "missing": [
+          "Frontier's official developer documentation needs a signed-in developer account and cannot be retrieved here"
+        ],
+        "questions": [
+          "Rate limits for CAPI endpoints are not published by Frontier; ERIDION's one-minute spacing is local policy",
+          "Retention and redistribution terms for CAPI data beyond the developer agreement"
+        ]
+      }
+    },
+    {
+      "id": "journal",
+      "name": "Elite Dangerous Journal and sidecar files",
+      "directory": "journal",
+      "integrations": [
+        {
+          "code": "go/internal/journal",
+          "use": "Journal discovery, parsing and replay"
+        },
+        {
+          "code": "go/internal/sidecar/snapshots.go",
+          "use": "Sidecar polling: Status, Cargo, Materials, NavRoute, Market, Shipyard, Outfitting"
+        },
+        {
+          "code": "go/internal/gamestate",
+          "use": "Event handling and state projection"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "Frontier Journal Manual v38 (current) and v37 (cited by the code), cache-only",
+          "Community JSON Schemas for every journal event and sidecar (jixxed/ed-journal-schemas, Apache-2.0, committed)",
+          "EDDN journal schemas (see eddn)"
+        ],
+        "missing": [
+          "Frontier publishes no machine-readable schema"
+        ],
+        "questions": [
+          "ERIDION polls a Materials.json sidecar; check whether the current manual defines one",
+          "Frontier's PDF has no explicit redistribution licence, so it stays cache-only"
+        ]
+      }
+    },
+    {
+      "id": "inara",
+      "name": "Inara",
+      "directory": "inara",
+      "integrations": [
+        {
+          "code": "go/internal/providers/read.go",
+          "use": "getCommanderProfile and getCommunityGoalsRecent reads"
+        },
+        {
+          "code": "go/internal/providers/diagnostics.go",
+          "use": "Read-only key and identity test"
+        },
+        {
+          "code": "go/internal/providers/manager.go",
+          "use": "Upload dispatch (publication unavailable in this build)"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "ERIDION contract notes (service-contracts.md)"
+        ],
+        "missing": [
+          "Inara's API documentation and developer guide answer automated requests with HTTP 503 (anti-bot page); a maintainer must save them from a browser"
+        ],
+        "questions": [
+          "Current per-key rate limits and batching limits must be re-read from the official pages",
+          "Application registration identity ERIDION is preserved; its approval scope is outside this library"
+        ]
+      }
+    },
+    {
+      "id": "edsm",
+      "name": "EDSM",
+      "directory": "edsm",
+      "integrations": [
+        {
+          "code": "go/internal/community/community.go",
+          "use": "Public system, bodies and stations lookups (api-v1/system, api-system-v1/bodies, api-system-v1/stations)"
+        },
+        {
+          "code": "go/internal/providers/edsm_reference.go",
+          "use": "Public reference: sphere-systems, stations, market, shipyard, outfitting"
+        },
+        {
+          "code": "go/internal/providers/read.go",
+          "use": "Account flight log (api-logs-v1/get-logs)"
+        },
+        {
+          "code": "go/internal/providers/edsm_receipts.go",
+          "use": "Journal upload receipts (publication unavailable in this build)"
+        },
+        {
+          "code": "src/service/lib/edsm.js",
+          "use": "Legacy reference service: bodies and estimated value"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "ERIDION contract notes (service-contracts.md) and observed msgnum handling"
+        ],
+        "missing": [
+          "Every EDSM documentation page refuses automated fetches (HTTP 403); nothing could be retrieved or checksummed"
+        ],
+        "questions": [
+          "Per-endpoint rate limits for public and log APIs",
+          "Full msgnum code list, including the documented 429",
+          "Get-logs date-window limits"
+        ]
+      }
+    },
+    {
+      "id": "eddn",
+      "name": "EDDN",
+      "directory": "eddn",
+      "integrations": [
+        {
+          "code": "go/internal/providers/station.go",
+          "use": "commodity/3, outfitting/2 and shipyard/2 messages"
+        },
+        {
+          "code": "go/internal/providers/manager.go",
+          "use": "journal/1 messages and the upload gateway (publication unavailable in this build)"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "EDDN README, Developers guide and every live schema with its README (EDCD/EDDN live branch, BSD-3-Clause, committed)"
+        ],
+        "missing": [],
+        "questions": [
+          "The upload gateway's rate limiting is described only informally"
+        ]
+      }
+    },
+    {
+      "id": "spansh",
+      "name": "Spansh",
+      "directory": "spansh",
+      "integrations": [
+        {
+          "code": "go/internal/providers/reference.go",
+          "use": "system, body, station and dump lookups"
+        },
+        {
+          "code": "go/internal/providers/spansh_plan.go",
+          "use": "Route planner jobs"
+        },
+        {
+          "code": "go/internal/providers/spansh_astronomy.go",
+          "use": "Bounded astronomy dump read"
+        },
+        {
+          "code": "go/internal/providers/spansh_contract.go",
+          "use": "Response validation"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "Published OpenAPI document and the galaxy and systems JSON Schemas (cache-only)",
+          "Spansh documentation index (cache-only)"
+        ],
+        "missing": [
+          "No licence or redistribution statement for the documentation",
+          "Route planner, results and Powerplay search endpoints are not in the published OpenAPI document"
+        ],
+        "questions": [
+          "Rate limits are not published",
+          "Planner job and result endpoints are observed behaviour"
+        ]
+      }
+    },
+    {
+      "id": "edastro",
+      "name": "EDAstro",
+      "directory": "edastro",
+      "integrations": [
+        {
+          "code": "go/internal/providers/read.go",
+          "use": "GEC rare POI layer and starsystem lookup"
+        },
+        {
+          "code": "go/internal/providers/manager.go",
+          "use": "Journal upload endpoint (publication unavailable in this build)"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "EDAstro API information and details pages (cache-only)",
+          "Sanitised GEC structural fixture (go/internal/providers/testdata)"
+        ],
+        "missing": [
+          "No licence or redistribution statement"
+        ],
+        "questions": [
+          "Rate limits and caching expectations for the GEC JSON"
+        ]
+      }
+    },
+    {
+      "id": "canonn",
+      "name": "Canonn",
+      "directory": "canonn",
+      "integrations": [
+        {
+          "code": "go/internal/providers/community_reference.go",
+          "use": "query/getSystemPoi reads for Guardian, Thargoid and biology codex reports"
+        },
+        {
+          "code": "go/internal/providers/diagnostics.go",
+          "use": "Read test with Sol"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "EDMC-Canonn source at a pinned commit (GPL-3.0, cache-only): README, POI_API.md and canonn/codex.py",
+          "EDMC-Canonn 7.4.1 release page (retirement of api.canonn.tech)",
+          "Observed probe results (2026-12-05)"
+        ],
+        "missing": [
+          "Canonn publishes no API documentation, rate limits, caching terms or attribution text for getSystemPoi",
+          "No supported per-system source for generation ships"
+        ],
+        "questions": [
+          "Whether getSystemPoi is a supported public contract or plugin-internal",
+          "Permitted caching and attribution wording"
+        ]
+      }
+    },
+    {
+      "id": "elitebgs",
+      "name": "EliteBGS",
+      "directory": "elitebgs",
+      "integrations": [
+        {
+          "code": "go/internal/providers/community_reference.go",
+          "use": "v5 systems, factions, stations and bounded ticks"
+        },
+        {
+          "code": "go/internal/history/ticks.go",
+          "use": "Tick storage"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "Served Swagger 2.0 document (V5 5.0.0) and the Apache-2.0 source it is generated from: swagger definitions and v5 routes at a pinned commit (committed)"
+        ],
+        "missing": [
+          "The documentation site is a client-rendered app; its text is not separately archived"
+        ],
+        "questions": [
+          "The Swagger TickTimesV5 definition (last_tick/history) contradicts the route source, which returns {time, updated_at} records",
+          "On 2026-12-05 the data routes accepted TLS but sent no reply; the live tick reply could not be observed",
+          "Rate limits are not published"
+        ]
+      }
+    },
+    {
+      "id": "raven",
+      "name": "Raven Colonial",
+      "directory": "raven",
+      "integrations": [
+        {
+          "code": "go/internal/providers/community_reference.go",
+          "use": "system and project reads"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "Raven Colonial About page and OpenAPI 3.1.1 document (cache-only)"
+        ],
+        "missing": [
+          "GET /api/system/{id64}, which ERIDION reads, is not in the published OpenAPI document",
+          "No licence or rate-limit statement"
+        ],
+        "questions": [
+          "Canonical host and write authentication model (writes are disabled)"
+        ]
+      }
+    },
+    {
+      "id": "galnet",
+      "name": "GalNet",
+      "directory": "galnet",
+      "integrations": [
+        {
+          "code": "go/internal/providers/galnet.go",
+          "use": "GalNet news through Frontier's CMS JSON:API endpoint"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "ERIDION notes on the observed endpoint"
+        ],
+        "missing": [
+          "Frontier publishes no documentation for the GalNet CMS endpoint"
+        ],
+        "questions": [
+          "The endpoint, its fields and its retention are observed behaviour only"
+        ]
+      }
+    },
+    {
+      "id": "fdevids",
+      "name": "EDCD FDevIDs and related catalogues",
+      "directory": "fdevids",
+      "integrations": [
+        {
+          "code": "go/internal/catalog",
+          "use": "Ship, module, commodity and material identities"
+        },
+        {
+          "code": "resources/data/edcd/fdevids",
+          "use": "Bundled FDevIDs CSV copies"
+        },
+        {
+          "code": "upstream-sources.lock.json",
+          "use": "Pinned revision and hashes of the bundled copies"
+        },
+        {
+          "code": "go/cmd/upstream-sources",
+          "use": "Lock refresh tool"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "FDevIDs README and Frontier API notes at the pinned revision (cache-only; no licence file)",
+          "Existing pins in upstream-sources.lock.json and go/internal/catalog/PROVENANCE.md"
+        ],
+        "missing": [
+          "FDevIDs has no licence file; only attribution is possible"
+        ],
+        "questions": [
+          "Redistribution status of the CSV data beyond the existing bundled copies"
+        ]
+      }
+    },
+    {
+      "id": "community-catalogues",
+      "name": "Community models and plugins",
+      "directory": "community-catalogues",
+      "integrations": [
+        {
+          "code": "go/internal/catalog/PROVENANCE.md",
+          "use": "Coriolis stock statistics, EDSY and EDDI range models"
+        },
+        {
+          "code": "go/internal/history/modules.go",
+          "use": "Built-in modules: LandingPad, NeutronDancer, BGS-Tally, EDMC-BioScan"
+        },
+        {
+          "code": "go/internal/fieldops/bioconvert/convert.go",
+          "use": "EDMC-BioScan and ExploData conversion"
+        },
+        {
+          "code": "docs/licenses/g2k",
+          "use": "Licences of the bundled plugins"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "Pinned revisions and licences already recorded in the repository"
+        ],
+        "missing": [],
+        "questions": []
+      }
+    },
+    {
+      "id": "eridion-services",
+      "name": "ERIDION's own services and protocols",
+      "directory": "eridion-services",
+      "integrations": [
+        {
+          "code": "go/internal/atlas/protocol.go",
+          "use": "Signed galaxy atlas client (eridion.fitoserver.org)"
+        },
+        {
+          "code": "docs/protocols/eridion-frontier-website-return.md",
+          "use": "Frontier website return"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "Repository documents (ERIDION-specific)"
+        ],
+        "missing": [],
+        "questions": []
+      }
+    },
+    {
+      "id": "legacy-service",
+      "name": "Integrations of the legacy reference service",
+      "directory": "legacy-service",
+      "integrations": [
+        {
+          "code": "src/service/lib/event-handlers/mining.js",
+          "use": "Ardent Insight API v2 (commodity and market data)"
+        },
+        {
+          "code": "src/service/lib/edsm.js",
+          "use": "EDSM bodies and estimated value"
+        },
+        {
+          "code": "src/service/lib/video-manager.js",
+          "use": "Media links (YouTube)"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "Ardent API source and README at a pinned commit (AGPL-3.0, cache-only)"
+        ],
+        "missing": [
+          "These integrations belong to the bundled reference service, not the Go canonical build"
+        ],
+        "questions": [
+          "Ardent rate limits and terms"
+        ]
+      }
+    }
+  ],
+  "sources": [
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Community notes by an EDCD maintainer, not Frontier documentation. The endpoint list reflects the author's observations at the pinned commit.",
+      "id": "fdapi-docs",
+      "provider": "frontier",
+      "title": "Frontier CAPI and OAuth notes (Athanasius/fd-api docs)",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/Athanasius/fd-api/tree/5781f61b4a17758cb0a84789b67616d0c8e33883/docs",
+      "version": "git:Athanasius/fd-api@5781f61b4a17758cb0a84789b67616d0c8e33883",
+      "license": "MIT for changes after 2021-05-28; earlier revisions CC-BY-4.0 (both permit redistribution with attribution; see LICENSE.md)",
+      "licenseFile": "docs/api-reference/frontier/vendor/fd-api/LICENSE.md",
+      "redistribution": "committed",
+      "localPath": "docs/api-reference/frontier/vendor/fd-api",
+      "format": "text",
+      "git": {
+        "repo": "Athanasius/fd-api",
+        "ref": "main",
+        "commit": "5781f61b4a17758cb0a84789b67616d0c8e33883",
+        "include": [
+          "^LICENSE\\.md$",
+          "^README\\.md$",
+          "^docs/(FrontierDevelopments-[A-Za-z0-9-]+|README|TODO)\\.md$"
+        ]
+      },
+      "files": [
+        {
+          "path": "LICENSE.md",
+          "sha256": "dfcd9b84feed7dc399f0cbb9c9d70165040da9163db1b04b5549e36806849bff",
+          "bytes": 1916
+        },
+        {
+          "path": "README.md",
+          "sha256": "2bc0c5e9cbacd5f5c0d227e04d3c409aeca1c476d94372664665b29c573e675f",
+          "bytes": 1648
+        },
+        {
+          "path": "docs/FrontierDevelopments-CAPI-endpoints.md",
+          "sha256": "fe388c60675b021cb58989b4453c105baf61833dae2737af38bc5b66102ec1b8",
+          "bytes": 29884
+        },
+        {
+          "path": "docs/FrontierDevelopments-oAuth2-notes.md",
+          "sha256": "6a52d0bdc3beb317251fc7ec7f232c2053a738b796c54d8778a8942b3191af97",
+          "bytes": 12371
+        },
+        {
+          "path": "docs/FrontierDevelopments-other-APIs.md",
+          "sha256": "c46a08491ca71710866e0b44ad85b275442acbc027b89463a236ce00f2c7955c",
+          "bytes": 1954
+        },
+        {
+          "path": "docs/README.md",
+          "sha256": "acc8c978c6361bfe30c48ce444e790d489fb66e12c2b5674876a65700ce53d82",
+          "bytes": 1561
+        },
+        {
+          "path": "docs/TODO.md",
+          "sha256": "f212e70eeb614676c011d964b85351c6b5fc1eaa00bb1ae497fec734055355ab",
+          "bytes": 3194
+        }
+      ]
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Same author and content family as fd-api; FDevIDs has no licence file, so the MIT-licensed fd-api copy is the committed reference.",
+      "id": "fdevids-frontier-api",
+      "provider": "frontier",
+      "title": "EDCD FDevIDs 'Frontier API' notes (cited by ERIDION's CAPI fixtures)",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/EDCD/FDevIDs/tree/c7c29f7a13df543d4bc8b947eab29f88e06100fa/Frontier%20API",
+      "version": "git:EDCD/FDevIDs@c7c29f7a13df543d4bc8b947eab29f88e06100fa",
+      "license": "none (no licence file)",
+      "redistribution": "link-only",
+      "refresh": false
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Requires a signed-in Frontier developer account; not retrieved.",
+      "id": "frontier-developer-docs",
+      "provider": "frontier",
+      "title": "Frontier developer documentation (CAPI and OAuth)",
+      "classification": "official",
+      "canonicalUrl": "https://user.frontierstore.net/developer/docs",
+      "version": "unknown",
+      "license": "Frontier developer agreement",
+      "redistribution": "unavailable",
+      "refresh": false
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Newest version found (v39-v42 return 404 on 2026-12-05). PDF only; no machine-readable schema.",
+      "id": "journal-manual-v38",
+      "provider": "journal",
+      "title": "Elite Dangerous Player Journal manual v38",
+      "classification": "official",
+      "url": "https://hosting.zaonce.net/community/journal/v38/Journal_Manual_v38.pdf",
+      "canonicalUrl": "https://hosting.zaonce.net/community/journal/v38/Journal_Manual_v38.pdf",
+      "version": "v38",
+      "license": "Frontier Developments copyright; no redistribution licence",
+      "redistribution": "cache-only",
+      "format": "pdf",
+      "sha256": "931b7d3a75b8ee4c59ae57139cb4ef8f6b6d9acbed09d7938813e7b4eb5041af",
+      "bytes": 869397
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Superseded by v38; kept because go/internal/catalog/PROVENANCE.md cites it.",
+      "id": "journal-manual-v37",
+      "provider": "journal",
+      "title": "Elite Dangerous Player Journal manual v37 (cited by ERIDION code)",
+      "classification": "official",
+      "url": "https://hosting.zaonce.net/community/journal/v37/Journal_Manual_v37.pdf",
+      "canonicalUrl": "https://hosting.zaonce.net/community/journal/v37/Journal_Manual_v37.pdf",
+      "version": "v37",
+      "license": "Frontier Developments copyright; no redistribution licence",
+      "redistribution": "cache-only",
+      "format": "pdf",
+      "sha256": "9570a379c27e7d492bb2aa2f6317b16bf4666168f9be07afc870a3e22d2f494b",
+      "bytes": 1010215
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Community-maintained; written from the Frontier manual and observed journals. Where it disagrees with the manual or with observed records, record the disagreement in journal/README.md.",
+      "id": "journal-schemas",
+      "provider": "journal",
+      "title": "Elite Dangerous journal JSON Schemas (jixxed/ed-journal-schemas)",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/jixxed/ed-journal-schemas/tree/6ec57e102fdd9a0b1acf9755b14d095e012a60e5",
+      "version": "git:jixxed/ed-journal-schemas@6ec57e102fdd9a0b1acf9755b14d095e012a60e5",
+      "license": "Apache-2.0",
+      "licenseFile": "docs/api-reference/journal/vendor/ed-journal-schemas/LICENSE",
+      "redistribution": "committed",
+      "localPath": "docs/api-reference/journal/vendor/ed-journal-schemas",
+      "format": "json-schema",
+      "git": {
+        "repo": "jixxed/ed-journal-schemas",
+        "ref": "main",
+        "commit": "6ec57e102fdd9a0b1acf9755b14d095e012a60e5",
+        "include": [
+          "^LICENSE$",
+          "^README\\.md$",
+          "^schemas/"
+        ]
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "bytes": 11357
+        },
+        {
+          "path": "README.md",
+          "sha256": "eff0751876945738b9d0e7e6fa7afb73aaba4af6ac605d5bee005845ff86d772",
+          "bytes": 930
+        },
+        {
+          "path": "schemas/AfmuRepairs/AfmuRepairs.json",
+          "sha256": "70395c597d95296888ddb905f71c2b706247db25a757c91057be42ef05e3c77f",
+          "bytes": 1042
+        },
+        {
+          "path": "schemas/AppliedToSquadron/AppliedToSquadron.json",
+          "sha256": "6c3b5619bc3ae817238a86ec8160a6c9740beada764da38e8f822a8f412cf864",
+          "bytes": 502
+        },
+        {
+          "path": "schemas/ApproachBody/ApproachBody.json",
+          "sha256": "70c230c8302b92edcf7cfd72e5cab504fe2c3d70cef7f953996a94e32adb2149",
+          "bytes": 948
+        },
+        {
+          "path": "schemas/ApproachSettlement/ApproachSettlement.json",
+          "sha256": "261d1d988d5059faa77dc7c3f5b02bd0e2a22ec3ef130d14521808a2d04ccbe2",
+          "bytes": 4065
+        },
+        {
+          "path": "schemas/AsteroidCracked/AsteroidCracked.json",
+          "sha256": "557d1893e6105bf76aaddb63ca26e3ab482812e81e94cff659769838890277ad",
+          "bytes": 525
+        },
+        {
+          "path": "schemas/Backpack/Backpack.json",
+          "sha256": "8017fc5aaedc208ff4c73bf0070690989ed109c84c8b834c8793976632d9aae2",
+          "bytes": 1132
+        },
+        {
+          "path": "schemas/BackpackChange/BackpackChange.json",
+          "sha256": "aaeafc55374cdf9de1920787cc0e91ff6b5a00546f82d6cc74a0528150057902",
+          "bytes": 1891
+        },
+        {
+          "path": "schemas/BookDropship/BookDropship.json",
+          "sha256": "336b069ceef010e16612ceda9fa1c7ebdb6bf0378f8a8747fcb309734ea45a4f",
+          "bytes": 962
+        },
+        {
+          "path": "schemas/BookTaxi/BookTaxi.json",
+          "sha256": "a37a2fabd62e3acd95f78b51d58272b415de7fedfcab1b15f4c0f8e212c6e2c7",
+          "bytes": 979
+        },
+        {
+          "path": "schemas/Bounty/Bounty.json",
+          "sha256": "9d449336ae71feacb93cc43b07a2e6e4e5aa6d5828c938fb7747e12de3aa7775",
+          "bytes": 3013
+        },
+        {
+          "path": "schemas/BuyAmmo/BuyAmmo.json",
+          "sha256": "c59cb0bdf5a50bec0a2771d9c40ab76f33dbf901771769472d9564c04b56b179",
+          "bytes": 424
+        },
+        {
+          "path": "schemas/BuyDrones/BuyDrones.json",
+          "sha256": "0e6b4932aa2ca5ab091b51543d7ea2a873ab0dd4c66cdc1237cc505dfc62ae50",
+          "bytes": 793
+        },
+        {
+          "path": "schemas/BuyExplorationData/BuyExplorationData.json",
+          "sha256": "77a2d3923c93d59970eb8d5835ac77f346031b0e7c9a660ce793a9ac955290eb",
+          "bytes": 587
+        },
+        {
+          "path": "schemas/BuyMicroResources/BuyMicroResources.json",
+          "sha256": "b4d9c823aa2e4f17b0bcab8256b573811c871209360f67ef9969cc336942fc47",
+          "bytes": 2420
+        },
+        {
+          "path": "schemas/BuySuit/BuySuit.json",
+          "sha256": "856e6eae77d0155d5f68c718879e265228f6197d3307c565edb0e8808a235a05",
+          "bytes": 1249
+        },
+        {
+          "path": "schemas/BuyTradeData/BuyTradeData.json",
+          "sha256": "a5d3f8e9215eede4933921a73574dc15bf61d3b74253fa442c36e23988496b4b",
+          "bytes": 570
+        },
+        {
+          "path": "schemas/BuyWeapon/BuyWeapon.json",
+          "sha256": "a16889d397d5ee030f8671225e603b86a73a9e6ead28c41df10fcee6c1b378de",
+          "bytes": 1375
+        },
+        {
+          "path": "schemas/CancelDropship/CancelDropship.json",
+          "sha256": "504b0c21005b5c62827fdee01bf44cbbad776559709e9e3ee7246ce2aef13e1e",
+          "bytes": 451
+        },
+        {
+          "path": "schemas/CancelTaxi/CancelTaxi.json",
+          "sha256": "83cda402f0d6535dcf227975a03f6edd0520c13bed8ce41df94b02011d146831",
+          "bytes": 455
+        },
+        {
+          "path": "schemas/CancelledSquadronApplication/CancelledSquadronApplication.json",
+          "sha256": "d6c40ff506618e9a096a2de4512976c1b4434cfdccbc00d5c947aff6fc10d637",
+          "bytes": 516
+        },
+        {
+          "path": "schemas/CapShipBond/CapShipBond.json",
+          "sha256": "32ee3e09d438f8d72a5f87022ec266ff8ce5eedafc05cba05a7c990e01e72090",
+          "bytes": 759
+        },
+        {
+          "path": "schemas/Cargo/Cargo.json",
+          "sha256": "9be629c99e6ef0710e37fc3846307ede291d70a3cec1360b8fe29444bda182f0",
+          "bytes": 2044
+        },
+        {
+          "path": "schemas/CargoDepot/CargoDepot.json",
+          "sha256": "47bc02744fca5abd836a09981780a0b3ac8bcd910ca495a619f569b67f7109a6",
+          "bytes": 2379
+        },
+        {
+          "path": "schemas/CargoTransfer/CargoTransfer.json",
+          "sha256": "550bba97818a16fff63b92891a7fe925397f4883addb293ddd5a30fd157a965f",
+          "bytes": 1469
+        },
+        {
+          "path": "schemas/CarrierBankTransfer/CarrierBankTransfer.json",
+          "sha256": "46f2f2e5d2baccf0caef998fa8c7ae897faa6182b11f4f23c06647f4ce316770",
+          "bytes": 1296
+        },
+        {
+          "path": "schemas/CarrierBuy/CarrierBuy.json",
+          "sha256": "86dc35fddff2c04cff5eabd2050ac46af63a3686f66c214e281d4c3ba7320cc4",
+          "bytes": 1426
+        },
+        {
+          "path": "schemas/CarrierCancelDecommission/CarrierCancelDecommission.json",
+          "sha256": "513430325aed4564467e1f42af3dacbb109740c454fc41129924dd274a74f588",
+          "bytes": 581
+        },
+        {
+          "path": "schemas/CarrierCrewServices/CarrierCrewServices.json",
+          "sha256": "aa5d23f1919b03a5c8cdad13e5c4a1ac80d0a0c19e4932b648d6a1f836d5ebfe",
+          "bytes": 1074
+        },
+        {
+          "path": "schemas/CarrierDecommission/CarrierDecommission.json",
+          "sha256": "22266cdf3ac3f45b7c08eef3bbd213d9dcb0b12caed2a994f251d36ee5d0681a",
+          "bytes": 846
+        },
+        {
+          "path": "schemas/CarrierDepositFuel/CarrierDepositFuel.json",
+          "sha256": "9ab08ad15dfe86a17f51fc9e3ba921cdfd06cd5b9354622b765873fd899d8f8e",
+          "bytes": 903
+        },
+        {
+          "path": "schemas/CarrierDockingPermission/CarrierDockingPermission.json",
+          "sha256": "4bf9070b1ce1a47c838cc5eacfccdef0f186b2c1bea4c4178571ea4c8a5ff3e0",
+          "bytes": 941
+        },
+        {
+          "path": "schemas/CarrierFinance/CarrierFinance.json",
+          "sha256": "1e7d1379af050575adb3a9f787e727ec9457be8c2eb1ad4d1642906e50fd4267",
+          "bytes": 2069
+        },
+        {
+          "path": "schemas/CarrierJump/CarrierJump.json",
+          "sha256": "f702ac8c341abfb566c1b804e2f06b614ce085f16fe9688b339d5d2727af071b",
+          "bytes": 18037
+        },
+        {
+          "path": "schemas/CarrierJumpCancelled/CarrierJumpCancelled.json",
+          "sha256": "cc8ce283ed3bcc3f6382c6161af494b6149cb87d335b741c27619b18276f8e13",
+          "bytes": 589
+        },
+        {
+          "path": "schemas/CarrierJumpRequest/CarrierJumpRequest.json",
+          "sha256": "0257badbe5cf1ed420fe20c643dd3ede5ff3828b2e0e25c50216119cc96b06eb",
+          "bytes": 1444
+        },
+        {
+          "path": "schemas/CarrierLocation/CarrierLocation.json",
+          "sha256": "840a96bf8dd074d6d75f78eec27adc61cf8f23d4d1f71e7e75cefc68c9ff6c28",
+          "bytes": 1045
+        },
+        {
+          "path": "schemas/CarrierModulePack/CarrierModulePack.json",
+          "sha256": "926153d3f8b26a84b5e5b5fbfba877677b0fdd0531ca13d7ffe3d48d40405e49",
+          "bytes": 1213
+        },
+        {
+          "path": "schemas/CarrierNameChange/CarrierNameChange.json",
+          "sha256": "25587ea962f25f234f1e18308bf98ad2e84e092d9deff279e54322752b8acebe",
+          "bytes": 790
+        },
+        {
+          "path": "schemas/CarrierShipPack/CarrierShipPack.json",
+          "sha256": "d1e207d43ce1b10419c012b4933f49a7051197d6d3dc4d322cae9062589c60ed",
+          "bytes": 1191
+        },
+        {
+          "path": "schemas/CarrierStats/CarrierStats.json",
+          "sha256": "ce362ecb103bc6f310a68e598078265f7c64a1763fbbe89b1ccd76b6f9bb9dbb",
+          "bytes": 7041
+        },
+        {
+          "path": "schemas/CarrierTradeOrder/CarrierTradeOrder.json",
+          "sha256": "4c3ff723efaf8abd76118ee941af82f398596974f177453b01d9f39e528039f8",
+          "bytes": 1830
+        },
+        {
+          "path": "schemas/ChangeCrewRole/ChangeCrewRole.json",
+          "sha256": "2abcc438504f99887b05d91423a9a2f972d2cc8b06201176d14571e6335d149f",
+          "bytes": 658
+        },
+        {
+          "path": "schemas/ClearImpound/ClearImpound.json",
+          "sha256": "487a75d0e67425e33d5c537ab6776a9b5d9c8b97963a11fe513267844bcd8033",
+          "bytes": 1085
+        },
+        {
+          "path": "schemas/ClearSavedGame/ClearSavedGame.json",
+          "sha256": "db8d9e4c4273098de0fde8132109bd26a60de9cc45d5f50cde7020a963c61eb7",
+          "bytes": 532
+        },
+        {
+          "path": "schemas/CockpitBreached/CockpitBreached.json",
+          "sha256": "88bd31f3b24bae84e1290da10a28587a092bec3c1ab56172052142cb6cace74d",
+          "bytes": 170
+        },
+        {
+          "path": "schemas/CodexEntry/CodexEntry.json",
+          "sha256": "c166f39b56271fc2bb032a23ff388fab2f593ebd37e56d199c4de708167e3d21",
+          "bytes": 4121
+        },
+        {
+          "path": "schemas/CollectCargo/CollectCargo.json",
+          "sha256": "6a7dfa02ddb8f90eab946c77d39500074e3eef697aa69902eb8b701f9931458c",
+          "bytes": 1017
+        },
+        {
+          "path": "schemas/CollectItems/CollectItems.json",
+          "sha256": "c712cc44c3c4ca5f5ca8dcc48199842140106c1a35edf138080c465b6fe09a5b",
+          "bytes": 1242
+        },
+        {
+          "path": "schemas/ColonisationBeaconDeployed/ColonisationBeaconDeployed.json",
+          "sha256": "81bc306eaf00cfbddbbff5f69abc867d514b044c4c41a75137c3cb6e54fab56e",
+          "bytes": 247
+        },
+        {
+          "path": "schemas/ColonisationConstructionDepot/ColonisationConstructionDepot.json",
+          "sha256": "90d7651331ee9d3ee9e566b7465ab6d3a87bec4edce773cc58529c3ef20958ed",
+          "bytes": 1963
+        },
+        {
+          "path": "schemas/ColonisationContribution/ColonisationContribution.json",
+          "sha256": "904025fa40a567e7b79fd95908cb0de9cdbd3e151a6ae1af6ecad51dce45cda2",
+          "bytes": 1319
+        },
+        {
+          "path": "schemas/ColonisationSystemClaim/ColonisationSystemClaim.json",
+          "sha256": "5de67198411c7add2fbf753360118e2acfcf74bbbd9d88335421f17b84573b8c",
+          "bytes": 702
+        },
+        {
+          "path": "schemas/ColonisationSystemClaimRelease/ColonisationSystemClaimRelease.json",
+          "sha256": "a4b19d49bc8c0d8c00a95a9d546f63290419eb081a5856836c1d7a7794fe4207",
+          "bytes": 673
+        },
+        {
+          "path": "schemas/Commander/Commander.json",
+          "sha256": "1257e06bb3fcfd46f2d492ef343a175473b365df4f8317043ff761e6283c4d0b",
+          "bytes": 597
+        },
+        {
+          "path": "schemas/CommitCrime/CommitCrime.json",
+          "sha256": "4f749f5b0cebbb299e2ca8fe1cabca5b6ca0340b1be8fe6cc4151c2634e0a831",
+          "bytes": 1234
+        },
+        {
+          "path": "schemas/CommunityGoal/CommunityGoal.json",
+          "sha256": "2ce6dfd9bea413764d9452f531bb2f10bc8b9c6c974564126d94d81140bd1a19",
+          "bytes": 4913
+        },
+        {
+          "path": "schemas/CommunityGoalDiscard/CommunityGoalDiscard.json",
+          "sha256": "50a38431ffbac03a1f8347f41d7d8b25500cfea3b94ff2de816f6e9374af7486",
+          "bytes": 841
+        },
+        {
+          "path": "schemas/CommunityGoalJoin/CommunityGoalJoin.json",
+          "sha256": "ee02fe2637fcdfd8ed2e9cc6966394f46145140dd0c9629475f2c206c6bdb361",
+          "bytes": 809
+        },
+        {
+          "path": "schemas/CommunityGoalReward/CommunityGoalReward.json",
+          "sha256": "b2c297029b795e4fa2ec0a1d1e1c34bd0c36871bfa51720020443a2862e66f90",
+          "bytes": 954
+        },
+        {
+          "path": "schemas/CompleteConstruction/CompleteConstruction.json",
+          "sha256": "f1496357b3350988e27bc402f93e7e25abd8f591a7845c4aff27d3b90eb4a322",
+          "bytes": 248
+        },
+        {
+          "path": "schemas/Continued/Continued.json",
+          "sha256": "d819c1d336048cf87a50e6e06b4cb94345b41bc866904db8ab73a9af2f3de53e",
+          "bytes": 619
+        },
+        {
+          "path": "schemas/CreateSuitLoadout/CreateSuitLoadout.json",
+          "sha256": "cec70f1d0302679a5abd89df71bbfdb283a92835584d80a3f787f685e0c68963",
+          "bytes": 3064
+        },
+        {
+          "path": "schemas/CrewAssign/CrewAssign.json",
+          "sha256": "b37489eb0c79b92e2bb0ddf82196f6a0a9fff1aa5916cb054cc883fc5ab0ac1a",
+          "bytes": 714
+        },
+        {
+          "path": "schemas/CrewFire/CrewFire.json",
+          "sha256": "30a8fa7fac5a81212e1e613973106b6ff34c1054cdd9a2031b8e44ac67ff732b",
+          "bytes": 582
+        },
+        {
+          "path": "schemas/CrewHire/CrewHire.json",
+          "sha256": "b7c6c0ac09648015ee362b71f31d420e6471f102c14665184f058b8f0b5bdd85",
+          "bytes": 1018
+        },
+        {
+          "path": "schemas/CrewLaunchFighter/CrewLaunchFighter.json",
+          "sha256": "8959ca64baddc66bf5cf7bb72836d368580e2896775e4913a039b1aff87d6ecf",
+          "bytes": 722
+        },
+        {
+          "path": "schemas/CrewMemberJoins/CrewMemberJoins.json",
+          "sha256": "d61dc610083e6a96a084e3e10a369900a200ab06b995c86c6304b9dc3f972ed2",
+          "bytes": 653
+        },
+        {
+          "path": "schemas/CrewMemberQuits/CrewMemberQuits.json",
+          "sha256": "bad3dc3a090149e1f27e8bdddf38a0ef38b2d837550968b9b6cc64a32f528bd0",
+          "bytes": 654
+        },
+        {
+          "path": "schemas/CrewMemberRoleChange/CrewMemberRoleChange.json",
+          "sha256": "027da893e7f309902357403648bf9fa362060539f50bdb3cb50295abdc7a9acb",
+          "bytes": 783
+        },
+        {
+          "path": "schemas/CrimeBountyPayoff/CrimeBountyPayoff.json",
+          "sha256": "6750ce94bff1927ffb102e83d31dd78ca69b50276085634e0a69b8749ebdf895",
+          "bytes": 1803
+        },
+        {
+          "path": "schemas/CrimeVictim/CrimeVictim.json",
+          "sha256": "feb36610401b90894feb10fd1d859f0a54dbcb5af1d14eb56615daf5290057dd",
+          "bytes": 1128
+        },
+        {
+          "path": "schemas/DataScanned/DataScanned.json",
+          "sha256": "a765c646085ad66e967e3519e383c13b122b7079e6f0cb74c373ccb2aec85425",
+          "bytes": 665
+        },
+        {
+          "path": "schemas/DatalinkScan/DatalinkScan.json",
+          "sha256": "d5751e0f09f85f06231517813d2cdd62da8730fed825f50fd5330d4cf0bd73cc",
+          "bytes": 882
+        },
+        {
+          "path": "schemas/DatalinkVoucher/DatalinkVoucher.json",
+          "sha256": "2c58042a44aca9b5c0cc363750318d9e794fd1402da469741404d2eef27e432b",
+          "bytes": 777
+        },
+        {
+          "path": "schemas/DeleteSuitLoadout/DeleteSuitLoadout.json",
+          "sha256": "bae8f1b82fae90970fadb27fcd3cdc5a37a6f05b1314cf5c018a90fa11ac7703",
+          "bytes": 1164
+        },
+        {
+          "path": "schemas/DeliverPowerMicroResources/DeliverPowerMicroResources.json",
+          "sha256": "128f543f05ac32b78171da1d9cedbb2239e479474872d39deaaa2b34050a5e51",
+          "bytes": 1912
+        },
+        {
+          "path": "schemas/Died/Died.json",
+          "sha256": "b5ff54543dee4a9829ac757d248c0586f0e7a93cd76b4e767e53fc0a5096bf64",
+          "bytes": 2110
+        },
+        {
+          "path": "schemas/DisbandedSquadron/DisbandedSquadron.json",
+          "sha256": "6c3b5619bc3ae817238a86ec8160a6c9740beada764da38e8f822a8f412cf864",
+          "bytes": 502
+        },
+        {
+          "path": "schemas/DiscoveryScan/DiscoveryScan.json",
+          "sha256": "80f03c22978aeeb594ebe9392ba0c6d9e526678649800d5ba8f99cf3ed9aa127",
+          "bytes": 869
+        },
+        {
+          "path": "schemas/Disembark/Disembark.json",
+          "sha256": "54d45a420a5c5a4153708b912d4fb9d0c7c80b60a6adf3495a02d8029fd941b0",
+          "bytes": 2452
+        },
+        {
+          "path": "schemas/DockFighter/DockFighter.json",
+          "sha256": "1929ea7c630ab11c737c5a9590b4e8ba0bb8b1704c8561cc62c1108cff044581",
+          "bytes": 436
+        },
+        {
+          "path": "schemas/DockSRV/DockSRV.json",
+          "sha256": "58b04ca05c936486cd4dfa16a43eb865f82cbd3fee4a25d9c4459025cbcfffc4",
+          "bytes": 710
+        },
+        {
+          "path": "schemas/Docked/Docked.json",
+          "sha256": "dc911c5d751f10a6a5e7b0beb3aae96085ab60c17f9949358f20830950f59012",
+          "bytes": 6231
+        },
+        {
+          "path": "schemas/DockingCancelled/DockingCancelled.json",
+          "sha256": "a6c2fe2c597f4fde082754ef88c673cb8c706c7f08cf80e9d20b944f75cae356",
+          "bytes": 941
+        },
+        {
+          "path": "schemas/DockingDenied/DockingDenied.json",
+          "sha256": "0e8421a08ba13caa3d3c23e8facd817f211d325aa9017c0356e055bc9df46900",
+          "bytes": 1132
+        },
+        {
+          "path": "schemas/DockingGranted/DockingGranted.json",
+          "sha256": "2702ccb16adb8f6e28fb18435042be3af19e7bb89a6ba81ef6a414ad9df2c8b9",
+          "bytes": 1110
+        },
+        {
+          "path": "schemas/DockingRequested/DockingRequested.json",
+          "sha256": "88265782fe337712c1f59fbe96ff19bde72eeaba324717515f09a04a4dc2427f",
+          "bytes": 1575
+        },
+        {
+          "path": "schemas/DockingTimeout/DockingTimeout.json",
+          "sha256": "4916df01ceea1993702e019719708c46eaa9857a6eeef10f7d45372c360d587e",
+          "bytes": 943
+        },
+        {
+          "path": "schemas/DropItems/DropItems.json",
+          "sha256": "96b0b301344e0c1963e24dae0db29c2e4687a619331e7edf939eb63a7803defb",
+          "bytes": 1151
+        },
+        {
+          "path": "schemas/DropshipDeploy/DropshipDeploy.json",
+          "sha256": "432bbca263ad578fbee03bb51e048f271bbd19204e524e065ed839c03b9b89c2",
+          "bytes": 1160
+        },
+        {
+          "path": "schemas/EjectCargo/EjectCargo.json",
+          "sha256": "ada7bf53fccba2657bf7a23c3ee2160d25e2e60df017c4d84d97c0a49e3d6275",
+          "bytes": 1332
+        },
+        {
+          "path": "schemas/Embark/Embark.json",
+          "sha256": "dba0432000e3909ad2e9a13630bffd7a44a5a207bbe5b679360a4bb8fa35cc4d",
+          "bytes": 3004
+        },
+        {
+          "path": "schemas/EndCrewSession/EndCrewSession.json",
+          "sha256": "36ad02cf612b44417f23bce6f15f59331136eeca022de892e71d3d78fa767e0c",
+          "bytes": 706
+        },
+        {
+          "path": "schemas/EngineerContribution/EngineerContribution.json",
+          "sha256": "fa60d4c15617de792cf577e58373273edf2df7d5e75545384cb27a484291a9c2",
+          "bytes": 1770
+        },
+        {
+          "path": "schemas/EngineerCraft/EngineerCraft.json",
+          "sha256": "e1d95619d99e8776635b42b52dccf74208dddce6d14109b158dbafb06a347201",
+          "bytes": 4877
+        },
+        {
+          "path": "schemas/EngineerLegacyConvert/EngineerLegacyConvert.json",
+          "sha256": "429d11b7c98aaea64b148766944f6aaf2d0374be4d7d1b05810afbfc6a89a438",
+          "bytes": 2582
+        },
+        {
+          "path": "schemas/EngineerProgress/EngineerProgress.json",
+          "sha256": "26ff029411440a590ad19bd2c2fd39ec79f021501b9deba5753f80ba6dc40b69",
+          "bytes": 3219
+        },
+        {
+          "path": "schemas/EscapeInterdiction/EscapeInterdiction.json",
+          "sha256": "74c60b29bd56a2d4162990abeb2b624045758bc30647336bd8b842d870d76a0c",
+          "bytes": 1035
+        },
+        {
+          "path": "schemas/FCMaterials/FCMaterials.json",
+          "sha256": "0ab3caf281ffd681c6349daf56c85e76aa99ad4a0b75f7292b191467972c7a38",
+          "bytes": 2067
+        },
+        {
+          "path": "schemas/FSDJump/FSDJump.json",
+          "sha256": "63c4e640a7f75bd3c2cc2f5508fe1785a76d787b61a4d94115ee795228f9dd55",
+          "bytes": 18648
+        },
+        {
+          "path": "schemas/FSDTarget/FSDTarget.json",
+          "sha256": "2802b230bda62d67a8035dd915dc21192b98f21bd84703f1832af7c909b304b6",
+          "bytes": 1055
+        },
+        {
+          "path": "schemas/FSSAllBodiesFound/FSSAllBodiesFound.json",
+          "sha256": "850c2c5fb0c08aba461339a970bff18f06929722fa959eb9a3cf78129bbfb16b",
+          "bytes": 804
+        },
+        {
+          "path": "schemas/FSSBodySignals/FSSBodySignals.json",
+          "sha256": "4a68ef8b9a9254763040f3cca2358a5c7fcdeec327bf0f0600e26d13bd4ab2fc",
+          "bytes": 1663
+        },
+        {
+          "path": "schemas/FSSDiscoveryScan/FSSDiscoveryScan.json",
+          "sha256": "25ea473001887c7d9bfb73f49f9f142a12c62ba6938e85081fd31b4e0d3a872e",
+          "bytes": 1051
+        },
+        {
+          "path": "schemas/FSSSignalDiscovered/FSSSignalDiscovered.json",
+          "sha256": "def0ad108859368b9dad2de2c00df74adfb5a6bce83a126ae29e2c9e47fab94d",
+          "bytes": 3411
+        },
+        {
+          "path": "schemas/FactionKillBond/FactionKillBond.json",
+          "sha256": "8e386c79554d1ddc351e6e749be8722bd84351e63542fead222801a7e12bfdf5",
+          "bytes": 1213
+        },
+        {
+          "path": "schemas/FetchRemoteModule/FetchRemoteModule.json",
+          "sha256": "56f710c4b23738a39161b6855646e038f3b9cf509d358ef4f95b049c436a5412",
+          "bytes": 1824
+        },
+        {
+          "path": "schemas/FighterDestroyed/FighterDestroyed.json",
+          "sha256": "593003774df1fe13396fd55fad3873dcd058838e531b808022f23dcd564f6aa8",
+          "bytes": 426
+        },
+        {
+          "path": "schemas/FighterRebuilt/FighterRebuilt.json",
+          "sha256": "64b2a0fdd5776ec40c7b4c7356e8ad4ccb6dfd8d161f3009d10f8c6a27859221",
+          "bytes": 560
+        },
+        {
+          "path": "schemas/Fileheader/Fileheader.json",
+          "sha256": "5905f3d0b91895eb069bc7f5635eac3994067498f2a04cbb2b0637f17c3b085f",
+          "bytes": 1243
+        },
+        {
+          "path": "schemas/Friends/Friends.json",
+          "sha256": "07254cd7cc804aff3f316e444d7594314ac4444f6af6209b46056e7e27b9a643",
+          "bytes": 817
+        },
+        {
+          "path": "schemas/FuelScoop/FuelScoop.json",
+          "sha256": "033f96b3124e3314ace864a05d3639fcd0c80a45611b289868707a49ad59ed8a",
+          "bytes": 685
+        },
+        {
+          "path": "schemas/GameModeChange/GameModeChange.json",
+          "sha256": "828c45f38d8fc7f80b5d92825b8529b4560cb940ce4a5a04ef34493d01e610c4",
+          "bytes": 632
+        },
+        {
+          "path": "schemas/HeatDamage/HeatDamage.json",
+          "sha256": "a23088eeed5eef9c91fb14e982f017d5bd99db02147d979d670f48b45fcc0bf6",
+          "bytes": 422
+        },
+        {
+          "path": "schemas/HeatWarning/HeatWarning.json",
+          "sha256": "7870b65fc325c551d52f8d775aab8386667d72264eaf0cafefd7f29655e97090",
+          "bytes": 227
+        },
+        {
+          "path": "schemas/HoloscreenHacked/HoloscreenHacked.json",
+          "sha256": "b157008bd6ba587733a09fd86c17978f11eee1da8d5c8f2dcb2167fc8008891f",
+          "bytes": 741
+        },
+        {
+          "path": "schemas/HullDamage/HullDamage.json",
+          "sha256": "a0a1ff05699b79a100ee5dde7c5e2584387d67e099fde0e39d5dcf10acd25dda",
+          "bytes": 856
+        },
+        {
+          "path": "schemas/Interdicted/Interdicted.json",
+          "sha256": "62d6b772b2f83e149d144b9df5c0d07f149eebc0c7f01a251739ef1bc6e707db",
+          "bytes": 1647
+        },
+        {
+          "path": "schemas/Interdiction/Interdiction.json",
+          "sha256": "bb42ed3d9384717b60d932552a4ff7c4cd134702d54c2e8a22421b633daa183c",
+          "bytes": 1546
+        },
+        {
+          "path": "schemas/InvitedToSquadron/InvitedToSquadron.json",
+          "sha256": "6c3b5619bc3ae817238a86ec8160a6c9740beada764da38e8f822a8f412cf864",
+          "bytes": 502
+        },
+        {
+          "path": "schemas/JetConeBoost/JetConeBoost.json",
+          "sha256": "28b32e3e155f251aacc6e578f312cf7be86bc2a45bd1e0b6d805efa4c7f8a3fe",
+          "bytes": 523
+        },
+        {
+          "path": "schemas/JetConeDamage/JetConeDamage.json",
+          "sha256": "c3ca15b803c37d1be63e915dadb6822aaea44403a7cfc097c0c2ef3f1f409a9d",
+          "bytes": 723
+        },
+        {
+          "path": "schemas/JoinACrew/JoinACrew.json",
+          "sha256": "11a86d7ce1ceb3784b6ecdb51ff6dae8d97c2b041aee2ae6fef23881314dbb81",
+          "bytes": 563
+        },
+        {
+          "path": "schemas/JoinedSquadron/JoinedSquadron.json",
+          "sha256": "6c3b5619bc3ae817238a86ec8160a6c9740beada764da38e8f822a8f412cf864",
+          "bytes": 502
+        },
+        {
+          "path": "schemas/KickCrewMember/KickCrewMember.json",
+          "sha256": "66f9667962ad265dbc0a436c7d114f1033f800f8d0d33db849ee5f6fc0a6a34a",
+          "bytes": 835
+        },
+        {
+          "path": "schemas/KickedFromSquadron/KickedFromSquadron.json",
+          "sha256": "6c3b5619bc3ae817238a86ec8160a6c9740beada764da38e8f822a8f412cf864",
+          "bytes": 502
+        },
+        {
+          "path": "schemas/LaunchDrone/LaunchDrone.json",
+          "sha256": "7a860b9a055445a65e163532924aff0d39e0af15a278748e73ddab970cb6b800",
+          "bytes": 455
+        },
+        {
+          "path": "schemas/LaunchFighter/LaunchFighter.json",
+          "sha256": "38a65ec379fae7d6348d02a073d550db2e078b3a5460572929c87f711fb8922a",
+          "bytes": 1234
+        },
+        {
+          "path": "schemas/LaunchSRV/LaunchSRV.json",
+          "sha256": "da85f407af80632ce834aefefcd54b17f5b29a588b4f3fc0fae60438a461aba3",
+          "bytes": 1002
+        },
+        {
+          "path": "schemas/LaunchVessel/LaunchVessel.json",
+          "sha256": "3a301862e0262b01963678c70057f312a2b6deb634a9ab3043d8cc4de603a982",
+          "bytes": 993
+        },
+        {
+          "path": "schemas/LeaveBody/LeaveBody.json",
+          "sha256": "3195dbf6fc829e5dc850fded54ddc8f43b6436c624237660e956e5c29360f60d",
+          "bytes": 952
+        },
+        {
+          "path": "schemas/LeftSquadron/LeftSquadron.json",
+          "sha256": "6c3b5619bc3ae817238a86ec8160a6c9740beada764da38e8f822a8f412cf864",
+          "bytes": 502
+        },
+        {
+          "path": "schemas/Liftoff/Liftoff.json",
+          "sha256": "82b05ce9159d03773c165457a22997ed8ced9ddbab4baf9b1ecd07d45851aa62",
+          "bytes": 2457
+        },
+        {
+          "path": "schemas/LoadGame/LoadGame.json",
+          "sha256": "b10699544814c23675e34ed1d302abdeac7fede18f701a928df5111c9fb029f5",
+          "bytes": 3479
+        },
+        {
+          "path": "schemas/Loadout/Loadout.json",
+          "sha256": "6de26a734aec80ad1c11adaf8c90c9f0124cdb3102f9b9a017cc6972ac7e1c11",
+          "bytes": 8932
+        },
+        {
+          "path": "schemas/LoadoutEquipModule/LoadoutEquipModule.json",
+          "sha256": "e6bb855430af0e9a13a326a5f03cf833b06ac871c09881fd9a8652f424b29bda",
+          "bytes": 2418
+        },
+        {
+          "path": "schemas/LoadoutRemoveModule/LoadoutRemoveModule.json",
+          "sha256": "b15602f7ac3d91a93578bd72a70a0893e2c0875d91ae65b1db0ff8a345ee5109",
+          "bytes": 2046
+        },
+        {
+          "path": "schemas/Location/Location.json",
+          "sha256": "5918c99b1864f67854874a35a90a91d6bce1c6e5024c7edec5482b991a0ef09a",
+          "bytes": 20482
+        },
+        {
+          "path": "schemas/Market/Market.json",
+          "sha256": "0bd18e4d14c454c5a8d8622818d430e05aab4a39e3483f3755fc23b7e5470fbb",
+          "bytes": 4122
+        },
+        {
+          "path": "schemas/MarketBuy/MarketBuy.json",
+          "sha256": "1de3dec4d91bfa80a7c75a33b3dd9da87d7bcf55c0524dde4eebc81e77a9d7d4",
+          "bytes": 1268
+        },
+        {
+          "path": "schemas/MarketID/MarketID.json",
+          "sha256": "b1757016e14695f4640aa84d3d8d87e24f0e206b6ced0461491545981ae3a5fa",
+          "bytes": 284
+        },
+        {
+          "path": "schemas/MarketSell/MarketSell.json",
+          "sha256": "3b53401f1160231e057aa50e0404a41663d49e1feee95dffcb937c989fcb0c02",
+          "bytes": 2037
+        },
+        {
+          "path": "schemas/MassModuleStore/MassModuleStore.json",
+          "sha256": "9e74f551b8e6fc8372603777ee5537eecdc7a21b36829f6eb37d5b6948a22854",
+          "bytes": 2407
+        },
+        {
+          "path": "schemas/MaterialCollected/MaterialCollected.json",
+          "sha256": "0e866a5a629bebd2befa9c2424893b95450f03e17761b243d34c3e26005db2bb",
+          "bytes": 1041
+        },
+        {
+          "path": "schemas/MaterialDiscarded/MaterialDiscarded.json",
+          "sha256": "92b91f5785eacce7b1ba8701975491c83320d0cc1ac5e0924a9bee5f31e5d3cb",
+          "bytes": 979
+        },
+        {
+          "path": "schemas/MaterialDiscovered/MaterialDiscovered.json",
+          "sha256": "6f4e2c1e0919218efeac199777e95f3e270e4001c16cb05efc0ebf6b61fdc0a4",
+          "bytes": 1068
+        },
+        {
+          "path": "schemas/MaterialTrade/MaterialTrade.json",
+          "sha256": "14305fafe883b9b9552280141c0b68907ec5d2cd214d1b5fcb505ea89fd7b478",
+          "bytes": 2644
+        },
+        {
+          "path": "schemas/Materials/Materials.json",
+          "sha256": "a6d9b5155c8fe000932e610667916becb035c1daff127e2a6493c0e3afef3283",
+          "bytes": 3062
+        },
+        {
+          "path": "schemas/MiningRefined/MiningRefined.json",
+          "sha256": "d6288b5091b33e434c94b70d886455d3a0da6a7ab19621b2b5ee458b01abd005",
+          "bytes": 660
+        },
+        {
+          "path": "schemas/MissionAbandoned/MissionAbandoned.json",
+          "sha256": "2947db81f83b35237802226f2b2587a7644ad190c660e5bde916d9908e00aff3",
+          "bytes": 924
+        },
+        {
+          "path": "schemas/MissionAccepted/MissionAccepted.json",
+          "sha256": "2a2dceda1f0e610cb019bf963f3ec005937bfe9d7bc1d0cda599d5ea64a5206e",
+          "bytes": 5176
+        },
+        {
+          "path": "schemas/MissionCompleted/MissionCompleted.json",
+          "sha256": "42d0d214612b7dd704438aba3d640b95e49d024b5d78f5167cc2f96cfb521b0a",
+          "bytes": 9423
+        },
+        {
+          "path": "schemas/MissionFailed/MissionFailed.json",
+          "sha256": "fe62825dbb9d33d02f25a68793a0f4e70106a06675286504451a830f2c9e9e18",
+          "bytes": 929
+        },
+        {
+          "path": "schemas/MissionRedirected/MissionRedirected.json",
+          "sha256": "0c0418626623374575ddab3cf3e503ff274dc7f79ada0e48ebb083c12e09ec02",
+          "bytes": 2221
+        },
+        {
+          "path": "schemas/Missions/Missions.json",
+          "sha256": "776ec0a168970418d7111abbcf57a7a896fb47f7ec2005c1dcecb492b46f563f",
+          "bytes": 4164
+        },
+        {
+          "path": "schemas/ModuleBuy/ModuleBuy.json",
+          "sha256": "c151bb49076582e7f84820682bf25caa429a348beed6cf1e58cd4c53bf2bdd45",
+          "bytes": 3064
+        },
+        {
+          "path": "schemas/ModuleBuyAndStore/ModuleBuyAndStore.json",
+          "sha256": "67f403b459404849306332e9b9f6b4c0e80f71dece2a07d5d757ed83a5be058b",
+          "bytes": 1704
+        },
+        {
+          "path": "schemas/ModuleInfo/ModuleInfo.json",
+          "sha256": "a9a586a103ec3461fc3017f649707a33608682161f1ad21f7c7be27cf1c0be0d",
+          "bytes": 1487
+        },
+        {
+          "path": "schemas/ModuleRetrieve/ModuleRetrieve.json",
+          "sha256": "f03eb13b680c562a8166a03466259badf1ff67ce87c03cc620a7b5ce8ba8dca1",
+          "bytes": 2434
+        },
+        {
+          "path": "schemas/ModuleSell/ModuleSell.json",
+          "sha256": "d353c563a3fdd175be15bd2a4813129b13a3837c7ff60cf4c0e4591be527a9d1",
+          "bytes": 1410
+        },
+        {
+          "path": "schemas/ModuleSellRemote/ModuleSellRemote.json",
+          "sha256": "bc0b3a874182c059571c8a4e312a9f9ffbed281364a0842e2ecc75a3deee2bc3",
+          "bytes": 1509
+        },
+        {
+          "path": "schemas/ModuleStore/ModuleStore.json",
+          "sha256": "a9b1d97585d87bc6f99127d288251bf522edc445310f8756378bd1fbd842d784",
+          "bytes": 2358
+        },
+        {
+          "path": "schemas/ModuleSwap/ModuleSwap.json",
+          "sha256": "51cbbd4a876e577ada4f6cdec037fb6d2d29523552058cf98fd48d953031c01d",
+          "bytes": 1871
+        },
+        {
+          "path": "schemas/MultiSellExplorationData/MultiSellExplorationData.json",
+          "sha256": "560336c341664b9e32bb436364b851b74ed04d08925919e9a8c62eaa043a5ef1",
+          "bytes": 1658
+        },
+        {
+          "path": "schemas/Music/Music.json",
+          "sha256": "be89a9276515e45149bb0227ecd1b841b919f5c6f8239be994e59edaa5c2c8c4",
+          "bytes": 417
+        },
+        {
+          "path": "schemas/NavBeaconScan/NavBeaconScan.json",
+          "sha256": "b9ad6ed3016f9d641ad1079ea06f48b34203671e8763e14b3b8f7fd2e1df8712",
+          "bytes": 696
+        },
+        {
+          "path": "schemas/NavRoute/NavRoute.json",
+          "sha256": "3f314f45dd999138f75492237fd5cbf4a473ed7155dddd159063336624ac4612",
+          "bytes": 1602
+        },
+        {
+          "path": "schemas/NavRouteClear/NavRouteClear.json",
+          "sha256": "69abc521d3c4a86dfc87eecff04a72e5fbdeee1a5d55c34f045a205459db3dc6",
+          "bytes": 534
+        },
+        {
+          "path": "schemas/NewCommander/NewCommander.json",
+          "sha256": "f068b82c89c0ce334970fa35d0654074a39ca97f9f93545d6dade4456b6cf444",
+          "bytes": 694
+        },
+        {
+          "path": "schemas/NpcCrewPaidWage/NpcCrewPaidWage.json",
+          "sha256": "4c2b0ba476e8ba7823bc6f63f0cc0d959dbd11e3f9ef5dc1786885b44cf5c50d",
+          "bytes": 756
+        },
+        {
+          "path": "schemas/NpcCrewRank/NpcCrewRank.json",
+          "sha256": "6a67f3393775fe603114e85e3f3156a86a524eee5a9435f3e16556632d8d462e",
+          "bytes": 715
+        },
+        {
+          "path": "schemas/Outfitting/Outfitting.json",
+          "sha256": "fb664b93301f6db3ce4f3a1b086611538811b53053956f4bd44203fd406b402a",
+          "bytes": 2336
+        },
+        {
+          "path": "schemas/PVPKill/PVPKill.json",
+          "sha256": "a95dde334c9e13b09717c038cac0b613bca3547a5890dd341f97246b4a833118",
+          "bytes": 714
+        },
+        {
+          "path": "schemas/Passengers/Passengers.json",
+          "sha256": "2b2b123557b541722ec2ed6f91eb38aaccc4eea8e29ef236fe15823ffc64d4a6",
+          "bytes": 1418
+        },
+        {
+          "path": "schemas/PayBounties/PayBounties.json",
+          "sha256": "3f049b0d28ebaaba0c06facbd3798a925912e0ddadb8292b1477b667ae4b8471",
+          "bytes": 1350
+        },
+        {
+          "path": "schemas/PayFines/PayFines.json",
+          "sha256": "937b286533e723fd7fb7af0ea53984bc97ef07e98ee683296fa7ffa664cd76c8",
+          "bytes": 1343
+        },
+        {
+          "path": "schemas/Powerplay/Powerplay.json",
+          "sha256": "0bfe78d05711e4cba29ae7f3a5d8d8e9f1efe7014aa2b166ac5fffe9b482e962",
+          "bytes": 992
+        },
+        {
+          "path": "schemas/PowerplayCollect/PowerplayCollect.json",
+          "sha256": "f6b3b58a1f0f4b28c333e126b89b5a4456c5949dc6fe5fd23d01a0bab80332bc",
+          "bytes": 1003
+        },
+        {
+          "path": "schemas/PowerplayDefect/PowerplayDefect.json",
+          "sha256": "47ffd270562de5a4efadfad1f886b20aad44e802d9da244a317c63cb31a33d2b",
+          "bytes": 586
+        },
+        {
+          "path": "schemas/PowerplayDeliver/PowerplayDeliver.json",
+          "sha256": "5a7653f8c2e164bac590712bc7e93fbe1061539ba868b8e93bf0ac1793791240",
+          "bytes": 912
+        },
+        {
+          "path": "schemas/PowerplayFastTrack/PowerplayFastTrack.json",
+          "sha256": "e3af9c8a3f757f55bf17d6db20ad1c84eaf896f2862e5c9d48ac7a4a930c0746",
+          "bytes": 602
+        },
+        {
+          "path": "schemas/PowerplayJoin/PowerplayJoin.json",
+          "sha256": "cd335651cd0ad02ddfaffdd11e90f77ebddf06224ff0c4f8b40dc20bec34d23c",
+          "bytes": 430
+        },
+        {
+          "path": "schemas/PowerplayLeave/PowerplayLeave.json",
+          "sha256": "37fef5316d91e61ac577b05b659d7ddef2af5820b9ce6af5e75169db4840f9cb",
+          "bytes": 420
+        },
+        {
+          "path": "schemas/PowerplayMerits/PowerplayMerits.json",
+          "sha256": "8d5de9f8ed7e2d96d813bc58ae99e915a0d2c7c3934a71f8f3a258df542c12d8",
+          "bytes": 734
+        },
+        {
+          "path": "schemas/PowerplayRank/PowerplayRank.json",
+          "sha256": "137b9d229da899acb6eda9649b231a9600b45c400c43146146fc6ae7adf68f7c",
+          "bytes": 559
+        },
+        {
+          "path": "schemas/PowerplaySalary/PowerplaySalary.json",
+          "sha256": "f6393291bd82f7cc2e3d98aeafda73aa5925715e75483e6cf049ed038cbe791d",
+          "bytes": 587
+        },
+        {
+          "path": "schemas/PowerplayVote/PowerplayVote.json",
+          "sha256": "08bb886bbbf81040be4dab75b1cd61c066d89f0e9b7ee1446a67ea6c40270811",
+          "bytes": 899
+        },
+        {
+          "path": "schemas/PowerplayVoucher/PowerplayVoucher.json",
+          "sha256": "32a99558dcf6693d6fbf7071f78b97c126d5bec4bc8e86efb60bb96b0b030fc9",
+          "bytes": 651
+        },
+        {
+          "path": "schemas/Progress/Progress.json",
+          "sha256": "08adb2b9648b99eedeff1b81715effa5f59e98031567c516b9b4b9e05f78b02f",
+          "bytes": 2037
+        },
+        {
+          "path": "schemas/Promotion/Promotion.json",
+          "sha256": "bbb0703ee6c25755cffb85431ef0772230eaf6efe24a7823e30eb25869b3e408",
+          "bytes": 1128
+        },
+        {
+          "path": "schemas/ProspectedAsteroid/ProspectedAsteroid.json",
+          "sha256": "81cfd76673c9f2553531b7bbdd3446bb79dba7fb59d5f9ee125ed4dda7d960a2",
+          "bytes": 2261
+        },
+        {
+          "path": "schemas/QuitACrew/QuitACrew.json",
+          "sha256": "cb38a351970617c62f0ab77a0cc499ec45ac1895c15c2d0a308773697ac66564",
+          "bytes": 591
+        },
+        {
+          "path": "schemas/Rank/Rank.json",
+          "sha256": "f7421a064cb3d8c64f3e49f0b62c403c93910e7388a08948f0a8f0ca6cb66891",
+          "bytes": 1230
+        },
+        {
+          "path": "schemas/RebootRepair/RebootRepair.json",
+          "sha256": "5027d38c181c5dace6d4e648605f34d356dd6855b43b18ce8d53d33d7536bbe9",
+          "bytes": 614
+        },
+        {
+          "path": "schemas/ReceiveText/ReceiveText.json",
+          "sha256": "dcdd93c5681fa1daaab940279003596bb036f9bc5dcb3ad9f4642175b7cc811e",
+          "bytes": 1209
+        },
+        {
+          "path": "schemas/RedeemVoucher/RedeemVoucher.json",
+          "sha256": "fe6e2a9a539b07e22898c96d4b72a51b90503bce3b60c1d155d3acad0f1d31c1",
+          "bytes": 1607
+        },
+        {
+          "path": "schemas/RefuelAll/RefuelAll.json",
+          "sha256": "eeab8e8970c17ea750de87896fd6a697ac884ea17ea76e81af7e67daeda50409",
+          "bytes": 648
+        },
+        {
+          "path": "schemas/RefuelPartial/RefuelPartial.json",
+          "sha256": "2d4969be1dd4988ea874821e55aa367e35aee7bd99f9273b018d9839b961dc84",
+          "bytes": 642
+        },
+        {
+          "path": "schemas/RenameSuitLoadout/RenameSuitLoadout.json",
+          "sha256": "1decfa1549b9d9f366a45db8ad2b7ee528f4101f3edd3b6fcbecfbb749357c32",
+          "bytes": 1120
+        },
+        {
+          "path": "schemas/Repair/Repair.json",
+          "sha256": "69edc8c9c4bd7b6ffa2b4dff1f6209b5122a1cc4f4d8f5a6cc894e5b992831dd",
+          "bytes": 975
+        },
+        {
+          "path": "schemas/RepairAll/RepairAll.json",
+          "sha256": "a022f128f42f0a7ae5d5083cc9803974e353778bf401aad34f3f96b7fb846646",
+          "bytes": 425
+        },
+        {
+          "path": "schemas/RepairDrone/RepairDrone.json",
+          "sha256": "d5b105a0fa3eef64ccd9ffc6e78cc3019f47d181e0b84c81793688dccf02e880",
+          "bytes": 838
+        },
+        {
+          "path": "schemas/Reputation/Reputation.json",
+          "sha256": "821192b8a79037843f6776d670acbb7b182da65033df38770e633e43b3c4534e",
+          "bytes": 1113
+        },
+        {
+          "path": "schemas/RequestPowerMicroResources/RequestPowerMicroResources.json",
+          "sha256": "b778924e7fc732d47e0d52f2ab9e8f92dae9f8ba51b4cd83fe3924c810210cde",
+          "bytes": 1911
+        },
+        {
+          "path": "schemas/ReservoirReplenished/ReservoirReplenished.json",
+          "sha256": "2c5ff64749e159561f7d088dcfe7d5e1a2e78d7902428f6adb167712d40148e4",
+          "bytes": 606
+        },
+        {
+          "path": "schemas/RestockVehicle/RestockVehicle.json",
+          "sha256": "12556352db673ae627075f10ce28d00baef763d09d28c024b927f25bd8e9548d",
+          "bytes": 1155
+        },
+        {
+          "path": "schemas/Resupply/Resupply.json",
+          "sha256": "88bd31f3b24bae84e1290da10a28587a092bec3c1ab56172052142cb6cace74d",
+          "bytes": 170
+        },
+        {
+          "path": "schemas/Resurrect/Resurrect.json",
+          "sha256": "daad71228e54f715df33e6fcd649ad27518a6539b6a52c2ad961c1d52a4f0fbb",
+          "bytes": 877
+        },
+        {
+          "path": "schemas/SAAScanComplete/SAAScanComplete.json",
+          "sha256": "e04ce19a0b6aba0d5d70e19bb15deb1766b11b5dcc72453ac57001adda0051b5",
+          "bytes": 1076
+        },
+        {
+          "path": "schemas/SAASignalsFound/SAASignalsFound.json",
+          "sha256": "c224a68ac6b72c24b8b4c6715cc09991c1e034a6e039067f4681cdc3c1df4032",
+          "bytes": 2239
+        },
+        {
+          "path": "schemas/SRVDestroyed/SRVDestroyed.json",
+          "sha256": "3825246bef4579a860676c830992979bc4529b4a2a2c3e8cc44b3cd6d5b62254",
+          "bytes": 711
+        },
+        {
+          "path": "schemas/Scan/Scan.json",
+          "sha256": "261b2093b05db7d7cfb96a1988a611132ac87d674ac2e909d4dcc89a50f1342b",
+          "bytes": 12191
+        },
+        {
+          "path": "schemas/ScanBaryCentre/ScanBaryCentre.json",
+          "sha256": "fce2343a95bea03cca78055039652a99dc317d47ccd1c1add5949e8385a0dc6f",
+          "bytes": 2025
+        },
+        {
+          "path": "schemas/ScanOrganic/ScanOrganic.json",
+          "sha256": "1944858e7a7bcd07ba49b4f3984d44739dc23206156a2dd297c0e826afb73325",
+          "bytes": 2051
+        },
+        {
+          "path": "schemas/Scanned/Scanned.json",
+          "sha256": "6606da9d5044cd80c5255ec55ee230944d120609310a48510d707e2117e3006a",
+          "bytes": 567
+        },
+        {
+          "path": "schemas/ScientificResearch/ScientificResearch.json",
+          "sha256": "b1572fe22581650f9f3004dd9271057c6fe303909eed4583fccdc88394a9ab0e",
+          "bytes": 1148
+        },
+        {
+          "path": "schemas/Screenshot/Screenshot.json",
+          "sha256": "8cf7bd71d813e633f260d5b0b11567265b34b42530f76f0ca36282b489af31df",
+          "bytes": 1853
+        },
+        {
+          "path": "schemas/SearchAndRescue/SearchAndRescue.json",
+          "sha256": "fa58c3f33638646bb1109521c745af590eae17ed27e0555d635ba5db49cfd2bd",
+          "bytes": 990
+        },
+        {
+          "path": "schemas/SelfDestruct/SelfDestruct.json",
+          "sha256": "ddee7a1bab3559811ce704902b580e33bb0a9b31e02312f8826bafc9ee996c70",
+          "bytes": 244
+        },
+        {
+          "path": "schemas/SellDrones/SellDrones.json",
+          "sha256": "4a0259c3b0967f810b27ac53208582721d38094e9a3ee7252d2e94a9b0ba0562",
+          "bytes": 822
+        },
+        {
+          "path": "schemas/SellExplorationData/SellExplorationData.json",
+          "sha256": "e9729d0188094e281c09404c66361888d169adc441e8b64aaa1952f51a07094c",
+          "bytes": 1426
+        },
+        {
+          "path": "schemas/SellMicroResources/SellMicroResources.json",
+          "sha256": "df5f9cf625b17141ed563db0897645d95403939b729ab3fd856f480940d70e04",
+          "bytes": 1732
+        },
+        {
+          "path": "schemas/SellOrganicData/SellOrganicData.json",
+          "sha256": "46be08a31dd951a9947bf9e7d85d067ce143311528600cb75054690f30c5a195",
+          "bytes": 2272
+        },
+        {
+          "path": "schemas/SellShipOnRebuy/SellShipOnRebuy.json",
+          "sha256": "e2520f633b025fd1e314dc8241878134a4e9a70785409937e6a7a43d6d97fb6e",
+          "bytes": 853
+        },
+        {
+          "path": "schemas/SellSuit/SellSuit.json",
+          "sha256": "bdd0c2baa125c8b340ef103eea37d1f1a53b3af6d4a56bf5f9b8fb1d360f1d99",
+          "bytes": 1236
+        },
+        {
+          "path": "schemas/SellWeapon/SellWeapon.json",
+          "sha256": "f777c38b730b0106d664305378e7b72e7aa96b6df5fe9cfa11705b02c964209c",
+          "bytes": 1362
+        },
+        {
+          "path": "schemas/SendText/SendText.json",
+          "sha256": "4cb8706e7c986f29a45bc71b12d24151f4b49430953767b1c28f8771140baedf",
+          "bytes": 1018
+        },
+        {
+          "path": "schemas/SetUserShipName/SetUserShipName.json",
+          "sha256": "c1bc5b7d4806988587e33ac4095caf764d975cab430849660b061055cfad1f59",
+          "bytes": 878
+        },
+        {
+          "path": "schemas/SharedBookmarkToSquadron/SharedBookmarkToSquadron.json",
+          "sha256": "6c3b5619bc3ae817238a86ec8160a6c9740beada764da38e8f822a8f412cf864",
+          "bytes": 502
+        },
+        {
+          "path": "schemas/ShieldState/ShieldState.json",
+          "sha256": "182d63339e58f189efe1c63fcbc0045fbf47c2dcefead9cca935d5940ef21be6",
+          "bytes": 524
+        },
+        {
+          "path": "schemas/ShipLocker/ShipLocker.json",
+          "sha256": "32a54613d0a5c7d1ffe0927f25ecd181afd3b6677980a1f13f50096c1117873b",
+          "bytes": 1357
+        },
+        {
+          "path": "schemas/ShipLockerMaterials/ShipLockerMaterials.json",
+          "sha256": "a59fc36ec5b2d7d465661bcfa606d03bb2014fc3b57ca6b6ebd1393ef84bf2bc",
+          "bytes": 4603
+        },
+        {
+          "path": "schemas/ShipRedeemed/ShipRedeemed.json",
+          "sha256": "6b9adba0339a1303eeab0ec5f684cf469f3892f414bbc36ad243fc9d7fb2552c",
+          "bytes": 707
+        },
+        {
+          "path": "schemas/ShipTargeted/ShipTargeted.json",
+          "sha256": "76e9b653811ff15c88bd8acaec01a4fd65ae7522d77fe5c26ad4c9581dd1bb4e",
+          "bytes": 4153
+        },
+        {
+          "path": "schemas/Shipyard/Shipyard.json",
+          "sha256": "d421cba5fe60334354d0dc73a30ea5fb66407a42ed75b6f8a86282471eae0c33",
+          "bytes": 2199
+        },
+        {
+          "path": "schemas/ShipyardBankDeposit/ShipyardBankDeposit.json",
+          "sha256": "fcd43d1904e8d81be3180ba01fdcedb964b50563ff8ec4ebeed91a9c80d2c944",
+          "bytes": 683
+        },
+        {
+          "path": "schemas/ShipyardBuy/ShipyardBuy.json",
+          "sha256": "3e5af2bd2285610b220c26602cad2d4811d9eef8db49da97f111138560a36299",
+          "bytes": 1762
+        },
+        {
+          "path": "schemas/ShipyardNew/ShipyardNew.json",
+          "sha256": "bd01ede750e544d4c49542f0c1ac7fe1216e633096097a531904c6e10ae3a4b5",
+          "bytes": 767
+        },
+        {
+          "path": "schemas/ShipyardRedeem/ShipyardRedeem.json",
+          "sha256": "891b70fa688c8ada9452e900ca428db93900b34b6c0f05f675c808d16d1c2223",
+          "bytes": 834
+        },
+        {
+          "path": "schemas/ShipyardSell/ShipyardSell.json",
+          "sha256": "94efe4b08e3ccb6eab0f0795fe4a6ed02b65142435a613064baacc2035c1a9f8",
+          "bytes": 1384
+        },
+        {
+          "path": "schemas/ShipyardSwap/ShipyardSwap.json",
+          "sha256": "2d9f4001c856942e7feac68c6d9f2bc53c0671c4e51a42900093f76a6499215c",
+          "bytes": 1223
+        },
+        {
+          "path": "schemas/ShipyardTransfer/ShipyardTransfer.json",
+          "sha256": "d631399fcf45f6f49db7c8ca0f07af8563835823e6ae853e2ae6f79e365234be",
+          "bytes": 1800
+        },
+        {
+          "path": "schemas/Shutdown/Shutdown.json",
+          "sha256": "e7fb28eaa2750f96d2034e40cc73da30fb0e2abc2a2ff51b9947dca3c49a38aa",
+          "bytes": 236
+        },
+        {
+          "path": "schemas/SquadronApplicationApproved/SquadronApplicationApproved.json",
+          "sha256": "d6c40ff506618e9a096a2de4512976c1b4434cfdccbc00d5c947aff6fc10d637",
+          "bytes": 516
+        },
+        {
+          "path": "schemas/SquadronApplicationRejected/SquadronApplicationRejected.json",
+          "sha256": "d6c40ff506618e9a096a2de4512976c1b4434cfdccbc00d5c947aff6fc10d637",
+          "bytes": 516
+        },
+        {
+          "path": "schemas/SquadronCreated/SquadronCreated.json",
+          "sha256": "6c3b5619bc3ae817238a86ec8160a6c9740beada764da38e8f822a8f412cf864",
+          "bytes": 502
+        },
+        {
+          "path": "schemas/SquadronDemotion/SquadronDemotion.json",
+          "sha256": "843ea45be3d3482677444b2949f62ade0a92ee911613d06447dc36b23ab286f6",
+          "bytes": 1298
+        },
+        {
+          "path": "schemas/SquadronPromotion/SquadronPromotion.json",
+          "sha256": "843ea45be3d3482677444b2949f62ade0a92ee911613d06447dc36b23ab286f6",
+          "bytes": 1298
+        },
+        {
+          "path": "schemas/SquadronStartup/SquadronStartup.json",
+          "sha256": "c23a806e9212dda8be3c3f59d7ff9c810d1d540d25ab51ba664d1d464b4c2f04",
+          "bytes": 938
+        },
+        {
+          "path": "schemas/StartJump/StartJump.json",
+          "sha256": "8b8d7e5976ed1c5e44e2ff0c0b625fbeaa7f6b5f680c6f95f507e569c0316daa",
+          "bytes": 1083
+        },
+        {
+          "path": "schemas/Statistics/Statistics.json",
+          "sha256": "e97c07366a3b946be181dc05f31d732c2470a8cb267daf09d95d1fb744656533",
+          "bytes": 61662
+        },
+        {
+          "path": "schemas/Status/Status.json",
+          "sha256": "b630a3a564c58fe56efca85e83b300920c9ec5436f26e968a2a74a440a97aff5",
+          "bytes": 7865
+        },
+        {
+          "path": "schemas/StoredModules/StoredModules.json",
+          "sha256": "24bf7f2aa9ec1e153cb5f19aa450b4dc047efc80c8020f1d193dce0fd324896e",
+          "bytes": 3796
+        },
+        {
+          "path": "schemas/StoredShips/StoredShips.json",
+          "sha256": "042b4d5c649ef350cf1794b60d04fd923499e220b1ec7e7c45d97bfa7bff8091",
+          "bytes": 4515
+        },
+        {
+          "path": "schemas/SuitLoadout/SuitLoadout.json",
+          "sha256": "6ffce6f9dbaafff4cf2cf620ddb8f2b675a363adc0f6eab20db16bc69965b6dc",
+          "bytes": 3080
+        },
+        {
+          "path": "schemas/SupercruiseDestinationDrop/SupercruiseDestinationDrop.json",
+          "sha256": "d13a3abe4d087e4b579d778a45a17c2f824a9d9b99032c61be5424f227fd04d7",
+          "bytes": 826
+        },
+        {
+          "path": "schemas/SupercruiseEntry/SupercruiseEntry.json",
+          "sha256": "34a71b0b6fdf7a471c9c745926c92cfb7bfb806560b39480831f98a8b933a088",
+          "bytes": 978
+        },
+        {
+          "path": "schemas/SupercruiseExit/SupercruiseExit.json",
+          "sha256": "e328acd0c7629ddb975ff61dc3cb178dc3ee59ce2efb02f9db0546026b0b62c4",
+          "bytes": 1261
+        },
+        {
+          "path": "schemas/SwitchSuitLoadout/SwitchSuitLoadout.json",
+          "sha256": "c61fe902e50eaf766be925bda866e9e2bd778b2316e4a335d365f72635c925a6",
+          "bytes": 3116
+        },
+        {
+          "path": "schemas/Synthesis/Synthesis.json",
+          "sha256": "3a5080a581f0e58be8eb274eb068952e0923692fe99ee019b8bfd8c14bc83afd",
+          "bytes": 1364
+        },
+        {
+          "path": "schemas/SystemsShutdown/SystemsShutdown.json",
+          "sha256": "6941f5187065b7b45f43ee3c53451f4e0cddd93ea56da6a14ad74a9d90983f4f",
+          "bytes": 274
+        },
+        {
+          "path": "schemas/TechnologyBroker/TechnologyBroker.json",
+          "sha256": "443a009826f5cc6ba9d9141aa4d5c2d9d2cb9141ad6b4fafb57b15a5aa062c97",
+          "bytes": 3183
+        },
+        {
+          "path": "schemas/Touchdown/Touchdown.json",
+          "sha256": "0b68f4c44fc3c19554cc07577299d6234304261d0b5b13fa9a28c900d84cd59f",
+          "bytes": 2432
+        },
+        {
+          "path": "schemas/TradeMicroResources/TradeMicroResources.json",
+          "sha256": "abbe3363f0787ae773675d0d9bdcc574a8479fd2eaed3c0dcf87e3599537be01",
+          "bytes": 2203
+        },
+        {
+          "path": "schemas/TransferMicroResources/TransferMicroResources.json",
+          "sha256": "a626112f1276d1778c168b244bf672b9e108c6a2148696dbe5743498fcbf5e04",
+          "bytes": 1667
+        },
+        {
+          "path": "schemas/USSDrop/USSDrop.json",
+          "sha256": "8a9735777271f37a913012d84216cf93edd0b3f34a25f5134e7cb59f9a8026b7",
+          "bytes": 831
+        },
+        {
+          "path": "schemas/UnderAttack/UnderAttack.json",
+          "sha256": "b3c11b83660ba802b3ad01297f55929ba00d9c38f895d9e3c1543dd6b759888b",
+          "bytes": 473
+        },
+        {
+          "path": "schemas/Undocked/Undocked.json",
+          "sha256": "39c58e353c3f9e56f3f84510dd17fd69c19614219586750420c0567669af1b9e",
+          "bytes": 1221
+        },
+        {
+          "path": "schemas/UpgradeSuit/UpgradeSuit.json",
+          "sha256": "b232293adc32de9c01277ef52e04ca401f33f3732c1d705c2d21e8bd9b4ca2dc",
+          "bytes": 1906
+        },
+        {
+          "path": "schemas/UpgradeWeapon/UpgradeWeapon.json",
+          "sha256": "61aa3b5aa097ce5e641c6e829914c1270a46f21a31d0263a4db976638ad8aa80",
+          "bytes": 1829
+        },
+        {
+          "path": "schemas/UseConsumable/UseConsumable.json",
+          "sha256": "2d3e4df15399148ce3cd720c2560c1cb6b8bc0cb0517a3024cf91d5921802a2c",
+          "bytes": 708
+        },
+        {
+          "path": "schemas/VehicleSwitch/VehicleSwitch.json",
+          "sha256": "e9259e75a9dc7916b38da795c658ab6aa0ea834669aa8d4ffb2b2d6b710d28c2",
+          "bytes": 466
+        },
+        {
+          "path": "schemas/WingAdd/WingAdd.json",
+          "sha256": "7d88ef2d7b7b8ff7ad2c7de205e743ba0c48e86e6de70d1d1a0a5822473e599d",
+          "bytes": 443
+        },
+        {
+          "path": "schemas/WingInvite/WingInvite.json",
+          "sha256": "896b1a3a51adc99ad1d808652d6a4ed44e327ca12f6549507c94d41819d33ec4",
+          "bytes": 445
+        },
+        {
+          "path": "schemas/WingJoin/WingJoin.json",
+          "sha256": "9b2d17eadd9d95694c6bb535f787b0d96e27e246e61653af8edf9f65a7b3dc50",
+          "bytes": 580
+        },
+        {
+          "path": "schemas/WingLeave/WingLeave.json",
+          "sha256": "6953b1d2dfb78ebdf47d0b5d5a4a5a71136ea195c02c4bdf7c61581904f5af08",
+          "bytes": 232
+        },
+        {
+          "path": "schemas/_Event.json",
+          "sha256": "65ee569d825470a49e593c8e49ce40fbe390c06a8283c4446eb4e08504c9a879",
+          "bytes": 675
+        },
+        {
+          "path": "schemas/common/ShipLockerBackpack.json",
+          "sha256": "f1b5107fa534615b53749a743fc2a801c0d2781d6106257a9d3ddb72b3032849",
+          "bytes": 3872
+        }
+      ]
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "HTTP 503 anti-bot page for automated requests on 2026-12-05. Save the page from a browser into docs/api-reference/.cache/manual/inara/ when needed.",
+      "id": "inara-api-docs",
+      "provider": "inara",
+      "title": "Inara API documentation",
+      "classification": "official",
+      "url": "https://inara.cz/elite/inara-api-docs/",
+      "canonicalUrl": "https://inara.cz/elite/inara-api-docs/",
+      "version": "unknown",
+      "license": "Inara terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site answers automated requests with HTTP 503",
+      "format": "html"
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "As above.",
+      "id": "inara-api-devguide",
+      "provider": "inara",
+      "title": "Inara API developer guide",
+      "classification": "official",
+      "url": "https://inara.cz/elite/inara-api-devguide/",
+      "canonicalUrl": "https://inara.cz/elite/inara-api-devguide/",
+      "version": "unknown",
+      "license": "Inara terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site answers automated requests with HTTP 503",
+      "format": "html"
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal.",
+      "id": "edsm-api-v1",
+      "provider": "edsm",
+      "title": "EDSM Systems API v1",
+      "classification": "official",
+      "url": "https://www.edsm.net/en/api-v1",
+      "canonicalUrl": "https://www.edsm.net/en/api-v1",
+      "version": "unknown",
+      "license": "EDSM terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403)",
+      "format": "html"
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal.",
+      "id": "edsm-api-system-v1",
+      "provider": "edsm",
+      "title": "EDSM System API v1 (bodies, stations, markets)",
+      "classification": "official",
+      "url": "https://www.edsm.net/en/api-system-v1",
+      "canonicalUrl": "https://www.edsm.net/en/api-system-v1",
+      "version": "unknown",
+      "license": "EDSM terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403)",
+      "format": "html"
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal.",
+      "id": "edsm-api-logs-v1",
+      "provider": "edsm",
+      "title": "EDSM Commander logs API v1",
+      "classification": "official",
+      "url": "https://www.edsm.net/en/api-logs-v1",
+      "canonicalUrl": "https://www.edsm.net/en/api-logs-v1",
+      "version": "unknown",
+      "license": "EDSM terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403)",
+      "format": "html"
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "HTTP 403 for automated requests; not retrieved. Do not work around the refusal.",
+      "id": "edsm-api-journal-v1",
+      "provider": "edsm",
+      "title": "EDSM Journal upload API v1",
+      "classification": "official",
+      "url": "https://www.edsm.net/en/api-journal-v1",
+      "canonicalUrl": "https://www.edsm.net/en/api-journal-v1",
+      "version": "unknown",
+      "license": "EDSM terms; no redistribution licence",
+      "redistribution": "unavailable",
+      "refresh": false,
+      "refreshNote": "manual: the site refuses automated requests (HTTP 403)",
+      "format": "html"
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Pinned to the live branch (what the gateway runs); the default branch may be ahead.",
+      "id": "eddn-docs-and-schemas",
+      "provider": "eddn",
+      "title": "EDDN README, developer guide and live schemas",
+      "classification": "official",
+      "canonicalUrl": "https://github.com/EDCD/EDDN/tree/4ad669bb7bbe1eae080e4c354e786dca4db91f35",
+      "version": "git:EDCD/EDDN@4ad669bb7bbe1eae080e4c354e786dca4db91f35",
+      "license": "BSD-3-Clause",
+      "licenseFile": "docs/api-reference/eddn/vendor/EDDN/LICENSE",
+      "redistribution": "committed",
+      "localPath": "docs/api-reference/eddn/vendor/EDDN",
+      "format": "json-schema",
+      "git": {
+        "repo": "EDCD/EDDN",
+        "ref": "live",
+        "commit": "4ad669bb7bbe1eae080e4c354e786dca4db91f35",
+        "include": [
+          "^LICENSE$",
+          "^README\\.md$",
+          "^docs/(Developers|Adding-A-New-Schema)\\.md$",
+          "^schemas/[^/]+\\.(json|md)$"
+        ]
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "ecc6bc066e4b225cb8fbdc03b457d48db750ef01e52090a7e40576db9dcac0a6",
+          "bytes": 1504
+        },
+        {
+          "path": "README.md",
+          "sha256": "fa83c8249150d7ff059c140d450b96c72861c3e3e705c122d9b17f16b961b669",
+          "bytes": 7737
+        },
+        {
+          "path": "docs/Adding-A-New-Schema.md",
+          "sha256": "b0ec300a13af0b974a5d9268fabfaf37106712726d4c6bed754a87e360fa876c",
+          "bytes": 1043
+        },
+        {
+          "path": "docs/Developers.md",
+          "sha256": "b313dfa416fedec42370b3533df3361f505ef8edcdfb2c551ca2e82cbf2389fc",
+          "bytes": 27324
+        },
+        {
+          "path": "schemas/README-EDDN-schemas.md",
+          "sha256": "76b0295169b63b8ed6fa05c099041537703738d6ff9cad3cac9af17d742e7102",
+          "bytes": 5440
+        },
+        {
+          "path": "schemas/approachsettlement-README.md",
+          "sha256": "2ce673e72a3432c8288c473b357fed6745044614485fc612d2bac9e10a20bde3",
+          "bytes": 2612
+        },
+        {
+          "path": "schemas/approachsettlement-v1.0.json",
+          "sha256": "e66a99522b40705712a225a21811b3639278a53ee18b36d96384c89dc193730b",
+          "bytes": 5998
+        },
+        {
+          "path": "schemas/blackmarket-README.md",
+          "sha256": "33ecc6d692bb29fccd9c7b1ef0a93f6d927c803f647f3c5d443b721607573914",
+          "bytes": 1451
+        },
+        {
+          "path": "schemas/blackmarket-v1.0.json",
+          "sha256": "adb5f486115d41a77882e0f02557d091a9fa4064994f8e47d78c70d2b5cf68bd",
+          "bytes": 3082
+        },
+        {
+          "path": "schemas/codexentry-README.md",
+          "sha256": "61f14ba08a7cc45d14a805bd0aac7566160dfe6df5854dae8ead45cd3df4c539",
+          "bytes": 5350
+        },
+        {
+          "path": "schemas/codexentry-v1.0.json",
+          "sha256": "ca63292ffd95ca732fa3e553787cfe5593871eccaf038e5a7ffc313edb0b991b",
+          "bytes": 5823
+        },
+        {
+          "path": "schemas/commodity-README.md",
+          "sha256": "efd74dc2757c353f11534d8463c09bea9d25a9dec8ee933c149cf65e9c2eb09c",
+          "bytes": 4258
+        },
+        {
+          "path": "schemas/commodity-v3.0.json",
+          "sha256": "315a3a8ba7a6c4d6f3e7cc272db5bee8fcfb3458049a04467774e39fae74209b",
+          "bytes": 8661
+        },
+        {
+          "path": "schemas/dockingdenied-README.md",
+          "sha256": "3452a1750e1699e0ae8e3f25a4a134195dbdee3bb2b564511e4e0db0aaf5e85a",
+          "bytes": 1313
+        },
+        {
+          "path": "schemas/dockingdenied-v1.0.json",
+          "sha256": "c19a1239ed5d368759f12318605c0f82fcb9fb414a5ccbc624a6ccb1e42a5aa9",
+          "bytes": 3558
+        },
+        {
+          "path": "schemas/dockinggranted-README.md",
+          "sha256": "044cd804d592d534679f4a46cb18f80aafb67a6dea6c6fc209e6b801c5fdf082",
+          "bytes": 1307
+        },
+        {
+          "path": "schemas/dockinggranted-v1.0.json",
+          "sha256": "67c2fa0f113915327e6ee4874908ef4765cdadc0ef00ea3f85978fcc28e75ba4",
+          "bytes": 3568
+        },
+        {
+          "path": "schemas/fcmaterials_capi-README.md",
+          "sha256": "b0d4a454b18768c854135e431e76f57fdaf46eef2331e5cc6e33a4457f9fb67b",
+          "bytes": 3624
+        },
+        {
+          "path": "schemas/fcmaterials_capi-v1.0.json",
+          "sha256": "593f416e9189e7a4c3caddcbdab5ea7508673b23560f6087de3d6c64a769b915",
+          "bytes": 6907
+        },
+        {
+          "path": "schemas/fcmaterials_journal-README.md",
+          "sha256": "42a78c3c7bf00ecedf30dfdc89e3ccb58692cb3dd592d2e31470dbf63b944845",
+          "bytes": 1790
+        },
+        {
+          "path": "schemas/fcmaterials_journal-v1.0.json",
+          "sha256": "b5017a5f7f7d2022eea0d4e58dd34d6f0d2fe528f5700a24d9e9d6d3499cfa55",
+          "bytes": 4640
+        },
+        {
+          "path": "schemas/fssallbodiesfound-README.md",
+          "sha256": "958be71e5e6e2b1f7a9deb13aa15c2102628b7895778d54f52718fdb095e8a1b",
+          "bytes": 1388
+        },
+        {
+          "path": "schemas/fssallbodiesfound-v1.0.json",
+          "sha256": "ccd1e0c376bad5e0676ec30d158639da40b7cd07beecb10f336c4e1ca2459fe2",
+          "bytes": 3771
+        },
+        {
+          "path": "schemas/fssbodysignals-README.md",
+          "sha256": "335c4d78145e06afc10b0c3509b9e97fb2a9a273e5d554ede2631d59d20b5cbd",
+          "bytes": 2057
+        },
+        {
+          "path": "schemas/fssbodysignals-v1.0.json",
+          "sha256": "103f1c15a49ab25120f772a5d5f5ab70e4c575d45bbd16a6e09df55100d4279d",
+          "bytes": 4540
+        },
+        {
+          "path": "schemas/fssdiscoveryscan-README.md",
+          "sha256": "d05c710a09deb4ad6d295c79fd439a0179aa4894f55f9b88e8227b089d272d73",
+          "bytes": 1385
+        },
+        {
+          "path": "schemas/fssdiscoveryscan-v1.0.json",
+          "sha256": "6fc9a06ecd15fb9cde44f1dd480a708707e510d34351163a3037639be210c176",
+          "bytes": 4003
+        },
+        {
+          "path": "schemas/fsssignaldiscovered-README.md",
+          "sha256": "0ca2b6a315dfd883a6d382a8843b404f5a6087eb916c91162172cd21bb3fe0ca",
+          "bytes": 7350
+        },
+        {
+          "path": "schemas/fsssignaldiscovered-v1.0.json",
+          "sha256": "376a1dae079ce85c1b510ec9d9883321957b4e202c1f3bbb784107ba98f7e982",
+          "bytes": 5729
+        },
+        {
+          "path": "schemas/journal-README.md",
+          "sha256": "c675c5c4335dff83266b5f67bfe6bf26f2cab710fab6a7cb772547acc82ee8ae",
+          "bytes": 3218
+        },
+        {
+          "path": "schemas/journal-v1.0.json",
+          "sha256": "5fe73b26eda01b219248b3de64ad84cebc77b262969f6271e9303c97afac5857",
+          "bytes": 6437
+        },
+        {
+          "path": "schemas/navbeaconscan-README.md",
+          "sha256": "92d36cd2090411637d0719dbe87b376e96216c88e1c9b3a22e57663178cdd418",
+          "bytes": 1700
+        },
+        {
+          "path": "schemas/navbeaconscan-v1.0.json",
+          "sha256": "4d9f39a1650b684d736536158f7c2114a54f1f8dd3713c2bc75129d5976d47b6",
+          "bytes": 3796
+        },
+        {
+          "path": "schemas/navroute-README.md",
+          "sha256": "e7d028e7550966985aa7b66687edc6c803ad26ea4f2b2dd4dd3870480faf2904",
+          "bytes": 1481
+        },
+        {
+          "path": "schemas/navroute-v1.0.json",
+          "sha256": "9dbae6360779794f31cd2812f706966b34e859069bc67b058b53d6fe2abaaf8c",
+          "bytes": 3945
+        },
+        {
+          "path": "schemas/outfitting-README.md",
+          "sha256": "5e38fdd507b431914343851a89346486174ebded22c11893d434f0a5b080a2cb",
+          "bytes": 2459
+        },
+        {
+          "path": "schemas/outfitting-v2.0.json",
+          "sha256": "6590d8ff496f3773de303d28bcf99cd8f553d560f919b01d5d1be72f726a7e43",
+          "bytes": 3882
+        },
+        {
+          "path": "schemas/scanbarycentre-README.md",
+          "sha256": "3e814b6bc12c772e8e2ed2058d8c717699fcf826430c624b31c0906abc6dfbb9",
+          "bytes": 1527
+        },
+        {
+          "path": "schemas/scanbarycentre-v1.0.json",
+          "sha256": "ca4b1d2065f674f73fb17a6a82f36b88fc2e7272329a56823c73ad9f664546b3",
+          "bytes": 4234
+        },
+        {
+          "path": "schemas/shipyard-README.md",
+          "sha256": "54a34632c2b96045912f77d8288602f2438a05449f81ea0536f7fb37a07aaf14",
+          "bytes": 1861
+        },
+        {
+          "path": "schemas/shipyard-v2.0.json",
+          "sha256": "5234674fd56b7ee65c898d8a2c1bb10b25e4a06d414bbba2cdd07538f86e2f0e",
+          "bytes": 4146
+        }
+      ]
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Covers the documented lookup endpoints; the route planner endpoints ERIDION uses are not in it.",
+      "id": "spansh-openapi",
+      "provider": "spansh",
+      "title": "Spansh API OpenAPI document",
+      "classification": "official",
+      "url": "https://docs.spansh.co.uk/api.openapi.json",
+      "canonicalUrl": "https://docs.spansh.co.uk/api.openapi.json",
+      "version": "see document info.version",
+      "license": "no licence statement",
+      "redistribution": "cache-only",
+      "format": "openapi",
+      "sha256": "410cfab139c9aa379839190507fd1c8184401f69068b04c472f3c4122215fa3f",
+      "bytes": 7156
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Schema only; the dumps themselves are not downloaded.",
+      "id": "spansh-galaxy-schema",
+      "provider": "spansh",
+      "title": "Spansh galaxy dump JSON Schema",
+      "classification": "official",
+      "url": "https://docs.spansh.co.uk/galaxy.schema.json",
+      "canonicalUrl": "https://docs.spansh.co.uk/galaxy.schema.json",
+      "version": "unknown",
+      "license": "no licence statement",
+      "redistribution": "cache-only",
+      "format": "json-schema",
+      "sha256": "beb1189091ef5972d12a16062aa85e1814b5afe56bf502cbce5fa1ff307b8dba",
+      "bytes": 64917
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Schema only.",
+      "id": "spansh-systems-schema",
+      "provider": "spansh",
+      "title": "Spansh systems dump JSON Schema",
+      "classification": "official",
+      "url": "https://docs.spansh.co.uk/systems.schema.json",
+      "canonicalUrl": "https://docs.spansh.co.uk/systems.schema.json",
+      "version": "unknown",
+      "license": "no licence statement",
+      "redistribution": "cache-only",
+      "format": "json-schema",
+      "sha256": "759a496d8bc32b1b8a3cee310e7968c2394eda919d97d5af005d16060c857980",
+      "bytes": 4269
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "HTML page; content may change without notice.",
+      "id": "spansh-docs-index",
+      "provider": "spansh",
+      "title": "Spansh documentation index",
+      "classification": "official",
+      "url": "https://docs.spansh.co.uk/",
+      "canonicalUrl": "https://docs.spansh.co.uk/",
+      "cacheName": "index.html",
+      "version": "unknown",
+      "license": "no licence statement",
+      "redistribution": "cache-only",
+      "format": "html",
+      "sha256": "8d2487df28018ae0e879b59fd8a7ecd03a4c89988ec0dc73368c332e66559aab",
+      "bytes": 188338
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "No licence file; linked only.",
+      "id": "spansh-schemas-repo",
+      "provider": "spansh",
+      "title": "spansh/elite_dangerous_schemas",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/spansh/elite_dangerous_schemas/tree/9355a09c054ebf0975a1e662a62dec46b303e990",
+      "version": "git:spansh/elite_dangerous_schemas@9355a09c054ebf0975a1e662a62dec46b303e990",
+      "license": "none (no licence file)",
+      "redistribution": "link-only",
+      "refresh": false
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "HTML page.",
+      "id": "edastro-api-info",
+      "provider": "edastro",
+      "title": "EDAstro API information",
+      "classification": "official",
+      "url": "https://edastro.com/api-info.html",
+      "canonicalUrl": "https://edastro.com/api-info.html",
+      "version": "unknown",
+      "license": "no licence statement",
+      "redistribution": "cache-only",
+      "format": "html",
+      "sha256": "891a6656028a726af2e4e12dcf8527d4faa41951a860e4cfd2f3fb3a92b24827",
+      "bytes": 8368
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "HTML page.",
+      "id": "edastro-api-details",
+      "provider": "edastro",
+      "title": "EDAstro API details",
+      "classification": "official",
+      "url": "https://edastro.com/api-details.html",
+      "canonicalUrl": "https://edastro.com/api-details.html",
+      "version": "unknown",
+      "license": "no licence statement",
+      "redistribution": "cache-only",
+      "format": "html",
+      "sha256": "d264fa8ee4bece6778a5159e38a567ecf82adfab7af41b82ba973e807a1d4cbb",
+      "bytes": 10343
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Linked for the upload contract; not pinned.",
+      "id": "edastro-edmc-core",
+      "provider": "edastro",
+      "title": "EDMC EDAstro core plugin (reference client)",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/EDCD/EDMarketConnector/blob/main/plugins/edastro_core.py",
+      "version": "unpinned",
+      "license": "GPL-2.0 (EDMarketConnector)",
+      "redistribution": "link-only",
+      "refresh": false
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Plugin source, not API documentation. The getSystemPoi URL pattern is read from codex.py.",
+      "id": "canonn-plugin-source",
+      "provider": "canonn",
+      "title": "EDMC-Canonn README, POI_API.md and canonn/codex.py",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/canonn-science/EDMC-Canonn/tree/472820fbb14dd6b41dffc483369baad7b161e098",
+      "version": "git:canonn-science/EDMC-Canonn@472820fbb14dd6b41dffc483369baad7b161e098",
+      "license": "GPL-3.0",
+      "redistribution": "cache-only",
+      "format": "text",
+      "git": {
+        "repo": "canonn-science/EDMC-Canonn",
+        "ref": "master",
+        "commit": "472820fbb14dd6b41dffc483369baad7b161e098",
+        "include": [
+          "^LICENSE$",
+          "^README\\.md$",
+          "^POI_API\\.md$",
+          "^canonn/codex\\.py$"
+        ]
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "bytes": 35149
+        },
+        {
+          "path": "POI_API.md",
+          "sha256": "9682200981e1e0e601dd3f17a6fe14a1a61b8ed5d56ca5607b30ae9347d6445a",
+          "bytes": 4406
+        },
+        {
+          "path": "README.md",
+          "sha256": "71008279cd6749c118c07073bd7dfdf538021eaa5e3ceb144fee5828f29827aa",
+          "bytes": 16963
+        },
+        {
+          "path": "canonn/codex.py",
+          "sha256": "32eac1c1cc2a0370f626f6b12089f3724c710907ec13144c2ec23ccfdb3d3560",
+          "bytes": 221968
+        }
+      ]
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "HTML page; its checksum changes with GitHub's page markup.",
+      "id": "canonn-release-7.4.1",
+      "provider": "canonn",
+      "title": "EDMC-Canonn release 7.4.1 ('Removed API calls for api.canonn.tech')",
+      "classification": "community",
+      "url": "https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.4.1",
+      "canonicalUrl": "https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.4.1",
+      "cacheName": "release-7.4.1.html",
+      "version": "7.4.1",
+      "license": "GitHub page; GPL-3.0 project",
+      "redistribution": "cache-only",
+      "format": "html",
+      "sha256": "742a2afa1bb25e397512af36cab2fb69b0f3da68f0303b218c2dab466b691a2d",
+      "bytes": 156524
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Served output of the deployed API. Compare with the pinned source when they disagree.",
+      "id": "elitebgs-swagger",
+      "provider": "elitebgs",
+      "title": "EliteBGS V5 Swagger 2.0 document (served)",
+      "classification": "official",
+      "url": "https://elitebgs.app/api/ebgs/v5/api-docs.json",
+      "canonicalUrl": "https://elitebgs.app/api/ebgs/v5/api-docs.json",
+      "version": "info.version 5.0.0",
+      "license": "Apache-2.0 (generated from the elite-kode/elitebgs source)",
+      "licenseFile": "docs/api-reference/elitebgs/vendor/elitebgs/LICENSE",
+      "redistribution": "committed",
+      "localPath": "docs/api-reference/elitebgs/vendor/api-docs.json",
+      "format": "openapi",
+      "sha256": "38e5d422c2c5700ed46053ce451a624a1a3d864b4e4b69b68193e631031bcf41",
+      "bytes": 17175
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Source code, not prose documentation; the deployed service may run a different revision.",
+      "id": "elitebgs-source",
+      "provider": "elitebgs",
+      "title": "EliteBGS swagger definitions and v5 routes (elite-kode/elitebgs)",
+      "classification": "official",
+      "canonicalUrl": "https://github.com/elite-kode/elitebgs/tree/d458e6fc2709e178b0d05bf89169de6d8f71717d",
+      "version": "git:elite-kode/elitebgs@d458e6fc2709e178b0d05bf89169de6d8f71717d",
+      "license": "Apache-2.0",
+      "licenseFile": "docs/api-reference/elitebgs/vendor/elitebgs/LICENSE",
+      "redistribution": "committed",
+      "localPath": "docs/api-reference/elitebgs/vendor/elitebgs",
+      "format": "text",
+      "git": {
+        "repo": "elite-kode/elitebgs",
+        "ref": "master",
+        "commit": "d458e6fc2709e178b0d05bf89169de6d8f71717d",
+        "include": [
+          "^LICENSE$",
+          "^backend/swagger\\.js$",
+          "^backend/swaggerDefinitions/",
+          "^backend/routes/elite_bgs_api/v5/"
+        ]
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "bytes": 11357
+        },
+        {
+          "path": "backend/routes/elite_bgs_api/v5/factions.js",
+          "sha256": "0ee2cbfcb6259bbd20f31f581fec61623f5b689e55654f46de494675e26e4ba3",
+          "bytes": 13404
+        },
+        {
+          "path": "backend/routes/elite_bgs_api/v5/stations.js",
+          "sha256": "228340d0a341f4096d15a761cdd2a8060f6d90a4f50e2c4be3a07aa729dd8a15",
+          "bytes": 8514
+        },
+        {
+          "path": "backend/routes/elite_bgs_api/v5/systems.js",
+          "sha256": "ea3159d5704a23258554e8b4f0baba966c8bb928cac9fb575343f134c3fd43c5",
+          "bytes": 26747
+        },
+        {
+          "path": "backend/routes/elite_bgs_api/v5/tick_times.js",
+          "sha256": "b290448621bd1bcd7ee48f2c1d190957c313942082b6e7c1aede1284369ea0aa",
+          "bytes": 3297
+        },
+        {
+          "path": "backend/swagger.js",
+          "sha256": "cd2fef15dc6526d93a3363b8fe12be1f9df51a87bee39777fb72afdeadaebb3a",
+          "bytes": 3424
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_all_economies_v5.js",
+          "sha256": "2ff41c732f88dc1ad247672783a964eec5b61be5211a7eef4c87f9e5445392b5",
+          "bytes": 706
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_conflict_faction_v5.js",
+          "sha256": "6b9085146fad65f4154d523236b2eefeeea4bc9b5925a71266dcfed958bc05a4",
+          "bytes": 955
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_conflict_system_faction_v5.js",
+          "sha256": "0e4d755398b2eb5262e68204b625239d8bd15b677ace2479d09623122746b82b",
+          "bytes": 870
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_conflict_system_v5.js",
+          "sha256": "96700d1c061d009c382c7f3f193d1a8db4d4dfabf16cece48a6559f48604a612",
+          "bytes": 847
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_faction_history_system_v5.js",
+          "sha256": "06cb4bb2abba9dbf6e91f8ea4cc07b97d30218c4f69425857778635c64f73c2c",
+          "bytes": 1516
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_faction_history_v5.js",
+          "sha256": "747764a3a578e6bf22e3a7bec91489224b0722ce0c978a890380443a2b7a0e27",
+          "bytes": 1503
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_faction_presence_v5.js",
+          "sha256": "658cdfbdb16a3f3e42e96dc08b06c5f964e6a637ec4ab1ca97ace6bfd5d27954",
+          "bytes": 1389
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_faction_ref_v5.js",
+          "sha256": "80c7f7c93c3caa4d3908a8ec40c1eceaf995e2274ba5f3a2f6baa1453d56bbb6",
+          "bytes": 806
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_factions_v5.js",
+          "sha256": "ebc67e1f38fcc3f1e01faea48d56240c5dd50759f91f0dede4054ec97de3c00b",
+          "bytes": 1196
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_name_alias_v5.js",
+          "sha256": "fd3da05774cdea142119efa1ae41c383cbefc38a76e4de2055d1572c47932f0d",
+          "bytes": 705
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_state_active_v5.js",
+          "sha256": "840b8eddaa77fec1dea1f4067c5d5e01f83997b8d8ce9805df2d47fe34434cd8",
+          "bytes": 672
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_state_v5.js",
+          "sha256": "d08d288aa957fa32ff34a53ea35cacdff6d9a1093a26311b40fc7a2a2c11ad5a",
+          "bytes": 702
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_station_history_v5.js",
+          "sha256": "1f3dc2ec57129e15f1c705014160bf51dc3cb8759682b194110924bd5c055bb3",
+          "bytes": 1126
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_station_services_v5.js",
+          "sha256": "fd3da05774cdea142119efa1ae41c383cbefc38a76e4de2055d1572c47932f0d",
+          "bytes": 705
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_stations_v5.js",
+          "sha256": "5b07acc81351b4a6c8dec300ce67632d7f25851d996cea2730ac0a1d06ffffbf",
+          "bytes": 1739
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_system_history_v5.js",
+          "sha256": "e5404046297e308c0c52027b102aa3538171608ec7d4df52811c6889228237c8",
+          "bytes": 1284
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_system_ref_v5.js",
+          "sha256": "2f4e9adda3af17b8dbfd6468e3f141fff594f07d8faa318c61fa0115aec3ddfd",
+          "bytes": 738
+        },
+        {
+          "path": "backend/swaggerDefinitions/ebgs_systems_v5.js",
+          "sha256": "30d594802e4e3f625954765e47e08677d16066c9e4f90ffa70abe587da5e397b",
+          "bytes": 2020
+        },
+        {
+          "path": "backend/swaggerDefinitions/index.js",
+          "sha256": "3fd59ee21ee49f65f2b748636ad2043dc560fd7c5af926e006f01fad4e1321ec",
+          "bytes": 2087
+        },
+        {
+          "path": "backend/swaggerDefinitions/pagination.js",
+          "sha256": "d9cd6a7528f3815b9c566361c1ecd48db5209bed861469535490088c92b9274d",
+          "bytes": 916
+        },
+        {
+          "path": "backend/swaggerDefinitions/tick_times_history_v5.js",
+          "sha256": "28f4a0a9894d7987fb3648300c099b6a1391ed77123fe464b14a7c59f8a0f344",
+          "bytes": 760
+        },
+        {
+          "path": "backend/swaggerDefinitions/tick_times_v5.js",
+          "sha256": "71395c018fb4b39a50bd3999612f590a0e44577bd1a9510e157200860369ace7",
+          "bytes": 868
+        }
+      ]
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Describes the service, not a full API reference.",
+      "id": "raven-about",
+      "provider": "raven",
+      "title": "Raven Colonial About page",
+      "classification": "official",
+      "url": "https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/About",
+      "canonicalUrl": "https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/About",
+      "cacheName": "About.html",
+      "version": "unknown",
+      "license": "no licence statement",
+      "redistribution": "cache-only",
+      "format": "html",
+      "sha256": "59f96c459d49f0b750c2fd2d3cb025830e80470b20a5a8073642a55b94e4ffb0",
+      "bytes": 20169
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Linked from the About page as the complete request definitions. No licence statement.",
+      "id": "raven-openapi",
+      "provider": "raven",
+      "title": "Raven Colonial OpenAPI document",
+      "classification": "official",
+      "url": "https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/openapi/v1.json",
+      "canonicalUrl": "https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/openapi/v1.json",
+      "version": "see document info.version",
+      "license": "no licence statement",
+      "redistribution": "cache-only",
+      "format": "openapi",
+      "sha256": "477065ddcd5a8b8231cb5da613be8e2663fc212ccc3cfba07d2d69ec8abfc23a",
+      "bytes": 241119
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "No published documentation. The feed itself is data, not documentation, and is not downloaded.",
+      "id": "galnet-cms-endpoint",
+      "provider": "galnet",
+      "title": "GalNet CMS JSON:API endpoint (observed)",
+      "classification": "observed",
+      "canonicalUrl": "https://cms.zaonce.net/en-GB/jsonapi/node/galnet_article",
+      "version": "observed",
+      "license": "Frontier Developments content",
+      "redistribution": "link-only",
+      "refresh": false
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "The CSV catalogues are already bundled and pinned (upstream-sources.lock.json); they are not duplicated here.",
+      "id": "fdevids-readme-and-notes",
+      "provider": "fdevids",
+      "title": "EDCD FDevIDs README and 'Frontier API' notes",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/EDCD/FDevIDs/tree/c7c29f7a13df543d4bc8b947eab29f88e06100fa",
+      "version": "git:EDCD/FDevIDs@c7c29f7a13df543d4bc8b947eab29f88e06100fa",
+      "license": "none (no licence file)",
+      "redistribution": "cache-only",
+      "format": "text",
+      "git": {
+        "repo": "EDCD/FDevIDs",
+        "ref": "master",
+        "commit": "c7c29f7a13df543d4bc8b947eab29f88e06100fa",
+        "include": [
+          "^README\\.md$",
+          "^Frontier API/[^/]+\\.md$",
+          "^How to determine MatTrader and Broker type$"
+        ]
+      },
+      "files": [
+        {
+          "path": "Frontier API/FrontierDevelopments-CAPI-endpoints.md",
+          "sha256": "f4f3e0cea91df0748c632a12d76d439c48a8251e44c30f4153cbcb45bd59c8ca",
+          "bytes": 39638
+        },
+        {
+          "path": "Frontier API/FrontierDevelopments-oAuth2-notes.md",
+          "sha256": "8f964f058f9762412e183c84826f5b1a91c14ae4f54ba650d5bd55ebf9f05c74",
+          "bytes": 12322
+        },
+        {
+          "path": "Frontier API/FrontierDevelopments-other-APIs.md",
+          "sha256": "c46a08491ca71710866e0b44ad85b275442acbc027b89463a236ce00f2c7955c",
+          "bytes": 1954
+        },
+        {
+          "path": "Frontier API/README.md",
+          "sha256": "f898c1730edf34941908f6743e3aeed9252fa7e2d903eac4f97f4dbf82de0ebb",
+          "bytes": 1027
+        },
+        {
+          "path": "How to determine MatTrader and Broker type",
+          "sha256": "86a277a2014a6e77bcee8e6613774ed91a368453214ab147806e803f80b1168f",
+          "bytes": 1031
+        },
+        {
+          "path": "README.md",
+          "sha256": "c34a7c445ce8980ef6bed4e72d3d91902a15edc2adcb3557fd869bc7778a1d54",
+          "bytes": 1865
+        }
+      ]
+    },
+    {
+      "retrieved": "2026-12-05",
+      "limitations": "Used only by the legacy reference service.",
+      "id": "ardent-api-source",
+      "provider": "legacy-service",
+      "title": "Ardent API README and routes (iaincollins/ardent-api)",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/iaincollins/ardent-api/tree/8531e4cea1043c02465adc2430d980035ed8d43c",
+      "version": "git:iaincollins/ardent-api@8531e4cea1043c02465adc2430d980035ed8d43c",
+      "license": "AGPL-3.0",
+      "redistribution": "cache-only",
+      "format": "text",
+      "git": {
+        "repo": "iaincollins/ardent-api",
+        "ref": "main",
+        "commit": "8531e4cea1043c02465adc2430d980035ed8d43c",
+        "include": [
+          "^LICENSE$",
+          "^COPYRIGHT$",
+          "^README\\.md$",
+          "^router/api/"
+        ]
+      },
+      "files": [
+        {
+          "path": "COPYRIGHT",
+          "sha256": "cb721d8ce9a28e3885bfea289f07223c7c20010955cd6f4b134957c0c3bb1746",
+          "bytes": 334
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+          "bytes": 34523
+        },
+        {
+          "path": "README.md",
+          "sha256": "b49620083d563859bfacee80343cd9db5ba2e32504582e1871c6fbe7d702f99c",
+          "bytes": 13093
+        },
+        {
+          "path": "router/api/commodities.js",
+          "sha256": "1c2ef9a00bcb7dba47463384b116d32f80d918c02a41519e946ba2312caf2fb7",
+          "bytes": 6816
+        },
+        {
+          "path": "router/api/markets.js",
+          "sha256": "ad90056680c19edbe9c5e93d0e133ca7970f5735b15b9425b09e386cb43b1944",
+          "bytes": 2116
+        },
+        {
+          "path": "router/api/news.js",
+          "sha256": "9468b81271d1eacfc3f3c8887224a5ebe5e9865a84d8c9b93cda5ef7a046bbfd",
+          "bytes": 425
+        },
+        {
+          "path": "router/api/search.js",
+          "sha256": "7aba84ccd0efefd22c17744f4e8f069cdc5228e9edaeba267a5e4cc9cbf240e0",
+          "bytes": 1647
+        },
+        {
+          "path": "router/api/systems.js",
+          "sha256": "7351a5483cecefedbfbb6599587876b1d594671a19f23674aa556c3032be996d",
+          "bytes": 11161
+        },
+        {
+          "path": "router/api/systems/commodities.js",
+          "sha256": "aa3456eb2759c38e14a6a1c11beea35526b7cb173faff7ad6caaf1809180f3ff",
+          "bytes": 4893
+        },
+        {
+          "path": "router/api/systems/commodity.js",
+          "sha256": "19ab431845277d7166c82aebf714e0c4e2b9f2f53eadaaeeebe6a39783a45da3",
+          "bytes": 6994
+        }
+      ]
+    }
+  ]
+}
