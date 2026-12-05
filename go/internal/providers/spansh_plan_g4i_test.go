@@ -14,9 +14,13 @@ import (
 // field shapes (never values) in the local log, and the planner shows the
 // bounded reason. Mocked transport only; no planner job is created.
 func TestSpanshPlannerRejectionKeepsProviderReasonWithoutValues(t *testing.T) {
-	if err := diaglog.Init(t.TempDir(), true); err != nil {
+	logs := t.TempDir()
+	if err := diaglog.Init(logs, true); err != nil {
 		t.Fatal(err)
 	}
+	// Close before the temporary directory is removed (Windows keeps open
+	// files undeletable); cleanups run in reverse order.
+	t.Cleanup(diaglog.Close)
 	var form string
 	m, _ := setupSpanshManager(t, func(r *http.Request) (*http.Response, error) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/route" || r.ParseForm() != nil {
