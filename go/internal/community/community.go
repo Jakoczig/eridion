@@ -109,7 +109,7 @@ type edsmPresence struct {
 // AstronomySpacing is the minimum interval between automatic route
 // astronomy lookups (one Spansh and at most two EDSM requests each).
 const (
-	AstronomySpacing      = 10 * time.Second
+	AstronomySpacing      = 6 * time.Second
 	EDSMAstronomySpacing  = 10 * time.Second
 	SpanshAstronomyBudget = "spansh-astronomy"
 	EDSMAstronomyBudget   = "edsm-astronomy"

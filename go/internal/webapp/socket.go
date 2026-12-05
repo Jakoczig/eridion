@@ -1060,6 +1060,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					}
 					addLegacyBiologicalsFirstLoggedBody(result, evidenceBody, s.bioProviderEvidence(readCtx, name, address))
 				}
+				if s.providers != nil && s.providers.ReadEnabled("canonn") {
+					addLegacyBioImages(result)
+				}
 				result["surface"] = bioSurfacePayload(latest)
 				result["systemAddress"], result["bodyId"] = surface.System, body
 				result["cycle"] = surface.Cycle

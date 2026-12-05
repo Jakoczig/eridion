@@ -6,6 +6,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/webapp/bioimages"
 )
 
 // First-logged credit estimates (G4H) for Route, System and Biologicals,
@@ -116,5 +117,22 @@ func markFirstLogged(row map[string]any, body fieldops.WitnessedOrganism, eviden
 	}
 	if value := fieldops.BioBaseValue(id); value != nil && state == fieldops.FirstLoggedPossible {
 		row["firstLoggedBonus"] = 4 * *value
+	}
+}
+
+// addLegacyBioImages restores the original page's species photographs
+// (G4I). They are hosted by Canonn, so they are offered only while Canonn
+// reads are allowed; otherwise the page keeps its placeholder icon.
+func addLegacyBioImages(result map[string]any) {
+	for _, key := range []string{"organisms", "predictions"} {
+		rows, _ := result[key].([]map[string]any)
+		for _, row := range rows {
+			variant, _ := row["variant"].(string)
+			species, _ := row["species"].(string)
+			genus, _ := row["genus"].(string)
+			if u := bioimages.URL(variant, species, genus); u != "" {
+				row["imageUrl"] = u
+			}
+		}
 	}
 }
