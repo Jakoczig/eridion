@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -186,11 +187,33 @@ func (m *Manager) ActiveAstronomy() string {
 // with a constant system (Sol), never journal data.
 type ConnectionTest struct {
 	Status    string `json:"status"`
+	Reason    string `json:"reason,omitempty"`
+	Operation string `json:"operation,omitempty"`
 	Message   string `json:"message"`
 	Action    string `json:"action,omitempty"`
 	Identity  string `json:"identity,omitempty"`
 	LatencyMS int64  `json:"latencyMs,omitempty"`
+	RetryAt   string `json:"retryAt,omitempty"`
 	At        string `json:"at"`
+}
+
+// TestSlot reports when the EDSM request budget, shared with the EDSM account
+// and public reference services, next admits the connection test, and why it
+// would wait (history.WaitLocalSpacing or history.WaitProviderBackoff). It
+// records nothing.
+func (m *Manager) TestSlot() (time.Time, string) {
+	m.mu.Lock()
+	store := m.history
+	m.mu.Unlock()
+	now := m.now()
+	if store == nil {
+		return now, ""
+	}
+	at, reason, err := store.ReadAvailability("edsm", now)
+	if err != nil || !at.After(now) {
+		return now, ""
+	}
+	return at, reason
 }
 
 func (m *Manager) TestConnection(ctx context.Context) ConnectionTest {
@@ -200,6 +223,16 @@ func (m *Manager) TestConnection(ctx context.Context) ConnectionTest {
 	m.mu.Unlock()
 	if !enabled {
 		return ConnectionTest{Status: "missing_consent", Message: "Community system information (EDSM) is turned off.", Action: "Enable community system information in External Services.", At: at}
+	}
+	wait := func(until time.Time, reason string) ConnectionTest {
+		retry := until.UTC().Format(time.RFC3339)
+		if reason == history.WaitProviderBackoff {
+			return ConnectionTest{Status: "rate_limited", Reason: reason, RetryAt: retry, Message: "EDSM asked ERIDION to wait until " + retry + " (a provider rate limit, not ERIDION's own spacing).", Action: "The test runs automatically when the wait ends.", At: at}
+		}
+		return ConnectionTest{Status: "local_cooldown", Reason: history.WaitLocalSpacing, RetryAt: retry, Message: "Waiting for ERIDION's own request spacing until " + retry + ". EDSM's account, public reference and system information tests share one EDSM request per minute.", Action: "No request was sent. The test runs automatically when the slot frees.", At: at}
+	}
+	if until, reason := m.TestSlot(); until.After(m.now()) {
+		return wait(until, reason)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -213,16 +246,50 @@ func (m *Manager) TestConnection(ctx context.Context) ConnectionTest {
 	latency := m.now().Sub(started).Milliseconds()
 	var failure providerFailure
 	switch {
+	case errors.As(err, &failure) && failure.local:
+		// Another lookup took the slot between the check and the request.
+		until, reason := m.TestSlot()
+		return wait(until, reason)
 	case errors.As(err, &failure) && failure.status == http.StatusTooManyRequests:
-		return ConnectionTest{Status: "rate_limited", Message: "EDSM was contacted less than a minute ago or asked ERIDION to wait.", Action: "Wait a minute, then test again.", LatencyMS: latency, At: at}
+		retry := m.now().Add(failure.retry).UTC().Format(time.RFC3339)
+		return ConnectionTest{Status: "rate_limited", Reason: "provider_http_429", Operation: "system", RetryAt: retry, Message: "EDSM answered HTTP 429 (too many requests); ERIDION waits until " + retry + ".", Action: "Test again after that time.", LatencyMS: latency, At: at}
+	case errors.As(err, &failure) && (failure.status == http.StatusNotFound || failure.status == http.StatusGone):
+		return ConnectionTest{Status: "provider_error", Reason: "endpoint_retired", Operation: "system", Message: "EDSM no longer serves its system endpoint (HTTP " + itoa(failure.status) + ").", Action: "No action on your side; a future ERIDION update must follow EDSM's current interface.", LatencyMS: latency, At: at}
 	case errors.As(err, &failure):
-		return ConnectionTest{Status: "provider_error", Message: "EDSM answered with HTTP " + itoa(failure.status) + ".", Action: "EDSM may be down; test again later.", LatencyMS: latency, At: at}
+		return ConnectionTest{Status: "provider_error", Reason: "http_error", Operation: "system", Message: "EDSM answered with HTTP " + itoa(failure.status) + ".", Action: "EDSM may be down; test again later.", LatencyMS: latency, At: at}
+	case err != nil && ctx.Err() == nil && isMalformed(err):
+		return ConnectionTest{Status: "provider_error", Reason: "malformed", Operation: "system", Message: "EDSM returned an unreadable reply.", Action: "Test again later.", LatencyMS: latency, At: at}
 	case err != nil:
-		return ConnectionTest{Status: "network_unavailable", Message: "EDSM could not be reached.", Action: "Check the internet connection, firewall or proxy, then test again.", LatencyMS: latency, At: at}
+		reason, detail := transportReason(ctx, err)
+		return ConnectionTest{Status: "network_unavailable", Reason: reason, Operation: "system", Message: "EDSM could not be reached: " + detail + ".", Action: "Check the internet connection, firewall or proxy, then test again.", LatencyMS: latency, At: at}
 	case reply.ID64.String() != "10477373803" || !strings.EqualFold(reply.Name, "Sol"):
-		return ConnectionTest{Status: "provider_error", Message: "EDSM returned an unexpected system identity.", Action: "Test again later.", LatencyMS: latency, At: at}
+		return ConnectionTest{Status: "provider_error", Reason: "identity_mismatch", Operation: "system", Message: "EDSM returned an unexpected system identity.", Action: "Test again later.", LatencyMS: latency, At: at}
 	}
-	return ConnectionTest{Status: "success", Message: "EDSM system lookups work; Sol resolved to its exact system address.", Identity: "exact system address matched", LatencyMS: latency, At: at}
+	return ConnectionTest{Status: "success", Operation: "system", Message: "EDSM system lookups work; Sol resolved to its exact system address.", Identity: "exact system address matched", LatencyMS: latency, At: at}
+}
+
+func isMalformed(err error) bool {
+	var syntax *json.SyntaxError
+	var typeErr *json.UnmarshalTypeError
+	return errors.As(err, &syntax) || errors.As(err, &typeErr) || err.Error() == "payload budget"
+}
+
+// transportReason names why a request produced no HTTP status.
+func transportReason(ctx context.Context, err error) (string, string) {
+	var dns *net.DNSError
+	var op *net.OpError
+	var ue *url.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) || (errors.As(err, &ue) && ue.Timeout()):
+		return "timeout", "no reply within the time limit"
+	case errors.As(err, &dns):
+		return "dns", "name lookup failed"
+	case strings.Contains(err.Error(), "tls: ") || strings.Contains(err.Error(), "x509: "):
+		return "tls", "the secure connection (TLS) failed"
+	case errors.As(err, &op):
+		return "connect", "connection failed"
+	}
+	return "transport", "transport error"
 }
 
 func itoa(n int) string {

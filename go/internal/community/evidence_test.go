@@ -157,3 +157,52 @@ func TestConnectionTestChecksExactIdentity(t *testing.T) {
 		t.Fatalf("identity mismatch accepted: %+v", got)
 	}
 }
+
+// G4H follow-up: the connection test shares the EDSM budget with the account
+// and public reference tests. A busy slot is ERIDION's spacing (no request,
+// nothing recorded); an EDSM 429 is the provider's limit.
+func TestConnectionTestSeparatesLocalSpacingFromEDSMLimits(t *testing.T) {
+	db, err := history.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	requests, status := 0, 200
+	m := NewWithClock(t.TempDir(), &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		if status == 429 {
+			return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"120"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+		return reply(200, `{"name":"Sol","id64":10477373803}`)
+	})}, func() time.Time { return now })
+	if err := m.AttachHistory(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AuthorizeRead("edsm", "diagnostic", now); err != nil {
+		t.Fatal(err)
+	}
+	got := m.TestConnection(context.Background())
+	if got.Status != "local_cooldown" || got.Reason != history.WaitLocalSpacing || got.RetryAt != "2026-12-05T12:01:00Z" || requests != 0 {
+		t.Fatalf("busy shared slot: %+v (requests %d)", got, requests)
+	}
+	if at, _, _ := db.ReadAvailability("edsm", now); !at.Equal(now.Add(time.Minute)) {
+		t.Fatalf("a refused test extended the cooldown: %v", at)
+	}
+	now = now.Add(61 * time.Second)
+	if got := m.TestConnection(context.Background()); got.Status != "success" || requests != 1 {
+		t.Fatalf("after the slot frees: %+v", got)
+	}
+	now, status = now.Add(61*time.Second), 429
+	got = m.TestConnection(context.Background())
+	if got.Status != "rate_limited" || got.Reason != "provider_http_429" || got.RetryAt != "2026-12-05T12:04:02Z" {
+		t.Fatalf("EDSM HTTP 429: %+v", got)
+	}
+	now = now.Add(61 * time.Second)
+	if got := m.TestConnection(context.Background()); got.Status != "rate_limited" || got.Reason != history.WaitProviderBackoff || requests != 2 {
+		t.Fatalf("during EDSM's wait: %+v (requests %d)", got, requests)
+	}
+}

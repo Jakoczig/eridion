@@ -33,7 +33,10 @@ type Server struct {
 	diagnostics               diagnosticsHooks
 	diagMu                    sync.Mutex
 	communityTest             *community.ConnectionTest
-	diagRunning               map[string]bool
+	diagJobs                  map[string]*diagJob
+	diagOrder                 []string
+	diagWorkers               map[string]bool
+	diagSleep                 func(context.Context, time.Duration) error
 	chooseAvatar              func() ([]byte, error)
 	providers                 *providers.Manager
 	openAuthorization         func(string) error

@@ -114,11 +114,7 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		return nil, errors.New("Provider cooldown active")
 	}
 	if m.history != nil {
-		rateID := id
-		if id == "edsm-reference" {
-			rateID = "edsm"
-		}
-		if err := m.history.AuthorizeRead(rateID, kind, m.opts.Now()); err != nil {
+		if err := m.history.AuthorizeRead(ReadBudget(id), kind, m.opts.Now()); err != nil {
 			m.mu.Unlock()
 			return nil, err
 		}
@@ -151,6 +147,10 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		}
 	case "elitebgs", "raven", "canonn":
 		var err error
+		if id == "elitebgs" && kind == "ticks" {
+			endpoint = eliteBGSTicksEndpoint(now)
+			break
+		}
 		endpoint, err = communityEndpoint(id, kind, query, page)
 		if err != nil {
 			return nil, err
@@ -206,7 +206,7 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		}
 		if now.After(cred.ExpiresAt.Add(-30 * time.Second)) {
 			form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {cred.RefreshToken}, "client_id": {m.clientID()}}
-			raw, status, err := m.request(requestCtx, "POST", "https://auth.frontierstore.net/token", "application/x-www-form-urlencoded", []byte(form.Encode()), "")
+			raw, status, err := m.request(withRequestTag(requestCtx, "frontier", "token", false), "POST", "https://auth.frontierstore.net/token", "application/x-www-form-urlencoded", []byte(form.Encode()), "")
 			if err != nil || status != 200 || m.storeTokens(raw, generation, cred.RefreshToken) != nil {
 				return nil, errors.New("Frontier refresh failed; reconnect")
 			}
@@ -217,7 +217,10 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		endpoint += "/" + kind
 		bearer = cred.AccessToken
 	}
-	raw, status, err := m.request(requestCtx, method, endpoint, ct, body, bearer)
+	// Account reads succeed only when the provider accepts the account, so
+	// their success is recorded after that check (G4H follow-up).
+	semantic := id == "edsm" || id == "inara" || (id == "frontier" && kind == "profile")
+	raw, status, err := m.request(withRequestTag(requestCtx, id, kind, semantic), method, endpoint, ct, body, bearer)
 	noCarrier := id == "frontier" && kind == "fleetcarrier" && status == http.StatusNoContent && err == nil
 	if noCarrier {
 		raw = []byte(`{"owned":false}`)
@@ -231,7 +234,14 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		return nil, errors.New("Provider read failed")
 	}
 	if (id == "edsm" || id == "inara") && !accepted(id, raw) {
+		if id == "edsm" && edsmRateLimited(raw) {
+			m.providerBackoff("www.edsm.net", "edsm", edsmAPIBackoff)
+		}
+		m.recordOutcome(id, kind, false, "provider did not accept the account request")
 		return nil, errors.New("Provider did not authorize or return the requested data")
+	}
+	if id == "edsm" || id == "inara" {
+		m.recordOutcome(id, kind, true, "account request accepted")
 	}
 	snapshot := &Snapshot{Source: id + " / " + kind, FetchedAt: now.UTC().Format(time.RFC3339), ExpiresAt: now.Add(5 * time.Minute).UTC().Format(time.RFC3339), Facts: []Fact{}}
 	if id == "spansh" && kind == "powerplay-nearby" {
@@ -302,11 +312,13 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 	if id == "frontier" && kind == "profile" {
 		profile, ok := data["commander"].(map[string]any)
 		if !ok || commander == "" || text(profile["name"]) != commander {
+			m.recordOutcome(id, kind, false, "profile did not match the journal commander")
 			return nil, errors.New("Frontier commander identity mismatch; account state was not accepted")
 		}
 		if err := m.verifyFrontierAccount(generation, commander); err != nil {
 			return nil, err
 		}
+		m.recordOutcome(id, kind, true, "account profile accepted")
 		snapshot.commanderHash = identity
 	}
 
@@ -459,7 +471,13 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		}
 	}
 	if m.history != nil && id == "elitebgs" && kind == "ticks" {
-		if err := m.history.SaveFieldTicks(requestCtx, raw, now); err != nil {
+		ticks, _ := eliteBGSTicks(raw) // validated by normalizeCommunity
+		flat := make([]map[string]string, 0, len(ticks))
+		for _, at := range ticks {
+			flat = append(flat, map[string]string{"time": at})
+		}
+		encoded, _ := json.Marshal(flat)
+		if err := m.history.SaveFieldTicks(requestCtx, encoded, now); err != nil {
 			return nil, err
 		}
 	}

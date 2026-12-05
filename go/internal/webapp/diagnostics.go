@@ -38,8 +38,160 @@ type diagnosticsView struct {
 	Community   *communityDiagnostics          `json:"community,omitempty"`
 	Logging     diaglog.Stats                  `json:"logging"`
 	Running     []string                       `json:"running"`
+	Queue       []diagJob                      `json:"queue"`
 	Recent      []diaglog.Record               `json:"recent"`
 	Native      map[string]bool                `json:"native"`
+}
+
+// Test queue (G4H follow-up). Services that share a request budget (EDSM's
+// account, public reference and system information tests share "edsm") run
+// one at a time, each when ERIDION's spacing or the provider's requested wait
+// frees a slot, so Test all never makes its own tests fail. Repeated clicks
+// on a queued test are ignored.
+type diagJob struct {
+	ID     string `json:"id"`
+	Budget string `json:"budget"`
+	// State is queued, waiting (Until and Reason say for what) or running.
+	State  string `json:"state"`
+	Until  string `json:"until,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// diagMaxWait bounds how long one queued test follows a wait. A longer
+// provider wait ends the test as rate limited with its retry time.
+const diagMaxWait = 5 * time.Minute
+
+// testAttempt is one service test outcome, normalised for the queue.
+type testAttempt struct {
+	result  any
+	status  string
+	reason  string
+	at      string
+	retryAt string
+}
+
+// waiting reports an outcome where no request was made because a slot has
+// not freed yet.
+func (a testAttempt) waiting() bool {
+	return a.status == providers.TestLocalCooldown || (a.status == providers.TestRateLimited && a.reason == providers.ReasonProviderBackoff)
+}
+
+func (s *Server) enqueueTests(ids []string) (started, already []string) {
+	s.diagMu.Lock()
+	defer s.diagMu.Unlock()
+	if s.diagJobs == nil {
+		s.diagJobs, s.diagWorkers = map[string]*diagJob{}, map[string]bool{}
+	}
+	for _, id := range ids {
+		if s.diagJobs[id] != nil {
+			already = append(already, id)
+			continue
+		}
+		job := &diagJob{ID: id, Budget: providers.ReadBudget(id), State: "queued"}
+		s.diagJobs[id] = job
+		s.diagOrder = append(s.diagOrder, id)
+		started = append(started, id)
+		if !s.diagWorkers[job.Budget] {
+			s.diagWorkers[job.Budget] = true
+			go s.diagWorker(job.Budget)
+		}
+	}
+	return started, already
+}
+
+// diagWorker runs one budget's queued tests in order, then exits.
+func (s *Server) diagWorker(budget string) {
+	parent := s.gameContext
+	if parent == nil {
+		parent = context.Background()
+	}
+	for {
+		s.diagMu.Lock()
+		var job *diagJob
+		for _, id := range s.diagOrder {
+			if j := s.diagJobs[id]; j != nil && j.Budget == budget {
+				job = j
+				break
+			}
+		}
+		if job == nil {
+			delete(s.diagWorkers, budget)
+			s.diagMu.Unlock()
+			return
+		}
+		s.diagMu.Unlock()
+		s.runQueuedTest(parent, job)
+		s.diagMu.Lock()
+		delete(s.diagJobs, job.ID)
+		for i, id := range s.diagOrder {
+			if id == job.ID {
+				s.diagOrder = append(s.diagOrder[:i], s.diagOrder[i+1:]...)
+				break
+			}
+		}
+		s.diagMu.Unlock()
+	}
+}
+
+func (s *Server) setJob(job *diagJob, state, until, reason string) {
+	s.diagMu.Lock()
+	job.State, job.Until, job.Reason = state, until, reason
+	s.diagMu.Unlock()
+}
+
+func (s *Server) runQueuedTest(ctx context.Context, job *diagJob) {
+	sleep := s.diagSleep
+	if sleep == nil {
+		sleep = func(ctx context.Context, d time.Duration) error {
+			t := time.NewTimer(d)
+			defer t.Stop()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-t.C:
+				return nil
+			}
+		}
+	}
+	var waited time.Duration
+	for {
+		s.setJob(job, "running", "", "")
+		attempt, err := s.testService(ctx, job.ID)
+		if err != nil || !attempt.waiting() {
+			return
+		}
+		at, e1 := time.Parse(time.RFC3339, attempt.at)
+		retry, e2 := time.Parse(time.RFC3339, attempt.retryAt)
+		d := retry.Sub(at)
+		if e1 != nil || e2 != nil || d <= 0 {
+			d = time.Second
+		}
+		if waited+d > diagMaxWait {
+			// Too long to follow: report the wait as the result.
+			s.keepTestResult(job.ID, attempt.result)
+			return
+		}
+		diaglog.Debug("diagnostics.test", "Service test queued for a request slot", "provider", job.ID, "budget", job.Budget, "reason", attempt.reason, "until", attempt.retryAt)
+		s.setJob(job, "waiting", attempt.retryAt, attempt.reason)
+		if sleep(ctx, d) != nil {
+			return
+		}
+		waited += d
+	}
+}
+
+// keepTestResult stores a final waiting outcome as the service's last test.
+func (s *Server) keepTestResult(id string, result any) {
+	switch t := result.(type) {
+	case providers.ServiceTest:
+		if s.providers != nil {
+			s.providers.KeepTestResult(t)
+		}
+	case community.ConnectionTest:
+		s.diagMu.Lock()
+		s.communityTest = &t
+		s.diagMu.Unlock()
+	}
 }
 
 func (s *Server) diagnosticsSnapshot() diagnosticsView {
@@ -57,9 +209,12 @@ func (s *Server) diagnosticsSnapshot() diagnosticsView {
 		}
 	}
 	s.diagMu.Lock()
-	v.Running = []string{}
-	for id := range s.diagRunning {
-		v.Running = append(v.Running, id)
+	v.Running, v.Queue = []string{}, []diagJob{}
+	for _, id := range s.diagOrder {
+		if job := s.diagJobs[id]; job != nil {
+			v.Queue = append(v.Queue, *job)
+			v.Running = append(v.Running, id)
+		}
 	}
 	s.diagMu.Unlock()
 	if s.community != nil {
@@ -89,22 +244,31 @@ func (s *Server) localCommanderName(ctx context.Context) string {
 	return name
 }
 
-func (s *Server) testService(ctx context.Context, id string) (any, error) {
+func (s *Server) testService(ctx context.Context, id string) (testAttempt, error) {
 	if id == "community" {
 		if s.community == nil {
-			return nil, errors.New("Community system information unavailable")
+			return testAttempt{}, errors.New("Community system information unavailable")
 		}
 		t := s.community.TestConnection(ctx)
+		a := testAttempt{result: t, status: t.Status, reason: t.Reason, at: t.At, retryAt: t.RetryAt}
+		if a.waiting() {
+			return a, nil
+		}
 		s.diagMu.Lock()
 		s.communityTest = &t
 		s.diagMu.Unlock()
-		diaglog.Info("diagnostics.test", "Service test finished", "provider", "community", "status", t.Status, "latency", time.Duration(t.LatencyMS)*time.Millisecond)
-		return t, nil
+		attrs := []any{"provider", "community", "status", t.Status, "latency", time.Duration(t.LatencyMS) * time.Millisecond}
+		if t.Reason != "" {
+			attrs = append(attrs, "reason", t.Reason)
+		}
+		diaglog.Info("diagnostics.test", "Service test finished", attrs...)
+		return a, nil
 	}
 	if s.providers == nil {
-		return nil, errors.New("External services unavailable")
+		return testAttempt{}, errors.New("External services unavailable")
 	}
-	return s.providers.TestService(ctx, id, s.localCommanderName(ctx)), nil
+	t := s.providers.TestService(ctx, id, s.localCommanderName(ctx))
+	return testAttempt{result: t, status: t.Status, reason: t.Reason, at: t.At, retryAt: t.RetryAt}, nil
 }
 
 // diagnosticsSummary is the sanitized, human-readable header of exports and
@@ -170,34 +334,9 @@ func (s *Server) diagnosticsRPC(ctx context.Context, name string, message json.R
 			diaglog.Info("diagnostics.test", "Testing all services", "count", len(ids))
 		}
 		// Tests run in the background so the launcher stays responsive; the
-		// workspace polls getGoDiagnostics for results.
-		s.diagMu.Lock()
-		if s.diagRunning == nil {
-			s.diagRunning = map[string]bool{}
-		}
-		start := []string{}
-		for _, id := range ids {
-			if !s.diagRunning[id] {
-				s.diagRunning[id] = true
-				start = append(start, id)
-			}
-		}
-		s.diagMu.Unlock()
-		parent := s.gameContext
-		if parent == nil {
-			parent = context.Background()
-		}
-		go func() {
-			testCtx, cancel := context.WithTimeout(parent, 3*time.Minute)
-			defer cancel()
-			for _, id := range start {
-				_, _ = s.testService(testCtx, id)
-				s.diagMu.Lock()
-				delete(s.diagRunning, id)
-				s.diagMu.Unlock()
-			}
-		}()
-		return map[string]any{"started": start}, nil
+		// workspace polls getGoDiagnostics for queue states and results.
+		started, already := s.enqueueTests(ids)
+		return map[string]any{"started": started, "alreadyQueued": already}, nil
 	case "setGoVerboseLogging":
 		var q struct {
 			Enabled *bool `json:"enabled"`

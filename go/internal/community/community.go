@@ -514,7 +514,7 @@ func (m *Manager) get(ctx context.Context, path, name string, out any) error {
 			account.admitted = err == nil
 		}
 		if errors.Is(err, history.ErrProviderCooldown) {
-			return providerFailure{status: http.StatusTooManyRequests, retry: time.Minute}
+			return providerFailure{status: http.StatusTooManyRequests, retry: time.Minute, local: true}
 		}
 		if err != nil {
 			return err
@@ -809,6 +809,9 @@ func fractions(raw map[string]float64) []explorestate.FractionView {
 type providerFailure struct {
 	status int
 	retry  time.Duration
+	// local: ERIDION's own request budget refused the request; nothing was
+	// sent and the provider did not ask for a wait.
+	local bool
 }
 
 func (e providerFailure) Error() string { return "EDSM request unavailable" }

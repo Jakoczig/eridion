@@ -48,9 +48,10 @@ func (m *Manager) ReadSpanshAstronomy(ctx context.Context, address string) ([]by
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "ERIDION-Go/2 (bounded astronomy lookup)")
 	started := m.opts.Now()
+	req, connected := traceConnection(req)
 	res, err := m.client.Do(req)
 	if err != nil {
-		failure := classifyTransport(reqCtx, err)
+		failure := classifyTransport(reqCtx, err, connected.Load())
 		m.logRequest(req, 0, started, &failure)
 		return nil, err
 	}

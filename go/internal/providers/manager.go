@@ -637,7 +637,8 @@ func (m *Manager) dispatch(id string) {
 	ctx, cancel := context.WithTimeout(s.ctx, 8*time.Second)
 	s.next = m.opts.Now().Add(time.Duration(m.cap(id).IntervalSeconds) * time.Second)
 	m.mu.Unlock()
-	raw, status, err := m.request(ctx, "POST", q.endpoint, q.contentType, body, "")
+	// Uploads are judged by their per-event receipts, never by HTTP 200 alone.
+	raw, status, err := m.request(withRequestTag(ctx, id, "upload", true), "POST", q.endpoint, q.contentType, body, "")
 	requestCancelled := ctx.Err() != nil
 	cancel()
 	m.mu.Lock()
@@ -758,9 +759,10 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 		return nil, 429, nil
 	}
 	started := m.opts.Now()
+	req, connected := traceConnection(req)
 	resp, err := m.client.Do(req)
 	if err != nil {
-		failure := classifyTransport(ctx, err)
+		failure := classifyTransport(ctx, err, connected.Load())
 		m.logRequest(req, 0, started, &failure)
 		return nil, 0, failure
 	}
