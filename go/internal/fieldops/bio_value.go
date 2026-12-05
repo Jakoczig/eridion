@@ -202,4 +202,3 @@ func providerName(id string) string {
 	}
 	return id
 }
-

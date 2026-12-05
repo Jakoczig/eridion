@@ -169,6 +169,98 @@ This batch addresses the defects and requests from the maintainer's physical tes
   - `TestLookupFailuresRetryWithBoundedBackoff`.
   - `TestRouteEnrichmentClassifiesEveryStop`.
 
+## Follow-up: launcher and provider diagnostics
+
+This follow-up responds to the maintainer's physical diagnostics on `3fd321af83d616cb0b769b96e1499316f63a814e`. The accepted launcher and diagnostics layout is unchanged. Biological gameplay testing is still pending.
+
+Evidence is in `/srv/workspace/eridion-dev/impl6/` (`evidence/`, `shots/`, `contracts/`). The `before-*` files are from `3fd321a`; the `after-*` files are from this follow-up.
+
+### F1. EDSM diagnostic scheduling
+
+**Reproduced** on `3fd321a` with mocked transports (`before-edsm-scheduling.log`):
+
+| Step | Result on `3fd321a` |
+| --- | --- |
+| Community system information | Spends the shared `edsm` slot |
+| EDSM account test, immediately after | `rate_limited` with no request sent; the local spacing reads like an EDSM limit |
+| EDSM public reference, a minute later | Succeeds, and its success appears as the EDSM account's `lastSuccess` |
+| EDSM account test again | Still `rate_limited` |
+| EDSM `msgnum` 429 | `provider_error` |
+
+| Cause | Correction |
+| --- | --- |
+| The three EDSM tests share ERIDION's durable one-request-per-minute `edsm` budget, and Test all ran them back to back | A launcher test queue groups tests by budget. Each budget runs one test at a time, when its slot frees. A busy slot returns `local_cooldown` with its retry time, and the queue waits and runs the test (at most five minutes per test). Repeated clicks on a queued test are ignored. |
+| A local refusal and a provider limit gave the same status and message | Reasons are separate: `local_spacing` (ERIDION's spacing, no request), `provider_backoff` (a wait the provider asked for earlier), `provider_http_429` and `provider_api_429` (a refusal now). The launcher shows "Waiting for ERIDION request spacing · 58 s left (EDSM tests share one request per minute)" or "Waiting: the provider asked ERIDION to wait". |
+| EDSM's JSON `msgnum` 429 was a generic provider error | It is a provider rate limit, recorded as a durable backoff on the shared budget: `Retry-After` if present, otherwise 10 minutes. The interactive account read does the same. |
+| The slot was reserved before the in-memory provider wait was checked | Availability is checked first without writing anything (`history.ReadAvailability`, `Manager.TestSlot`). The slot is reserved only immediately before sending, so a refused test never extends a cooldown. |
+| Outcomes were recorded by host, so public reference and system lookups counted as the EDSM account | Every request carries its service and operation (`get-logs`, `stations`, `system`, `upload`, `token`). An account success needs an accepted authenticated request: an HTTP 200 with `msgnum` 203 or 429, or a rejected Inara or Frontier profile, is a failure. |
+
+- **Endpoint-specific limits:** EDSM's documentation pages refuse automated fetches, and the session's permissions block routes around that refusal. ERIDION therefore kept the shared conservative one-minute budget and did not loosen it (see the service contracts).
+- **Evidence:**
+  - `after-edsm-scheduling.log`, the same sequence after the fix;
+  - `TestEDSMTestsShareTheBudgetWithoutFailingEachOther`, `TestEDSMAccountSuccessRequiresAnAcceptedAccount`, `TestEDSMMessage429IsAProviderRateLimit` and `TestHTTP429IsReportedAsTheProvidersLimit`;
+  - `TestConnectionTestSeparatesLocalSpacingFromEDSMLimits`;
+  - `TestDiagnosticsQueueRunsSharedBudgetTestsInTurn`: Test all on the server path, where the three EDSM tests succeed at least a minute apart, the waiting state is shown, and a duplicate click is ignored;
+  - in the canonical launcher with the synthetic EDSM transport, a second test is shown as a queued wait with a countdown rather than a failure (`before-` and `after-diagnostics-queue.log`, `after-second-test.png`).
+
+### F2. Canonn
+
+- **Retirement confirmed:** EDMC-Canonn 7.4.1 notes "Removed API calls for api.canonn.tech". A public probe on 2026-12-05 found that the host resolves but does not accept connections (connection timed out after 25 s). Increasing the timeout would not help.
+- **Current source:** Canonn's plugin now reads per-system points of interest from its cloud function `query/getSystemPoi`. Two public probes (Sol, and Synuefe EU-Q c21-10) confirmed the reply schema: `codex`, `ScanOrganic` and `SAAsignals` entries with `hud_category`, `body` and `english_name`, plus coordinates or counts.
+- **Migration:**
+  - Guardian, Thargoid and biology now read that endpoint by exact system name, with `odyssey=Y`. The commander parameter is never sent, and the allowlist refuses it.
+  - The echoed system name must match.
+  - These are community codex reports, not curated site records.
+  - **Generation ships are marked unavailable.** Canonn publishes them only as a spreadsheet, with no per-system API. The launcher's provider card and diagnostics show the reason.
+- **Limits, cache, attribution:** Canonn publishes no API documentation, limits, caching terms or attribution text for the function. ERIDION keeps its conservative rules: owner-initiated reads only, one request per minute, a one-hour bounded cache, read-only access, and attribution to "Canonn Research Group community codex reports".
+- **Evidence:**
+  - `contracts/canonn-*` (probe bodies, headers, timings);
+  - `TestCanonnUsesTheCurrentEndpoint`: the retired host is never contacted, results are filtered by category, the cache lasts one hour, and generation ships are refused;
+  - the updated `TestCommunityReferencesUseDocumentedBoundedReadContracts`.
+
+### F3. EliteBGS
+
+- **Investigated:** the published Swagger specification (`/api/ebgs/v5/api-docs.json`, V5 5.0.0) says `/ticks` takes `timeMin` and `timeMax` in milliseconds, checked against `updated_at`. On 2026-12-05, name lookup, TCP and TLS took under 0.1 s and the specification route answered in 0.17 s. But `/ticks` (bounded and unbounded) and `/systems?name=Sol` sent **no first byte within 25 s**. The physical timeouts therefore come from the data API not answering, not from the unbounded query.
+- **Correction:**
+  - The diagnostic and the tick adapter now request an eight-day window, and the allowlist refuses an unbounded or over-31-day `/ticks` request.
+  - Replies are validated against the two documented shapes; anything else is a malformed reply.
+  - Transport failures are classified as name lookup, TLS, connection refused, connection timed out, or connected-with-no-reply (`reply_timeout`, with an action naming an unresponsive service). HTTP 404 and 410 are endpoint retirement; other statuses are HTTP errors.
+  - Timeouts were not increased.
+- **Systems, factions and stations:** their parameters (`name`, `page`), page envelope and every field the adapter reads match the current specification.
+- **Evidence:**
+  - `contracts/elitebgs-*`;
+  - `TestEliteBGSDiagnosticIsBoundedAndValidated`: both shapes, an empty window, malformed records and times, non-JSON, HTTP 410, 502 and DNS;
+  - `TestTransportFailuresAreDistinguished`.
+
+### F4. Launcher button highlighting
+
+- **Reproduced** on `3fd321a` with real mouse and keyboard input (`before-launcher-buttons.log`):
+  - Settings and the Advanced tab stayed highlighted 800 ms after closing;
+  - keyboard focus looked like an open panel;
+  - an open Maintenance panel had no open indicator.
+- **Cause:** the terminal's `form/button.css` gives `button:focus` the same filled highlight as `:hover` and `:active`. A clicked button keeps focus, so it stays highlighted after its panel closes. The tabs had no real "open" style, so the highlight only looked right because opening another tab moved focus.
+- **Correction** (launcher only; the gameplay terminal's buttons are unchanged):
+
+  | Situation | Appearance |
+  | --- | --- |
+  | Inactive | Normal |
+  | Pressed | Highlighted for about 500 ms |
+  | Open panel (`aria-expanded`, now also on Settings and Pairing) | Persistent highlight |
+  | Open native window (`data-active`) | Persistent highlight |
+  | Open `<details>` | Persistent marker |
+  | Hover | Thin outline |
+  | Keyboard focus | Visible outline only |
+
+- **Open Dashboard:** it opens or focuses a window rather than toggling one, so its active state comes from the real dashboard window visibility (`Controller.WindowState`: exists, visible and not minimised). It is refreshed by the action reply and the launcher's five-second poll.
+- **Evidence:**
+  - `after-launcher-buttons.log`: open → highlighted; closed → highlighted at 150 ms, normal at 800 ms; the previous tab is cleared; the details marker follows open and closed; keyboard focus shows an outline without the active fill;
+  - screenshots `before-*` and `after-*` in `shots/`;
+  - `TestLauncherReportsRealDashboardVisibility`.
+
+### Follow-up verification
+
+Recorded on the pull request for the exact revision: the full local suite, the earlier independent reproductions (unchanged), Windows/Linux CI and verified previews. Publication stays unavailable. Automated tests used only mocked transports. The only network contact was the limited public, unauthenticated contract probes listed above; there were no authenticated requests and no uploads.
+
 ## Verification
 
 Local verification on the committed code (`verify-interim.log`):
