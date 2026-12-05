@@ -321,3 +321,15 @@ func TestCanonnUsesTheCurrentEndpoint(t *testing.T) {
 		t.Fatalf("capabilities: %+v", d)
 	}
 }
+
+// An unreadable (oversize) reply is a recorded failure, never a success.
+func TestUnreadableDiagnosticReplyIsARecordedFailure(t *testing.T) {
+	r := newFollowupRig(t)
+	readOn("spansh")(r.m)
+	r.reply("spansh.co.uk/api/system/10477373803", 200, strings.Repeat(" ", (2<<20)+2))
+	got := r.m.TestService(context.Background(), "spansh", "")
+	d := r.diagnostics("spansh")
+	if got.Status != TestProviderError || got.Reason != ReasonMalformed || d.LastSuccess != nil || d.LastFailure == nil || d.LastFailure.Operation != "system" {
+		t.Fatalf("oversize reply: %+v / %+v / %+v", got, d.LastSuccess, d.LastFailure)
+	}
+}

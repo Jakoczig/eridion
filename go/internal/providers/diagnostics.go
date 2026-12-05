@@ -490,8 +490,9 @@ func (m *Manager) testService(ctx context.Context, id, localCommander string) Se
 		t.Operation, t.LatencyMS = plan.operation, latency
 		if t.Status == TestSuccess {
 			m.recordOutcome(id, plan.operation, true, "Connection test succeeded")
-		} else if t.Status != TestNetworkUnavailable && !(t.Status == TestRateLimited && t.Reason == ReasonProviderHTTP429) && t.HTTPCode == http.StatusOK {
-			// HTTP-level failures were recorded with the request.
+		} else if t.HTTPCode == http.StatusOK || (t.HTTPCode == 0 && t.Reason == ReasonMalformed) {
+			// Replies that arrived but were not accepted. Transport and
+			// HTTP-status failures were recorded with the request.
 			m.recordOutcome(id, plan.operation, false, t.Message)
 		}
 		return t
