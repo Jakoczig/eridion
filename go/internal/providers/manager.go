@@ -513,7 +513,9 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 	if !publicationAvailable() && phase == journal.Live && diaglog.Enabled(slog.LevelDebug) {
 		for _, id := range ids {
 			if st := m.states[id]; st.config.Upload && slices.Contains(st.config.Categories, category(id, e.Type)) {
-				diaglog.Debug("publication.suppressed", "Event not queued: automatic publication is unavailable in this build", "provider", id, "event", e.Type)
+				if n, ok := suppressedOnce(id + "/" + e.Type); ok {
+					diaglog.Debug("publication.suppressed", "Event not queued: automatic publication is unavailable in this build", "provider", id, "event", e.Type, "sinceLastLog", n)
+				}
 			}
 		}
 	}
@@ -825,4 +827,29 @@ func accepted(id string, b []byte) bool {
 		return fmt.Sprint(v["status"]) == "200"
 	}
 	return false
+}
+
+// suppressedOnce rate-limits the publication-suppressed debug record to one
+// per provider and event type every 10 minutes, reporting how many
+// occurrences it summarises (G4I P1-04: logs stay actionable).
+var suppressedLog = struct {
+	sync.Mutex
+	last  map[string]time.Time
+	count map[string]int
+}{last: map[string]time.Time{}, count: map[string]int{}}
+
+func suppressedOnce(key string) (int, bool) {
+	suppressedLog.Lock()
+	defer suppressedLog.Unlock()
+	suppressedLog.count[key]++
+	if t, ok := suppressedLog.last[key]; ok && time.Since(t) < 10*time.Minute {
+		return 0, false
+	}
+	if len(suppressedLog.last) > 512 {
+		clear(suppressedLog.last)
+		clear(suppressedLog.count)
+	}
+	n := suppressedLog.count[key]
+	suppressedLog.last[key], suppressedLog.count[key] = time.Now(), 0
+	return n, true
 }

@@ -110,10 +110,10 @@ async function stageControls (original) {
 const evidencePatches = [
   ['src/client/pages/exploration/system.js',
     "<span className={species.isConfirmed ? '' : 'text-muted'}>{species.isScanned ? 'Analysed' : species.isConfirmed ? (Number.isFinite(species.samples) ? species.samples + ' / 3' : 'Observed') : species.evidenceState === 'possible' ? 'Plausible' : 'Uncertain'}</span>",
-    "<span className={species.isConfirmed ? '' : 'text-muted'} title={species.isConfirmed ? 'Species confirmed by your genetic sampler' : species.genusConfirmed ? 'Genus confirmed by your Detailed Surface Scan; the species is predicted from the body conditions' : 'Predicted from the body conditions; not observed'}>{species.isScanned ? 'Analysed' : species.isConfirmed ? (Number.isFinite(species.samples) ? species.samples + ' / 3' : 'Observed') : species.genusConfirmed ? 'Genus confirmed' : species.evidenceState === 'possible' ? 'Plausible' : 'Uncertain'}</span>"],
+    "<span className={species.isConfirmed ? '' : 'text-muted'} title={species.isConfirmed ? 'Species confirmed by your genetic sampler' : species.codexIdentified ? 'Species identified on this body by a Codex entry (a scan); not yet sampled' : species.genusConfirmed ? 'Genus confirmed by your Detailed Surface Scan; the species is predicted from the body conditions' : 'Predicted from the body conditions; not observed'}>{species.isScanned ? 'Analysed' : species.isConfirmed ? (Number.isFinite(species.samples) ? species.samples + ' / 3' : 'Observed') : species.codexIdentified ? 'Species identified' : species.genusConfirmed ? 'Genus confirmed' : species.evidenceState === 'possible' ? 'Plausible' : 'Uncertain'}</span>"],
   ['src/client/pages/exploration/biologicals.js',
     "{!isScanned && bio.probability == null && <span className='text-muted'>Predicted</span>}",
-    "{!isScanned && bio.probability == null && <span className='text-muted' title={bio.genusConfirmed ? 'Genus confirmed by your Detailed Surface Scan; the species is predicted' : 'Predicted from the body conditions; not observed'}>{bio.genusConfirmed ? 'Genus confirmed' : 'Predicted'}</span>}"]
+    "{!isScanned && bio.probability == null && <span className='text-muted' title={bio.codexIdentified ? 'Species identified on this body by a Codex entry (a scan); not yet sampled' : bio.genusConfirmed ? 'Genus confirmed by your Detailed Surface Scan; the species is predicted' : 'Predicted from the body conditions; not observed'}>{bio.codexIdentified ? 'Species identified' : bio.genusConfirmed ? 'Genus confirmed' : 'Predicted'}</span>}"]
 ]
 
 async function stageEvidence (original) {
@@ -125,11 +125,122 @@ async function stageEvidence (original) {
   }
 }
 
+// Terminal connection lifecycle (G4I P0-01): a failed send cannot spin the
+// flush loop; every outstanding request settles when the connection drops
+// instead of waiting forever; actions are never queued for replay after a
+// reconnect; an unreadable reply settles its request with an error; and
+// frontend exceptions reach the host's local diagnostic log, sanitized and
+// rate limited.
+const socketPatches = [
+  ['let deferredEventQueue = [] // Store events waiting to be sent (used when server is not ready yet or offline)\n',
+    `let deferredEventQueue = [] // Store events waiting to be sent (used when server is not ready yet or offline)
+let rejectors = {} // G4I: settle outstanding requests when the connection drops
+let g4iDisconnectedAt = 0
+// Actions are sent only on an open connection, never replayed later.
+const G4I_ACTION = /^(run|set|save|start|cancel|activate|confirm|delete|edit|import|export|configure|install|remove|rollback|clear|disconnect|backfill|toggle|choose|copy|begin|test)|^(systemMediaTransport|desktopAction|setGoDemand)$/
+function rejectOutstanding (reason) {
+  const pending = rejectors
+  rejectors = {}
+  for (const reject of Object.values(pending)) reject(new Error(reason))
+}
+let clientReports = []
+function reportClientError (kind, value) {
+  try {
+    const now = Date.now()
+    clientReports = clientReports.filter(t => now - t < 60000)
+    if (clientReports.length >= 10 || !socket || socket.readyState !== WebSocket.OPEN) return
+    clientReports.push(now)
+    const text = String(value?.message ?? value ?? '').replace(/https?:\\/\\/\\S+/g, '[url]').slice(0, 240)
+    socket.send(JSON.stringify({ requestId: generateUuid(), name: 'reportGoClientError', message: { kind, message: text, page: window.location.pathname.slice(0, 80) } }))
+  } catch {}
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', event => reportClientError('exception', event?.error ?? event?.message))
+  window.addEventListener('unhandledrejection', event => reportClientError('rejection', event?.reason))
+}
+`],
+  ['  // Reset on reconnect\n  callbackHandlers = {}\n  deferredEventQueue = []\n',
+    "  // Reset on reconnect\n  rejectOutstanding('The connection to ERIDION was interrupted. Retry.')\n  callbackHandlers = {}\n  deferredEventQueue = []\n"],
+  ["    } catch (e) {\n      console.error('Failed to parse socket message:', e)\n      return\n    }",
+    `    } catch (e) {
+      console.error('Failed to parse socket message:', e)
+      // An unreadable reply still settles its request (no endless loader).
+      try {
+        const failedId = JSON.parse(event.data)?.requestId
+        if (failedId && callbackHandlers[failedId]) callbackHandlers[failedId](new MessageEvent('message', { data: JSON.stringify({ requestId: failedId, error: 'The terminal could not read this reply. Retry.' }) }), setSocketState)
+      } catch {}
+      reportClientError('reply', e)
+      return
+    }`],
+  ['      } catch (e) {\n        // Edge case for flakey connections\n        socketDebugMessage(\'Failed to deliver queued message socket server\', requestId, name, message)\n      }',
+    "      } catch (e) {\n        // Edge case for flakey connections\n        socketDebugMessage('Failed to deliver queued message socket server', requestId, name, message)\n        break // G4I: the close handler settles the rest; never spin\n      }"],
+  ['  socket.onclose = (e) => {\n', "  socket.onclose = (e) => {\n    g4iDisconnectedAt = g4iDisconnectedAt || Date.now()\n    rejectOutstanding('The connection to ERIDION was interrupted. Retry.')\n"],
+  ['    galaxyFlight.open()\n', "    galaxyFlight.open()\n    if (g4iDisconnectedAt) {\n      reportClientError('reconnect', 'Reconnected after ' + Math.round((Date.now() - g4iDisconnectedAt) / 1000) + ' s')\n      g4iDisconnectedAt = 0\n    }\n"],
+  ['    let timer = null\n    callbackHandlers[requestId] = (event, setSocketState) => {\n      if (timer) clearTimeout(timer)\n      const parsed = JSON.parse(event.data)\n      delete callbackHandlers[requestId]',
+    `    let timer = null
+    rejectors[requestId] = (error) => {
+      if (timer) clearTimeout(timer)
+      delete callbackHandlers[requestId]
+      delete rejectors[requestId]
+      deferredEventQueue = deferredEventQueue.filter(queued => queued.requestId !== requestId)
+      reject(error)
+    }
+    callbackHandlers[requestId] = (event, setSocketState) => {
+      if (timer) clearTimeout(timer)
+      const parsed = JSON.parse(event.data)
+      delete callbackHandlers[requestId]
+      delete rejectors[requestId]`],
+  ['        delete callbackHandlers[requestId]\n        if (process.env.NODE_ENV === \'development\') devLog(`[SEND] TIMEOUT',
+    "        delete callbackHandlers[requestId]\n        delete rejectors[requestId]\n        deferredEventQueue = deferredEventQueue.filter(queued => queued.requestId !== requestId)\n        reportClientError('timeout', name + ' timed out after ' + timeout + ' ms')\n        if (process.env.NODE_ENV === 'development') devLog(`[SEND] TIMEOUT"],
+  ['    if (socket && socket.readyState === WebSocket.OPEN) {\n      socket.send(JSON.stringify({ requestId, name, message }))\n    } else {\n      deferredEventQueue.push({ requestId, name, message })\n    }',
+    `    if (socket && socket.readyState === WebSocket.OPEN) {
+      try {
+        socket.send(JSON.stringify({ requestId, name, message }))
+      } catch {
+        rejectors[requestId]?.(new Error('The connection to ERIDION was interrupted. Retry.'))
+      }
+    } else if (G4I_ACTION.test(name)) {
+      rejectors[requestId]?.(new Error('Not connected to ERIDION; nothing was sent. Retry when connected.'))
+    } else {
+      deferredEventQueue.push({ requestId, name, message })
+    }`]
+]
+
+async function stageSocket (original) {
+  const target = path.join(original, 'src/client/lib/socket.js')
+  let source = (await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')
+  for (const [anchor, replacement] of socketPatches) {
+    if (source.split(anchor).length !== 2) throw Error('Pinned socket lifecycle anchor changed: ' + anchor.slice(0, 50))
+    source = source.replace(anchor, replacement)
+  }
+  await fs.writeFile(target, source)
+}
+
+// Data Inventory (G4I P0-03): a failed or timed-out read offers Retry
+// instead of a dead end; the host bounds the read and explains the error.
+const inventoryPatches = [
+  ['  const [loadError, setLoadError] = useState(false)\n', '  const [loadError, setLoadError] = useState(false)\n  const [g4iRetry, setG4iRetry] = useState(0)\n'],
+  ['  }, [connected, ready, router.isReady])', '  }, [connected, ready, router.isReady, g4iRetry])'],
+  ["<span style={{ fontSize: '1rem' }}>Try again later.</span>", "<button type='button' style={{ marginTop: '1rem' }} onClick={() => { setLoadError(false); setComponentReady(false); setG4iRetry(n => n + 1) }}>Retry</button>"]
+]
+
+async function stageInventory (original) {
+  const target = path.join(original, 'src/client/pages/exploration/inventory.js')
+  let source = (await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')
+  for (const [anchor, replacement] of inventoryPatches) {
+    if (source.split(anchor).length !== 2) throw Error('Pinned inventory anchor changed: ' + anchor.slice(0, 40))
+    source = source.replace(anchor, replacement)
+  }
+  await fs.writeFile(target, source)
+}
+
 async function stageG4I (original) {
+  await stageInventory(original)
+  await stageSocket(original)
   await stageEvidence(original)
   await stageBioCards(original)
   await stageSettings(original)
   await stageControls(original)
 }
 
-module.exports = { stageG4I, bioCardStyle, settingsPatches, evidencePatches }
+module.exports = { stageG4I, bioCardStyle, settingsPatches, evidencePatches, socketPatches }

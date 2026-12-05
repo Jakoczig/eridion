@@ -112,6 +112,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				err := conn.Ping(pingCtx)
 				cancel()
 				if err != nil {
+					if readCtx.Err() == nil {
+						diaglog.Warn("socket.lifecycle", "Display did not answer the keep-alive; connection closed", "display", diaglog.Commander(principal.deviceID), "lan", principal.lan)
+					}
 					conn.CloseNow()
 					return
 				}
@@ -124,9 +127,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	if display == "" {
 		display = "main"
 	}
+	diaglog.Info("socket.lifecycle", "Terminal connection opened", "display", diaglog.Commander(display), "lan", principal.lan, "scope", string(principal.scope))
 	var cancelLookup context.CancelFunc
 	var cancelSearch context.CancelFunc
+	// lookupMu: newLookup is called from inline and read-lane handlers.
+	var lookupMu sync.Mutex
 	newLookup := func() context.Context {
+		lookupMu.Lock()
+		defer lookupMu.Unlock()
 		if cancelLookup != nil {
 			cancelLookup()
 		}
@@ -630,50 +638,15 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		}()
 	}
 
-	for {
-		kind, data, err := conn.Read(readCtx)
-		if err != nil {
-			return
-		}
-		if !principal.valid() {
-			_ = conn.Close(websocket.StatusPolicyViolation, "Session expired")
-			return
-		}
-		var request struct {
-			RequestID string          `json:"requestId"`
-			Name      string          `json:"name"`
-			Message   json.RawMessage `json:"message"`
-			Epoch     *uint64         `json:"epoch"`
-		}
-		if kind != websocket.MessageText || json.Unmarshal(data, &request) != nil || len(request.RequestID) > 128 || len(request.Name) > 128 {
-			if send(map[string]any{"error": "Invalid request"}) != nil {
-				return
-			}
-			continue
-		}
-		response := map[string]any{"requestId": request.RequestID, "name": request.Name}
-		// Reject anything issued under a previous commander: a gameplay
-		// connection opened before the switch is no longer valid at all, and
-		// a request stamped with an older epoch never runs.
-		epoch := s.account.current()
-		response["epoch"] = epoch
-		if (principal.scope != scopeLauncher && connEpoch != epoch) || (request.Epoch != nil && *request.Epoch != epoch && !epochExempt[request.Name]) {
-			response["error"] = staleEpochError
-			if send(response) != nil || principal.scope != scopeLauncher {
-				return
-			}
-			continue
+	clientReports := newRateLimit(20, time.Minute)
+	// handle runs one authorized request and sends its reply. It returns
+	// false when the connection must close. readCtx is the connection's
+	// context: handlers keep their background work bound to the connection.
+	handle := func(readCtx context.Context, request rpcRequest, response map[string]any, epoch uint64) bool {
+		if rpcTestDelay != nil {
+			rpcTestDelay(request.Name)
 		}
 		navigationNonempty, surveyNonempty, shipNonempty, workspaceNonempty := false, false, false, false
-		// D1: one capability set for every trusted gameplay display; launcher
-		// management stays on the local launcher (see rpc_authority.go).
-		if !rpcAllowed(principal, request.Name) {
-			response["error"] = launcherOnlyError
-			if send(response) != nil {
-				return
-			}
-			continue
-		}
 		switch request.Name {
 		case "galnetGetArticles", "galnetRefresh":
 			if !legacyTrial || s.providers == nil {
@@ -770,9 +743,19 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = "History unavailable"
 				break
 			}
-			bodies, err := db.ExplorationInventory(readCtx, s.game.FieldCommander())
+			// Bounded: a slow history read answers with a retryable error
+			// instead of holding the request open (G4I P0-03).
+			invCtx, cancelInv := context.WithTimeout(readCtx, inventoryReadTimeout)
+			started := time.Now()
+			bodies, err := db.ExplorationInventory(invCtx, s.game.FieldCommander())
+			timedOut := invCtx.Err() == context.DeadlineExceeded
+			cancelInv()
 			if err != nil {
-				response["error"] = "Exploration inventory unavailable"
+				diaglog.Warn("inventory.read", "Data Inventory read failed", "ms", time.Since(started).Milliseconds(), "timedOut", timedOut, "error", err)
+				response["error"] = "Exploration inventory unavailable. Retry shortly."
+				if timedOut {
+					response["error"] = "The exploration history took too long to read. Retry shortly."
+				}
 			} else {
 				response["message"] = map[string]any{"g4bInventoryBodies": bodies}
 			}
@@ -1057,6 +1040,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						if b.BodyID == body {
 							evidenceBody.PreviouslyDiscovered, evidenceBody.PreviouslyFootfalled = b.PreviouslyDiscovered, b.PreviouslyFootfalled
 							markGenusConfirmed(result, b.GenusIDs)
+							markCodexIdentified(result, b.CodexSpecies)
 						}
 					}
 					addLegacyBiologicalsFirstLoggedBody(result, evidenceBody, s.bioProviderEvidence(readCtx, name, address))
@@ -1304,7 +1288,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				_ = send(response)
 			}()
-			continue
+			return true
 		case "getGoSpatialView", "getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial":
 			if request.Name == "getGoSpatialView" {
 				spatialRequested.Store(true)
@@ -1496,6 +1480,15 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				journalRequested.Store(true)
 				response["message"] = s.game.Snapshot()
 			}
+		case "reportGoClientError":
+			// G4I P1-04: frontend exceptions and rejected promises reach the
+			// host's local log: sanitized, bounded, at most 20 per minute per
+			// connection. No payload or page content is recorded.
+			var report struct{ Kind, Message, Page string }
+			if json.Unmarshal(request.Message, &report) == nil && clientReports.allow() {
+				diaglog.Warn("terminal.client", "Display reported a frontend error", "kind", printable(report.Kind, 24), "page", printable(report.Page, 80), "message", printable(report.Message, 240), "display", diaglog.Commander(display), "lan", principal.lan)
+			}
+			response["message"] = true
 		default:
 			response["error"] = "Not implemented in this offline preview"
 		}
@@ -1512,7 +1505,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			}
 		}
 		if send(response) != nil {
-			return
+			return false
 		}
 		if navigationNonempty {
 			navDelivered.Store(true)
@@ -1535,6 +1528,102 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		}
 		if request.Name == "getJournalSummary" && principal.role == "owner" && s.game != nil && s.game.Snapshot().CurrentSystem != "" {
 			s.journalReadyOnce.Do(func() { close(s.journalReady) })
+		}
+		return true
+	}
+	lane := newReadLane(display, func() { _ = conn.CloseNow() })
+	defer lane.close()
+	// G4I P0-01: a dedicated reader keeps reading frames, so WebSocket
+	// control frames (the pong that answers the server's ping) are processed
+	// even while a request runs. Requests still execute one at a time, in
+	// order, from the bounded inbox below.
+	type frame struct {
+		kind     websocket.MessageType
+		data     []byte
+		received time.Time
+	}
+	inbox := make(chan frame, socketInbox)
+	connectedAt := time.Now()
+	var requests atomic.Int64
+	go func() {
+		defer close(inbox)
+		for {
+			kind, data, err := conn.Read(readCtx)
+			if err != nil {
+				logSocketClosed(err, readCtx, display, principal.lan, time.Since(connectedAt), requests.Load())
+				return
+			}
+			select {
+			case inbox <- frame{kind, data, time.Now()}:
+			case <-readCtx.Done():
+				return
+			}
+		}
+	}()
+	for f := range inbox {
+		kind, data := f.kind, f.data
+		requests.Add(1)
+		if !principal.valid() {
+			_ = conn.Close(websocket.StatusPolicyViolation, "Session expired")
+			return
+		}
+		var request rpcRequest
+		if kind != websocket.MessageText || json.Unmarshal(data, &request) != nil || len(request.RequestID) > 128 || len(request.Name) > 128 {
+			if send(map[string]any{"error": "Invalid request"}) != nil {
+				return
+			}
+			continue
+		}
+		response := map[string]any{"requestId": request.RequestID, "name": request.Name}
+		// Reject anything issued under a previous commander: a gameplay
+		// connection opened before the switch is no longer valid at all, and
+		// a request stamped with an older epoch never runs.
+		epoch := s.account.current()
+		response["epoch"] = epoch
+		if (principal.scope != scopeLauncher && connEpoch != epoch) || (request.Epoch != nil && *request.Epoch != epoch && !epochExempt[request.Name]) {
+			response["error"] = staleEpochError
+			if send(response) != nil || principal.scope != scopeLauncher {
+				return
+			}
+			continue
+		}
+		// D1: one capability set for every trusted gameplay display; launcher
+		// management stays on the local launcher (see rpc_authority.go).
+		if !rpcAllowed(principal, request.Name) {
+			response["error"] = launcherOnlyError
+			if send(response) != nil {
+				return
+			}
+			continue
+		}
+		if parallelRPC[request.Name] {
+			// G4I: slow, read-only compatibility reads run on the bounded
+			// per-connection lane, so the read loop keeps reading (pongs,
+			// game input, writes) while they run.
+			if !lane.submit(request.Name, func() {
+				started := time.Now()
+				ok := handle(readCtx, request, response, epoch)
+				observeRPC(request.Name, display, time.Since(started), response, true)
+				lane.finish(ok)
+			}) {
+				countLaneBusy()
+				response["error"] = readLaneBusyError
+				diaglog.Warn("socket.rpc", "Read request refused: lane full", "rpc", request.Name, "display", diaglog.Commander(display), "queued", lane.depth())
+				if send(response) != nil {
+					return
+				}
+			}
+			continue
+		}
+		started := time.Now()
+		observeWait(request.Name, display, started.Sub(f.received))
+		ok := handle(readCtx, request, response, epoch)
+		observeRPC(request.Name, display, time.Since(started), response, false)
+		if !ok {
+			return
+		}
+		if lane.failed() {
+			return
 		}
 	}
 }

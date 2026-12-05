@@ -3,6 +3,7 @@ package webapp
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -157,9 +158,23 @@ func newRouteWork(parent context.Context) routeWork {
 	return routeWork{Context: ctx, stop: stop}
 }
 
+// routeMembership identifies a route by its set of stops, independent of
+// order: progress along the same route reorders the stops (the current
+// system moves forward) without replacing the route.
+func routeMembership(points []navcontext.Point) string {
+	keys := make([]string, len(points))
+	for i, p := range points {
+		keys[i] = p.Address + "\x00" + p.Name
+	}
+	slices.Sort(keys)
+	return strings.Join(keys, "\x01")
+}
+
 func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
-	var commander string
+	var commander, membership string
 	var work routeWork
+	var generation, advances uint64
+	var lastScheduled string
 	defer func() {
 		if work.stop != nil {
 			work.stop()
@@ -174,18 +189,25 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 		if fid != "" && nav.Fresh {
 			points = enrichmentPoints(s.game.Navigation(), nav.Current)
 		}
+		systems := make(map[string]string, len(points))
+		for _, p := range points {
+			systems[p.Address] = p.Name
+		}
+		// One batched status read per wake, outside every lock.
+		statuses := s.community.AstronomyStatuses(ctx, systems)
+		members := routeMembership(points)
 		r.mu.Lock()
-		replaced := fid != commander || !slices.EqualFunc(points, r.points, func(a, b navcontext.Point) bool { return a.Address == b.Address && a.Name == b.Name })
-		if replaced || work.Context == nil {
+		switch {
+		case fid != commander || members != membership || work.Context == nil:
+			// A genuine replacement (new commander or different stops):
+			// superseded lookups are cancelled and progress is rebuilt.
 			if work.stop != nil {
 				work.stop()
 			}
 			work = newRouteWork(ctx)
 			addresses := make([]string, len(points))
-			systems := make(map[string]string, len(points))
 			for i, p := range points {
 				addresses[i] = p.Address
-				systems[p.Address] = p.Name
 			}
 			s.community.ProtectRoute(addresses)
 			s.community.SetRouteSystems(systems)
@@ -193,7 +215,7 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 			r.points = points
 			r.progress = make(map[string]string, len(points))
 			for _, p := range points {
-				status := s.community.AstronomyStatus(p.Name, p.Address)
+				status := statuses[p.Address]
 				if status == "not_cached" {
 					status = "queued"
 				}
@@ -201,20 +223,39 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 				r.progress[p.Address] = status
 			}
 			if len(points) > 0 || commander != "" {
-				diaglog.Info("route.enrichment", "Route stops replaced; every stop is checked automatically", "stops", len(points), "commander", diaglog.Commander(fid), "cached", counts["cached"]+counts["stale"], "partial", counts["partial"]+counts["stale_partial"], "unrecorded", counts["not_recorded"], "queued", counts["queued"])
+				generation++
+				diaglog.Info("route.enrichment", "Route stops replaced; every stop is checked automatically", "generation", generation, "stops", len(points), "advancesOnPreviousRoute", advances, "commander", diaglog.Commander(fid), "cached", counts["cached"]+counts["stale"], "partial", counts["partial"]+counts["stale_partial"], "unrecorded", counts["not_recorded"], "queued", counts["queued"])
 			}
+			advances, lastScheduled = 0, ""
 			close(r.change)
 			r.change = make(chan struct{})
-			commander = fid
+			commander, membership = fid, members
+		case !slices.EqualFunc(points, r.points, func(a, b navcontext.Point) bool { return a.Address == b.Address && a.Name == b.Name }):
+			// Progress along the same route (G4I P0-02): only the priority
+			// order changes. Completed results and the lookup in flight stay.
+			r.points = points
+			advances++
+			diaglog.Debug("route.enrichment", "Route advanced; lookup order updated", "generation", generation, "advances", advances, "stops", len(points))
+			close(r.change)
+			r.change = make(chan struct{})
 		}
 		r.mu.Unlock()
 		var pending <-chan struct{}
 		if enabled {
-			for _, p := range points {
+			// A lookup already running for a stop on this route keeps its
+			// place: scheduling another stop for this requester would
+			// withdraw it and cancel the request in flight (G4I P0-02).
+			ordered := points
+			if active := s.community.ActiveAstronomy(); active != "" {
+				if i := slices.IndexFunc(points, func(p navcontext.Point) bool { return p.Address == active }); i > 0 {
+					ordered = append([]navcontext.Point{points[i]}, append(slices.Clone(points[:i]), points[i+1:]...)...)
+				}
+			}
+			for _, p := range ordered {
 				r.mu.Lock()
 				last := r.progress[p.Address]
 				r.mu.Unlock()
-				status := s.community.AstronomyStatus(p.Name, p.Address)
+				status := statuses[p.Address]
 				// Terminal or waiting-for-retry states: the lookup is retried
 				// automatically when its backoff or freshness expires.
 				if status == "cached" || status == "partial" || status == "not_recorded" || status == "rate_limited" || status == "unavailable" || status == "offline" || status == "failed" {
@@ -238,7 +279,11 @@ func (s *Server) runRouteEnrichment(ctx context.Context, r *routeEnrichment) {
 						r.notify()
 					}
 				}
-				diaglog.Debug("route.enrichment", "Automatic lookup scheduled", "system", name, "address", addr, "admitted", ticket.Admitted, "immediate", ticket.Immediate, "previous", last)
+				if addr != lastScheduled {
+					// Logged once per target, not on every wake.
+					lastScheduled = addr
+					diaglog.Debug("route.enrichment", "Automatic lookup scheduled", "system", name, "address", addr, "admitted", ticket.Admitted, "immediate", ticket.Immediate, "previous", last)
+				}
 				break
 			}
 		}

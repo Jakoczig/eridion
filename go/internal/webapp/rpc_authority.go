@@ -28,6 +28,7 @@ var gameplayRPC = setOf(
 	"getExplorationInventory",
 	"getPowerplay", "getPowerplayNearbySources",
 	"getSystemMediaSession", "systemMediaTransport",
+	"reportGoClientError",
 	"getKeybindFiles", "getKeybinds", "getLegacyGameplayLog",
 	"galnetGetArticles", "galnetRefresh",
 	"getLoadingStatus", "hostInfo", "getJournalSummary", "getGoAccountGate", "setGoDemand",

@@ -296,6 +296,9 @@ type RouteSummary struct {
 	// when no body carries a signal count.
 	BioSignals *int
 	Discoverer string
+	// BioPotential is a prediction from the record (G4I); nil without
+	// biological signals.
+	BioPotential *BioPotential
 }
 
 type routeSummaryEntry struct {
@@ -346,6 +349,7 @@ func summarizeRoute(v View, now time.Time) RouteSummary {
 		value := fieldops.SystemCartographic(bodies, reported)
 		out.Value, out.ValuableBodies = value.Value, value.ValuableBodies
 	}
+	out.BioPotential = bioPotential(v)
 	return out
 }
 
@@ -354,28 +358,47 @@ func summarizeRoute(v View, now time.Time) RouteSummary {
 // community evidence across routes, restarts and displays. Summaries are
 // memoised per record fetch time.
 func (m *Manager) RouteSummaries(ctx context.Context, systems map[string]string) map[string]RouteSummary {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	out := make(map[string]RouteSummary)
+	m.mu.Lock()
 	if !m.enabled || len(systems) == 0 {
+		m.mu.Unlock()
 		return out
 	}
 	now := m.now()
-	if m.summaries == nil {
-		m.summaries = map[string]routeSummaryEntry{}
-	}
 	if m.evidence == nil {
 		m.loadEvidenceLocked()
 	}
+	// G4I P0-01: database reads run outside the manager mutex, so lookups,
+	// status reads and journal-driven work never wait behind a route read.
+	views := map[string]View{}
+	missing := map[string]string{}
 	for address, name := range systems {
-		k := key(name, address)
+		if e, ok := m.cache[key(name, address)]; ok {
+			views[address] = e.view
+		} else {
+			missing[address] = name
+		}
+	}
+	store := m.history
+	m.mu.Unlock()
+	availability := map[string]history.Availability{}
+	if store != nil && len(missing) > 0 {
+		availability, _ = store.AstronomyAvailabilities(ctx, missing)
+	}
+	type work struct {
+		address, name, fetched string
+		view                   *View
+	}
+	pending := []work{}
+	m.mu.Lock()
+	if m.summaries == nil {
+		m.summaries = map[string]routeSummaryEntry{}
+	}
+	for address, name := range systems {
+		fetched := availability[address].Fetched
 		var view *View
-		fetched := ""
-		if e, ok := m.cache[k]; ok {
-			v := e.view
+		if v, ok := views[address]; ok {
 			view, fetched = &v, v.FetchedAt
-		} else if m.history != nil {
-			fetched, _, _ = m.history.AstronomyAvailability(ctx, address, name)
 		}
 		if fetched == "" {
 			if e, ok := m.evidence[address]; ok && e.Status == "not_recorded" {
@@ -385,7 +408,7 @@ func (m *Manager) RouteSummaries(ctx context.Context, systems map[string]string)
 			}
 			continue
 		}
-		if entry, ok := m.summaries[k]; ok && entry.fetched == fetched {
+		if entry, ok := m.summaries[key(name, address)]; ok && entry.fetched == fetched {
 			s := entry.summary
 			if at, err := time.Parse(time.RFC3339, fetched); err == nil {
 				s.Stale = !now.Before(at.Add(ttl))
@@ -393,8 +416,20 @@ func (m *Manager) RouteSummaries(ctx context.Context, systems map[string]string)
 			out[address] = s
 			continue
 		}
+		pending = append(pending, work{address, name, fetched, view})
+	}
+	m.mu.Unlock()
+	computed := map[string]routeSummaryEntry{}
+	for _, w := range pending {
+		if ctx.Err() != nil {
+			break
+		}
+		view := w.view
 		if view == nil {
-			record, err := m.history.Astronomy(ctx, address, name)
+			if store == nil {
+				continue
+			}
+			record, err := store.Astronomy(ctx, w.address, w.name)
 			if err != nil {
 				continue
 			}
@@ -402,11 +437,18 @@ func (m *Manager) RouteSummaries(ctx context.Context, systems map[string]string)
 			view = &v
 		}
 		s := summarizeRoute(*view, now)
-		if len(m.summaries) >= 4096 {
+		computed[key(w.name, w.address)] = routeSummaryEntry{w.fetched, s}
+		out[w.address] = s
+	}
+	if len(computed) > 0 {
+		m.mu.Lock()
+		if len(m.summaries)+len(computed) > 4096 {
 			clear(m.summaries)
 		}
-		m.summaries[k] = routeSummaryEntry{fetched, s}
-		out[address] = s
+		for k, e := range computed {
+			m.summaries[k] = e
+		}
+		m.mu.Unlock()
 	}
 	return out
 }
@@ -1203,30 +1245,64 @@ func (m *Manager) saveOutcomeLocked(key, status string, duration time.Duration) 
 
 // AstronomyStatus reads only compact progress metadata, including for old route stops.
 func (m *Manager) AstronomyStatus(name, address string) string {
+	return m.AstronomyStatuses(context.Background(), map[string]string{address: name})[address]
+}
+
+// AstronomyStatuses reads compact progress metadata for many systems
+// (address -> name) with one batched database read outside the manager
+// mutex (G4I: a 200-stop route used to take 200 reads under the lock).
+func (m *Manager) AstronomyStatuses(ctx context.Context, systems map[string]string) map[string]string {
+	out := make(map[string]string, len(systems))
+	m.mu.Lock()
+	if !m.enabled {
+		m.mu.Unlock()
+		for address := range systems {
+			out[address] = "disabled"
+		}
+		return out
+	}
+	known := map[string]history.Availability{}
+	missing := map[string]string{}
+	for address, name := range systems {
+		if e, ok := m.cache[key(name, address)]; ok {
+			v := e.view
+			known[address] = history.Availability{Fetched: v.FetchedAt, Complete: v.ReportedBodyCount != nil && *v.ReportedBodyCount <= len(v.Bodies) && !v.Truncated && len(v.Bodies) > 0}
+		} else {
+			missing[address] = name
+		}
+	}
+	store := m.history
+	m.mu.Unlock()
+	if store != nil && len(missing) > 0 {
+		found, _ := store.AstronomyAvailabilities(ctx, missing)
+		for address, a := range found {
+			known[address] = a
+		}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.enabled {
-		return "disabled"
+	if m.evidence == nil {
+		m.loadEvidenceLocked()
 	}
-	at := ""
-	var complete bool
-	if e, ok := m.cache[key(name, address)]; ok {
-		v := e.view
-		at = v.FetchedAt
-		complete = v.ReportedBodyCount != nil && *v.ReportedBodyCount <= len(v.Bodies) && !v.Truncated && len(v.Bodies) > 0
-	} else if m.history != nil {
-		at, complete, _ = m.history.AstronomyAvailability(context.Background(), address, name)
+	now := m.now()
+	for address, name := range systems {
+		a := known[address]
+		out[address] = m.statusLocked(name, address, a.Fetched, a.Complete, now)
 	}
+	return out
+}
+
+func (m *Manager) statusLocked(name, address, at string, complete bool, now time.Time) string {
 	if at != "" {
 		fetched, _ := time.Parse(time.RFC3339, at)
-		if m.now().Before(fetched.Add(ttl)) {
+		if now.Before(fetched.Add(ttl)) {
 			if !complete {
 				return "partial"
 			}
 			return "cached"
 		}
 	}
-	if state, ok := m.outcomes[key(name, address)]; ok && m.now().Before(state.until) {
+	if state, ok := m.outcomes[key(name, address)]; ok && now.Before(state.until) {
 		return state.status
 	}
 	if at != "" {
@@ -1236,11 +1312,8 @@ func (m *Manager) AstronomyStatus(name, address string) string {
 		return "stale"
 	}
 	// A conclusive "no record" survives restarts for its 24-hour freshness.
-	if m.evidence == nil {
-		m.loadEvidenceLocked()
-	}
 	if e, ok := m.evidence[address]; ok && e.Status == "not_recorded" {
-		if checked, err := time.Parse(time.RFC3339, e.At); err == nil && m.now().Before(checked.Add(24*time.Hour)) {
+		if checked, err := time.Parse(time.RFC3339, e.At); err == nil && now.Before(checked.Add(24*time.Hour)) {
 			return "not_recorded"
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -28,7 +29,10 @@ var hopName = regexp.MustCompile(`^Perf Route Hop (\d{3})$`)
 type astronomyFixture struct {
 	profile string
 	start   time.Time
-	calls   atomic.Int64
+	// faults (ERIDION_PERF_FAULTS=1, G4I workload): route hops answer as
+	// unrecorded, incomplete, failed, rate limited or slowly, by index.
+	faults bool
+	calls  atomic.Int64
 }
 
 // Move mock time past the lookup cooldown as each mock request starts.
@@ -65,6 +69,30 @@ func (f *astronomyFixture) RoundTrip(req *http.Request) (*http.Response, error) 
 		index, _ = strconv.Atoi(match[1])
 	}
 	f.calls.Add(1)
+	if f.faults && index > 0 {
+		reply := func(code int, body string, header http.Header) (*http.Response, error) {
+			if header == nil {
+				header = make(http.Header)
+			}
+			return &http.Response{StatusCode: code, Header: header, Body: io.NopCloser(strings.NewReader(body))}, nil
+		}
+		switch {
+		case index%17 == 0:
+			return reply(429, "", http.Header{"Retry-After": {"30"}})
+		case index%10 == 3:
+			return reply(200, "{}", nil)
+		case index%10 == 5:
+			return reply(200, fmt.Sprintf(`{"name":%q,"id64":%d,"bodies":[]}`, name, 7100001+index), nil)
+		case index%10 == 7:
+			return reply(503, "", nil)
+		case index%13 == 0:
+			select {
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			case <-time.After(7 * time.Second):
+			}
+		}
+	}
 	log, err := os.OpenFile(filepath.Join(f.profile, "mock-requests.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return nil, err
@@ -112,13 +140,33 @@ func main() {
 		}
 		diaglog.Close()
 	}()
-	fixture := &astronomyFixture{profile: *profile, start: time.Now()}
+	fixture := &astronomyFixture{profile: *profile, start: time.Now(), faults: os.Getenv("ERIDION_PERF_FAULTS") == "1"}
+	clock := fixture.now
+	if os.Getenv("ERIDION_PERF_REAL_CLOCK") == "1" {
+		clock = nil // the production clock and spacing (G4I workload)
+	}
 	server, err := webapp.StartLocalWithOptions(context.Background(), assets, webapp.Options{
 		StorageDir: *profile, JournalDir: *journal,
 		LANRemote: true, LegacyTrial: true,
 		EnableJournal: true, EnableNavigation: true, EnableDashboard: true, EnableParity: true, EnableExploration: true,
-		FixtureWholeRoute: true, CommunityClient: &http.Client{Transport: fixture}, CommunityNow: fixture.now,
+		FixtureWholeRoute: true, CommunityClient: &http.Client{Transport: fixture}, CommunityNow: clock,
 	})
+	if path := os.Getenv("ERIDION_PERF_STATS"); path != "" {
+		// One JSON line per second: goroutines and heap (G4I workload).
+		go func() {
+			out, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+			if err != nil {
+				return
+			}
+			defer out.Close()
+			for range time.Tick(time.Second) {
+				var m runtime.MemStats
+				runtime.ReadMemStats(&m)
+				line, _ := json.Marshal(map[string]any{"t": time.Now().UnixMilli(), "goroutines": runtime.NumGoroutine(), "heapMiB": float64(m.HeapAlloc) / (1 << 20), "gc": m.NumGC})
+				_, _ = out.Write(append(line, '\n'))
+			}
+		}()
+	}
 	if err != nil {
 		panic(err)
 	}

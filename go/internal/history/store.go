@@ -217,3 +217,18 @@ func databaseURIPath(path string) string {
 	}
 	return v
 }
+
+// PoolStats reports connection-pool contention for the local diagnostics
+// (G4I P1-04): open, in-use and idle connections, and how often and how
+// long callers waited for a connection.
+func (s *Store) PoolStats() map[string]map[string]int64 {
+	out := map[string]map[string]int64{}
+	for name, db := range map[string]*sql.DB{"reader": s.reader, "writer": s.writer} {
+		if db == nil {
+			continue
+		}
+		st := db.Stats()
+		out[name] = map[string]int64{"maxOpen": int64(st.MaxOpenConnections), "open": int64(st.OpenConnections), "inUse": int64(st.InUse), "idle": int64(st.Idle), "waits": st.WaitCount, "waitMs": st.WaitDuration.Milliseconds()}
+	}
+	return out
+}
