@@ -602,7 +602,9 @@ func addLegacyRouteCommunity(route map[string]any, summaries func(map[string]str
 			}
 			row["bodyCountSource"] = source + " community record"
 		}
-		if summary.Value > 0 {
+		// With journal survey data the display uses the journal's own values
+		// (journal evidence wins over provider records).
+		if summary.Value > 0 && !journal {
 			row["bodyValue"] = summary.Value
 			row["bodyValueBasis"] = "Scan and map every recorded body, without first-discovery bonuses. " + title
 			row["valuableBodies"] = summary.ValuableBodies
