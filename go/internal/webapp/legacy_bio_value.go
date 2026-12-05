@@ -1,0 +1,100 @@
+package webapp
+
+import (
+	"context"
+
+	"github.com/Jakoczig/eridion/go/internal/explorestate"
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
+	"github.com/Jakoczig/eridion/go/internal/history"
+)
+
+// First-logged credit estimates (G4H) for Route, System and Biologicals,
+// all from fieldops.Valuate so the three pages agree.
+
+// bioProviderEvidence is the stored first conclusive community answer for a
+// system. Without community consent nothing is used.
+func (s *Server) bioProviderEvidence(ctx context.Context, name, address string) fieldops.ProviderEvidence {
+	if s.community == nil || address == "" {
+		return fieldops.ProviderEvidence{}
+	}
+	if _, enabled := s.community.Revision(); !enabled {
+		return fieldops.ProviderEvidence{}
+	}
+	e, ok := s.community.DiscoveryEvidence(ctx, name, address)
+	if !ok {
+		return fieldops.ProviderEvidence{}
+	}
+	return fieldops.ProviderEvidence{Status: e.Status, Checked: e.Checked, Bodies: e.Bodies}
+}
+
+func confirmedSales(t history.OrganicSaleTotals) fieldops.ConfirmedSales {
+	return fieldops.ConfirmedSales{Value: t.Value, Bonus: t.Bonus, Species: t.Species}
+}
+
+// addLegacyRouteFirstLogged adds bioFirstLogged to each route stop with
+// witnessed organisms.
+func addLegacyRouteFirstLogged(route map[string]any, observations map[string][]explorestate.RouteSpecies, evidence func(name, address string) fieldops.ProviderEvidence, sales map[string]history.OrganicSaleTotals) {
+	for _, row := range route["route"].([]map[string]any) {
+		address, _ := row["address"].(string)
+		name, _ := row["system"].(string)
+		organisms := make([]fieldops.WitnessedOrganism, 0, len(observations[address]))
+		for _, o := range observations[address] {
+			organisms = append(organisms, fieldops.WitnessedOrganism{SpeciesID: o.SpeciesID, BodyID: o.BodyID, Analysed: o.Complete, PreviouslyDiscovered: o.PreviouslyDiscovered})
+		}
+		sold := sales[address]
+		if len(organisms) == 0 && sold.Value == 0 {
+			continue
+		}
+		v := fieldops.Valuate(organisms, evidence(name, address), confirmedSales(sold))
+		if v.Base > 0 || v.ConfirmedSale > 0 {
+			row["bioFirstLogged"] = v
+		}
+	}
+}
+
+// addLegacySystemFirstLogged adds the system summary and per-species
+// eligibility for confirmed organisms on the System page.
+func addLegacySystemFirstLogged(view map[string]any, survey explorestate.ExplorationView, evidence fieldops.ProviderEvidence, sold history.OrganicSaleTotals) {
+	rows, _ := view["bodies"].([]map[string]any)
+	all := []fieldops.WitnessedOrganism{}
+	for i, body := range survey.Bodies {
+		if i >= len(rows) {
+			break
+		}
+		for _, o := range body.Organisms {
+			if o.SpeciesID == "" {
+				continue
+			}
+			all = append(all, fieldops.WitnessedOrganism{SpeciesID: o.SpeciesID, BodyID: body.BodyID, Analysed: o.Complete, PreviouslyDiscovered: body.PreviouslyDiscovered})
+		}
+		detail, _ := rows[i]["speciesDetail"].([]map[string]any)
+		for _, d := range detail {
+			if confirmed, _ := d["isConfirmed"].(bool); !confirmed {
+				continue
+			}
+			id, _ := d["speciesId"].(string)
+			state, basis := fieldops.OrganismEligibility(fieldops.WitnessedOrganism{SpeciesID: id, BodyID: body.BodyID, PreviouslyDiscovered: body.PreviouslyDiscovered}, evidence)
+			d["firstLogged"], d["firstLoggedBasis"] = state, basis
+		}
+	}
+	if len(all) == 0 && sold.Value == 0 {
+		return
+	}
+	if v := fieldops.Valuate(all, evidence, confirmedSales(sold)); v.Base > 0 || v.ConfirmedSale > 0 {
+		view["bioFirstLogged"] = v
+	}
+}
+
+// addLegacyBiologicalsFirstLogged marks each witnessed organism on the
+// Biologicals page with its eligibility and potential bonus.
+func addLegacyBiologicalsFirstLogged(result map[string]any, bodyID string, previouslyDiscovered *bool, evidence fieldops.ProviderEvidence) {
+	organisms, _ := result["organisms"].([]map[string]any)
+	for _, row := range organisms {
+		id, _ := row["speciesId"].(string)
+		state, basis := fieldops.OrganismEligibility(fieldops.WitnessedOrganism{SpeciesID: id, BodyID: bodyID, PreviouslyDiscovered: previouslyDiscovered}, evidence)
+		row["firstLogged"], row["firstLoggedBasis"] = state, basis
+		if value := fieldops.BioBaseValue(id); value != nil && state == fieldops.FirstLoggedPossible {
+			row["firstLoggedBonus"] = 4 * *value
+		}
+	}
+}

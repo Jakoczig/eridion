@@ -253,7 +253,7 @@ func TestRouteSpeciesUsesExactAddressAndCommander(t *testing.T) {
 		"777":              "Wrong name",
 	})
 	match := result["9007199254740993"]
-	if len(result) != 1 || len(match) != 1 || match[0] != (RouteSpecies{"species", true}) {
+	if len(result) != 1 || len(match) != 1 || match[0].SpeciesID != "species" || !match[0].Complete {
 		t.Fatalf("unexpected route evidence: %+v", result)
 	}
 }
