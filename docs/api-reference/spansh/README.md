@@ -11,11 +11,34 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
   - the Powerplay search `POST /api/systems/search`.
 
   Treat their shapes as observed behaviour, enforced by `go/internal/providers/spansh_contract.go`.
-- **[ERIDION]** Responses must carry the exact requested identity (`id64`/`market_id`). Lookups share one durable budget of one request per minute, and HTTP 429 `Retry-After` is honoured.
+- **[ERIDION]** Responses must carry the exact requested identity (`id64`/`market_id`). Lookups share one durable budget of one request per minute, and HTTP 429 `Retry-After` is honoured. Route astronomy (`/api/dump/{id64}`, G4I) has its own budget with 6 s spacing; it shares the 429 backoff.
+
+### Planner request fields observed in Spansh's own web client
+
+- **[Observed]** Read on 2026-12-05 from the public `spansh.co.uk` web application bundle. No job was submitted.
+  - The client posts `application/x-www-form-urlencoded`, with arrays as repeated keys (`via=A&via=B`).
+  - A system may be given as a name or as an id64.
+- **[Observed]** Fields per endpoint:
+
+  | Endpoint | Fields |
+  | --- | --- |
+  | `/api/route` (neutron) | `range`, `from`, `to`, `via` (repeated), `supercharge_multiplier` (4, or 6 for overcharge) |
+  | `/api/tourist/route` | `range`, `source`, `final_destination`, `destination` (repeated), `loop` (0/1) |
+  | `/api/riches/route` | `radius`, `range`, `from`, optional `to`, `max_results`, `max_distance`, `min_value`, `use_mapping_value` (0/1), `avoid_thargoids` (0/1), `loop` (0/1) |
+  | `/api/riches/route` (Ammonia, Earth-like, Rocky/HMC) | the same, with `min_value=1` and repeated `body_types`, without `use_mapping_value` |
+  | `/api/exobiology/route` | `radius`, `range`, `from`, optional `to`, `max_results`, `max_distance`, `min_value`, `avoid_thargoids` (0/1), `loop` (0/1) |
+  | `/api/colonisation/route` | `source_system`, `destination_system` |
+
+- **[Observed]** Replies:
+  - A queued job answers `{"status":"queued","job":…}`.
+  - An error answers `{"status":"error","error":…}` or a non-2xx status with a body.
+- **[Observed] Discrepancy:** ERIDION's neutron request also sends `efficiency`, which the current web client no longer sends. Physical tests on G4H saw HTTP 400 from `POST /api/route` (2026-12-04 13:12:09 and 13:13:14 UTC) without the reply body. Whether `efficiency`, an unknown system name or another value caused it is **unverified**.
+  - Since G4I the local log records Spansh's `error` text and the submitted field shapes, without values.
+  - The planner shows the reason. The request itself is unchanged until a reply confirms the cause.
 
 ## Unresolved
 
-Rate limits are not published. The planner contract is undocumented.
+Rate limits are not published. The planner contract is undocumented; the field table above is observed from the web client, not a published contract. The cause of the G4H HTTP 400 is open.
 
 ## Documents and coverage
 
