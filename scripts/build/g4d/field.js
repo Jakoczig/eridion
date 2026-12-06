@@ -219,7 +219,6 @@ export function ButtonPane () {
   return (
     <>
       <GameActions />
-      <p className='text-muted'>Review the controls in a game preset. Control activation requires a supported, authorized game action.</p>
       <div className={styles.controls}>
         {files.data?.files?.length > 0 && (
           <label>Game preset

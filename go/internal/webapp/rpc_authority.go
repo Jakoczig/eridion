@@ -39,7 +39,7 @@ var gameplayRPC = setOf(
 	"getGoCommanderOverview", "getGoOperations", "exportGoOperations",
 	"getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle",
 	"getGoFieldView", "getGoLandingPad", "getGoBioScan", "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest",
-	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "copyGoSystem", "exportGoItinerary",
+	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "copyGoSystem", "setGoAutoPlan", "exportGoItinerary",
 	"getGoBGSTally", "exportGoBGSTally",
 )
 

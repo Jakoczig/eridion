@@ -64,6 +64,22 @@ func resolvedGameBindings(config gamecontrol.Config) gamecontrol.Bindings {
 	if keys.Lights == keys.NightVision {
 		keys.Lights, keys.NightVision = "", ""
 	}
+	// Cargo hatch and hardpoints (G4I final refinement): a key shared with
+	// any other action stays unresolved, so no switch can send another
+	// action's input.
+	for _, k := range []*string{&keys.CargoScoop, &keys.Hardpoints} {
+		if *k == "" {
+			continue
+		}
+		for _, other := range []string{keys.Gear, keys.Map, keys.Lights, keys.NightVision} {
+			if *k == other {
+				*k = ""
+			}
+		}
+	}
+	if keys.CargoScoop != "" && keys.CargoScoop == keys.Hardpoints {
+		keys.CargoScoop, keys.Hardpoints = "", ""
+	}
 	return keys
 }
 
@@ -72,7 +88,7 @@ func resolvedGameBindings(config gamecontrol.Config) gamecontrol.Bindings {
 func resolvedGameBindingsWithNotes(config gamecontrol.Config) (gamecontrol.Bindings, [2]string) {
 	keys := gamecontrol.Bindings{Gear: config.GearKey, Map: config.MapKey, Lights: config.LightsKey, NightVision: config.NightVisionKey}
 	var notes [2]string
-	if config.Preset == "" || (keys.Gear != "" && keys.Map != "" && keys.Lights != "" && keys.NightVision != "") {
+	if config.Preset == "" {
 		return keys, notes
 	}
 	raw, _ := json.Marshal(map[string]string{"preset": config.Preset})
@@ -96,6 +112,8 @@ func resolvedGameBindingsWithNotes(config gamecontrol.Config) (gamecontrol.Bindi
 		keys.NightVision = presetGameKey(bindings["NightVisionToggle"])
 		notes[1] = presetBindingNote(bindings["NightVisionToggle"])
 	}
+	keys.CargoScoop = presetGameKey(bindings["ToggleCargoScoop"])
+	keys.Hardpoints = presetGameKey(bindings["DeployHardpointToggle"])
 	return keys, notes
 }
 
@@ -200,7 +218,8 @@ func (s *Server) gameControlRPC(ctx context.Context, name string, raw json.RawMe
 			config := s.gameControls.Settings()
 			current := resolvedGameBindings(config.Config)
 			return current.Gear == config.ResolvedGear && current.Map == config.ResolvedMap &&
-				current.Lights == config.ResolvedLights && current.NightVision == config.ResolvedNightVision
+				current.Lights == config.ResolvedLights && current.NightVision == config.ResolvedNightVision &&
+				current.CargoScoop == config.ResolvedCargoScoop && current.Hardpoints == config.ResolvedHardpoints
 		}
 		return s.gameControls.Start(ctx, request, authorized, verifyBinding)
 	default:

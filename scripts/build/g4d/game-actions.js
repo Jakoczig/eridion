@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { Card, Notice, styles, useAction, useRead, words } from './shared'
+import { useEffect, useState } from 'react'
+import { sendEvent } from 'lib/socket'
+import { Card, Notice, styles, useAction, useRead } from './shared'
 
 // A paired LAN display is served over plain HTTP, where crypto.randomUUID is
 // not available; getRandomValues is (G4I item 8).
@@ -13,28 +14,32 @@ export function GameActions ({ route = false }) {
   const read = useRead('getG4FGameControls', {}, true, 2000)
   const action = useAction(read.refresh)
   const [reviewed, setReviewed] = useState(false)
+  const [error, setError] = useState('')
   const controls = read.data
   const current = controls?.operation
+  const pending = action.busy || ['waiting_focus', 'checking'].includes(current?.state)
   const canRun = reviewed && !action.busy && controls?.ticket && (route ? controls.canPrepareRoute : controls.canToggleGear)
+  useEffect(() => {
+    if (!error) return
+    const timer = setTimeout(() => setError(''), 5000)
+    return () => clearTimeout(timer)
+  }, [error])
   const start = async () => {
     if (!canRun) return
     const operation = route ? 'route.prepareNext' : 'landingGear.toggle'
     setReviewed(false)
-    await action.run('runG4FGameAction', { id: actionId(), action: operation, ticket: controls.ticket, acknowledge: true })
+    // Only a refusal the player has to act on is shown, briefly (G4I).
+    try { await sendEvent('runG4FGameAction', { id: actionId(), action: operation, ticket: controls.ticket, acknowledge: true }) } catch (failure) { setError(failure.message) } finally { read.refresh() }
   }
+  const unavailable = !controls ? '' : !controls.supported ? (controls.reason || 'Game input is unavailable on this host') : !controls.enabled ? 'Allow game input in the ERIDION launcher' : ''
   return (
     <Card title={route ? 'Next target assistance' : 'Game actions'}>
       <Notice value={read} />
-      {controls && !controls.supported && <p className='text-muted'>{controls.reason || 'Input execution is unavailable on this host.'}</p>}
-      {controls?.supported && !controls.enabled && <p className='text-muted'>Enable game controls in the launcher.</p>}
-      {controls?.supported && controls.enabled && (
-        <div className={styles.controls}>
-          <label className={styles.checkbox}><input type='checkbox' checked={reviewed} onChange={event => setReviewed(event.target.checked)} /> I will focus Elite Dangerous when prompted</label>
-          <button type='button' disabled={!canRun} onClick={start}>{route ? 'Prepare next target' : 'Toggle landing gear'}</button>
-        </div>
-      )}
-      {current?.state && <p role='status'>{words(current.state)} · {current.detail}</p>}
-      {action.notice && <p role='status'>{action.notice}</p>}
+      <div className={styles.controls}>
+        <label className={styles.checkbox}><input type='checkbox' checked={reviewed} disabled={!!unavailable} onChange={event => setReviewed(event.target.checked)} /> I will focus Elite Dangerous when prompted</label>
+        <button type='button' disabled={!canRun} title={unavailable || (current?.state === 'waiting_focus' ? 'Focus Elite Dangerous' : '')} style={pending ? { opacity: 0.6 } : undefined} onClick={start}>{route ? 'Prepare next target' : 'Toggle landing gear'}</button>
+        {error && <small role='status'>{error}</small>}
+      </div>
     </Card>
   )
 }

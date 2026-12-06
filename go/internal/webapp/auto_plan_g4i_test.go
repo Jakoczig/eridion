@@ -1,0 +1,104 @@
+package webapp
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Jakoczig/eridion/go/internal/gamestate"
+)
+
+// G4I final refinement, item 6: Auto plan is one host-owned switch, off by
+// default. After a new live arrival it waits for the itinerary to resolve
+// the next stop and puts it on the clipboard once; it ignores a Location,
+// stops when turned off, and sends no game input.
+func TestAutoPlanPreparesTheNextStopOncePerArrival(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Now().Add(-5 * time.Second)
+	writeGameEvent(t, dir, `{"event":"Fileheader","timestamp":"`+stamp(base)+`","part":1}`)
+	writeGameEvent(t, dir, `{"event":"LoadGame","timestamp":"`+stamp(base)+`","FID":"SYNTHETIC-A","Commander":"Fixture","Ship":"anaconda","ShipID":7}`)
+	writeGameEvent(t, dir, `{"event":"Location","timestamp":"`+stamp(base.Add(time.Second))+`","StarSystem":"Fixture Alpha","SystemAddress":9007199254740993,"StarPos":[0,0,0]}`)
+	s := startG4IRouteServer(t, dir, t.TempDir(), nil)
+	// The host account is chosen, as on a configured host; live transitions
+	// belong to it.
+	raw, _ := json.Marshal(map[string]any{"multiple": true, "selected": "SYNTHETIC-A"})
+	if _, e := s.accountRPC(context.Background(), "setGoAccounts", raw); e != nil {
+		t.Fatal(e)
+	}
+	var mu sync.Mutex
+	var copied []string
+	s.copyWaypoint = func(name string) error {
+		mu.Lock()
+		copied = append(copied, name)
+		mu.Unlock()
+		return nil
+	}
+	got := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), copied...) }
+	s.autoPlanState().wait = 3 * time.Second
+	ctx := context.Background()
+	csv, _ := json.Marshal(map[string]any{"name": "Fixture plan", "csv": "System Name\nFixture Beta\nFixture Gamma\nFixture Delta\n"})
+	if _, err := s.fieldRPC(ctx, "importGoItinerary", csv); err != nil {
+		t.Fatal(err)
+	}
+	view := s.fieldView(true)
+	plan, _ := view["plan"].(interface{})
+	id := ""
+	if raw, err := json.Marshal(plan); err == nil {
+		var p struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(raw, &p)
+		id = p.ID
+	}
+	if id == "" || view["autoPlan"] != false {
+		t.Fatalf("active plan %q, autoPlan %v", id, view["autoPlan"])
+	}
+	// An arrival with Auto plan off prepares nothing.
+	writeGameEvent(t, dir, `{"event":"FSDJump","timestamp":"`+stamp(time.Now())+`","StarSystem":"Fixture Beta","SystemAddress":9007199254740994,"StarPos":[5,0,0]}`)
+	time.Sleep(600 * time.Millisecond)
+	if c := got(); len(c) != 0 {
+		t.Fatalf("Auto plan off copied %v", c)
+	}
+	on, _ := json.Marshal(map[string]any{"id": id, "enabled": true})
+	if v, err := s.setAutoPlan(on); err != nil || v.(map[string]any)["autoPlan"] != true {
+		t.Fatalf("enable: %v %v", v, err)
+	}
+	writeGameEvent(t, dir, `{"event":"FSDJump","timestamp":"`+stamp(time.Now())+`","StarSystem":"Fixture Gamma","SystemAddress":9007199254740996,"StarPos":[9,0,0]}`)
+	deadline := time.Now().Add(3 * time.Second)
+	for len(got()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if c := got(); len(c) != 1 || c[0] != "Fixture Delta" {
+		t.Fatalf("after arriving at Gamma, copied %v; want [Fixture Delta]", c)
+	}
+	// The same arrival handled twice (two terminals, a repeated push) still
+	// prepares once.
+	name, address := s.game.SystemIdentity()
+	_ = name
+	s.autoPlanArrival(ctx, gamestate.LegacyTransition{Event: "FSDJump", SystemAddress: address})
+	s.autoPlanArrival(ctx, gamestate.LegacyTransition{Event: "FSDJump", SystemAddress: address})
+	time.Sleep(800 * time.Millisecond)
+	if c := got(); len(c) != 1 {
+		t.Fatalf("a duplicate arrival prepared again: %v", c)
+	}
+	// A Location (login, respawn) is not an arrival.
+	writeGameEvent(t, dir, `{"event":"Location","timestamp":"`+stamp(time.Now())+`","StarSystem":"Fixture Gamma","SystemAddress":9007199254740996,"StarPos":[9,0,0]}`)
+	time.Sleep(600 * time.Millisecond)
+	if c := got(); len(c) != 1 {
+		t.Fatalf("a Location prepared again: %v", c)
+	}
+	off, _ := json.Marshal(map[string]any{"id": id, "enabled": false})
+	if _, err := s.setAutoPlan(off); err != nil {
+		t.Fatal(err)
+	}
+	writeGameEvent(t, dir, `{"event":"FSDJump","timestamp":"`+stamp(time.Now())+`","StarSystem":"Fixture Delta","SystemAddress":9007199254740997,"StarPos":[12,0,0]}`)
+	time.Sleep(800 * time.Millisecond)
+	if c := got(); len(c) != 1 {
+		t.Fatalf("Auto plan off prepared again: %v", c)
+	}
+	if _, err := s.setAutoPlan([]byte(`{"id":"other","enabled":true}`)); err == nil {
+		t.Fatal("Auto plan accepted a route that is not active")
+	}
+}

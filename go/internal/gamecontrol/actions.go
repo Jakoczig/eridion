@@ -22,6 +22,10 @@ const (
 	// installed bindings, confirmed by the game's Status flags.
 	Lights      = "shipLights.toggle"
 	NightVision = "nightVision.toggle"
+	// G4I final refinement: the Ship › Status cargo hatch and hardpoint
+	// switches, from the installed preset, confirmed by Status flags.
+	CargoScoop = "cargoScoop.toggle"
+	Hardpoints = "hardpoints.toggle"
 )
 
 // toggle describes a Status-confirmed one-key toggle action.
@@ -35,6 +39,8 @@ var toggles = map[string]toggle{
 	Gear:        {"landing gear", func(b Bindings) string { return b.Gear }, func(v Snapshot) bool { return v.GearDown }},
 	Lights:      {"ship lights", func(b Bindings) string { return b.Lights }, func(v Snapshot) bool { return v.LightsOn }},
 	NightVision: {"night vision", func(b Bindings) string { return b.NightVision }, func(v Snapshot) bool { return v.NightVision }},
+	CargoScoop:  {"cargo hatch", func(b Bindings) string { return b.CargoScoop }, func(v Snapshot) bool { return v.CargoScoop }},
+	Hardpoints:  {"hardpoints", func(b Bindings) string { return b.Hardpoints }, func(v Snapshot) bool { return v.Hardpoints }},
 }
 
 type Config struct {
@@ -46,11 +52,11 @@ type Config struct {
 	NightVisionKey string `json:"nightVisionKey,omitempty"`
 }
 
-type Bindings struct{ Gear, Map, Lights, NightVision string }
+type Bindings struct{ Gear, Map, Lights, NightVision, CargoScoop, Hardpoints string }
 
 // conflict names two actions that resolve to the same key ("" when none).
 func (b Bindings) conflict() string {
-	named := [][2]string{{"Landing gear", b.Gear}, {"Galaxy Map", b.Map}, {"Ship lights", b.Lights}, {"Night vision", b.NightVision}}
+	named := [][2]string{{"Landing gear", b.Gear}, {"Galaxy Map", b.Map}, {"Ship lights", b.Lights}, {"Night vision", b.NightVision}, {"Cargo hatch", b.CargoScoop}, {"Hardpoints", b.Hardpoints}}
 	for i := range named {
 		for j := i + 1; j < len(named); j++ {
 			if named[i][1] != "" && named[i][1] == named[j][1] {
@@ -80,6 +86,8 @@ type Snapshot struct {
 	GearDown        bool
 	LightsOn        bool
 	NightVision     bool
+	CargoScoop      bool
+	Hardpoints      bool
 	Supercruise     bool
 	StatusAt        time.Time
 	RouteIdentity   string
@@ -115,6 +123,8 @@ type View struct {
 	CanToggleNightVision bool       `json:"canToggleNightVision"`
 	LightsOn             bool       `json:"lightsOn"`
 	NightVisionOn        bool       `json:"nightVisionOn"`
+	CanToggleCargoScoop  bool       `json:"canToggleCargoScoop"`
+	CanToggleHardpoints  bool       `json:"canToggleHardpoints"`
 	Ticket               string     `json:"ticket,omitempty"`
 	Operation            *Operation `json:"operation,omitempty"`
 }
@@ -134,16 +144,19 @@ type Settings struct {
 	ResolvedNightVision string `json:"resolvedNightVision"`
 	LightsNote          string `json:"lightsNote,omitempty"`
 	NightVisionNote     string `json:"nightVisionNote,omitempty"`
+	ResolvedCargoScoop  string `json:"resolvedCargoScoop,omitempty"`
+	ResolvedHardpoints  string `json:"resolvedHardpoints,omitempty"`
 }
 
 type identity struct {
 	epoch                                            uint64
 	commander, session, system, route, name, address string
 	gearDown, lightsOn, nightVision                  bool
+	cargoScoop, hardpoints                           bool
 }
 
 func (s Snapshot) identity() identity {
-	return identity{s.Epoch, s.Commander, s.Session, s.System, s.RouteIdentity, s.NextName, s.NextAddress, s.GearDown, s.LightsOn, s.NightVision}
+	return identity{s.Epoch, s.Commander, s.Session, s.System, s.RouteIdentity, s.NextName, s.NextAddress, s.GearDown, s.LightsOn, s.NightVision, s.CargoScoop, s.Hardpoints}
 }
 
 type Service struct {
@@ -201,7 +214,7 @@ func (s *Service) Settings() Settings {
 	defer s.mu.Unlock()
 	supported, reason := s.capability()
 	return Settings{Config: s.config, Platform: runtime.GOOS, Supported: supported, Reason: reason, Keys: Keys(), Presets: []string{}, ResolvedGear: s.keys.Gear, ResolvedMap: s.keys.Map,
-		ResolvedLights: s.keys.Lights, ResolvedNightVision: s.keys.NightVision}
+		ResolvedLights: s.keys.Lights, ResolvedNightVision: s.keys.NightVision, ResolvedCargoScoop: s.keys.CargoScoop, ResolvedHardpoints: s.keys.Hardpoints}
 }
 
 func (s *Service) Configure(config Config, bindings Bindings) error {
@@ -278,7 +291,9 @@ func (s *Service) View() View {
 	out.LightsOn, out.NightVisionOn = v.LightsOn, v.NightVision
 	out.CanToggleLights = v.GuiFocus == 0 && ScanCode(s.keys.Lights) != 0 && !s.used[Lights]
 	out.CanToggleNightVision = v.GuiFocus == 0 && ScanCode(s.keys.NightVision) != 0 && !s.used[NightVision]
-	if out.CanToggleGear || out.CanPrepareRoute || out.CanToggleLights || out.CanToggleNightVision {
+	out.CanToggleCargoScoop = v.GuiFocus == 0 && ScanCode(s.keys.CargoScoop) != 0 && !s.used[CargoScoop]
+	out.CanToggleHardpoints = v.GuiFocus == 0 && !v.Supercruise && ScanCode(s.keys.Hardpoints) != 0 && !s.used[Hardpoints]
+	if out.CanToggleGear || out.CanPrepareRoute || out.CanToggleLights || out.CanToggleNightVision || out.CanToggleCargoScoop || out.CanToggleHardpoints {
 		out.Ticket = s.ticket
 	}
 	return out
@@ -325,10 +340,10 @@ func (s *Service) Start(ctx context.Context, request Request, authorized, verify
 			return Operation{}, errors.New("The next active waypoint cannot be prepared")
 		}
 		s.usedRoute = true
-	case Lights, NightVision:
+	case Lights, NightVision, CargoScoop, Hardpoints:
 		t := toggles[request.Action]
 		scan = ScanCode(t.key(s.keys))
-		if v.GuiFocus != 0 || scan == 0 || s.used[request.Action] {
+		if v.GuiFocus != 0 || scan == 0 || s.used[request.Action] || (request.Action == Hardpoints && v.Supercruise) {
 			return Operation{}, errors.New("The " + t.label + " action is unavailable for the current context or binding")
 		}
 		s.used[request.Action] = true
@@ -387,7 +402,9 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 	checkBeforeInput := func() bool {
 		current := s.observe()
 		return stillAuthorized() && contextMatches(current) && current.GuiFocus == initial.GuiFocus && current.GearDown == initial.GearDown &&
-			current.LightsOn == initial.LightsOn && current.NightVision == initial.NightVision && (op.Action != Gear || !current.Supercruise)
+			current.LightsOn == initial.LightsOn && current.NightVision == initial.NightVision &&
+			current.CargoScoop == initial.CargoScoop && current.Hardpoints == initial.Hardpoints &&
+			(op.Action != Gear && op.Action != Hardpoints || !current.Supercruise)
 	}
 	var target Window
 	focusBy := s.now().Add(s.focusTimeout)
@@ -455,6 +472,20 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 			return
 		}
 		if op.Action == Route && current.PlotAt.After(initial.PlotAt) && !current.PlotAt.Before(sentAt) && current.PlotDestination == initial.NextAddress && initial.NextAddress != "" {
+			// G4I final refinement: after a verified plot, close the Galaxy
+			// Map with one tap of the same binding, only while it is still
+			// open in the focused game. The plot itself stays the player's.
+			if scan := ScanCode(s.keys.Map); scan != 0 && current.GuiFocus == 6 && stillAuthorized() && s.input.Foreground() == target {
+				sideEffect = true
+				if err := s.input.Tap(target, scan); err == nil {
+					closeBy := s.now().Add(s.routeCloseTimeout())
+					for s.now().Before(closeBy) && s.wait(ctx) {
+						if s.observe().GuiFocus != 6 {
+							break
+						}
+					}
+				}
+			}
 			update("confirmed", "The game reported a new plotted route to the verified waypoint.")
 			return
 		}
@@ -471,6 +502,14 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 			return
 		}
 	}
+}
+
+// routeCloseTimeout bounds the wait for the Galaxy Map to close.
+func (s *Service) routeCloseTimeout() time.Duration {
+	if s.gearTimeout > 0 && s.gearTimeout < 3*time.Second {
+		return s.gearTimeout
+	}
+	return 3 * time.Second
 }
 
 func (s *Service) wait(ctx context.Context) bool {

@@ -99,9 +99,11 @@ async function stageSettings (original) {
 
 // The Controls section leaves the terminal's primary navigation (G4I). Its
 // pages stay valid destinations, so bookmarks and direct links keep working
-// (the button pane is an authorized canonical route). The Ship › Status
-// switches for ship lights and night vision run through the host's native
-// game control and keep showing the game's Status flags.
+// (the button pane is an authorized canonical route). Every Ship › Status
+// switch (lights, night vision, cargo hatch, landing gear, hardpoints) runs
+// through the host's native game control and keeps showing the game's
+// Status flags. Before this, only lights and night vision were wired: the
+// landing gear switch stayed the original disabled one.
 async function stageControls (original) {
   const client = path.join(original, 'src/client')
   const nav = path.join(client, 'components/primary-navigation.js')
@@ -117,8 +119,12 @@ async function stageControls (original) {
     ["import { useEffect, useRef } from 'react'\n", "import { useEffect, useRef } from 'react'\nimport { useNativeShipToggles } from 'components/g4i-native-toggles'\n"],
     ['  const scaledContent = useRef()\n', '  const scaledContent = useRef()\n  const native = useNativeShipToggles()\n'],
     [switches, switches.slice(0, -1) + " style={{ pointerEvents: 'auto' }}>"],
-    ["                    onChange={() => toggleSwitch('lights')}\n                    disabled\n", "                    onChange={() => native.run('shipLights.toggle')}\n                    disabled={!native.can('shipLights.toggle')}\n"],
-    ["                    onChange={() => toggleSwitch('nightVision')}\n                    disabled\n", "                    onChange={() => native.run('nightVision.toggle')}\n                    disabled={!native.can('nightVision.toggle')}\n"],
+    ["                    onChange={() => toggleSwitch('lights')}\n                    disabled\n                  />\n                  <span className='checkbox__control' />\n", "                    onChange={() => native.run('shipLights.toggle')}\n                    disabled={!native.can('shipLights.toggle')}\n                  />\n                  <span className='checkbox__control' title={native.title('shipLights.toggle')} style={native.pending('shipLights.toggle') ? { opacity: 0.45 } : undefined} />\n"],
+    ["                    onChange={() => toggleSwitch('nightVision')}\n                    disabled\n                  />\n                  <span className='checkbox__control' />\n", "                    onChange={() => native.run('nightVision.toggle')}\n                    disabled={!native.can('nightVision.toggle')}\n                  />\n                  <span className='checkbox__control' title={native.title('nightVision.toggle')} style={native.pending('nightVision.toggle') ? { opacity: 0.45 } : undefined} />\n"],
+    ["                    onChange={() => toggleSwitch('cargoHatch')}\n                    disabled\n                  />\n                  <span className='checkbox__control' />\n", "                    onChange={() => native.run('cargoScoop.toggle')}\n                    disabled={!native.can('cargoScoop.toggle')}\n                  />\n                  <span className='checkbox__control' title={native.title('cargoScoop.toggle')} style={native.pending('cargoScoop.toggle') ? { opacity: 0.45 } : undefined} />\n"],
+    ["                    onChange={() => toggleSwitch('landingGear')}\n                    disabled\n                  />\n                  <span className='checkbox__control' />\n", "                    onChange={() => native.run('landingGear.toggle')}\n                    disabled={!native.can('landingGear.toggle')}\n                  />\n                  <span className='checkbox__control' title={native.title('landingGear.toggle')} style={native.pending('landingGear.toggle') ? { opacity: 0.45 } : undefined} />\n"],
+    ["                    onChange={() => toggleSwitch('hardpoints')}\n                    disabled\n                  />\n                  <span className='checkbox__control' />\n", "                    onChange={() => native.run('hardpoints.toggle')}\n                    disabled={!native.can('hardpoints.toggle')}\n                  />\n                  <span className='checkbox__control' title={native.title('hardpoints.toggle')} style={native.pending('hardpoints.toggle') ? { opacity: 0.45 } : undefined} />\n"],
+    // A short message only when the player must act (G4I final refinement).
     ['          </tbody>\n        </table>\n\n        <table className={`ship-panel__ship-stats visible-medium', "          </tbody>\n        </table>\n        {native.message && <p className='text-primary text-center' role='status' style={{ margin: '.5rem 0 0' }}>{native.message}</p>}\n\n        <table className={`ship-panel__ship-stats visible-medium"]
   ]
   for (const [anchor, replacement] of anchors) {

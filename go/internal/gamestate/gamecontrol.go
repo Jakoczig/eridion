@@ -44,6 +44,7 @@ func (s *Service) GameActionSnapshot() gamecontrol.Snapshot {
 	out.Ready = true
 	out.GuiFocus, out.GearDown, out.Supercruise = *status.GuiFocus, flags.LandingGearDown, flags.Supercruise
 	out.LightsOn, out.NightVision = flags.LightsOn, flags.NightVision
+	out.CargoScoop, out.Hardpoints = flags.CargoScoopDeployed, flags.HardpointsDeployed
 	out.PlotDestination, out.PlotAt = s.views.navigation.LivePlotEvidence(fid)
 	if s.store != nil && s.store.BuiltinEnabled("itinerary") {
 		stop, err := s.store.NextControlRouteStop(fid)
