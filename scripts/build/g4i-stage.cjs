@@ -235,13 +235,98 @@ async function stageInventory (original) {
   await fs.writeFile(target, source)
 }
 
+// One display name for an organism (consolidated item 3). The host's
+// species name already contains the genus ("Concha Renibus", "Roseum Brain
+// Tree"); the System row printed the genus again ("Concha Concha Renibus")
+// and Biologicals only removed a leading genus. Identifiers, catalogue data
+// and taxonomy are unchanged; only the label is formatted.
+const speciesNameHelper = `
+function g4iSpeciesName (genus, species) {
+  const g = String(genus || '').trim()
+  const s = String(species || '').trim()
+  if (!g || !s) return { full: s || g, rest: s }
+  const lg = g.toLowerCase()
+  const ls = s.toLowerCase()
+  if (ls === lg) return { full: s, rest: '' }
+  if (ls.startsWith(lg + ' ')) return { full: s, rest: s.slice(g.length + 1) }
+  if (ls.endsWith(' ' + lg)) return { full: s, rest: s.slice(0, s.length - g.length - 1) }
+  return { full: g + ' ' + s, rest: s }
+}
+
+`
+const speciesNamePatches = [
+  ['src/client/pages/exploration/system.js', 'function SpeciesRow (', speciesNameHelper + 'function SpeciesRow (', 1],
+  ['src/client/pages/exploration/system.js', '<span>{species.genus} {species.species}</span>', '<span>{g4iSpeciesName(species.genus, species.species).full}</span>', 1],
+  ['src/client/pages/exploration/biologicals.js', '// ----- Biological List Entry -----', speciesNameHelper + '// ----- Biological List Entry -----', 1],
+  ['src/client/pages/exploration/biologicals.js', "{bio.species.replace(bio.genus + ' ', '')}", '{g4iSpeciesName(bio.genus, bio.species).rest}', 2]
+]
+
+// System Value sort and row with biological potential (consolidated item
+// 2). The host adds bioPotential (observed, identified, predicted low/high,
+// conditional first-logged extra, unknown signals). The original sorted by
+// mappedValue + bioValue, so a planet whose species were not yet sampled
+// sorted as if it had no biology. Other sort modes are unchanged.
+const systemValueHelper = `
+function g4iValueSort (body) {
+  return (body.mappedValue || 0) + Math.max(body.bioValue || 0, body.bioPotential?.sortValue || 0)
+}
+
+function g4iCredits (value) {
+  return value >= 1000000 ? (value / 1000000).toFixed(1) + 'M Cr' : Math.round(value).toLocaleString() + ' Cr'
+}
+
+function G4IBioPotential ({ potential }) {
+  if (!potential) return null
+  const predicted = (potential.identified || 0) + (potential.high || 0)
+  if (predicted <= 0 && !potential.unknown) return null
+  const parts = ['Estimate, not an observation.']
+  if (potential.observed > 0) parts.push('Sampled: ' + potential.observed.toLocaleString() + ' Cr.')
+  if (potential.identified > 0) parts.push('Identified by a Codex entry, not sampled: ' + potential.identified.toLocaleString() + ' Cr.')
+  if (potential.high > 0) parts.push('Predicted for the remaining signals, one species per genus: ' + (potential.low > 0 ? potential.low.toLocaleString() + ' to ' : 'up to ') + potential.high.toLocaleString() + ' Cr.')
+  if (potential.firstLogged > 0) parts.push('Possible first-logged extra if every counted species is first logged: ' + potential.firstLogged.toLocaleString() + ' Cr (conditional).')
+  if (potential.unknown > 0) parts.push(potential.unknown === 1 ? 'One signal cannot be predicted from the available data.' : potential.unknown + ' signals cannot be predicted from the available data.')
+  return (
+    <div className='text-muted exploration-system__bio-potential' style={{ fontSize: '1.2rem', whiteSpace: 'nowrap' }} title={parts.join(' ')}>
+      {predicted > 0 ? <>Bio up to {g4iCredits((potential.observed || 0) + predicted)}{potential.unknown > 0 ? ' + ?' : ''}</> : <>Bio potential ?</>}
+    </div>
+  )
+}
+
+`
+const systemValuePatches = [
+  ['function BodyRow (', systemValueHelper + 'function BodyRow (', 1],
+  ["case 'value': va = (a.mappedValue || 0) + (a.bioValue || 0); vb = (b.mappedValue || 0) + (b.bioValue || 0); break", "case 'value': va = g4iValueSort(a); vb = g4iValueSort(b); break", 1],
+  ["            return <span className='text-muted'>—</span>\n          })()}\n", "            if (body.bioPotential && ((body.bioPotential.identified || 0) + (body.bioPotential.high || 0) > 0 || body.bioPotential.unknown > 0)) return null\n            return <span className='text-muted'>—</span>\n          })()}\n          <G4IBioPotential potential={body.bioPotential} />\n", 1]
+]
+
+async function stageSystemValue (original) {
+  const target = path.join(original, 'src/client/pages/exploration/system.js')
+  let source = (await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')
+  for (const [anchor, replacement, count] of systemValuePatches) {
+    if (source.split(anchor).length !== count + 1) throw Error('Pinned System value anchor changed: ' + anchor.slice(0, 60))
+    source = source.replaceAll(anchor, replacement)
+  }
+  await fs.writeFile(target, source)
+}
+
+async function stageSpeciesNames (original) {
+  for (const [file, anchor, replacement, count] of speciesNamePatches) {
+    const target = path.join(original, file)
+    const source = (await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')
+    if (source.split(anchor).length !== count + 1) throw Error('Pinned species name anchor changed: ' + file)
+    await fs.writeFile(target, source.replaceAll(anchor, replacement))
+  }
+}
+
 async function stageG4I (original) {
   await stageInventory(original)
   await stageSocket(original)
   await stageEvidence(original)
+  await stageSpeciesNames(original)
+  await stageSystemValue(original)
   await stageBioCards(original)
   await stageSettings(original)
   await stageControls(original)
 }
 
-module.exports = { stageG4I, bioCardStyle, settingsPatches, evidencePatches, socketPatches }
+module.exports = { stageG4I, bioCardStyle, settingsPatches, evidencePatches, socketPatches, speciesNameHelper, speciesNamePatches, systemValueHelper, systemValuePatches }

@@ -917,6 +917,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					}
 				}
 				addLegacySystemFirstLogged(view, survey, s.bioProviderEvidence(readCtx, name, address), sold)
+				addLegacyBioPotential(view)
 				response["message"] = view
 			case "getShipStatus":
 				response["message"] = legacyShip(s.game.Workspace().Parity)
