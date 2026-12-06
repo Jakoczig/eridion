@@ -225,10 +225,6 @@ func (s *Service) applyProjectionsLocked(e journal.Event, phase journal.Phase) {
 // the radar (G4I).
 const bioUnreadableGrace = time.Second
 
-// bioStatusRetryLimit bounds consecutive early re-reads of a Status write
-// caught in progress; the next valid read resets it.
-const bioStatusRetryLimit = 3
-
 func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 	if c.Kind == "Status" {
 		// Keep the latest valid snapshot even during import; capture applies
@@ -245,15 +241,9 @@ func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 			observation := s.bioObservation
 			transient := c.State == "changing" || c.Detail == "empty" || c.Detail == "partial"
 			diaglog.Debug("bioscan.status", "Unreadable Status write; telemetry kept, sample location deferred", "observation", observation, "state", c.State, "detail", c.Detail, "transient", transient)
-			// A write caught in progress is read again shortly (bounded and
-			// non-blocking) rather than waiting for the next game write.
-			if transient && s.bioStatusRetries < bioStatusRetryLimit {
-				s.bioStatusRetries++
-				select {
-				case s.bioPollRequest <- struct{}{}:
-				default:
-				}
-			}
+			// No early re-read: the game's completed write wakes the reader
+			// again, and an extra read during a write burst would only add
+			// unreadable observations, which leave samples unknown.
 			time.AfterFunc(bioUnreadableGrace, func() {
 				s.mu.Lock()
 				defer s.mu.Unlock()
@@ -267,7 +257,6 @@ func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 			return
 		}
 		s.bioStatusUnreadable = false
-		s.bioStatusRetries = 0
 		s.bioStatusObservation = s.bioObservation
 		s.bioStatus = append([]byte(nil), c.Raw...)
 		s.captureBioLocked()

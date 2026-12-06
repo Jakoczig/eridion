@@ -99,7 +99,6 @@ type Service struct {
 	// write in progress). bioStatus keeps the last valid snapshot for the
 	// radar; sample location waits for the next valid read (G4I).
 	bioStatusUnreadable bool
-	bioStatusRetries    int
 	bioSurface          surfaceState
 	bioCache            bioInference
 	maintenance         chan maintenanceRequest
