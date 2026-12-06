@@ -21,6 +21,9 @@ func TestAutoPlanPreparesTheNextStopOncePerArrival(t *testing.T) {
 	writeGameEvent(t, dir, `{"event":"LoadGame","timestamp":"`+stamp(base)+`","FID":"SYNTHETIC-A","Commander":"Fixture","Ship":"anaconda","ShipID":7}`)
 	writeGameEvent(t, dir, `{"event":"Location","timestamp":"`+stamp(base.Add(time.Second))+`","StarSystem":"Fixture Alpha","SystemAddress":9007199254740993,"StarPos":[0,0,0]}`)
 	s := startG4IRouteServer(t, dir, t.TempDir(), nil)
+	// Close the host before the temporary profile is removed (Windows keeps
+	// an open database file locked).
+	t.Cleanup(func() { _ = s.Close(context.Background()) })
 	// The host account is chosen, as on a configured host; live transitions
 	// belong to it.
 	raw, _ := json.Marshal(map[string]any{"multiple": true, "selected": "SYNTHETIC-A"})
