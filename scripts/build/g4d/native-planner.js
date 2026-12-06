@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
-import { GameActions } from './game-actions'
-import { Card, Copy, Facts, Notice, Table, show, styles, useAccountEpoch, useAction, useRead, words } from './shared'
+import { sendEvent } from 'lib/socket'
+import { Card, Facts, Notice, Table, show, styles, useAccountEpoch, useAction, useRead, words } from './shared'
 
 const modes = [
   ['neutron', 'Neutron Router'], ['exact', 'Galaxy / Exact Plotter', true], ['carrier', 'Fleet Carrier', true],
@@ -25,7 +25,6 @@ export function NativePlanner () {
   const [origin, setOrigin] = useState('')
   const [destination, setDestination] = useState('')
   const [range, setRange] = useState('')
-  const [confirmed, setConfirmed] = useState(false)
   const nav = useRead('getGoNavigation')
   const context = useRead('getGoNavigationContext')
   const ship = useRead('getGoWorkspace')
@@ -36,18 +35,19 @@ export function NativePlanner () {
   const target = nav.data?.destinationSystem
   const verifiedRoute = ['verified', 'verified_last_known', 'cached'].includes(nav.data?.routeState)
   const reportedRange = ship.data?.parity?.ship?.maxJumpRangeLY
-  const [website, setWebsite] = useState('neutron')
   const running = ['submitting', 'queued', 'running'].includes(job?.state)
   const discoveries = discoveryModes.includes(mode)
   const needsRange = mode === 'neutron' || mode === 'tourist' || discoveries
   const allowsValue = mode === 'riches' || mode === 'exobiology'
   const destinationRequired = mode === 'neutron' || mode === 'colonisation'
-  const visits = vias.split('\n').map(line => line.trim()).filter(Boolean)
+  // G4I final refinement: Calculate expresses the intent to use Spansh; the
+  // via list remains only where the planner needs it (Tourist).
+  const visits = mode === 'tourist' ? vias.split('\n').map(line => line.trim()).filter(Boolean) : []
   const readyToSend = !!job?.available && origin.trim() && (!destinationRequired || destination.trim()) &&
-    (!needsRange || Number(range) > 0) && (!['tourist', 'neutron'].includes(mode) || visits.length <= 8) && (mode !== 'tourist' || visits.length > 0) &&
-    confirmed && !action.busy && !running
+    (!needsRange || Number(range) > 0) && (mode !== 'tourist' || (visits.length > 0 && visits.length <= 8)) &&
+    !action.busy && !running
   const readyToImport = job?.state === 'completed' && !job.routeId && !action.busy
-  function edit (setter, value) { setter(value); setConfirmed(false) }
+  function edit (setter, value) { setter(value) }
   return (
     <Card title='Calculate a Spansh itinerary'>
       <form
@@ -59,14 +59,13 @@ export function NativePlanner () {
             origin: origin.trim(),
             destination: destination.trim(),
             ...(needsRange ? { range: Number(range) } : {}),
-            ...(mode === 'neutron' ? { superchargeMultiplier: Number(multiplier), vias: visits } : {}),
+            ...(mode === 'neutron' ? { superchargeMultiplier: Number(multiplier) } : {}),
             ...(mode === 'tourist' ? { vias: visits, loop } : {}),
             ...(discoveries ? { radius: Number(radius), maxResults: Number(maxResults), maxArrivalLS: Number(maxArrivalLS), loop, avoidThargoids } : {}),
             ...(allowsValue ? { minValue: Number(minValue) } : {}),
             ...(mode === 'riches' ? { useMappingValue: mappingValue } : {}),
             acknowledge: true
           })
-          setConfirmed(false)
         }}
       >
         <label>Planner
@@ -89,9 +88,9 @@ export function NativePlanner () {
             <select value={multiplier} onChange={event => edit(setMultiplier, event.target.value)}><option value='4'>4×</option><option value='6'>6× (compatible drive)</option></select>
           </label>
         )}
-        {(mode === 'tourist' || mode === 'neutron') && (
-          <label>Via systems · one per line
-            <textarea maxLength={1040} value={vias} required={mode === 'tourist'} onChange={event => edit(setVias, event.target.value)} />
+        {mode === 'tourist' && (
+          <label>Systems to visit
+            <textarea maxLength={1040} value={vias} required onChange={event => edit(setVias, event.target.value)} />
           </label>
         )}
         {(mode === 'tourist' || discoveries) && <label className={styles.checkbox}><input type='checkbox' checked={loop} onChange={event => edit(setLoop, event.target.checked)} /> Return to origin</label>}
@@ -105,22 +104,13 @@ export function NativePlanner () {
             {mode === 'riches' && <label className={styles.checkbox}><input type='checkbox' checked={mappingValue} onChange={event => edit(setMappingValue, event.target.checked)} /> Use mapping values</label>}
           </>
         )}
-        <label className={styles.checkbox}><input type='checkbox' checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> Send these planning inputs to Spansh</label>
         <button type='submit' disabled={!readyToSend}>Calculate</button>
       </form>
-      {current?.name && <p className='text-muted'>{context.data.navigation.fresh ? 'Verified current system' : 'Last verified system'} · {current.name}</p>}
-      {needsRange && reportedRange > 0 && <p className='text-muted'>Reported maximum {show(reportedRange, 'LY')}. Confirm the usable range for this plan.</p>}
-      <div className={styles.controls}>
-        <label>Official Spansh website
-          <select value={website} onChange={event => setWebsite(event.target.value)}>{modes.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
-        </label>
-        <a href={'https://spansh.co.uk/' + ({ neutron: 'plotter', exact: 'exact-plotter', carrier: 'fleet-carrier' }[website] || website)} target='_blank' rel='noopener noreferrer'>Open in browser</a>
-      </div>
       {lookup.error && <Notice value={lookup} />}
       {job && !job.available && <p className='text-muted'>Enable Spansh planning in the launcher to calculate routes.</p>}
       {job?.id && (
         <>
-          <Facts rows={[['Submission', [job.origin, job.destination].filter(Boolean).join(' → ')], ['Plan status', words(job.state)]]} />
+          <Facts rows={[['Plan', [job.origin, job.destination].filter(Boolean).join(' → ')], ['Status', words(job.state)]]} />
           {running && <button type='button' disabled={action.busy} onClick={() => action.run('cancelGoSpanshPlan', { id: job.id })}>Cancel calculation</button>}
           {job.error && <p role='status'>{job.error}</p>}
           {job.state === 'completed' && job.stops?.length > 0 && (
@@ -148,45 +138,74 @@ export function NativePlanner () {
   )
 }
 
-function ImportedRoute ({ children, gameDestination }) {
+// G4I final refinement: the active imported route keeps its first lines
+// through Target, one Route to next stop button with the Auto plan switch,
+// and the itinerary table. A system name copies to the gaming PC.
+function ImportedRoute ({ children }) {
   const view = useRead('getGoFieldView')
-  const [reviewed, setReviewed] = useState(false)
+  const controls = useRead('getG4FGameControls', {}, true, 2000)
   const action = useAction(view.refresh)
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState('')
   const plan = view.data?.plan
   const detail = useRead('getGoItinerary', { id: plan?.id }, !!plan?.id)
+  useEffect(() => {
+    if (!error) return
+    const timer = setTimeout(() => setError(''), 5000)
+    return () => clearTimeout(timer)
+  }, [error])
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(''), 2000)
+    return () => clearTimeout(timer)
+  }, [copied])
   if (!plan || view.data?.state === 'module_disabled') return children
   const next = view.data.nextStop?.system || view.data.next?.name
   const read = view.data
   const stops = detail.data?.stops || detail.data?.waypoints || []
   if (!stops.length && !plan.total) return children
   const complete = plan.lifecycle === 'completed' || (read.total > 0 && read.completed >= read.total)
+  const game = controls.data
+  const pending = action.busy || (game?.operation?.action === 'route.prepareNext' && ['waiting_focus', 'checking'].includes(game.operation.state))
+  const canRoute = !complete && !action.busy && !!game?.ticket && !!game.canPrepareRoute
+  const routeTitle = !game ? '' : !game.supported ? (game.reason || 'Game input is unavailable on this host') : !game.enabled ? 'Allow game input in the ERIDION launcher' : pending ? (game.operation?.state === 'waiting_focus' ? 'Focus Elite Dangerous' : 'Waiting for the plot') : canRoute ? 'Copies the next stop to the gaming PC, opens the Galaxy Map, and closes it after you plot the route' : 'Unavailable in the current game state'
+  const routeToNext = async () => {
+    if (!canRoute) return
+    try { await sendEvent('runG4FGameAction', { id: actionId(), action: 'route.prepareNext', ticket: game.ticket, acknowledge: true }) } catch (failure) { setError(failure.message) } finally { controls.refresh() }
+  }
+  const copy = async name => {
+    try { await sendEvent('copyGoSystem', { name }); setCopied(name) } catch (failure) { setError(failure.message) }
+  }
+  const systemCell = name => name
+    ? <><button type='button' className='text-link' style={{ background: 'none', border: 0, padding: 0, color: 'inherit', textAlign: 'left', cursor: 'pointer' }} onClick={() => copy(name)}>{name}</button>{copied === name && <small className='text-muted'> Copied to clipboard</small>}</>
+    : null
   return (
     <Card title={plan.name}>
       <p>Active itinerary · {plan.source ? words(plan.source) : 'Imported'}</p>
       <Facts rows={[
         ['Progress', complete ? 'Completed' : show(read.completed) + ' / ' + show(read.total)],
         ['Current system', read.currentSystem], ['Next planned stop', complete ? null : next],
-        ['Game target', read.gameTarget], ['Game NavRoute destination', gameDestination]
+        ['Game target', read.gameTarget]
       ]}
       />
       <div className={styles.controls}>
-        <Copy next value={complete ? null : next} />
-        <label className={styles.checkbox}><input type='checkbox' checked={reviewed} onChange={event => setReviewed(event.target.checked)} /> Confirm route change</label>
-        {['suspend', 'end'].map(mode => (
-          <button
-            type='button' key={mode} disabled={!reviewed || action.busy} onClick={async () => {
-              const result = await action.run('setGoRouteLifecycle', { id: plan.id, revision: plan.revision, action: mode, acknowledge: true })
-              if (result) setReviewed(false)
-            }}
-          >{mode === 'suspend' ? 'Suspend itinerary' : 'End itinerary'}
-          </button>
-        ))}
+        <button type='button' disabled={!canRoute} title={routeTitle} style={pending ? { opacity: 0.6 } : undefined} onClick={routeToNext}>Route to next stop</button>
+        <label className={styles.checkbox} title='After each arrival, put the next stop on the gaming PC clipboard. Sends no game input.'>
+          <input type='checkbox' checked={read.autoPlan === true} disabled={complete || action.busy} onChange={event => action.run('setGoAutoPlan', { id: plan.id, enabled: event.target.checked })} /> Auto plan
+        </label>
+        {error && <small role='status'>{error}</small>}
       </div>
-      {!complete && <GameActions route />}
-      {!!stops.length && <Table label='Itinerary stops' headers={['System', 'Activity', 'Progress']} rows={stops.map((stop, index) => [stop.stopId || stop.id || index, stop.system || stop.name, words(stop.kind || 'travel'), stop.completed ? 'Observed' : index === plan.next ? 'Next' : '—'])} />}
-      {action.notice && <p role='status'>{action.notice}</p>}
+      {!!stops.length && <Table label='Itinerary stops' headers={['System', 'Activity', 'Progress']} rows={stops.map((stop, index) => [stop.stopId || stop.id || index, systemCell(stop.system || stop.name), words(stop.kind || 'travel'), stop.completed ? 'Observed' : index === plan.next ? 'Next' : '—'])} />}
     </Card>
   )
+}
+
+// A paired LAN display is served over plain HTTP, where crypto.randomUUID is
+// not available; getRandomValues is (G4I item 8).
+function actionId () {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
 
 export function ActiveRoute (props) {

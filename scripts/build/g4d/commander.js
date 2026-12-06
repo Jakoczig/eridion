@@ -42,7 +42,6 @@ export function CommanderOverview () {
         ['Owned ships recorded', value?.fleetCount]
       ]}
       />
-      {credits && <p className='text-muted'>Credit evidence · {origin(credits)}</p>}
       <Card title='Pilot ranks'><Ranks ranks={value?.ranks || []} /></Card>
       <Card title='Superpower reputation'>
         {standing.length ? <Facts rows={standing.map(row => [row.faction, row.value, '%'])} /> : <p className='text-muted'>Reputation has not been observed.</p>}
@@ -77,8 +76,6 @@ export function SessionSummary () {
           ['Commodity expenditure', summary.data?.tradeSpent, 'CR'], ['Commodity sale receipts', summary.data?.tradeReceipts, 'CR']
         ]}
         />
-        {credit && <p className='text-muted'>Balance evidence · {origin(credit)}</p>}
-        <p className='text-muted'>The commodity ledger covers recorded purchases and sales in this session.</p>
         {summary.error && <Notice value={summary} />}
       </Card>
       <Card title='Rank progress'><Ranks ranks={commander.data?.ranks || []} /></Card>

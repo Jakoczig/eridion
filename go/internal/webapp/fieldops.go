@@ -14,7 +14,7 @@ import (
 )
 
 func (s *Server) fieldView(owner bool) map[string]any {
-	out := map[string]any{"authority": "IMPORTED ITINERARY — user plan, never the game NavRoute", "state": "no_plan", "next": nil, "previous": nil, "completed": 0, "total": 0, "notice": "No auto-targeting or auto-copy. Manual copy uses the gaming PC native clipboard. Fuel/range safety remains unknown."}
+	out := map[string]any{"authority": "IMPORTED ITINERARY — user plan, never the game NavRoute", "state": "no_plan", "next": nil, "previous": nil, "completed": 0, "total": 0, "notice": "No auto-targeting. Copies use the gaming PC native clipboard. Fuel/range safety remains unknown."}
 	if s.game == nil {
 		return out
 	}

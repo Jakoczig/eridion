@@ -69,7 +69,9 @@ async function main () {
     await visit(main, host.url, '/ship/status')
     await delay(800)
     await visit(main, host.url, '/exploration/route')
-    await has(main, 'Community systems 105 / 105', 45000)
+    // G4I final refinement: the route summary line was removed; every stop
+    // shows its own recorded body badge.
+    await waitFor(() => evaluate(main, 'document.querySelectorAll(".exploration-route__table tbody tr :is(.exploration-route__body-status--complete, .exploration-route__body-status--partial)").length === 105'), 45000)
     await screenshot(main, 'enriched-105-system-route')
     report.routeSystems = 105
 

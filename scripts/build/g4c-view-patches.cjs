@@ -18,7 +18,6 @@ function routePage (source) {
   }), [])
 
   const route = explorationRoute?.route`)
-  source = replace(source, '  const route = explorationRoute?.route ?? []', '  const route = explorationRoute?.route ?? []\n  const enrichment = explorationRoute?.g4fCommunityProgress')
   // The original '> 0' test stays: an explicit zero is not a biological
   // indicator (G4G audit AUD-09). It is asserted, not rewritten.
   source = replace(source, '{entry.valuableBiologicals > 0', '{entry.valuableBiologicals > 0')
@@ -26,17 +25,10 @@ function routePage (source) {
 
   source = replace(source, 'Refuel before leaving <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> or this route will strand the ship.', 'The next jump from <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> exceeds the estimated range.')
   source = replace(source, '                              Refuel here', '                              Estimated range exceeded')
-  source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {['queued', 'loading', 'unavailable', 'offline', 'failed', 'rate_limited', 'stale', 'stale_partial'].includes(entry.g4gCommunityStatus) &&
-                            <small className='text-muted' title='Every route stop is checked automatically, one request at a time within provider limits'>{({
-                              queued: 'Lookup queued',
-                              loading: 'Looking up…',
-                              unavailable: 'Provider unavailable · retrying',
-                              offline: 'Offline · retrying',
-                              failed: 'Lookup failed · retrying',
-                              rate_limited: 'Provider rate limited · retrying',
-                              stale: 'Older cached record',
-                              stale_partial: 'Older partial cached record'
-                            })[entry.g4gCommunityStatus]}</small>}
+  // G4I final refinement: only a stop that is genuinely queued or being
+  // looked up says so; provider and cache states stay out of the page.
+  source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {['queued', 'loading'].includes(entry.g4gCommunityStatus) &&
+                            <small className='text-muted'>Looking up…</small>}
                           {entry.fuelRunsOutHere &&`)
   const start = source.indexOf('                          {(() => {\n                            const hasBody')
   const end = source.indexOf('\n                        </td>', start)
@@ -51,18 +43,7 @@ function routePage (source) {
                           {entry.bioFirstLogged?.confirmedSale > 0 && <div className='text-muted' title='Vista Genomics sale receipts'>Sold {entry.bioFirstLogged.confirmedSale.toLocaleString()} Cr{entry.bioFirstLogged.confirmedBonus > 0 ? ' +' + entry.bioFirstLogged.confirmedBonus.toLocaleString() : ''}</div>}
                           {entry.bioSalesLinked > 0 && <div>{entry.bioSalesLinked} samples linked to sale receipts</div>}
                           {!entry.bodyValue && !entry.bioValue && !entry.bioSalesLinked && !entry.bioPotential && <span className='text-muted'>—</span>}` + source.slice(end)
-  source = replace(source, "              <table className='exploration-route__table", `              {enrichment?.enabled && enrichment.total > 0 && <p className='text-muted' role='status'>
-                Community systems {enrichment.available + enrichment.partial} / {enrichment.total}
-                {enrichment.partial > 0 && ' · ' + enrichment.partial + ' partial'}
-                {enrichment.queued > 0 && ' · ' + enrichment.queued + ' queued'}
-                {enrichment.notRecorded > 0 && ' · ' + enrichment.notRecorded + ' unrecorded'}
-                {enrichment.loading > 0 && ' · looking up'}
-                {enrichment.offline > 0 && ' · ' + enrichment.offline + ' offline'}
-                {enrichment.failed > 0 && ' · ' + enrichment.failed + ' failed'}
-                {enrichment.unavailable - (enrichment.offline ?? 0) - (enrichment.failed ?? 0) > 0 && ' · ' + (enrichment.unavailable - (enrichment.offline ?? 0) - (enrichment.failed ?? 0)) + ' temporarily unavailable'}
-                {enrichment.rateLimited > 0 && ' · ' + enrichment.rateLimited + ' rate limited'}
-              </p>}
-              <table className='exploration-route__table`)
+
   // G4I: every route stop is checked automatically; there is no row
   // selection. Unrecorded stops have their own badge and every status has
   // its basis as a tooltip.

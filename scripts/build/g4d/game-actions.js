@@ -35,11 +35,13 @@ export function GameActions ({ route = false }) {
   return (
     <Card title={route ? 'Next target assistance' : 'Game actions'}>
       <Notice value={read} />
-      <div className={styles.controls}>
-        <label className={styles.checkbox}><input type='checkbox' checked={reviewed} disabled={!!unavailable} onChange={event => setReviewed(event.target.checked)} /> I will focus Elite Dangerous when prompted</label>
-        <button type='button' disabled={!canRun} title={unavailable || (current?.state === 'waiting_focus' ? 'Focus Elite Dangerous' : '')} style={pending ? { opacity: 0.6 } : undefined} onClick={start}>{route ? 'Prepare next target' : 'Toggle landing gear'}</button>
-        {error && <small role='status'>{error}</small>}
-      </div>
+      {controls?.supported && (
+        <div className={styles.controls}>
+          <label className={styles.checkbox}><input type='checkbox' checked={reviewed} disabled={!!unavailable} onChange={event => setReviewed(event.target.checked)} /> I will focus Elite Dangerous when prompted</label>
+          <button type='button' disabled={!canRun} title={unavailable || (current?.state === 'waiting_focus' ? 'Focus Elite Dangerous' : '')} style={pending ? { opacity: 0.6 } : undefined} onClick={start}>{route ? 'Prepare next target' : 'Toggle landing gear'}</button>
+          {error && <small role='status'>{error}</small>}
+        </div>
+      )}
     </Card>
   )
 }

@@ -274,11 +274,9 @@ function requests (profile) {
 }
 
 async function allCommunityRows (page, original) {
-  if (original) {
-    await page.waitForFunction(() => document.querySelectorAll('.exploration-route__table tbody tr .exploration-route__body-status--complete').length === 105, null, { timeout: 25000 })
-  } else {
-    await waitText(page, '[role=status]', 'Community systems 105 / 105', 30000)
-  }
+  // G4I final refinement: both builds are measured by the per-stop badges
+  // (the ERIDION summary line was removed).
+  await page.waitForFunction(() => document.querySelectorAll('.exploration-route__table tbody tr .exploration-route__body-status--complete').length === 105, null, { timeout: original ? 25000 : 30000 })
 }
 
 async function measureAstronomy (browser, label, executable, directory, journalFile, result) {

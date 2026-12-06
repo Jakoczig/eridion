@@ -118,7 +118,8 @@ async function main () {
     assert.ok(Array.isArray(result.plans) && result.plans.some(plan => plan.name === 'Private fixture itinerary'), 'LAN itinerary management lacks the saved plans')
     await visit(owner, host.url, '/nav/route')
     await visit(viewer, lan, '/nav/route')
-    const active = 'document.body?.innerText.includes(\'Fixture Gamma\') && document.body?.innerText.includes(\'Game NavRoute destination\')'
+    // G4I final refinement: the active route ends at Target (no NavRoute row).
+    const active = 'document.body?.innerText.includes(\'Fixture Gamma\') && document.body?.innerText.includes(\'Next planned stop\')'
     await Promise.all([wait(owner, active), wait(viewer, active)])
     await shot(viewer, 'active-itinerary')
     report.planning = 'LAN submitted, reviewed, and activated a mocked Spansh itinerary. Both displays rendered it beside the game route.'

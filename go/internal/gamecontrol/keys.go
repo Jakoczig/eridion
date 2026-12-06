@@ -14,13 +14,12 @@ var keys = map[string]uint16{
 	"Key_6": 0x07, "Key_7": 0x08, "Key_8": 0x09, "Key_9": 0x0a, "Key_0": 0x0b,
 	"Key_F1": 0x3b, "Key_F2": 0x3c, "Key_F3": 0x3d, "Key_F4": 0x3e, "Key_F5": 0x3f, "Key_F6": 0x40,
 	"Key_F7": 0x41, "Key_F8": 0x42, "Key_F9": 0x43, "Key_F10": 0x44, "Key_F11": 0x57, "Key_F12": 0x58,
-	// G4I final refinement: the navigation cluster and arrows, used by
-	// Elite's default bindings (cargo scoop on Home, for example). Extended
-	// keys carry the 0xE0 prefix in the high byte; the Windows driver sends
-	// the low byte with the extended-key flag.
+	// G4I final refinement: the navigation cluster, used by Elite's default
+	// bindings (cargo scoop on Home, for example). Arrows stay excluded (UI
+	// navigation). Extended keys carry the 0xE0 prefix in the high byte; the
+	// Windows driver sends the low byte with the extended-key flag.
 	"Key_Insert": 0xe052, "Key_Delete": 0xe053, "Key_Home": 0xe047, "Key_End": 0xe04f,
 	"Key_PageUp": 0xe049, "Key_PageDown": 0xe051,
-	"Key_UpArrow": 0xe048, "Key_DownArrow": 0xe050, "Key_LeftArrow": 0xe04b, "Key_RightArrow": 0xe04d,
 }
 
 // ExtendedKey reports whether a scan code needs the extended-key flag.

@@ -160,17 +160,24 @@ async function main () {
     await contains('Fixture Cooperative')
     await record('Private BGS faction filter changes observed results.')
 
-    await enter('nav/neutron-plotter', 'Import itinerary')
-    await attach(itinerary)
-    await click('button', 'Import CSV')
-    await contains('Itinerary imported')
-    await fillInput('(' + byText('label', 'Next waypoint index') + ')?.querySelector("input")', '2')
-    await click('label', 'I reviewed this waypoint')
-    await click('button', 'Activate or correct progress')
-    await contains('Manual progress saved')
-    await c.call('Page.reload')
-    await contains('Selected waypoint · Complete')
-    await record('CSV import and reviewed progress survive reload.')
+    // G4I final refinement (maintainer specification): the Spansh page has
+    // no CSV import or manual progress any more; saved plans show Planner,
+    // From and To with Import and Delete. Two plans are imported through the
+    // host, then the inactive one is imported (activated) and the other
+    // deleted through the page.
+    const csv = require('node:fs').readFileSync(itinerary).toString('base64')
+    await rpc('importGoItinerary', { name: 'Fixture plan one', csvBase64: csv })
+    await rpc('importGoItinerary', { name: 'Fixture plan two', csvBase64: csv })
+    await enter('nav/neutron-plotter', 'Saved plans')
+    const plans = () => rpc('getGoFieldView').then(view => view.plans || [])
+    const inactive = (await plans()).find(plan => !plan.active)
+    const press = label => evaluate('Array.from(document.querySelectorAll("button")).find(b => b.textContent.trim() === ' + JSON.stringify(label) + ' && !b.disabled)?.click()')
+    await press('Import')
+    await waitFor(async () => (await plans()).find(plan => plan.id === inactive.id)?.active === true)
+    await waitFor(() => evaluate('Array.from(document.querySelectorAll("button")).some(b => b.textContent.trim() === "Delete" && !b.disabled)'))
+    await press('Delete')
+    await waitFor(async () => (await plans()).length === 1)
+    await record('Saved plans import and delete from the planner page.')
 
     await enter('ship/carrier', 'Fixture Owned Carrier')
     await contains('250 t')

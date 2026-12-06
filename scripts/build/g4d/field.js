@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { sendEvent } from 'lib/socket'
 import { NativePlanner } from './native-planner'
 import { GameActions } from './game-actions'
 import { BGSTally } from './bgs-tally'
-import { Card, Copy, Facts, Notice, Pager, Table, date, show, styles, useAction, useRead, words } from './shared'
+import { Card, Copy, Facts, Notice, Pager, Table, date, styles, useAction, useRead, words } from './shared'
 
 export async function readFile (file) {
   if (!file || file.size > 512 * 1024) throw Error('Choose a file up to 512 KiB.')
@@ -93,115 +94,45 @@ export function LocalActivity () {
   )
 }
 
+// G4I final refinement: the Spansh page is the planner and the saved plans.
+// Each saved plan shows its planner, From and To, with Import (make it the
+// active route at its saved progress) and Delete (inactive plans only).
 export function NeutronPlotter () {
   const data = useRead('getGoFieldView')
-  const [file, setFile] = useState('')
-  const [name, setName] = useState('')
-  const [selected, setSelected] = useState('')
-  const [cursor, setCursor] = useState('')
-  const [reviewed, setReviewed] = useState(false)
-  const [removing, setRemoving] = useState(false)
-  const [fileError, setFileError] = useState('')
-  const active = data.data?.plan
-  const id = selected || active?.id || ''
-  const saved = useRead('getGoItinerary', { id }, !!id)
-  const action = useAction(() => { data.refresh(); saved.refresh() })
-  const plan = saved.data
-  const index = cursor === '' ? plan?.next : Number(cursor)
-  const nextName = plan?.waypoints?.[index]?.name
-  const validCursor = Number.isInteger(index) && index >= 0 && index <= (plan?.waypoints?.length ?? -1)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const plans = data.data?.plans || []
+  // Only a refusal is shown; a successful import or delete shows itself.
+  const run = async (name, args) => {
+    setBusy(true)
+    setError('')
+    try { await sendEvent(name, args) } catch (failure) { setError(failure.message) } finally { setBusy(false); data.refresh() }
+  }
   return (
     <>
       <NativePlanner />
-      <p className='text-muted'>Import a Spansh CSV to follow its waypoints alongside your in-game route.</p>
-      <div className={styles.controls}><a href='https://spansh.co.uk/plotter' target='_blank' rel='noopener noreferrer' className='text-link'>Open Spansh plotter</a></div>
-      <Notice value={data} empty={data.data?.state === 'module_disabled' ? 'Itinerary tracking is disabled in the launcher.' : 'No active itinerary.'} hasData={!!active} />
-      {active && (
-        <Card title={active.name}>
-          <Facts rows={[
-            ['Current system', data.data.currentSystem], ['Game target', data.data.gameTarget],
-            ['Waypoints reached', data.data.completed + ' / ' + data.data.total],
-            ['Next planned waypoint', data.data.next?.name], ['Progress state', words(data.data.state)]
-          ]}
-          />
-          <div className={styles.controls}><Copy next value={data.data.next?.name} /></div>
-        </Card>
-      )}
-      <Card title='Import itinerary'>
-        <form
-          className={styles.controls} onSubmit={async e => {
-            e.preventDefault()
-            const result = await action.run('importGoItinerary', { name: name.trim(), csvBase64: file }, 'Itinerary imported')
-            if (result) { setSelected(''); setCursor(''); setReviewed(false); setRemoving(false) }
-          }}
-        >
-          <label>Spansh CSV <input
-            type='file' accept='.csv,text/csv' onChange={async e => {
-              const chosen = e.target.files[0]
-              setFile('')
-              setFileError('')
-              if (!chosen) return
-              try { setFile(await readFile(chosen)); setName(chosen.name.replace(/\.csv$/i, '').slice(0, 128)) } catch (error) { setFileError(error.message) }
-            }}
-                            />
-          </label>
-          <label>Plan name <input value={name} maxLength={128} onChange={e => setName(e.target.value)} /></label>
-          <button type='submit' disabled={!file || !name.trim() || action.busy}>Import CSV</button>
-        </form>
-        {fileError && <p role='status'>{fileError}</p>}
-      </Card>
-      {data.data?.plans?.length > 0 && (
+      {plans.length > 0 && (
         <Card title='Saved plans'>
-          <div className={styles.controls}>
-            <label>Plan
-              <select value={id} onChange={e => { setSelected(e.target.value); setCursor(''); setReviewed(false); setRemoving(false) }}>
-                {data.data.plans.map(choice => <option value={choice.id} key={choice.id}>{choice.name}</option>)}
-              </select>
-            </label>
-          </div>
-          <Notice value={saved} />
-          {plan && (
-            <>
-              <div className={styles.controls}>
-                <label>Next waypoint index <input type='number' min='0' max={plan.waypoints.length} value={index} onChange={e => { setCursor(e.target.value); setReviewed(false) }} /></label>
-                <label className={styles.checkbox}><input type='checkbox' checked={reviewed} onChange={e => setReviewed(e.target.checked)} /> I reviewed this waypoint</label>
-                <button
-                  type='button' disabled={!validCursor || !reviewed || action.busy} onClick={async () => {
-                    const result = await action.run('editGoItinerary', { id, next: index, acknowledge: true }, 'Manual progress saved')
-                    if (result) setReviewed(false)
-                  }}
-                >Activate or correct progress
-                </button>
-              </div>
-              {!plan.active && (
-                <div className={styles.controls}>
-                  <label className={styles.checkbox}>
-                    <input type='checkbox' checked={removing} onChange={e => setRemoving(e.target.checked)} /> I reviewed the saved plan to remove
-                  </label>
-                  <button
-                    type='button' disabled={!removing || action.busy} onClick={async () => {
-                      const result = await action.run('deleteGoItinerary', { id, hash: plan.hash, acknowledge: true }, 'Saved plan removed')
-                      if (result) { setSelected(''); setCursor(''); setReviewed(false); setRemoving(false) }
-                    }}
-                  >Remove inactive plan
-                  </button>
-                </div>
-              )}
-              <p>Selected waypoint · {validCursor ? nextName || 'Complete' : 'Outside the plan'}</p>
-              <details><summary>Waypoints</summary>
-                <Table
-                  label='Saved waypoints' headers={['Index', 'System', 'Neutron', 'Refuel']} rows={plan.waypoints.map((waypoint, ordinal) => [
-                    ordinal, ordinal, waypoint.name, show(waypoint.neutron), show(waypoint.refuel)
-                  ])}
-                />
-              </details>
-            </>
-          )}
+          <Table
+            label='Saved plans' headers={['Planner', 'From', 'To', '', '']} rows={plans.map(plan => [
+              plan.id,
+              plannerName(plan),
+              plan.from || '—',
+              plan.to || '—',
+              <button key='import' type='button' disabled={busy || plan.active} onClick={() => run('editGoItinerary', { id: plan.id, next: plan.next, acknowledge: true })}>Import</button>,
+              <button key='delete' type='button' disabled={busy || plan.active} title={plan.active ? 'The active route cannot be deleted' : ''} onClick={() => run('deleteGoItinerary', { id: plan.id, hash: plan.hash, acknowledge: true })}>Delete</button>
+            ])}
+          />
+          {error && <small role='status'>{error}</small>}
         </Card>
       )}
-      {action.notice && <p role='status'>{action.notice}</p>}
     </>
   )
+}
+
+function plannerName (plan) {
+  if (plan.source === 'spansh_planner') return words(plan.kind || 'Spansh')
+  return words(plan.kind || plan.source || 'Imported')
 }
 
 export function ButtonPane () {

@@ -57,6 +57,11 @@ type Itinerary struct {
 	Planner   json.RawMessage     `json:"planner,omitempty"`
 	Stops     []fieldops.Stop     `json:"stops,omitempty"`
 	Waypoints []fieldops.Waypoint `json:"waypoints,omitempty"`
+
+	// From and To are the first and last stop systems, for the saved-plan
+	// list (G4I final refinement).
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
 }
 
 // ItineraryProgress is the bounded active-route summary shared with displays.
@@ -174,7 +179,9 @@ func (s *Store) ItineraryProgress(fid string) (ItineraryProgress, error) {
 
 // Itineraries lists the commander's stored routes (headers only).
 func (s *Store) Itineraries(fid string) ([]Itinerary, error) {
-	rows, e := s.reader.Query("SELECT "+routeColumns+",(SELECT count(*) FROM itinerary_stops WHERE itinerary_id=itineraries.id),(SELECT count(*) FROM itinerary_stops WHERE itinerary_id=itineraries.id AND completion!='') FROM itineraries WHERE commander_fid=? ORDER BY id DESC LIMIT ?", fid, MaxRoutes)
+	rows, e := s.reader.Query("SELECT "+routeColumns+",(SELECT count(*) FROM itinerary_stops WHERE itinerary_id=itineraries.id),(SELECT count(*) FROM itinerary_stops WHERE itinerary_id=itineraries.id AND completion!=''),"+
+		"coalesce((SELECT system_name FROM itinerary_stops WHERE itinerary_id=itineraries.id ORDER BY ordinal LIMIT 1),''),"+
+		"coalesce((SELECT system_name FROM itinerary_stops WHERE itinerary_id=itineraries.id ORDER BY ordinal DESC LIMIT 1),'') FROM itineraries WHERE commander_fid=? ORDER BY id DESC LIMIT ?", fid, MaxRoutes)
 	if e != nil {
 		return nil, e
 	}
@@ -183,7 +190,7 @@ func (s *Store) Itineraries(fid string) ([]Itinerary, error) {
 	for rows.Next() {
 		var p Itinerary
 		var planner string
-		if e = rows.Scan(&p.ID, &p.RouteID, &p.Name, &p.Hash, &p.Kind, &p.Source, &p.Revision, &p.Lifecycle, &p.State, &p.Origin, &p.Next, &p.Active, &p.CreatedAt, &planner, &p.Total, &p.Completed); e != nil {
+		if e = rows.Scan(&p.ID, &p.RouteID, &p.Name, &p.Hash, &p.Kind, &p.Source, &p.Revision, &p.Lifecycle, &p.State, &p.Origin, &p.Next, &p.Active, &p.CreatedAt, &planner, &p.Total, &p.Completed, &p.From, &p.To); e != nil {
 			return nil, e
 		}
 		out = append(out, p)
