@@ -281,6 +281,10 @@ func (m *Manager) CachedBodyReport(name, address string) (history.AstronomyCover
 	return coverage, !fetched.IsZero() && !m.now().Before(fetched.Add(ttl))
 }
 
+// testAfterUnlockedRead lets tests change consent while a status or summary
+// read runs without the manager mutex; nil in production.
+var testAfterUnlockedRead func()
+
 // RouteSummary is the compact community evidence for one route stop (G4I).
 // Status is "complete", "incomplete" or "unrecorded"; a stop with no
 // conclusive answer has no summary.
@@ -380,10 +384,14 @@ func (m *Manager) RouteSummaries(ctx context.Context, systems map[string]string)
 		}
 	}
 	store := m.history
+	gen := m.generation // consent generation the reads belong to
 	m.mu.Unlock()
 	availability := map[string]history.Availability{}
 	if store != nil && len(missing) > 0 {
 		availability, _ = store.AstronomyAvailabilities(ctx, missing)
+	}
+	if testAfterUnlockedRead != nil {
+		testAfterUnlockedRead()
 	}
 	type work struct {
 		address, name, fetched string
@@ -391,6 +399,12 @@ func (m *Manager) RouteSummaries(ctx context.Context, systems map[string]string)
 	}
 	pending := []work{}
 	m.mu.Lock()
+	if !m.enabled || m.generation != gen {
+		// Consent changed during the unlocked read: nothing it read may be
+		// shown or remembered.
+		m.mu.Unlock()
+		return map[string]RouteSummary{}
+	}
 	if m.summaries == nil {
 		m.summaries = map[string]routeSummaryEntry{}
 	}
@@ -440,15 +454,18 @@ func (m *Manager) RouteSummaries(ctx context.Context, systems map[string]string)
 		computed[key(w.name, w.address)] = routeSummaryEntry{w.fetched, s}
 		out[w.address] = s
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.enabled || m.generation != gen {
+		return map[string]RouteSummary{}
+	}
 	if len(computed) > 0 {
-		m.mu.Lock()
 		if len(m.summaries)+len(computed) > 4096 {
 			clear(m.summaries)
 		}
 		for k, e := range computed {
 			m.summaries[k] = e
 		}
-		m.mu.Unlock()
 	}
 	return out
 }
@@ -1272,6 +1289,7 @@ func (m *Manager) AstronomyStatuses(ctx context.Context, systems map[string]stri
 		}
 	}
 	store := m.history
+	gen := m.generation // consent generation the reads belong to
 	m.mu.Unlock()
 	if store != nil && len(missing) > 0 {
 		found, _ := store.AstronomyAvailabilities(ctx, missing)
@@ -1279,8 +1297,22 @@ func (m *Manager) AstronomyStatuses(ctx context.Context, systems map[string]stri
 			known[address] = a
 		}
 	}
+	if testAfterUnlockedRead != nil {
+		testAfterUnlockedRead()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.enabled || m.generation != gen {
+		// Consent changed during the unlocked read (G4I).
+		for address := range systems {
+			if m.enabled {
+				out[address] = "not_cached"
+			} else {
+				out[address] = "disabled"
+			}
+		}
+		return out
+	}
 	if m.evidence == nil {
 		m.loadEvidenceLocked()
 	}
