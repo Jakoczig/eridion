@@ -26,11 +26,18 @@ func TestCanonicalTerminalsReceiveCapabilitiesNotNavigationRules(t *testing.T) {
 	if err := s.saveDisplayConfig(raw); err != nil {
 		t.Fatal(err)
 	}
-	// Restart with the stored profile: the old rules load unchanged.
-	s.initCompanion(Options{StorageDir: s.profile})
-	if c := s.companion.config; !c.MapDuringFSD || !c.Charge || !c.Jump || !c.Owner || !c.AllViewers {
-		t.Fatalf("old launcher rules not preserved: %+v", c)
+	// Restart with the stored profile: the old rules load unchanged. A
+	// separate server value loads it, so the live server is not replaced
+	// under its own background work.
+	restarted := &Server{}
+	restarted.initCompanion(Options{StorageDir: s.profile})
+	loaded := restarted.companion.config
+	if !loaded.MapDuringFSD || !loaded.Charge || !loaded.Jump || !loaded.Owner || !loaded.AllViewers {
+		t.Fatalf("old launcher rules not preserved: %+v", loaded)
 	}
+	s.companion.mu.Lock()
+	s.companion.config = loaded
+	s.companion.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, "wss"+strings.TrimPrefix(remoteURL, "https")+"/?compat=g4a", &websocket.DialOptions{HTTPClient: viewer, HTTPHeader: http.Header{"Origin": {remoteURL}}})

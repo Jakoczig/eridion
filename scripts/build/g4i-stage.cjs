@@ -249,7 +249,9 @@ function g4iSpeciesName (genus, species) {
   const ls = s.toLowerCase()
   if (ls === lg) return { full: s, rest: '' }
   if (ls.startsWith(lg + ' ')) return { full: s, rest: s.slice(g.length + 1) }
-  if (ls.endsWith(' ' + lg)) return { full: s, rest: s.slice(0, s.length - g.length - 1) }
+  // A trailing genus is part of the species name ("Roseum Brain Tree"):
+  // the full name is the epithet shown under the genus label.
+  if (ls.endsWith(' ' + lg)) return { full: s, rest: s }
   return { full: g + ' ' + s, rest: s }
 }
 

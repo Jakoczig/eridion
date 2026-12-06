@@ -14,7 +14,7 @@ test('organism display names never repeat the genus', () => {
   // eslint-disable-next-line no-new-func
   const name = new Function(speciesNameHelper + ';return g4iSpeciesName')()
   assert.deepEqual(name('Concha', 'Concha Renibus'), { full: 'Concha Renibus', rest: 'Renibus' })
-  assert.deepEqual(name('Brain Tree', 'Roseum Brain Tree'), { full: 'Roseum Brain Tree', rest: 'Roseum' })
+  assert.deepEqual(name('Brain Tree', 'Roseum Brain Tree'), { full: 'Roseum Brain Tree', rest: 'Roseum Brain Tree' })
   assert.deepEqual(name('Bacterium', 'Aurasus'), { full: 'Bacterium Aurasus', rest: 'Aurasus' })
   assert.deepEqual(name('Stratum', 'stratum Tectonicas'), { full: 'stratum Tectonicas', rest: 'Tectonicas' })
   assert.deepEqual(name('Fonticulua', 'Fonticulua'), { full: 'Fonticulua', rest: '' })
