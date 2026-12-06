@@ -193,7 +193,9 @@ func (s *Server) gameControlRPC(ctx context.Context, name string, raw json.RawMe
 			return nil, errors.New("Invalid typed game action")
 		}
 		authorized := func() bool {
-			return principal.valid() && s.account.current() == epoch && !s.accountChoiceRequired()
+			// The requesting connection must still be open (G4I): an action
+			// never starts, or continues, for a display that disconnected.
+			return ctx.Err() == nil && principal.valid() && s.account.current() == epoch && !s.accountChoiceRequired()
 		}
 		verifyBinding := func() bool {
 			config := s.gameControls.Settings()

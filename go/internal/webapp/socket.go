@@ -1551,6 +1551,13 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			kind, data, err := conn.Read(readCtx)
 			if err != nil {
 				logSocketClosed(err, readCtx, display, principal.lan, time.Since(connectedAt), requests.Load())
+				// The display is gone: cancel at once, so buffered requests,
+				// queued lane work and running game actions stop now rather
+				// than after the inbox drains.
+				cancelRead()
+				if socketReaderClosed != nil {
+					socketReaderClosed()
+				}
 				return
 			}
 			select {
@@ -1561,6 +1568,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		}
 	}()
 	for f := range inbox {
+		if readCtx.Err() != nil {
+			return // never execute a request read before the disconnect
+		}
 		kind, data := f.kind, f.data
 		requests.Add(1)
 		if !principal.valid() {
@@ -1601,6 +1611,16 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			// per-connection lane, so the read loop keeps reading (pongs,
 			// game input, writes) while they run.
 			if !lane.submit(request.Name, func() {
+				// Queued work revalidates before it starts: connection,
+				// session and commander epoch may have changed meanwhile.
+				if readCtx.Err() != nil || !principal.valid() {
+					return
+				}
+				if now := s.account.current(); now != epoch || (principal.scope != scopeLauncher && now != connEpoch) {
+					response["error"] = staleEpochError
+					_ = send(response)
+					return
+				}
 				started := time.Now()
 				ok := handle(readCtx, request, response, epoch)
 				observeRPC(request.Name, display, time.Since(started), response, true)

@@ -52,6 +52,10 @@ const (
 // rpcTestDelay lets tests make a request slow; nil in production.
 var rpcTestDelay func(name string)
 
+// socketReaderClosed lets tests observe that a connection's reader saw the
+// disconnect; nil in production.
+var socketReaderClosed func()
+
 type readLane struct {
 	sem     chan struct{}
 	mu      sync.Mutex
