@@ -71,15 +71,22 @@ func TestG4HProfileUpgradeAndLargeInventoryHistory(t *testing.T) {
 	}
 	withIndex, fast := measure("with index")
 	// Roll the profile back to the G4H schema: no index, previous version.
-	last := len(migrations)
-	if !strings.Contains(migrations[last-1], "body_commander_time") {
-		t.Fatal("the G4I index is no longer the latest migration; update this test")
+	// The index is migration "last"; later G4I migrations are rolled back
+	// with it (they only repair derived rows).
+	last := 0
+	for i, m := range migrations {
+		if strings.Contains(m, "body_commander_time") {
+			last = i + 1
+		}
+	}
+	if last == 0 {
+		t.Fatal("the G4I index migration is missing; update this test")
 	}
 	if _, err := s.writer.Exec("DROP INDEX body_commander_time"); err != nil {
 		t.Fatal(err)
 	}
 	withoutIndex, slow := measure("without index (G4H)")
-	if _, err := s.writer.Exec("DELETE FROM schema_migrations WHERE version=?", last); err != nil {
+	if _, err := s.writer.Exec("DELETE FROM schema_migrations WHERE version>=?", last); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {

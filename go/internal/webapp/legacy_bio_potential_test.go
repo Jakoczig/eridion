@@ -3,6 +3,7 @@ package webapp
 import (
 	"testing"
 
+	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 )
 
@@ -63,5 +64,34 @@ func TestLegacyBioPotential(t *testing.T) {
 	}
 	if bodyBioPotential(map[string]any{"bioSignals": signalCount(0)}) != nil {
 		t.Fatal("a body without signals or species has no potential")
+	}
+}
+
+// G4I final refinement, item 8: a species identified by a Codex entry but
+// not predicted occupies its catalogue genus, so a predicted alternative of
+// that genus is not counted again.
+func TestCodexFallbackRowOccupiesItsCatalogueGenus(t *testing.T) {
+	const identified, alternative, other = "$Codex_Ent_Cactoid_01_Name;", "$Codex_Ent_Cactoid_02_Name;", "$Codex_Ent_Clypeus_01_Name;"
+	two := 2
+	view := map[string]any{"bodies": []map[string]any{{"bodyId": "5", "bioSignals": &two}}}
+	survey := explorestate.ExplorationView{Bodies: []explorestate.BodyView{{BodyID: "5", CodexSpecies: []string{identified}, CodexNames: []string{"Cactoida Cortexum"}}}}
+	candidates := map[string][]fieldops.Candidate{"5": {
+		{Genus: "$Codex_Ent_Cactoid_Genus_Name;", Symbol: alternative, Name: "Cactoida Lapis", Inference: fieldops.Possible, BaseValue: fieldops.BioBaseValue(alternative)},
+		{Genus: "$Codex_Ent_Clypeus_Genus_Name;", Symbol: other, Name: "Clypeus Lacrimam", Inference: fieldops.Possible, BaseValue: fieldops.BioBaseValue(other)},
+	}}
+	legacySurveyBiology(view, survey, candidates)
+	row := view["bodies"].([]map[string]any)[0]
+	var codex map[string]any
+	for _, d := range row["speciesDetail"].([]map[string]any) {
+		if d["speciesId"] == identified {
+			codex = d
+		}
+	}
+	if codex == nil || codex["genusId"] != "$Codex_Ent_Cactoid_Genus_Name;" {
+		t.Fatalf("Codex row without catalogue genus: %v", codex)
+	}
+	p := bodyBioPotential(row)
+	if p == nil || p.Identified != *fieldops.BioBaseValue(identified) || p.High != *fieldops.BioBaseValue(other) || p.Unknown != 0 {
+		t.Fatalf("potential counted a second Cactoida: %+v", p)
 	}
 }

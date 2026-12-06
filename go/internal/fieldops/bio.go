@@ -438,3 +438,15 @@ func SpeciesName(symbol string) string {
 	}
 	return ""
 }
+
+// SpeciesGenus returns the Codex genus identifier of a species symbol, or ""
+// when the symbol is not in the pack (G4I: one genus identity for every
+// species row, so alternatives of one genus are never counted twice).
+func SpeciesGenus(symbol string) string {
+	for _, s := range pack.Species {
+		if s.Symbol == symbol {
+			return s.Genus
+		}
+	}
+	return ""
+}

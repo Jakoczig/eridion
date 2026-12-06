@@ -240,7 +240,16 @@ func legacySurveyBiology(view map[string]any, survey explorestate.ExplorationVie
 			}
 			name := body.CodexNames[i]
 			genus, _, _ := strings.Cut(name, " ")
-			detail = append(detail, map[string]any{"genus": genus, "species": name, "speciesId": symbol, "reward": reward, "codexIdentified": true})
+			row := map[string]any{"genus": genus, "species": name, "speciesId": symbol, "reward": reward, "codexIdentified": true}
+			// The catalogue genus, so a Codex-identified species occupies
+			// the same genus as its predicted alternatives (G4I).
+			if id := fieldops.SpeciesGenus(symbol); id != "" {
+				row["genusId"] = id
+				if label := fieldops.GenusName(id); label != "" {
+					row["genus"] = label
+				}
+			}
+			detail = append(detail, row)
 		}
 		if len(detail) > 0 {
 			rows[i]["speciesDetail"] = detail
