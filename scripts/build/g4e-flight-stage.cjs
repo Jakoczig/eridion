@@ -2,6 +2,8 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 
 function extendFlightSwitch (source) {
+  // Windows checkouts use CRLF; the anchors below span lines (G4I).
+  source = source.replaceAll('\r\n', '\n')
   const replace = (needle, replacement) => {
     if (source.split(needle).length !== 2) throw Error('Pinned socket flight hook changed: ' + needle)
     source = source.replace(needle, replacement)
@@ -9,13 +11,13 @@ function extendFlightSwitch (source) {
   // G4I item 1: this display's own preferences decide automatic navigation.
   // Auto Switch Exploration Pages (header) is the master switch; Show Map
   // During FSD and Return after the jump are stored beside it, per display.
-  replace("  landingPadEnabled: false,\n  _autoSwitchJumping: false,", "  landingPadEnabled: false,\n  galaxyMapDuringFSD: false,\n  galaxyMapRestore: true,\n  _autoSwitchJumping: false,")
-  replace("const PERSISTED_OPTIONS = ['notifications', 'explorationAutoSwitch', 'landingPadEnabled', 'audioEnabled']",
-    "const PERSISTED_OPTIONS = ['notifications', 'explorationAutoSwitch', 'landingPadEnabled', 'audioEnabled', 'galaxyMapDuringFSD', 'galaxyMapRestore']\nconst FLIGHT_OPTIONS = ['explorationAutoSwitch', 'galaxyMapDuringFSD', 'galaxyMapRestore']")
-  replace("      if (typeof saved.audioEnabled === 'boolean') socketOptions.audioEnabled = saved.audioEnabled\n",
-    "      if (typeof saved.audioEnabled === 'boolean') socketOptions.audioEnabled = saved.audioEnabled\n      if (typeof saved.galaxyMapDuringFSD === 'boolean') socketOptions.galaxyMapDuringFSD = saved.galaxyMapDuringFSD\n      if (typeof saved.galaxyMapRestore === 'boolean') socketOptions.galaxyMapRestore = saved.galaxyMapRestore\n")
-  replace("function setSocketOption (key, value) {\n  socketOptions[key] = value\n",
-    "function setSocketOption (key, value) {\n  socketOptions[key] = value\n  if (FLIGHT_OPTIONS.includes(key) && typeof window !== 'undefined') {\n    galaxyFlight.refresh()\n    window.dispatchEvent(new CustomEvent('socketEvent_socketOptionChanged', { detail: { key, value } }))\n  }\n")
+  replace(`  landingPadEnabled: false,\n  _autoSwitchJumping: false,`, `  landingPadEnabled: false,\n  galaxyMapDuringFSD: false,\n  galaxyMapRestore: true,\n  _autoSwitchJumping: false,`)
+  replace(`const PERSISTED_OPTIONS = ['notifications', 'explorationAutoSwitch', 'landingPadEnabled', 'audioEnabled']`,
+    `const PERSISTED_OPTIONS = ['notifications', 'explorationAutoSwitch', 'landingPadEnabled', 'audioEnabled', 'galaxyMapDuringFSD', 'galaxyMapRestore']\nconst FLIGHT_OPTIONS = ['explorationAutoSwitch', 'galaxyMapDuringFSD', 'galaxyMapRestore']`)
+  replace(`      if (typeof saved.audioEnabled === 'boolean') socketOptions.audioEnabled = saved.audioEnabled\n`,
+    `      if (typeof saved.audioEnabled === 'boolean') socketOptions.audioEnabled = saved.audioEnabled\n      if (typeof saved.galaxyMapDuringFSD === 'boolean') socketOptions.galaxyMapDuringFSD = saved.galaxyMapDuringFSD\n      if (typeof saved.galaxyMapRestore === 'boolean') socketOptions.galaxyMapRestore = saved.galaxyMapRestore\n`)
+  replace(`function setSocketOption (key, value) {\n  socketOptions[key] = value\n`,
+    `function setSocketOption (key, value) {\n  socketOptions[key] = value\n  if (FLIGHT_OPTIONS.includes(key) && typeof window !== 'undefined') {\n    galaxyFlight.refresh()\n    window.dispatchEvent(new CustomEvent('socketEvent_socketOptionChanged', { detail: { key, value } }))\n  }\n`)
   replace('let socket = null', `const galaxyFlight = createFlightSwitch(Router, message => {
   window.dispatchEvent(new CustomEvent('socketEvent_goNavigationContextChanged', { detail: message }))
 }, () => {

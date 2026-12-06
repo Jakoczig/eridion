@@ -216,3 +216,9 @@ test('the staged socket stores the FSD map preferences per display beside the ma
   assert.ok(staged.includes("if (socketOptions.explorationAutoSwitch && name === 'gameStateChange' && message?._changedFile === 'Status') {"))
   assert.ok(!/policy\?\.(selected|mapDuringFSD|restore|charge|jump)/.test(staged))
 })
+
+test('the socket staging accepts a CRLF checkout', () => {
+  const original = execFileSync('git', ['show', '06a69635623c5bfacff51785a33fbb5f09948c9d:src/client/lib/socket.js'], { cwd: work, encoding: 'utf8' })
+  const crlf = extendFlightSwitch(original.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'))
+  assert.equal(crlf, extendFlightSwitch(original))
+})
