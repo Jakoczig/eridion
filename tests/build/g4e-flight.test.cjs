@@ -20,7 +20,13 @@ const { createFlightSwitch } = mod.exports
 
 const mapPath = '/nav/galaxy'
 const previous = '/exploration/system?system=Fixture%20Alpha'
-const policy = { mapDuringFSD: true, galaxyMap: true, localAtlas: true, selected: true, restore: true }
+// G4I consolidated item 1 (maintainer mandate, PR #43): automatic navigation
+// is decided by the terminal's own preferences, no longer by the host
+// policy. The host policy carries renderer capabilities only; the inputs
+// these tests used to vary in the policy (selected, mapDuringFSD, restore)
+// are now this display's preferences. The expected navigation is unchanged.
+const policy = { galaxyMap: true, localAtlas: true }
+const enabled = () => ({ autoSwitch: true, mapDuringFSD: true, restore: true })
 const flightFrame = (mode, options = {}) => ({
   navigation: { fresh: true, mode, episode: mode === 'idle' ? '' : 'first', ...options.navigation },
   policy: { ...policy, ...options.policy }
@@ -29,7 +35,7 @@ const status = { _changedFile: 'Status' }
 const hyperspace = { event: 'StartJump', JumpType: 'Hyperspace' }
 const arrived = { event: 'FSDJump' }
 
-function fixture (initial = previous) {
+function fixture (initial = previous, preferences = enabled()) {
   const next = []
   const frames = []
   const clock = { now: 50000 }
@@ -47,9 +53,9 @@ function fixture (initial = previous) {
       this.asPath = nextPath
     }
   }
-  const controller = createFlightSwitch(router, message => frames.push(message), () => { calls.reset++ }, () => clock.now)
+  const controller = createFlightSwitch(router, message => frames.push(message), () => { calls.reset++ }, () => clock.now, () => preferences)
   controller.open()
-  return { controller, router, next, frames, clock, calls }
+  return { controller, router, next, frames, clock, calls, preferences }
 }
 
 test('the canonical socket owns one map episode through charge, hyperspace, and arrival without needing a route', () => {
@@ -89,7 +95,7 @@ test('charge cancellation restores the original screen and journal-first hypersp
 })
 
 test('manual navigation wins throughout the managed episode and an explicit return survives disabled automatic restoration', () => {
-  const { controller, router, next } = fixture('/ship/status')
+  const { controller, router, next, preferences } = fixture('/ship/status')
   controller.accept(flightFrame('charge'))
   router.move('/exploration/system')
   controller.accept(flightFrame('jump'))
@@ -98,9 +104,9 @@ test('manual navigation wins throughout the managed episode and an explicit retu
   assert.deepEqual(next, [mapPath])
   assert.equal(router.asPath, '/exploration/system')
 
-  const noRestore = { policy: { restore: false }, navigation: { episode: 'second' } }
-  controller.accept(flightFrame('jump', noRestore))
-  controller.accept(flightFrame('idle', { policy: { restore: false } }))
+  preferences.restore = false
+  controller.accept(flightFrame('jump', { navigation: { episode: 'second' } }))
+  controller.accept(flightFrame('idle'))
   assert.equal(router.asPath, mapPath)
   assert.equal(controller.canReturn(), true)
   controller.returnToPrevious()
@@ -108,14 +114,14 @@ test('manual navigation wins throughout the managed episode and an explicit retu
   assert.equal(controller.canReturn(), false)
 })
 
-test('renderer settings, per-display policy, verified context, and a dashboard route are independently required', () => {
+test('renderer settings, terminal preferences, verified context, and a dashboard route are independently required', () => {
   const off = [
-    { policy: { selected: false } },
-    { policy: { mapDuringFSD: false } },
-    { policy: { galaxyMap: false, localAtlas: false } }
+    [{ ...enabled(), autoSwitch: false }, {}],
+    [{ ...enabled(), mapDuringFSD: false }, {}],
+    [enabled(), { policy: { galaxyMap: false, localAtlas: false } }]
   ]
-  for (const options of off) {
-    const { controller, next } = fixture()
+  for (const [preferences, options] of off) {
+    const { controller, next } = fixture(previous, preferences)
     controller.accept(flightFrame('charge', options))
     assert.deepEqual(next, [])
     assert.equal(controller.claims('gameStateChange', status), false)
@@ -162,4 +168,51 @@ test('the pinned socket staging preserves the old hooks and adds one authenticat
   assert.ok(staged.includes("sendEvent('getGoNavigationContext', { flightOnly: compact }"))
   assert.ok(staged.includes("Router.events.on('routeChangeComplete', refreshFlightContext)"))
   assert.ok(staged.includes("Router.events.off('routeChangeComplete', refreshFlightContext)"))
+})
+
+// G4I consolidated item 1: the terminal's master switch decides.
+test('host rules never navigate a terminal whose Auto Switch is off, and switching it off restores at once', () => {
+  // Old launcher rules arriving in a context are ignored.
+  const legacyRules = { policy: { selected: true, mapDuringFSD: true, charge: true, jump: true, restore: true } }
+  const off = fixture(previous, { autoSwitch: false, mapDuringFSD: true, restore: true })
+  for (const mode of ['charge', 'jump', 'idle']) off.controller.accept(flightFrame(mode, legacyRules))
+  assert.deepEqual(off.next, [])
+  for (const message of [hyperspace, arrived, { event: 'Location' }, { event: 'ApproachBody' }, { event: 'Touchdown' }, { event: 'ScanOrganic' }]) {
+    assert.equal(off.controller.claims('newLogEntry', message), false, message.event)
+  }
+  assert.equal(off.controller.claims('gameStateChange', status), false)
+
+  // Auto Switch on, map off: the original exploration rules keep the events.
+  const original = fixture(previous, { autoSwitch: true, mapDuringFSD: false, restore: true })
+  original.controller.accept(flightFrame('charge'))
+  assert.deepEqual(original.next, [])
+  assert.equal(original.controller.claims('newLogEntry', hyperspace), false)
+
+  // Both on: the map opens; turning the master off mid-flight restores and
+  // the same episode is not reopened when it is turned on again.
+  const both = fixture()
+  both.controller.accept(flightFrame('charge'))
+  assert.deepEqual(both.next, [mapPath])
+  both.preferences.autoSwitch = false
+  both.controller.refresh()
+  assert.deepEqual(both.next, [mapPath, previous])
+  both.preferences.autoSwitch = true
+  both.controller.refresh()
+  both.controller.accept(flightFrame('jump'))
+  assert.deepEqual(both.next, [mapPath, previous])
+  both.controller.accept(flightFrame('idle'))
+  both.controller.accept(flightFrame('charge', { navigation: { episode: 'second' } }))
+  assert.deepEqual(both.next, [mapPath, previous, mapPath])
+})
+
+test('the staged socket stores the FSD map preferences per display beside the master switch', () => {
+  const original = execFileSync('git', ['show', '06a69635623c5bfacff51785a33fbb5f09948c9d:src/client/lib/socket.js'], { cwd: work, encoding: 'utf8' })
+  const staged = extendFlightSwitch(original)
+  assert.ok(staged.includes("'audioEnabled', 'galaxyMapDuringFSD', 'galaxyMapRestore']"))
+  assert.ok(staged.includes('autoSwitch: socketOptions.explorationAutoSwitch === true'))
+  assert.ok(staged.includes('mapDuringFSD: socketOptions.galaxyMapDuringFSD === true'))
+  assert.ok(staged.includes('galaxyFlight.refresh()'))
+  // The original exploration rules stay behind the same master switch.
+  assert.ok(staged.includes("if (socketOptions.explorationAutoSwitch && name === 'gameStateChange' && message?._changedFile === 'Status') {"))
+  assert.ok(!/policy\?\.(selected|mapDuringFSD|restore|charge|jump)/.test(staged))
 })

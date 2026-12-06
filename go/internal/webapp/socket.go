@@ -50,10 +50,14 @@ type socketPrincipal struct {
 	remote                            *remoteManager
 	epoch                             uint64
 	lan                               bool
+	// canonical marks the ERIDION terminal (compat=g4a): it decides its own
+	// automatic navigation, so it receives renderer capabilities only.
+	canonical bool
 }
 
 func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal socketPrincipal) {
 	legacyTrial := s.legacyTrial && r.URL.Query().Get("compat") == "g4a" && principal.scope != scopeLauncher
+	principal.canonical = legacyTrial
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return

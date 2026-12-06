@@ -3,12 +3,20 @@ const arrivalWindow = 3000
 
 const pathname = path => (path || '').split(/[?#]/, 1)[0]
 const dashboard = path => /^\/(cmdr|controls|eng|exploration|media|mining|missions|nav|ship|trade)(\/|$)/.test(pathname(path))
-const mapEnabled = policy => policy?.selected === true && policy.mapDuringFSD === true && (policy.galaxyMap !== false || policy.localAtlas !== false)
 const flying = navigation => navigation?.fresh === true && !!navigation.episode && (navigation.mode === 'charge' || navigation.mode === 'jump')
+
+// G4I item 1: the terminal decides. Automatic navigation needs this display's
+// own Auto Switch Exploration Pages control (the master switch, header) and,
+// for the Galaxy destination, its own Show Map During FSD preference. The
+// host contributes flight state and renderer capabilities only (galaxyMap,
+// localAtlas); launcher rules and host context never choose navigation.
+const defaultPreferences = () => ({ autoSwitch: false, mapDuringFSD: false, restore: true })
+export const mapEnabled = (policy, preferences) => preferences?.autoSwitch === true && preferences.mapDuringFSD === true &&
+  (policy?.galaxyMap !== false || policy?.localAtlas !== false)
 
 // This is the Galaxy destination branch of the original socket auto-switch.
 // One authoritative Go episode owns the branch across charge and hyperspace.
-export function createFlightSwitch (router, publish, resetLegacy, now = Date.now) {
+export function createFlightSwitch (router, publish, resetLegacy, now = Date.now, preferences = defaultPreferences) {
   let context = null
   let lease = null
   let pending = null
@@ -49,15 +57,16 @@ export function createFlightSwitch (router, publish, resetLegacy, now = Date.now
     const previous = context
     context = next
     const { navigation, policy } = next || {}
+    const wanted = preferences()
     const inFlight = flying(navigation)
     if (!inFlight && managed(previous?.navigation)) suppressArrivalUntil = now() + arrivalWindow
-    if (!navigation?.fresh || !mapEnabled(policy)) {
+    if (!navigation?.fresh || !mapEnabled(policy, wanted)) {
       // Losing live context, authorization or renderers restores an owned
       // screen. Reconnecting during the same episode must not reopen it.
       if (lease) blocked = lease.episode
       finish(true)
     } else if (!inFlight) {
-      finish(policy.restore !== false)
+      finish(wanted.restore !== false)
       blocked = ''
     } else if (navigation.episode !== blocked && navigation.episode !== lease?.episode && dashboard(currentPath())) {
       const previousPage = pathname(currentPath()) === mapRoute ? lease?.previous : currentPath()
@@ -77,7 +86,7 @@ export function createFlightSwitch (router, publish, resetLegacy, now = Date.now
 
   function claims (name, message) {
     const inFlight = managed(context?.navigation)
-    const wantsMap = mapEnabled(context?.policy)
+    const wantsMap = mapEnabled(context?.policy, preferences())
     if (name === 'gameStateChange' && message?._changedFile === 'Status') return wantsMap || inFlight
     if (name !== 'newLogEntry') return false
     if (message?.event === 'StartJump' && message.JumpType === 'Hyperspace') return wantsMap || inFlight
@@ -88,6 +97,9 @@ export function createFlightSwitch (router, publish, resetLegacy, now = Date.now
   return {
     getContext: () => context,
     accept,
+    // A terminal preference changed: apply it to the current context now.
+    // Turning the master switch off restores an owned screen at once.
+    refresh: () => { if (context) accept(context) },
     resetAccount: () => {
       if (context) accept(null)
       blocked = ''

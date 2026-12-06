@@ -29,6 +29,11 @@ func dialLane(t *testing.T, s *Server, client *http.Client) *laneClient {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return laneFrom(t, conn)
+}
+
+// laneFrom reads replies from an open terminal connection.
+func laneFrom(t *testing.T, conn *websocket.Conn) *laneClient {
 	t.Cleanup(func() { conn.CloseNow() })
 	c := &laneClient{conn: conn, replies: map[string]map[string]json.RawMessage{}, arrived: map[string]time.Time{}, closed: make(chan struct{})}
 	go func() {
