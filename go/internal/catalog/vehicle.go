@@ -19,7 +19,22 @@ func VehicleKind(symbol string) string {
 		return "fighter"
 	case strings.HasSuffix(s, "_taxi"):
 		return "taxi"
+	case vessels[s] != "":
+		return "vessel"
 	default:
 		return "ship"
 	}
+}
+
+// vessels are ship-launched vessels the commander can pilot (G4I item 9).
+// Evidence: the community journal schema for LaunchVessel ("When written:
+// deploying the Vessel from a ship. (Added in the Rhino update)") gives
+// VesselType "lander01" with VesselType_Localised "Nomad"; LaunchFighter
+// shows the same pair. The Journal manual v38 and the EDCD shipyard list do
+// not list it: it is not an owned ship.
+var vessels = map[string]string{"lander01": "Nomad"}
+
+// VesselDisplayName is the player-facing name of a vessel symbol, or "".
+func VesselDisplayName(symbol string) string {
+	return vessels[strings.ToLower(strings.TrimSpace(symbol))]
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"github.com/Jakoczig/eridion/go/internal/catalog"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"github.com/Jakoczig/eridion/go/internal/shipstate"
 	"github.com/Jakoczig/eridion/go/internal/sidecar"
@@ -194,7 +195,11 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 	}
 	m.ship.ApplyEvent(key, e)
 	s.v.Ship = m.ship.View(key)
-	if e.Type == "LoadGame" {
+	if s.v.Ship.Controlled != "vessel" {
+		s.v.VesselModules, s.v.VesselStatus = nil, nil
+	}
+	vessel := catalog.VehicleKind(text(d["Ship"])) == "vessel"
+	if e.Type == "LoadGame" && !vessel {
 		s.id = ident(d["ShipID"])
 	}
 	if e.Type != "LoadGame" && (e.Timestamp.IsZero() || e.Timestamp.Before(s.session)) {
@@ -205,6 +210,15 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 	}
 	switch e.Type {
 	case "Loadout":
+		if vessel {
+			// The Nomad's loadout: shown for the vessel only; the main
+			// ship's modules, cargo and identity are untouched (G4I item 9).
+			s.v.VesselModules, _ = parseModules(d)
+			for i := range s.v.VesselModules {
+				s.v.VesselModules[i].Engineering = nil
+			}
+			return
+		}
 		id := ident(d["ShipID"])
 		if id == "" {
 			s.v.Modules = nil
@@ -300,6 +314,20 @@ func (m *Model) ApplySidecar(key string, c sidecar.Change) {
 		s.v.Status = parseStatus(d)
 		if s.v.Status.State == "known" {
 			s.v.Status.ObservedAt = c.Timestamp.UTC().Format(time.RFC3339Nano)
+		}
+		if s.v.Ship.Controlled == "vessel" && s.v.Status.State == "known" {
+			// Status describes the controlled vehicle: while the journal
+			// says the Nomad is piloted, its fuel and cargo are the
+			// vessel's and are never projected as main-ship facts.
+			t := &VesselTelemetry{ObservedAt: s.v.Status.ObservedAt, CargoT: number(d["Cargo"], 0, 1000000)}
+			if fuel, ok := d["Fuel"].(map[string]any); ok {
+				t.FuelMainT, t.FuelReservoirT = number(fuel["FuelMain"], 0, 1000000), number(fuel["FuelReservoir"], 0, 1000000)
+			}
+			s.v.VesselStatus = t
+			if s.v.Status.Flags != nil {
+				s.v.Status.Flags.InMainShip = false
+			}
+			s.v.Status.FuelMainT, s.v.Status.FuelReservoirT, s.v.Status.CargoT, s.v.Status.Pips = nil, nil, nil, nil
 		}
 		return
 	}

@@ -639,8 +639,67 @@ func addLegacyRouteCommunity(route map[string]any, summaries func(map[string]str
 // legacyShip converts only witnessed and catalogue-resolved values. It does not
 // expose raw Loadout records or attempt to reconstruct engineering multipliers.
 func legacyShip(v paritystate.View) map[string]any {
-	modules := make(map[string]any, len(v.Modules))
-	for _, m := range v.Modules {
+	if v.Ship.Controlled == "vessel" && v.Ship.Vessel != nil {
+		return legacyVessel(v)
+	}
+	modules := legacyModules(v.Modules)
+	shipType := catalog.ShipDisplayName(v.Ship.ShipType)
+	if shipType == "" {
+		shipType = "Unknown"
+	}
+	pips := map[string]any{}
+	if p := v.Status.Pips; p != nil {
+		pips["systems"], pips["engines"], pips["weapons"] = p.Sys*2, p.Eng*2, p.Wep*2
+	}
+	cargo := []map[string]any{}
+	for _, item := range v.Cargo.Items {
+		name := item.Label
+		if name == "" {
+			name = item.Name
+		}
+		cargo = append(cargo, map[string]any{"name": name, "count": item.Count, "mission": item.Mission, "stolen": item.Stolen != nil && *item.Stolen > 0})
+	}
+	return map[string]any{
+		"type": shipType, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
+		"modules": modules, "pips": pips, "fuelLevel": v.Status.FuelMainT,
+		"fuelReservoir": v.Status.FuelReservoirT, "fuelCapacity": v.Ship.FuelCapacityT,
+		"maxJumpRange": v.Ship.MaxJumpRangeLY, "rebuy": v.Ship.RebuyCredits,
+		"onBoard": v.Status.Flags != nil && v.Status.Flags.InMainShip,
+		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": cargo},
+	}
+}
+
+// legacyVessel is the Ship page while the commander pilots the Nomad (G4I
+// item 9): the vessel's own name, live Status telemetry and its own loadout
+// modules without engineering. Values the journal did not report stay
+// unknown; nothing of the mothership is shown as the vessel's.
+func legacyVessel(v paritystate.View) map[string]any {
+	vessel := v.Ship.Vessel
+	name := vessel.Name
+	if name == "" {
+		name = catalog.ShipDisplayName(vessel.Type)
+	}
+	out := map[string]any{
+		"type": name, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
+		"modules": legacyModules(v.VesselModules), "pips": map[string]any{},
+		"fuelLevel": nil, "fuelReservoir": nil, "fuelCapacity": vessel.FuelCapacityT,
+		"maxJumpRange": vessel.MaxJumpRangeLY, "rebuy": nil, "onBoard": true,
+		"cargo":   map[string]any{"capacity": vessel.CargoCapacityT, "count": nil, "inventory": []map[string]any{}},
+		"vehicle": "vessel", "hullHealth": vessel.HullHealth,
+	}
+	if t := v.VesselStatus; t != nil {
+		out["fuelLevel"], out["fuelReservoir"] = t.FuelMainT, t.FuelReservoirT
+		out["cargo"].(map[string]any)["count"] = t.CargoT
+	}
+	if mothership := catalog.ShipDisplayName(v.Ship.ShipType); mothership != "" {
+		out["mothership"] = mothership
+	}
+	return out
+}
+
+func legacyModules(list []paritystate.Module) map[string]any {
+	modules := make(map[string]any, len(list))
+	for _, m := range list {
 		slot := strings.ToLower(m.Slot)
 		utility := strings.HasPrefix(slot, "tinyhardpoint")
 		hardpoint := strings.Contains(slot, "hardpoint")
@@ -691,30 +750,7 @@ func legacyShip(v paritystate.View) map[string]any {
 		}
 		modules[m.Slot] = entry
 	}
-	shipType := catalog.ShipDisplayName(v.Ship.ShipType)
-	if shipType == "" {
-		shipType = "Unknown"
-	}
-	pips := map[string]any{}
-	if p := v.Status.Pips; p != nil {
-		pips["systems"], pips["engines"], pips["weapons"] = p.Sys*2, p.Eng*2, p.Wep*2
-	}
-	cargo := []map[string]any{}
-	for _, item := range v.Cargo.Items {
-		name := item.Label
-		if name == "" {
-			name = item.Name
-		}
-		cargo = append(cargo, map[string]any{"name": name, "count": item.Count, "mission": item.Mission, "stolen": item.Stolen != nil && *item.Stolen > 0})
-	}
-	return map[string]any{
-		"type": shipType, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
-		"modules": modules, "pips": pips, "fuelLevel": v.Status.FuelMainT,
-		"fuelReservoir": v.Status.FuelReservoirT, "fuelCapacity": v.Ship.FuelCapacityT,
-		"maxJumpRange": v.Ship.MaxJumpRangeLY, "rebuy": v.Ship.RebuyCredits,
-		"onBoard": v.Status.Flags != nil && v.Status.Flags.InMainShip,
-		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": cargo},
-	}
+	return modules
 }
 
 func legacyStatus(v paritystate.StatusView) any {

@@ -12,9 +12,24 @@ type View struct {
 	Inventory    InventoryView  `json:"inventory"`
 	Materials    MaterialView   `json:"materials"`
 	Status       StatusView     `json:"status"`
+	// VesselModules and VesselStatus belong to the piloted Nomad (G4I item
+	// 9): its own Loadout modules and the live Status telemetry written
+	// while it is piloted. They never replace the main ship's modules,
+	// fuel, cargo or pips.
+	VesselModules []Module         `json:"vesselModules,omitempty"`
+	VesselStatus  *VesselTelemetry `json:"vesselStatus,omitempty"`
 	// Exosuit is delivered separately as WorkspaceView.Exosuit.
 	Exosuit ExosuitView `json:"-"`
 }
+
+// VesselTelemetry is the Status telemetry of the piloted vessel.
+type VesselTelemetry struct {
+	ObservedAt     string   `json:"observedAt"`
+	FuelMainT      *float64 `json:"fuelMainT"`
+	FuelReservoirT *float64 `json:"fuelReservoirT"`
+	CargoT         *float64 `json:"cargoT"`
+}
+
 type Module struct {
 	Slot         string           `json:"slot"`
 	Item         string           `json:"item"`
