@@ -28,7 +28,15 @@ function extendFlightSwitch (source) {
   autoSwitch: socketOptions.explorationAutoSwitch === true,
   mapDuringFSD: socketOptions.galaxyMapDuringFSD === true,
   restore: socketOptions.galaxyMapRestore !== false
-}))
+}), {
+  // Whether the approached body has biological signals the journal did not
+  // report but the System page knows (a recorded provider entry).
+  lookupBio: async (system, body) => {
+    const view = await sendEvent('getExplorationSystem', {}, 8000)
+    const row = (view?.bodies || []).find(b => String(b.bodyId) === String(body))
+    return Number(row?.bioSignals) > 0
+  }
+})
 
 let flightAccountEpoch = null
 let flightOnly
@@ -55,10 +63,15 @@ let socket = null`)
       if (name === 'goNavigationContextChanged') {
         if (flightOnly === undefined || flightOnly === (message.compact === true)) galaxyFlight.accept(message)
       } else ${dispatch}`)
-  replace('      // Early auto-switch via Status flags', '      if (!galaxyFlight.claims(name, message)) {\n      // Early auto-switch via Status flags')
-  replace('      // Rules 4 & 5:', '      }\n\n      // Rules 4 & 5:')
-  replace("socketOptions.explorationAutoSwitch && !socketOptions._autoSwitchJumping && name === 'newLogEntry'",
-    "socketOptions.explorationAutoSwitch && !socketOptions._autoSwitchJumping && !galaxyFlight.inManagedFlight() && name === 'newLogEntry'")
+  // G4I final refinement: the original rules (Status, StartJump, arrival,
+  // approach/leave, each acting only on /exploration pages) are replaced by
+  // the single terminal state machine in g4e-flight.js.
+  const rulesStart = source.indexOf('      // ── Auto-switch logic ──')
+  const rulesEnd = source.indexOf("    }\n    socketDebugMessage('Message received from socket server'", rulesStart)
+  if (rulesStart < 0 || rulesEnd < 0 || source.indexOf('      // ── Auto-switch logic ──', rulesStart + 1) >= 0) throw Error('Pinned socket auto-switch rules changed')
+  source = source.slice(0, rulesStart) + `      // ── Auto-switch logic ── (G4I: one terminal state machine)
+      try { galaxyFlight.event(name, message) } catch (e) { console.log('AUTO_SWITCH_ERROR', e) }
+` + source.slice(rulesEnd)
   replace('    // While connection remains open', `    galaxyFlight.open()
     Router.events.on('routeChangeComplete', refreshFlightContext)
     refreshFlightContext(Router.asPath)

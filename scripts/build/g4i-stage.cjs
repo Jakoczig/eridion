@@ -25,7 +25,7 @@ async function stageBioCards (original) {
   await fs.writeFile(css, source + bioCardStyle + radarStyle)
 }
 
-// The terminal Settings dialog offers Theme only (G4I). In the canonical Go
+// The terminal Settings dialog offers Theme and Navigation (G4I). In the canonical Go
 // host the Sounds, Exploration and Integrations panels have no backend
 // (getPreferences answers an empty object and setPreferences is not
 // served); provider settings live in the launcher. Theme preferences stay
@@ -51,16 +51,41 @@ const settingsPatches = [
   ]`, `    {
       name: 'Theme',
       icon: 'color-picker'
+    },
+    {
+      name: 'Navigation',
+      icon: 'route'
     }
   ]`],
   ['src/client/components/settings.js', `        {activeSettingsPanel === 'Sounds' && <SoundSettings visible={visible} />}
         {activeSettingsPanel === 'Exploration' && <ExplorationSettings visible={visible} />}
         {activeSettingsPanel === 'Integrations' && <IntegrationsSettings visible={visible} />}
-`, ''],
-  ['src/client/components/settings.js', `          <button className='float-right' onClick={toggleVisible}>
-            Close`, `          <span className='text-muted' style={{ lineHeight: '2.5rem' }}>Provider settings are in the ERIDION launcher on the host computer.</span>
-          <button className='float-right' onClick={toggleVisible}>
-            Close`]
+`, `        {activeSettingsPanel === 'Navigation' && <NavigationSettings />}
+`],
+  ['src/client/components/settings.js', "import { sendEvent, eventListener } from 'lib/socket'", "import { sendEvent, eventListener, socketOptions, setSocketOption } from 'lib/socket'"],
+  ['src/client/components/settings.js', 'function ThemeSettings () {', `// G4I final refinement: this display's FSD map preferences, subordinate to
+// the header's Auto-switch exploration pages control and stored with it.
+function NavigationSettings () {
+  const read = () => ({ auto: socketOptions.explorationAutoSwitch === true, map: socketOptions.galaxyMapDuringFSD === true, restore: socketOptions.galaxyMapRestore !== false })
+  const [prefs, setPrefs] = useState(read)
+  useEffect(() => eventListener('socketOptionChanged', () => setPrefs(read())), [])
+  const set = (key, value) => { setSocketOption(key, value); setPrefs(read()) }
+  return (
+    <div className='modal-dialog__panel modal-dialog__panel--with-navigation scrollable' data-g4i-navigation-settings>
+      <h3 className='text-primary'>Navigation</h3>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer' }} title='Needs Auto-switch exploration pages in the top bar'>
+        <input type='checkbox' checked={prefs.map} disabled={!prefs.auto} onChange={e => set('galaxyMapDuringFSD', e.target.checked)} />
+        Show Map During FSD
+      </label>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer' }} title='Return to Route on arrival; otherwise stay on the map until the next exploration change'>
+        <input type='checkbox' checked={prefs.restore} disabled={!prefs.auto || !prefs.map} onChange={e => set('galaxyMapRestore', e.target.checked)} />
+        Return After Jump
+      </label>
+    </div>
+  )
+}
+
+function ThemeSettings () {`]
 ]
 
 async function stageSettings (original) {

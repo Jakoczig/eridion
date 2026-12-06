@@ -352,6 +352,10 @@ func main() {
 				e = map[string]any{"event": "StartJump", "JumpType": "Hyperspace", "timestamp": at, "StarSystem": "Fixture Beta", "SystemAddress": uint64(9007199254740994)}
 			} else if kind == "arrival" {
 				e = map[string]any{"event": "FSDJump", "timestamp": at, "StarSystem": "Fixture Alpha", "SystemAddress": uint64(9007199254740993), "StarPos": []int{3, 4, 5}}
+			} else if kind == "arrival-scan" {
+				// The arrival star's automatic scan, the first body Scan after
+				// an arrival (G4I exploration auto-switch).
+				e = map[string]any{"event": "Scan", "timestamp": at, "ScanType": "AutoScan", "BodyName": "Fixture Alpha", "BodyID": 0, "StarSystem": "Fixture Alpha", "SystemAddress": uint64(9007199254740993), "DistanceFromArrivalLS": 0, "StarType": "G"}
 			}
 			if e != nil {
 				raw, _ := json.Marshal(e)

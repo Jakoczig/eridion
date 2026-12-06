@@ -20,8 +20,11 @@ import (
 // Projections is an internal, immutable, coalesced notification. Transport sends
 // only the separately typed allowlisted DTOs, never this service container.
 type Projections struct {
-	LegacyTransition LegacyTransition   `json:"-"`
-	LandingPad       docking.Assignment `json:"-"`
+	LegacyTransition LegacyTransition `json:"-"`
+	// LegacyTransitions are the recent live transitions of the displayed
+	// commander, oldest first; displays send those newer than they sent.
+	LegacyTransitions []LegacyTransition `json:"-"`
+	LandingPad        docking.Assignment `json:"-"`
 	// Revisions identify each domain's published value (not sent to clients).
 	Revisions   Revisions
 	Workspace   *WorkspaceView
@@ -319,11 +322,7 @@ func (s *Service) publishProjectionsLocked() {
 	}
 	first := !s.views.hasLast || key != s.views.lastKey
 	p.LandingPad = pad
-	if s.legacyTransition.fid == s.displayFIDLocked() {
-		p.LegacyTransition = s.legacyTransition
-	} else {
-		p.LegacyTransition = LegacyTransition{}
-	}
+	s.attachTransitionsLocked(&p)
 	s.views.dirty = false
 	s.views.partial = 0
 	if !s.advanceRevisionsLocked(p, build, first) && !padChanged && p.Source.SourceState == s.views.last.Source.SourceState && p.Source.ImportInProgress == s.views.last.Source.ImportInProgress && p.LegacyTransition.Sequence == s.views.last.LegacyTransition.Sequence {
@@ -364,7 +363,11 @@ func (s *Service) SubscribeProjections(ctx context.Context) (<-chan Projections,
 		return ch, func() {}
 	}
 	s.views.subscribers[ch] = struct{}{}
-	ch <- s.projectionLocked()
+	// The first projection carries the transitions already seen, so a new
+	// connection starts after them instead of replaying the window (G4I).
+	first := s.projectionLocked()
+	s.attachTransitionsLocked(&first)
+	ch <- first
 	s.mu.Unlock()
 	var once sync.Once
 	finished := make(chan struct{})
@@ -465,4 +468,20 @@ func (s *Service) Workspace() WorkspaceView {
 func (s *Service) holdProjectionLocked(p Projections) {
 	s.cachedProjectionFID = s.displayFIDLocked()
 	s.cachedProjection = &p
+}
+
+// attachTransitionsLocked adds the displayed commander's recent live
+// transitions to a projection.
+func (s *Service) attachTransitionsLocked(p *Projections) {
+	if s.legacyTransition.fid == s.displayFIDLocked() {
+		p.LegacyTransition = s.legacyTransition
+	} else {
+		p.LegacyTransition = LegacyTransition{}
+	}
+	p.LegacyTransitions = nil
+	for _, t := range s.legacyTransitions {
+		if t.fid == s.displayFIDLocked() {
+			p.LegacyTransitions = append(p.LegacyTransitions, t)
+		}
+	}
 }

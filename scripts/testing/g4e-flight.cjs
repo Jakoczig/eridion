@@ -36,6 +36,8 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
   const previousQuery = '?system=fixture%20alpha'
   const map = '/nav/galaxy'
   const route = '/nav/route'
+  // G4I final refinement: Return After Jump goes to the Exploration Route.
+  const explorationRoute = '/exploration/route'
   const waitForRoute = length => waitFor(async () => {
     const navigation = await rpc('getGoNavigation', {})
     return (navigation.hops || []).length === length
@@ -97,7 +99,7 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
     await screenshot('flight-hyperspace-with-route')
     command('arrival')
     await phase('idle')
-    await ready(originalPage)
+    await ready(explorationRoute)
 
     command('clear-route')
     await waitForRoute(0)
@@ -111,24 +113,25 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
     await screenshot('flight-hyperspace-without-route')
     command('arrival')
     await phase('idle')
-    await ready(originalPage)
+    await ready(explorationRoute)
 
     command('charge')
     await phase('charge')
     await ready(map)
     await click('Route')
     await ready(route)
+    // The player's choice holds until the next distinct event: the jump.
+    await new Promise(resolve => setTimeout(resolve, 800))
+    assert.equal(await evaluate('location.pathname'), route, 'a repeated charge update undid the manual page change')
     command('jump')
     await phase('jump')
-    await ready(route)
+    await ready(map)
     command('arrival')
     await phase('idle')
-    assert.equal(await evaluate('location.pathname'), route)
+    await ready(explorationRoute)
 
-    // Return after the jump is this display's preference on the Galaxy Map.
-    await goto(map)
-    await evaluate('Array.from(document.querySelectorAll("[data-g4i-fsd-preferences] label")).find(l => l.textContent.includes("Return after the jump"))?.querySelector("input")?.click()')
-    await waitFor(async () => (await storedOptions()).galaxyMapRestore === false)
+    // Return After Jump off (a Terminal Settings preference, stored per display).
+    await evaluate('(() => { const o = JSON.parse(localStorage.getItem("daedalus-socket-options") || "{}"); o.galaxyMapRestore = false; localStorage.setItem("daedalus-socket-options", JSON.stringify(o)) })()')
     await goto(route)
     command('jump')
     await phase('jump')
@@ -149,13 +152,6 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
     const disabled = await phase('idle')
     assert.equal(disabled.policy.galaxyMap, false)
     assert.equal(disabled.policy.localAtlas, false)
-    // Wait for the original client to see a fresh arrival and complete its
-    // cooldown. The navigation context can arrive before the legacy event.
-    const cooldown = 'JSON.parse(sessionStorage.getItem("daedalus-autoswitch-state"))?.cooldown || 0'
-    const previousCooldown = await evaluate(cooldown)
-    command('arrival')
-    await waitFor(() => evaluate('(' + cooldown + ') > ' + (previousCooldown || 0)))
-    await waitFor(() => evaluate('Date.now() - (' + cooldown + ') >= 5000'))
     command('charge')
     await phase('charge')
     // Map policy does not replace the established original fallback when both
@@ -172,7 +168,7 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
       hyperspaceWithoutRoute: true,
       chargeAndJumpUseOneEpisode: true,
       arrivalRestores: true,
-      manualNavigationStaysAcrossJumpAndArrival: true,
+      manualNavigationRespectedUntilTheNextEvent: true,
       explicitReturnWhenAutoRestoreIsDisabled: true,
       autoSwitchOffIgnoresLauncherRules: true,
       hostPublishesCapabilitiesOnly: true,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { canReturnFromFlightMap, eventListener, getFlightAccountEpoch, getFlightNavigationContext, returnFromFlightMap, sendEvent, setSocketOption, socketOptions, useSocket } from 'lib/socket'
+import { canReturnFromFlightMap, eventListener, getFlightAccountEpoch, getFlightNavigationContext, returnFromFlightMap, sendEvent, useSocket } from 'lib/socket'
 import Layout from 'components/layout'
 import Panel from 'components/panel'
 import GoGalaxy from 'components/go-unified-galaxy'
@@ -21,18 +21,6 @@ export default function NavGalaxyPage () {
   const activePlan = useRead('getGoFieldView')
   const planId = activePlan.data?.state !== 'module_disabled' ? activePlan.data?.plan?.id : undefined
   const itinerary = useRead('getGoItinerary', { id: planId }, !!planId)
-  // G4I item 1: this display's own FSD map preferences. They apply only
-  // while the header's Auto-switch exploration pages control is on.
-  const [preferences, setPreferences] = useState(null)
-  useEffect(() => {
-    const read = () => setPreferences({
-      autoSwitch: socketOptions.explorationAutoSwitch === true,
-      mapDuringFSD: socketOptions.galaxyMapDuringFSD === true,
-      restore: socketOptions.galaxyMapRestore !== false
-    })
-    read()
-    return eventListener('socketOptionChanged', read)
-  }, [])
 
   useEffect(() => {
     if (!connected) return
@@ -52,33 +40,20 @@ export default function NavGalaxyPage () {
   return (
     <Layout connected={connected} active={active} ready={ready}>
       <Panel className={styles.panel} navigation={navigation} layout='full-width'>
-        <div className={styles.page}>
-          {preferences && (
-            <div className={styles.preferences} data-g4i-fsd-preferences>
-              <label title='Open this map on this display while the FSD charges and jumps. Needs Auto-switch exploration pages (header) to be on.'>
-                <input type='checkbox' checked={preferences.mapDuringFSD} onChange={e => setSocketOption('galaxyMapDuringFSD', e.target.checked)} /> Show map during FSD
-              </label>
-              <label title='After arrival or a cancelled charge, return to the screen shown before the jump.'>
-                <input type='checkbox' checked={preferences.restore} disabled={!preferences.mapDuringFSD} onChange={e => setSocketOption('galaxyMapRestore', e.target.checked)} /> Return after the jump
-              </label>
-              {!preferences.autoSwitch && <span className='text-muted'>Applies while Auto-switch exploration pages is on</span>}
-            </div>
+        <div className={styles.map} data-g4e-galaxy>
+          {connected && flight && !flight.compact && (
+            <GoGalaxy
+              key={epoch}
+              canonical
+              itinerary={itinerary.data}
+              context={flight.navigation}
+              policy={flight.policy}
+              sendEvent={sendEvent}
+              inspection={inspection}
+              onInspection={rememberInspection}
+              onReturn={canReturnFromFlightMap() ? returnFromFlightMap : undefined}
+            />
           )}
-          <div className={styles.map} data-g4e-galaxy>
-            {connected && flight && !flight.compact && (
-              <GoGalaxy
-                key={epoch}
-                canonical
-                itinerary={itinerary.data}
-                context={flight.navigation}
-                policy={flight.policy}
-                sendEvent={sendEvent}
-                inspection={inspection}
-                onInspection={rememberInspection}
-                onReturn={canReturnFromFlightMap() ? returnFromFlightMap : undefined}
-              />
-            )}
-          </div>
         </div>
       </Panel>
     </Layout>

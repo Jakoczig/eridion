@@ -75,6 +75,7 @@ type maintenanceRequest struct {
 }
 type Service struct {
 	legacyTransition    LegacyTransition
+	legacyTransitions   []LegacyTransition
 	landingPad          docking.Model
 	startup             journal.Startup
 	needsStartupRebuild bool

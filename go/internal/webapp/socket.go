@@ -512,11 +512,24 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						landingPadPushed = true
 					}
 				}
-				if legacyTrial && (!d.declared || d.visible) && s.account.current() == connEpoch {
-					if transition := p.LegacyTransition; transition.Sequence > trialTransition {
-						if !first && sendTopic("newLogEntry", transition.Sequence, transition) != nil {
+				if legacyTrial && s.account.current() == connEpoch {
+					// Every live transition newer than the last one seen, in
+					// order (G4I): one push can carry an arrival and the
+					// arrival star's Scan. The cursor always advances: the
+					// first push, and pushes while the display is hidden,
+					// send none, so a reconnect or a display becoming
+					// visible never replays earlier events.
+					deliver := !first && (!d.declared || d.visible)
+					for _, transition := range p.LegacyTransitions {
+						if transition.Sequence <= trialTransition {
+							continue
+						}
+						if deliver && sendTopic("newLogEntry", transition.Sequence, transition) != nil {
 							return false
 						}
+						trialTransition = transition.Sequence
+					}
+					if transition := p.LegacyTransition; transition.Sequence > trialTransition {
 						trialTransition = transition.Sequence
 					}
 				}

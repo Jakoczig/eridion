@@ -63,7 +63,8 @@ async function main () {
   }
   async function until (test, label) {
     try { return await waitFor(typeof test === 'string' ? () => evaluate(test) : test) } catch (error) {
-      throw new Error('Expected ' + label, { cause: error })
+      const at = await evaluate('location.pathname + location.search').catch(() => '?')
+      throw new Error('Expected ' + label + ' (at ' + at + ')', { cause: error })
     }
   }
   const ready = route => until('location.pathname === ' + JSON.stringify(route) + ' && document.getElementById("loader") && Number(getComputedStyle(document.getElementById("loader")).opacity) < 0.05', 'ready original page ' + route)
