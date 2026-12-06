@@ -39,7 +39,7 @@ var gameplayRPC = setOf(
 	"getGoCommanderOverview", "getGoOperations", "exportGoOperations",
 	"getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle",
 	"getGoFieldView", "getGoLandingPad", "getGoBioScan", "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest",
-	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "exportGoItinerary",
+	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "copyGoSystem", "exportGoItinerary",
 	"getGoBGSTally", "exportGoBGSTally",
 )
 
@@ -63,10 +63,16 @@ func setOf(names ...string) map[string]bool {
 	return out
 }
 
+// lanPrivateRPC stays on the local displays. G4I consolidated item 8: the
+// maintainer authorized full gameplay parity for authenticated paired
+// displays, so game input (gear, lights, night vision, Galaxy Map waypoint),
+// the host clipboard, media transport, sale confirmation, the engineering
+// wishlist, Spansh planning and itinerary management are no longer here.
+// What remains writes files through a native save dialog on the gaming PC
+// (exports) or reads the private BGS activity ledger, as before.
 var lanPrivateRPC = setOf(
-	"runG4FGameAction", "systemMediaTransport", "confirmGoOrganicSale", "saveEngineeringWishlist",
 	"exportGoOperations", "exportGoItinerary", "exportGoBGSTally", "exportG4FLocalActivity",
-	"getGoBGSTally", "getGoSaleLinks", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "setGoRouteLifecycle",
+	"getGoBGSTally",
 )
 
 // rpcAllowed reports whether principal may call name. Unknown names fall

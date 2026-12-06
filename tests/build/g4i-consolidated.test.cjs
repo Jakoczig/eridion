@@ -63,3 +63,25 @@ test('System Value sort ranks biological potential, other modes unchanged', () =
   assert.equal(valueSort({ mappedValue: 0 }), 0)
   assert.match(source, /case 'name': va = a\.name/, 'the other sort modes are untouched')
 })
+
+// Items 7 and 8: copies go to the gaming PC through the host, and paired
+// LAN displays (plain HTTP) can create action IDs.
+test('system copies use the host clipboard and paired displays can arm actions', () => {
+  const fs = require('node:fs')
+  const { copyOnClick } = require('../../scripts/build/g4i-stage.cjs')
+  assert.match(copyOnClick, /sendEvent\('copyGoSystem', \{ name: text \}\)/)
+  assert.match(copyOnClick, /Copied to the gaming PC/)
+  assert.match(copyOnClick, /Copied on this display only/, 'a local fallback never claims the gaming PC')
+  assert.match(pinned('src/client/components/copy-on-click.js'), /navigator\.clipboard\.writeText\(text\)/)
+  const shared = fs.readFileSync(path.join(root, 'scripts/build/g4d/shared.js'), 'utf8')
+  assert.match(shared, /sendEvent\('copyGoSystem', next \? \{ next: true, name: value \} : \{ name: value \}\)/)
+  assert.doesNotMatch(shared, /navigator\.clipboard/)
+  for (const file of ['scripts/build/g4d/field.js', 'scripts/build/g4d/native-planner.js']) {
+    assert.match(fs.readFileSync(path.join(root, file), 'utf8'), /<Copy next value=/, file)
+  }
+  for (const file of ['scripts/build/g4d/game-actions.js', 'scripts/build/g4i/native-toggles.js']) {
+    const source = fs.readFileSync(path.join(root, file), 'utf8')
+    assert.match(source, /getRandomValues/, file)
+    assert.doesNotMatch(source, /id: globalThis\.crypto\.randomUUID\(\)/, file)
+  }
+})

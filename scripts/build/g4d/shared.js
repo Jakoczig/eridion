@@ -120,17 +120,24 @@ export function Pager ({ before, next, setBefore }) {
   )
 }
 
-export function Copy ({ value }) {
+// G4I item 7: a system is copied to the gaming PC's native clipboard by the
+// host, whichever display asked; success is shown only when the host's
+// clipboard accepted it. With next, the host copies its own current next
+// waypoint, and only if it is the one shown here.
+export function Copy ({ value, next = false }) {
   const [feedback, setFeedback] = useState('')
+  const [busy, setBusy] = useState(false)
   if (!value) return null
   return (
     <>
       <button
-        type='button' onClick={async () => {
+        type='button' disabled={busy} onClick={async () => {
+          setBusy(true)
+          setFeedback('')
           try {
-            await navigator.clipboard.writeText(value)
-            setFeedback('Copied')
-          } catch { setFeedback('Clipboard unavailable') }
+            await sendEvent('copyGoSystem', next ? { next: true, name: value } : { name: value })
+            setFeedback('Copied to the gaming PC')
+          } catch (error) { setFeedback(error.message || 'Copy failed') } finally { setBusy(false) }
         }}
       >Copy system
       </button>{feedback && <small role='status'>{feedback}</small>}

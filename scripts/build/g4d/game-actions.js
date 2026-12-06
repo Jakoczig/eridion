@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import { Card, Notice, styles, useAction, useRead, words } from './shared'
 
+// A paired LAN display is served over plain HTTP, where crypto.randomUUID is
+// not available; getRandomValues is (G4I item 8).
+function actionId () {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+}
+
 export function GameActions ({ route = false }) {
   const read = useRead('getG4FGameControls', {}, true, 2000)
   const action = useAction(read.refresh)
@@ -12,7 +20,7 @@ export function GameActions ({ route = false }) {
     if (!canRun) return
     const operation = route ? 'route.prepareNext' : 'landingGear.toggle'
     setReviewed(false)
-    await action.run('runG4FGameAction', { id: globalThis.crypto.randomUUID(), action: operation, ticket: controls.ticket, acknowledge: true })
+    await action.run('runG4FGameAction', { id: actionId(), action: operation, ticket: controls.ticket, acknowledge: true })
   }
   return (
     <Card title={route ? 'Next target assistance' : 'Game actions'}>

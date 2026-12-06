@@ -170,7 +170,7 @@ function ImportedRoute ({ children, gameDestination }) {
       ]}
       />
       <div className={styles.controls}>
-        <Copy value={complete ? null : next} />
+        <Copy next value={complete ? null : next} />
         <label className={styles.checkbox}><input type='checkbox' checked={reviewed} onChange={event => setReviewed(event.target.checked)} /> Confirm route change</label>
         {['suspend', 'end'].map(mode => (
           <button

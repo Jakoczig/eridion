@@ -318,15 +318,59 @@ async function stageSpeciesNames (original) {
   }
 }
 
+// The original CopyOnClick copied to the clipboard of the device showing the
+// page; on a paired display that is not the gaming PC (G4I item 7). It now
+// asks the host to copy the text to the gaming PC's native clipboard and
+// says so only when that succeeded; otherwise it copies on this display and
+// says that instead.
+const copyOnClick = `import { useRef } from 'react'
+import notification from 'lib/notification'
+import { sendEvent } from 'lib/socket'
+
+export default function CopyOnClick ({ children, prepend, append }) {
+  const selectableText = useRef()
+  async function copyText () {
+    const text = (selectableText.current?.textContent || '').trim()
+    if (!text) return
+    try {
+      await sendEvent('copyGoSystem', { name: text })
+      notification(() => <p><span className='text-primary'>Copied to the gaming PC</span><br /><span>{\`"\${text}"\`}</span></p>)
+    } catch (error) {
+      try {
+        await navigator.clipboard.writeText(text)
+        notification(() => <p><span className='text-primary'>Copied on this display only</span><br /><span>{error.message}</span></p>)
+      } catch {
+        notification(() => <p><span className='text-primary'>Copy failed</span><br /><span>{error.message}</span></p>)
+      }
+    }
+  }
+  return (
+    <span className='selectable selectable-wrapper' onClick={copyText}>
+      {prepend}
+      <span ref={selectableText} className='selectable'>{children}</span>
+      {append}
+    </span>
+  )
+}
+`
+
+async function stageCopyOnClick (original) {
+  const target = path.join(original, 'src/client/components/copy-on-click.js')
+  const source = (await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')
+  if (!source.includes("navigator.clipboard.writeText(text)") || !source.includes('export default function CopyOnClick ({ children, prepend, append })')) throw Error('Pinned CopyOnClick changed')
+  await fs.writeFile(target, copyOnClick)
+}
+
 async function stageG4I (original) {
   await stageInventory(original)
   await stageSocket(original)
   await stageEvidence(original)
   await stageSpeciesNames(original)
   await stageSystemValue(original)
+  await stageCopyOnClick(original)
   await stageBioCards(original)
   await stageSettings(original)
   await stageControls(original)
 }
 
-module.exports = { stageG4I, bioCardStyle, settingsPatches, evidencePatches, socketPatches, speciesNameHelper, speciesNamePatches, systemValueHelper, systemValuePatches }
+module.exports = { stageG4I, bioCardStyle, settingsPatches, evidencePatches, socketPatches, speciesNameHelper, speciesNamePatches, systemValueHelper, systemValuePatches, copyOnClick }

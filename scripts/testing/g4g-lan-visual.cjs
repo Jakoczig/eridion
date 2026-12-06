@@ -112,7 +112,10 @@ async function main () {
     await shot(viewer, 'spansh-preview')
     const result = await allowed(viewer, 'activateGoSpanshPlan', { id: completed.id, name: 'Fixture LAN plan', acknowledge: true })
     assert.equal(result.plan.name, 'Fixture LAN plan')
-    assert.equal(Object.hasOwn(result, 'plans'), false, 'LAN activation disclosed the private itinerary list')
+    // G4I consolidated item 8 (maintainer mandate, PR #43): itinerary
+    // management from a paired display needs the saved-plan list, as on the
+    // main display. This used to assert that LAN received no list.
+    assert.ok(Array.isArray(result.plans) && result.plans.some(plan => plan.name === 'Private fixture itinerary'), 'LAN itinerary management lacks the saved plans')
     await visit(owner, host.url, '/nav/route')
     await visit(viewer, lan, '/nav/route')
     const active = 'document.body?.innerText.includes(\'Fixture Gamma\') && document.body?.innerText.includes(\'Game NavRoute destination\')'

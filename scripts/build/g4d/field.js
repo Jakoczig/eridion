@@ -124,7 +124,7 @@ export function NeutronPlotter () {
             ['Next planned waypoint', data.data.next?.name], ['Progress state', words(data.data.state)]
           ]}
           />
-          <div className={styles.controls}><Copy value={data.data.next?.name} /></div>
+          <div className={styles.controls}><Copy next value={data.data.next?.name} /></div>
         </Card>
       )}
       <Card title='Import itinerary'>

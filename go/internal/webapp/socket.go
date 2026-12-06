@@ -1133,35 +1133,31 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["message"] = value
 			}
 		case "getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle":
-			if v, err := s.spanshRPC(request.Name, request.Message, !principal.lan); err != nil {
+			if v, err := s.spanshRPC(request.Name, request.Message, true); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = v
+			}
+		case "copyGoSystem":
+			if v, err := s.copySystemRPC(request.Message); err != nil {
 				response["error"] = err.Error()
 			} else {
 				response["message"] = v
 			}
 		case "getGoFieldView":
-			response["message"] = s.fieldView(!principal.lan)
+			response["message"] = s.fieldView(true)
 		case "getGoBioScan":
 			var req struct {
 				Body string `json:"body"`
 			}
 			if s.game == nil || strictDecode(request.Message, &req) != nil || len(req.Body) > 20 {
 				response["error"] = "Invalid BioScan body"
-			} else if v, e := s.game.FieldBio(req.Body, !principal.lan); e != nil {
+			} else if v, e := s.game.FieldBio(req.Body, true); e != nil {
 				response["error"] = "BioScan unavailable"
 			} else {
 				response["message"] = v
 			}
 		case "getGoBuiltinModules", "setGoBuiltinModule", "importGoItinerary", "deleteGoItinerary", "getGoItinerary", "editGoItinerary", "copyGoItineraryNext", "exportGoItinerary", "getGoBGSTally", "exportGoBGSTally":
-			if principal.lan && s.game != nil && request.Name == "getGoItinerary" {
-				var req struct {
-					ID string `json:"id"`
-				}
-				progress, err := s.game.FieldProgress(false)
-				if strictDecode(request.Message, &req) != nil || err != nil || req.ID == "" || req.ID != progress.Progress.Plan.ID {
-					response["error"] = "Active itinerary required"
-					break
-				}
-			}
 			if v, e := s.fieldRPC(readCtx, request.Name, request.Message); e != nil {
 				response["error"] = e.Error()
 			} else {

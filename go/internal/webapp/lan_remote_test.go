@@ -124,7 +124,9 @@ findAddress:
 		t.Fatal(err)
 	}
 	defer c.CloseNow()
-	for _, name := range []string{"getGoProviders", "setGoProviderCredential", "runG4FGameAction", "queryGoHistory", "getG4FAstronomyCache", "exportGoItinerary", "copyGoItineraryNext"} {
+	// runG4FGameAction and copyGoItineraryNext left this list with the G4I
+	// paired-parity mandate (item 8); TestPairedDisplayGameplayParity covers them.
+	for _, name := range []string{"getGoProviders", "setGoProviderCredential", "queryGoHistory", "getG4FAstronomyCache", "exportGoItinerary"} {
 		if err := wsjson.Write(ctx, c, map[string]any{"name": name, "requestId": name, "message": map[string]any{}}); err != nil {
 			t.Fatal(err)
 		}
@@ -235,9 +237,25 @@ func TestLANReadsG4FSettingsAndRequiresReenableAfterInterruptedRun(t *testing.T)
 	}
 }
 
-func TestLANDoesNotControlHostPlayback(t *testing.T) {
-	if rpcAllowed(socketPrincipal{role: "viewer", scope: scopeViewer, lan: true}, "systemMediaTransport") {
-		t.Fatal("LAN display can change host playback")
+// G4I consolidated item 8 (maintainer mandate on PR #43): authenticated LAN
+// displays have the main display's gameplay controls, host playback
+// included. This test previously asserted the opposite; it now pins the
+// authorized parity, and that files written on the gaming PC (exports) and
+// launcher administration stay off LAN displays.
+func TestLANControlsHostPlaybackLikeTheMainDisplay(t *testing.T) {
+	lan := socketPrincipal{role: "viewer", scope: scopeViewer, lan: true}
+	for _, name := range []string{"systemMediaTransport", "runG4FGameAction", "getG4FGameControls", "copyGoSystem", "copyGoItineraryNext",
+		"importGoItinerary", "editGoItinerary", "deleteGoItinerary", "setGoRouteLifecycle", "startGoSpanshPlan", "activateGoSpanshPlan",
+		"confirmGoOrganicSale", "saveEngineeringWishlist", "getGoSaleLinks"} {
+		if !rpcAllowed(lan, name) {
+			t.Fatalf("LAN display denied gameplay control %s", name)
+		}
+	}
+	for _, name := range []string{"exportGoItinerary", "exportGoOperations", "exportGoBGSTally", "exportG4FLocalActivity", "getGoBGSTally",
+		"setG4FGameSettings", "cancelG4FGameAction", "getGoDiagnostics", "setGoProviderCredential", "setGoCompanion"} {
+		if rpcAllowed(lan, name) {
+			t.Fatalf("LAN display reached %s", name)
+		}
 	}
 	if !rpcAllowed(socketPrincipal{role: "viewer", scope: scopeViewer}, "systemMediaTransport") {
 		t.Fatal("legacy paired playback control changed")
