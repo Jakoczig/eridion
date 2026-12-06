@@ -48,3 +48,16 @@ func TestLegacyTransitionsKeepOrderAndIdentity(t *testing.T) {
 		t.Fatalf("window: %d, last %+v", n, s.legacyTransitions[n-1])
 	}
 }
+
+func TestSidecarReadClassificationIsAllowlisted(t *testing.T) {
+	for in, want := range map[string]string{"changing": "changing", "invalid": "invalid", "valid": "valid", "oauth-like-secret": "other", "": "other"} {
+		if got := sidecarReadState(in); got != want {
+			t.Fatalf("%q -> %q", in, got)
+		}
+	}
+	for in, want := range map[string]string{"": "none", "empty": "empty", "partial": "partial", "something": "other"} {
+		if got := sidecarReadDetail(in); got != want {
+			t.Fatalf("%q -> %q", in, got)
+		}
+	}
+}

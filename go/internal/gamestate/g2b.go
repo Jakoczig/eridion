@@ -243,7 +243,10 @@ func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 			s.bioStatusUnreadable = true
 			observation := s.bioObservation
 			transient := c.State == "changing" || c.Detail == "empty" || c.Detail == "partial"
-			diaglog.Debug("bioscan.status", "Unreadable Status write; telemetry kept, sample location deferred", "observation", observation, "state", c.State, "detail", c.Detail, "transient", transient)
+			// readState is a fixed enum: the diagnostic sanitiser redacts an
+			// attribute named "state" (OAuth), so the sidecar read state uses
+			// its own name and only allowlisted values.
+			diaglog.Debug("bioscan.status", "Unreadable Status write; telemetry kept, sample location deferred", "observation", observation, "readState", sidecarReadState(c.State), "detail", sidecarReadDetail(c.Detail), "transient", transient)
 			// No early re-read: the game's completed write wakes the reader
 			// again, and an extra read during a write burst would only add
 			// unreadable observations, which leave samples unknown.
@@ -484,4 +487,24 @@ func (s *Service) attachTransitionsLocked(p *Projections) {
 			p.LegacyTransitions = append(p.LegacyTransitions, t)
 		}
 	}
+}
+
+// sidecarReadState and sidecarReadDetail return the allowlisted sidecar
+// read classifications for diagnostics; anything else is "other".
+func sidecarReadState(state string) string {
+	switch state {
+	case "missing", "permission_error", "unsafe", "too_large", "unreadable", "changing", "invalid", "stale", "valid":
+		return state
+	}
+	return "other"
+}
+
+func sidecarReadDetail(detail string) string {
+	switch detail {
+	case "":
+		return "none"
+	case "empty", "partial", "malformed", "rejected":
+		return detail
+	}
+	return "other"
 }
