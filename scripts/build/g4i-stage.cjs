@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
+const { radarStyle } = require('./g4g-bio-surface.cjs')
 
 // G4I physical-test corrections to the canonical staged frontend.
 
@@ -21,7 +22,7 @@ async function stageBioCards (original) {
   const css = path.join(original, 'src/client/css/panels/exploration-panel.css')
   const source = (await fs.readFile(css, 'utf8')).replaceAll('\r\n', '\n')
   if (!source.includes('.bio-list__thumb {') || !source.includes('.bio-list__row-value')) throw Error('Pinned Biologicals card styles changed')
-  await fs.writeFile(css, source + bioCardStyle)
+  await fs.writeFile(css, source + bioCardStyle + radarStyle)
 }
 
 // The terminal Settings dialog offers Theme only (G4I). In the canonical Go
