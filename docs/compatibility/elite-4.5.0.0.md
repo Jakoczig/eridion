@@ -112,6 +112,7 @@ Crimes recorded by an earlier ERIDION build were stored without details. Rebuild
 | --- | --- |
 | Nomad to mothership: the game now keeps the plotted route | Unaffected: vessel events never cleared ERIDION's route, an explicit clear still does. Regression test added. |
 | Auto plan | Implemented: renamed **Auto copy**. If the itinerary does not confirm the arrival in time, nothing is copied. |
+| First start after an upgrade that rebuilds derived views | Implemented: the rebuilt view stays on display during the catch-up import. Before, a display could briefly read empty ranks and materials (an older defect, found by CI). |
 
 ## Evidence still needed from a real 4.5 session
 

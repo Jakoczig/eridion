@@ -102,7 +102,10 @@ func (s *Service) rebuildDerived(ctx context.Context) (err error) {
 		s.databaseError = ""
 		s.restored = true
 		s.needsStartupRebuild = false
-		s.cachedProjection = nil
+		// A catch-up import follows every rebuild. Hold the rebuilt view for
+		// it, as a normal cache restore does, so no display reads empty
+		// views in between; the completed import releases it.
+		s.holdProjectionLocked(s.projectionLocked())
 	}
 	s.publishLocked()
 	return err
