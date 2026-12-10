@@ -23,12 +23,12 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 **Reference documents** (from `manifest.json`)
 
 - **EDAstro API information** (`edastro-api-info`, official)
-  - Source: <https://edastro.com/api-info.html>; version `unknown`; retrieved 2026-12-05
-  - Licence: no licence statement; copy: cache-only (`.cache/pinned/edastro-api-info/`, `891a6656028a`)
+  - Source: <https://edastro.com/api-info.html>; version `unknown`; retrieved 2026-12-10
+  - Licence: no licence statement; copy: cache-only (`.cache/pinned/edastro-api-info/`, `e86cd8b349a5`)
   - Limitations: HTML page.
 - **EDAstro API details** (`edastro-api-details`, official)
-  - Source: <https://edastro.com/api-details.html>; version `unknown`; retrieved 2026-12-05
-  - Licence: no licence statement; copy: cache-only (`.cache/pinned/edastro-api-details/`, `d264fa8ee4be`)
+  - Source: <https://edastro.com/api-details.html>; version `unknown`; retrieved 2026-12-10
+  - Licence: no licence statement; copy: cache-only (`.cache/pinned/edastro-api-details/`, `c9869d95dede`)
   - Limitations: HTML page.
 - **EDMC EDAstro core plugin (reference client)** (`edastro-edmc-core`, community)
   - Source: <https://github.com/EDCD/EDMarketConnector/blob/main/plugins/edastro_core.py>; version `unpinned`; retrieved 2026-12-05

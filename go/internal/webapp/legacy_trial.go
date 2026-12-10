@@ -340,7 +340,14 @@ func legacySystem(p *navcontext.Point) map[string]any {
 	}
 	// Omit stars until a verified orbital hierarchy can be supplied. The
 	// original component uses its telemetry-unavailable state for this shape.
-	return map[string]any{"name": p.Name, "position": p.Coordinates, "security": p.Security, "objectsInSystem": []any{}}
+	system := map[string]any{"name": p.Name, "position": p.Coordinates, "security": p.Security, "objectsInSystem": []any{}}
+	if p.Government != "" {
+		system["government"] = p.Government
+	}
+	if p.Allegiance != "" {
+		system["allegiance"] = p.Allegiance
+	}
+	return system
 }
 
 func legacyOrbitalSystem(p *navcontext.Point, survey explorestate.ExplorationView) map[string]any {

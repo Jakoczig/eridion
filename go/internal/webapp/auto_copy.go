@@ -13,7 +13,8 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 )
 
-// G4I final refinement, item 6: Auto plan. One host-owned switch for the
+// G4I final refinement, item 6: Auto copy (first named
+// Auto plan; it copies a name and plots nothing). One host-owned switch for the
 // active commander and itinerary, shared by every terminal and off by
 // default. After a new, live FSDJump arrival it waits for the itinerary to
 // resolve the next planned stop and, once per arrival and itinerary
@@ -23,9 +24,9 @@ import (
 // It sends no game input. The Galaxy Map search field cannot be focused or
 // verified through keyboard bindings and Status alone, so an automated
 // search and plot is not reliable; opening the map after every jump would
-// be a partial automation, which Auto plan must not be. It never advances
+// be a partial automation, which Auto copy must not be. It never advances
 // or completes stops: progress comes from the journal only.
-type autoPlan struct {
+type autoCopy struct {
 	mu      sync.Mutex
 	enabled map[string]bool // commander + "/" + itinerary id
 	done    map[string]bool // arrival + itinerary revision already handled
@@ -33,42 +34,42 @@ type autoPlan struct {
 	wait    time.Duration
 }
 
-func autoPlanKey(fid, route string) string { return fid + "/" + route }
+func autoCopyKey(fid, route string) string { return fid + "/" + route }
 
-func (s *Server) autoPlanState() *autoPlan {
-	s.autoPlanOnce.Do(func() {
-		s.autoPlanValue = &autoPlan{enabled: map[string]bool{}, done: map[string]bool{}, wait: 10 * time.Second}
+func (s *Server) autoCopyState() *autoCopy {
+	s.autoCopyOnce.Do(func() {
+		s.autoCopyValue = &autoCopy{enabled: map[string]bool{}, done: map[string]bool{}, wait: 10 * time.Second}
 	})
-	return s.autoPlanValue
+	return s.autoCopyValue
 }
 
-// autoPlanEnabled reports the switch for the active commander's itinerary.
-func (s *Server) autoPlanEnabled(route string) bool {
+// autoCopyEnabled reports the switch for the active commander's itinerary.
+func (s *Server) autoCopyEnabled(route string) bool {
 	if s.game == nil || route == "" {
 		return false
 	}
-	a := s.autoPlanState()
+	a := s.autoCopyState()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.enabled[autoPlanKey(s.game.FieldCommander(), route)]
+	return a.enabled[autoCopyKey(s.game.FieldCommander(), route)]
 }
 
-func (s *Server) setAutoPlan(raw json.RawMessage) (any, error) {
+func (s *Server) setAutoCopy(raw json.RawMessage) (any, error) {
 	var r struct {
 		ID      string `json:"id"`
 		Enabled bool   `json:"enabled"`
 	}
 	if strictDecode(raw, &r) != nil || r.ID == "" || len(r.ID) > 64 {
-		return nil, errors.New("Invalid Auto plan request")
+		return nil, errors.New("Invalid Auto copy request")
 	}
 	if s.game == nil {
 		return nil, errors.New("No active itinerary")
 	}
 	v, err := s.game.FieldProgress(false)
 	if err != nil || !v.Enabled || v.Progress.Plan.ID != r.ID {
-		return nil, errors.New("Auto plan applies to the active itinerary only")
+		return nil, errors.New("Auto copy applies to the active itinerary only")
 	}
-	a := s.autoPlanState()
+	a := s.autoCopyState()
 	a.mu.Lock()
 	// Only one itinerary per commander can be on: a new active route starts
 	// off.
@@ -79,15 +80,15 @@ func (s *Server) setAutoPlan(raw json.RawMessage) (any, error) {
 		}
 	}
 	if r.Enabled {
-		a.enabled[autoPlanKey(s.game.FieldCommander(), r.ID)] = true
+		a.enabled[autoCopyKey(s.game.FieldCommander(), r.ID)] = true
 	}
 	a.mu.Unlock()
 	return s.fieldView(true), nil
 }
 
-// startAutoPlan follows the live journal transitions (never replay, never
+// startAutoCopy follows the live journal transitions (never replay, never
 // a reconnect's history) and handles each new FSDJump once.
-func (s *Server) startAutoPlan(ctx context.Context) {
+func (s *Server) startAutoCopy(ctx context.Context) {
 	if s.game == nil {
 		return
 	}
@@ -103,7 +104,7 @@ func (s *Server) startAutoPlan(ctx context.Context) {
 				}
 				cursor = t.Sequence
 				if !first && t.Event == "FSDJump" {
-					s.autoPlanArrival(ctx, t)
+					s.autoCopyArrival(ctx, t)
 				}
 			}
 			if p.LegacyTransition.Sequence > cursor {
@@ -114,20 +115,22 @@ func (s *Server) startAutoPlan(ctx context.Context) {
 	}()
 }
 
-func (s *Server) autoPlanArrival(ctx context.Context, arrival gamestate.LegacyTransition) {
+func (s *Server) autoCopyArrival(ctx context.Context, arrival gamestate.LegacyTransition) {
 	fid := s.game.FieldCommander()
 	epoch := s.account.current()
 	before, err := s.game.FieldProgress(false)
-	if err != nil || !before.Enabled || before.Progress.Plan.ID == "" || !s.autoPlanEnabled(before.Progress.Plan.ID) {
+	if err != nil || !before.Enabled || before.Progress.Plan.ID == "" || !s.autoCopyEnabled(before.Progress.Plan.ID) {
 		return
 	}
-	a := s.autoPlanState()
+	a := s.autoCopyState()
 	go func() {
 		// Wait for the itinerary to record the arrival: the next planned stop
-		// is resolved from the journal, never from this automation.
+		// is resolved from the journal, never from this automation. When the
+		// wait expires first, nothing is copied: the last snapshot may still
+		// name the system just reached, or a stop of an earlier position.
 		deadline := time.Now().Add(a.wait)
-		var next string
 		var plan gamestate.FieldRouteState
+		resolved := false
 		for time.Now().Before(deadline) {
 			select {
 			case <-ctx.Done():
@@ -139,8 +142,8 @@ func (s *Server) autoPlanArrival(ctx context.Context, arrival gamestate.LegacyTr
 				return
 			}
 			current, err := s.game.FieldProgress(false)
-			if err != nil || current.Progress.Plan.ID != before.Progress.Plan.ID || !s.autoPlanEnabled(current.Progress.Plan.ID) {
-				a.note("cancelled: route replaced or Auto plan turned off")
+			if err != nil || current.Progress.Plan.ID != before.Progress.Plan.ID || !s.autoCopyEnabled(current.Progress.Plan.ID) {
+				a.note("cancelled: route replaced or Auto copy turned off")
 				return
 			}
 			plan = current
@@ -148,10 +151,15 @@ func (s *Server) autoPlanArrival(ctx context.Context, arrival gamestate.LegacyTr
 			// no longer names it as the next stop.
 			name, address := s.game.SystemIdentity()
 			if address == arrival.SystemAddress && !strings.EqualFold(nextStop(current), name) {
+				resolved = true
 				break
 			}
 		}
-		next = nextStop(plan)
+		if !resolved {
+			a.note("aborted: the itinerary did not confirm the arrival in time")
+			return
+		}
+		next := nextStop(plan)
 		if next == "" {
 			a.note("skipped: itinerary complete or no next stop")
 			return
@@ -188,11 +196,11 @@ func (s *Server) autoPlanArrival(ctx context.Context, arrival gamestate.LegacyTr
 	}()
 }
 
-func (a *autoPlan) note(outcome string) {
+func (a *autoCopy) note(outcome string) {
 	a.mu.Lock()
 	a.last = outcome
 	a.mu.Unlock()
-	diaglog.Debug("autoplan", "Auto plan outcome", "outcome", outcome)
+	diaglog.Debug("autocopy", "Auto copy outcome", "outcome", outcome)
 }
 
 // nextStop is the itinerary's next planned stop as the pages show it.

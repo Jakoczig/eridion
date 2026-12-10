@@ -43,7 +43,7 @@ func (s *Server) fieldView(owner bool) map[string]any {
 	out["currentSystem"] = v.Current
 	out["evidence"] = v.Evidence
 	out["plan"] = p
-	out["autoPlan"] = s.autoPlanEnabled(p.ID)
+	out["autoCopy"] = s.autoCopyEnabled(p.ID)
 	return out
 }
 func safeExportCell(v string) string {

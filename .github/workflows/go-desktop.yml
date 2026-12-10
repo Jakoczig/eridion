@@ -516,6 +516,8 @@ jobs:
         run: node scripts/testing/g4f-exploration-visual.cjs
       - name: Exercise G4G LAN gameplay and authority
         run: node scripts/testing/g4g-lan-visual.cjs
+      - name: Exercise a game update 4.5 session on main and paired displays
+        run: node scripts/testing/update45-visual.cjs
       - name: Upload canonical browser failure evidence
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -530,6 +532,8 @@ jobs:
             temp/g4f-exploration-visual/*.json
             temp/g4g-lan-visual/*.png
             temp/g4g-lan-visual/*.json
+            temp/update45-visual/*.png
+            temp/update45-visual/*.json
           if-no-files-found: ignore
       - name: Allow the Linux compatibility executable to create WebKit sandbox namespaces
         if: runner.os == 'Linux'
@@ -582,4 +586,6 @@ jobs:
             temp/g4f-exploration-visual/*.json
             temp/g4g-lan-visual/*.png
             temp/g4g-lan-visual/*.json
+            temp/update45-visual/*.png
+            temp/update45-visual/*.json
           if-no-files-found: error

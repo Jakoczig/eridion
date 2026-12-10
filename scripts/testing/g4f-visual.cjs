@@ -92,18 +92,18 @@ async function main () {
     await has('Planned itinerary')
     await wait('!!document.querySelector("[data-route-leg=planned]") && !!document.querySelector("[data-route-leg=upcoming]")')
     await shot('galaxy-route-evidence')
-    // The active route: Route to next stop with Auto plan (host-owned) and
+    // The active route: Route to next stop with Auto copy (host-owned) and
     // the itinerary table; the suspend and copy buttons were removed.
     await visit('/nav/route')
     await has('Route to next stop')
     assert.equal(await evalValue('document.body.innerText.includes("Suspend itinerary")'), false)
-    await press('(' + byText('label', 'Auto plan') + ')?.querySelector("input")')
-    await waitFor(async () => (await rpc('getGoFieldView')).autoPlan === true)
+    await press('(' + byText('label', 'Auto copy') + ')?.querySelector("input")')
+    await waitFor(async () => (await rpc('getGoFieldView')).autoCopy === true)
     await wait('Number(getComputedStyle(document.getElementById("loader") || document.body).opacity) < 0.05 || !document.getElementById("loader")')
     await delay(600)
     await shot('active-itinerary-controls')
-    await press('(' + byText('label', 'Auto plan') + ')?.querySelector("input")')
-    await waitFor(async () => (await rpc('getGoFieldView')).autoPlan === false)
+    await press('(' + byText('label', 'Auto copy') + ')?.querySelector("input")')
+    await waitFor(async () => (await rpc('getGoFieldView')).autoCopy === false)
     report.spansh = true
 
     await visit('/missions/local-activity')

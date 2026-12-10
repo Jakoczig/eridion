@@ -44,7 +44,7 @@ export function NativePlanner () {
   // via list remains only where the planner needs it (Tourist).
   const visits = mode === 'tourist' ? vias.split('\n').map(line => line.trim()).filter(Boolean) : []
   const readyToSend = !!job?.available && origin.trim() && (!destinationRequired || destination.trim()) &&
-    (!needsRange || Number(range) > 0) && (mode !== 'tourist' || (visits.length > 0 && visits.length <= 8)) &&
+    (!needsRange || Number(range) >= 10) && (mode !== 'tourist' || (visits.length > 0 && visits.length <= 8)) &&
     !action.busy && !running
   const readyToImport = job?.state === 'completed' && !job.routeId && !action.busy
   function edit (setter, value) { setter(value) }
@@ -79,7 +79,7 @@ export function NativePlanner () {
         <button type='button' disabled={!target || !verifiedRoute} onClick={() => edit(setDestination, target)}>Use game destination</button>
         {needsRange && (
           <>
-            <label>Jump range (LY) <input type='number' min='1' max='500' step='any' value={range} required onChange={event => edit(setRange, event.target.value)} /></label>
+            <label>Jump range (LY) <input type='number' min='10' max='500' step='any' value={range} required onChange={event => edit(setRange, event.target.value)} /></label>
             <button type='button' disabled={!(reportedRange > 0)} onClick={() => edit(setRange, String(reportedRange))}>Use reported maximum</button>
           </>
         )}
@@ -139,7 +139,7 @@ export function NativePlanner () {
 }
 
 // G4I final refinement: the active imported route keeps its first lines
-// through Target, one Route to next stop button with the Auto plan switch,
+// through Target, one Route to next stop button with the Auto copy switch,
 // and the itinerary table. A system name copies to the gaming PC.
 function ImportedRoute ({ children }) {
   const view = useRead('getGoFieldView')
@@ -191,7 +191,7 @@ function ImportedRoute ({ children }) {
       <div className={styles.controls}>
         <button type='button' disabled={!canRoute} title={routeTitle} style={pending ? { opacity: 0.6 } : undefined} onClick={routeToNext}>Route to next stop</button>
         <label className={styles.checkbox} title='After each arrival, put the next stop on the gaming PC clipboard. Sends no game input.'>
-          <input type='checkbox' checked={read.autoPlan === true} disabled={complete || action.busy} onChange={event => action.run('setGoAutoPlan', { id: plan.id, enabled: event.target.checked })} /> Auto plan
+          <input type='checkbox' checked={read.autoCopy === true} disabled={complete || action.busy} onChange={event => action.run('setGoAutoCopy', { id: plan.id, enabled: event.target.checked })} /> Auto copy
         </label>
         {error && <small role='status'>{error}</small>}
       </div>

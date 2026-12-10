@@ -129,6 +129,9 @@ type StatusView struct {
 	CargoT         *float64      `json:"cargoT"`
 	Temperature    *float64      `json:"temperature"`
 	GuiFocus       *int          `json:"guiFocus"`
+	// LegalState is the game's own legal status word for the commander; ""
+	// means the game did not report one, which is never shown as Clean.
+	LegalState string `json:"legalState,omitempty"`
 	// OnFoot carries suit telemetry. It is parsed before the main-ship guard
 	// and never mixed with ship fuel, cargo or pips.
 	OnFoot *OnFootStatus `json:"onFoot"`

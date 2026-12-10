@@ -166,7 +166,9 @@ func main() {
 			panic(err)
 		}
 	}
-	legacyTrial := g4fExploration || g4fSpansh || g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
+	// Game update 4.5: a Copperhead session for the main and paired displays.
+	update45 := *stage == "G2E" && filepath.Base(*fixture) == "update45"
+	legacyTrial := update45 || g4fExploration || g4fSpansh || g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
 	if legacyTrial && !*frontierFixture {
 		providerOptions.Client = &http.Client{Transport: legacyFeedTransport{}}
 	}
@@ -177,7 +179,7 @@ func main() {
 	_ = diaglog.Init(filepath.Join(root, "profile"), false)
 	defer diaglog.Close()
 	diaglog.Info("app.start", "Synthetic visual fixture starting", "stage", *stage)
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, LANRemote: g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, LANRemote: update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
 	}

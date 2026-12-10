@@ -1151,8 +1151,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = v
 			}
-		case "setGoAutoPlan":
-			if v, err := s.setAutoPlan(request.Message); err != nil {
+		case "getGoLegalStatus":
+			if value, err := s.legalStatus(readCtx); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = value
+			}
+		case "setGoAutoCopy":
+			if v, err := s.setAutoCopy(request.Message); err != nil {
 				response["error"] = err.Error()
 			} else {
 				response["message"] = v

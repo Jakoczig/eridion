@@ -2,6 +2,10 @@ package catalog
 
 import "strings"
 
+// The Rhino (September 2026) breaks the _srv naming pattern: public journal
+// extracts name it "mev_rhino" in LaunchSRV's SRVType (community evidence;
+// the Journal manual v38 and the EDCD lists do not include it).
+
 // VehicleKind classifies a journal "Ship"/"ShipType" symbol as the
 // commander's main ship or another controlled entity. Unknown symbols are
 // treated as genuine ships so a future hull is never rejected merely because
@@ -13,7 +17,7 @@ func VehicleKind(symbol string) string {
 		return ""
 	case strings.Contains(s, "suit"):
 		return "suit"
-	case s == "testbuggy" || strings.Contains(s, "_srv"):
+	case s == "testbuggy" || s == "mev_rhino" || strings.Contains(s, "_srv"):
 		return "srv"
 	case strings.HasSuffix(s, "_fighter") || strings.Contains(s, "_fighter_"):
 		return "fighter"

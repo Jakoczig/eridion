@@ -19,9 +19,9 @@ import (
 )
 
 type Server struct {
-	// autoPlan is the host-owned Auto plan switch (G4I final refinement).
-	autoPlanOnce  sync.Once
-	autoPlanValue *autoPlan
+	// autoCopy is the host-owned Auto copy switch (G4I final refinement).
+	autoCopyOnce  sync.Once
+	autoCopyValue *autoCopy
 
 	legacyTrial               bool
 	atlas                     *atlas.Manager
@@ -151,7 +151,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 				server.startRouteEnrichment(server.gameContext)
 			}
 			if server.game != nil {
-				server.startAutoPlan(server.gameContext)
+				server.startAutoCopy(server.gameContext)
 			}
 		}
 		// Normal mode with no display: prepare no view-only projections.

@@ -20,7 +20,7 @@ const launcherOnlyError = "Launcher only: change this in the ERIDION launcher"
 
 var gameplayRPC = setOf(
 	"getG4FGameControls", "runG4FGameAction",
-	"getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute",
+	"getShipStatus", "getCmdrStatus", "getGoLegalStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute",
 	"getMaterials", "getEngineers", "getBlueprints", "getMaterialTraders", "getMaterialSources", "getEngineerPrerequisites", "getEngineerUnlockStations",
 	"getExplorationBiologicals", "setGoBioSurface", "getInventory",
 	"getEngineeringWishlist", "saveEngineeringWishlist",
@@ -39,7 +39,7 @@ var gameplayRPC = setOf(
 	"getGoCommanderOverview", "getGoOperations", "exportGoOperations",
 	"getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle",
 	"getGoFieldView", "getGoLandingPad", "getGoBioScan", "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest",
-	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "copyGoSystem", "setGoAutoPlan", "exportGoItinerary",
+	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "copyGoSystem", "setGoAutoCopy", "exportGoItinerary",
 	"getGoBGSTally", "exportGoBGSTally",
 )
 

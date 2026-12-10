@@ -22,8 +22,20 @@ function Ranks ({ ranks }) {
   )
 }
 
+// Game update 4.5: the newest crime records the journal reported, per
+// jurisdiction. An amount the game did not report stays blank, never 0.
+const CRIME = { unconfirmed: 'Unconfirmed', confirmed: 'Confirmed', paid: 'Paid' }
+export function crimeRow (record, index) {
+  const amounts = [['Bounty', record.bounty], ['Fine', record.fine]].filter(([, amount]) => Number.isFinite(amount) && amount > 0)
+  return [
+    index, record.name, CRIME[record.status] + (Number.isFinite(record.tier) ? ' · Tier ' + record.tier : ''),
+    amounts.map(([label, amount]) => label + ' ' + amount.toLocaleString() + ' CR').join(' · ') || null, date(record.at)
+  ]
+}
+
 export function CommanderOverview () {
   const commander = useRead('getGoCommanderOverview')
+  const legal = useRead('getGoLegalStatus')
   const workspace = useRead('getGoWorkspace')
   const value = commander.data
   const credits = fact(value, 'credits')
@@ -39,9 +51,15 @@ export function CommanderOverview () {
         ['System', value?.system],
         ['Credits', credits?.value, 'CR', origin(credits)],
         ['Debt', debt?.value, 'CR', origin(debt)],
-        ['Owned ships recorded', value?.fleetCount]
+        ['Owned ships recorded', value?.fleetCount],
+        ...(legal.data?.status ? [['Legal status', words(legal.data.status)]] : [])
       ]}
       />
+      {legal.data?.records?.length > 0 && (
+        <Card title='Crime records'>
+          <Table label='Crime records' headers={['Jurisdiction', 'Status', 'Amount', 'Reported']} rows={legal.data.records.map(crimeRow)} />
+        </Card>
+      )}
       <Card title='Pilot ranks'><Ranks ranks={value?.ranks || []} /></Card>
       <Card title='Superpower reputation'>
         {standing.length ? <Facts rows={standing.map(row => [row.faction, row.value, '%'])} /> : <p className='text-muted'>Reputation has not been observed.</p>}

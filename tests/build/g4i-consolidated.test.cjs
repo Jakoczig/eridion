@@ -82,7 +82,7 @@ test('system copies use the host clipboard and paired displays can arm actions',
   assert.match(planner, /sendEvent\('copyGoSystem', \{ name \}\)/)
   assert.match(planner, /Copied to clipboard/)
   assert.match(planner, />Route to next stop</)
-  assert.match(planner, /setGoAutoPlan/)
+  assert.match(planner, /setGoAutoCopy/)
   assert.doesNotMatch(planner, /Send these planning inputs|Official Spansh website|Open in browser|Verified current system|Reported maximum|Suspend itinerary/)
   for (const file of ['scripts/build/g4d/game-actions.js', 'scripts/build/g4i/native-toggles.js']) {
     const source = fs.readFileSync(path.join(root, file), 'utf8')

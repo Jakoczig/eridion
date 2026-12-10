@@ -3,6 +3,7 @@ package paritystate
 import (
 	"github.com/Jakoczig/eridion/go/internal/catalog"
 	"strings"
+	"time"
 )
 
 func parseModules(d map[string]any) ([]Module, string) {
@@ -12,6 +13,7 @@ func parseModules(d map[string]any) ([]Module, string) {
 		return out, "invalid"
 	}
 	state := "journal_last_known"
+	observed, _ := time.Parse(time.RFC3339, text(d["timestamp"]))
 	if len(rows) > 128 {
 		rows = rows[:128]
 		state = "truncated"
@@ -29,7 +31,7 @@ func parseModules(d map[string]any) ([]Module, string) {
 		}
 		mod := Module{Slot: slot, Item: item, Name: text(v["Item_Localised"]), Health: number(v["Health"], 0, 1), On: boolean(v["On"]), Priority: integer(v["Priority"], 10), AmmoInClip: integer(v["AmmoInClip"], 1000000), AmmoInHopper: integer(v["AmmoInHopper"], 1000000)}
 		_, engineered := v["Engineering"].(map[string]any)
-		applyResolution(&mod, catalog.ResolveModule(item, "", engineered), mod.Name == "")
+		applyResolution(&mod, catalog.ResolveModuleAt(item, "", engineered, observed), mod.Name == "")
 		if e, ok := v["Engineering"].(map[string]any); ok {
 			en := &Engineering{Blueprint: text(e["BlueprintName"]), Grade: integer(e["Level"], 5), Quality: number(e["Quality"], 0, 1), Experimental: text(e["ExperimentalEffect_Localised"]), Modifiers: []Modifier{}}
 			if en.Experimental == "" {
@@ -74,6 +76,13 @@ func applyResolution(mod *Module, r catalog.Resolution, setName bool) {
 		}
 	case catalog.StatusAmbiguous:
 		mod.Candidates = append([]string(nil), r.Candidates...)
+		if ref := r.Module; ref.Name != "" {
+			// What the shared symbol itself states: module kind, size, rating.
+			mod.Reference = &ModuleReference{Source: ref.Source, Class: ref.Class, Rating: ref.Rating}
+			if setName {
+				mod.Name = ref.Name
+			}
+		}
 	}
 	if setName && (mod.Name == "" || r.Status != catalog.StatusUnknown && r.Module.Name == "") {
 		mod.Name = catalog.ModuleDisplayName(mod.Item)
@@ -396,7 +405,7 @@ func parseStatus(d map[string]any) StatusView {
 		}
 	}
 	out.State = "known"
-	out.GuiFocus = integer(d["GuiFocus"], 32)
+	out.GuiFocus, out.LegalState = integer(d["GuiFocus"], 32), text(d["LegalState"])
 	if out.Flags2 != nil && out.Flags2.OnFoot {
 		out.OnFoot = &OnFootStatus{Health: number(d["Health"], 0, 1), Oxygen: number(d["Oxygen"], 0, 1), TemperatureK: number(d["Temperature"], 0, 1e5), GravityG: number(d["Gravity"], 0, 1e3), SelectedWeapon: text(d["SelectedWeapon"]), SelectedWeaponLabel: text(d["SelectedWeapon_Localised"]), BodyName: text(d["BodyName"]), LowHealth: out.Flags2.LowHealth, LowOxygen: out.Flags2.LowOxygen, BreathableAtmos: out.Flags2.BreathableAtmosphere}
 	}
@@ -416,7 +425,7 @@ func parseStatus(d map[string]any) StatusView {
 		out.FuelReservoirT = number(fuel["FuelReservoir"], 0, 1000000)
 	}
 	out.CargoT = number(d["Cargo"], 0, 1000000)
-	out.GuiFocus = integer(d["GuiFocus"], 32)
+	out.GuiFocus, out.LegalState = integer(d["GuiFocus"], 32), text(d["LegalState"])
 	out.Temperature = number(d["Temperature"], 0, 1e9)
 	return out
 }

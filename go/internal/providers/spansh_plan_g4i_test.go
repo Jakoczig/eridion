@@ -74,3 +74,25 @@ func TestSpanshErrorTextIsBoundedPlainText(t *testing.T) {
 		}
 	}
 }
+
+// Spansh published its planner contract in API 3.5.0 (reviewed 10 December
+// 2026): the range starts at 10 LY, a distance limit must be more than 0 and
+// an end is left out when there is none.
+func TestSpanshPlannerFollowsThePublishedContract(t *testing.T) {
+	if _, _, err := (SpanshPlanRequest{Mode: "neutron", Origin: "Sol", Destination: "Beta", Range: 9.9, SuperchargeMultiplier: 4}).submission(); err == nil {
+		t.Fatal("a range below 10 LY was accepted")
+	}
+	riches := SpanshPlanRequest{Mode: "riches", Origin: "Sol", Range: 30, Radius: 25, MaxResults: 20}
+	_, values, err := riches.submission()
+	if err != nil || values.Has("max_distance") || values.Has("to") {
+		t.Fatalf("no limit: %v %v", values, err)
+	}
+	riches.MaxArrivalLS = 5000
+	if _, values, err = riches.submission(); err != nil || values.Get("max_distance") != "5000" {
+		t.Fatalf("limit: %v %v", values, err)
+	}
+	_, values, err = (SpanshPlanRequest{Mode: "tourist", Origin: "Sol", Range: 30, Vias: []string{"Beta"}, Loop: true}).submission()
+	if err != nil || values.Has("final_destination") || values.Get("loop") != "1" {
+		t.Fatalf("tour without an end: %v %v", values, err)
+	}
+}

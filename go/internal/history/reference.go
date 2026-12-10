@@ -235,7 +235,7 @@ type NearestStation struct {
 }
 
 func (s *Store) Nearest(ctx context.Context, address, service string, radius float64, now time.Time) ([]NearestStation, error) {
-	supported := map[string]bool{"repair": true, "outfitting": true, "shipyard": true, "large_pad": true, "material_trader": true, "technology_broker": true}
+	supported := map[string]bool{"repair": true, "outfitting": true, "shipyard": true, "large_pad": true, "material_trader": true, "technology_broker": true, "record_cleaner": true}
 	if !supported[service] || radius <= 0 || radius > 100 || identifier(address) == "" {
 		return nil, errors.New("Choose known system, service and radius <=100 LY")
 	}

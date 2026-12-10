@@ -64,7 +64,8 @@ func (q SpanshPlanRequest) submission() (string, url.Values, error) {
 	}
 	worlds, discovery := discoveryWorldTypes[q.Mode]
 	if q.Mode != "colonisation" {
-		if !boundedNumber(q.Range, 1, 500) {
+		// Spansh's published contract (API 3.5.0) starts at 10 LY.
+		if !boundedNumber(q.Range, 10, 500) {
 			return "", nil, invalid
 		}
 		put("range", q.Range)
@@ -96,7 +97,9 @@ func (q SpanshPlanRequest) submission() (string, url.Values, error) {
 			return "", nil, invalid
 		}
 		values.Set("source", q.Origin)
-		values.Set("final_destination", q.Destination)
+		if q.Destination != "" {
+			values.Set("final_destination", q.Destination)
+		}
 		for _, via := range q.Vias {
 			values.Add("destination", via)
 		}
@@ -120,7 +123,10 @@ func (q SpanshPlanRequest) submission() (string, url.Values, error) {
 	}
 	put("radius", q.Radius)
 	values.Set("max_results", strconv.Itoa(q.MaxResults))
-	put("max_distance", q.MaxArrivalLS)
+	// "More than 0. No limit when not sent" (API 3.5.0).
+	if q.MaxArrivalLS > 0 {
+		put("max_distance", q.MaxArrivalLS)
+	}
 	minValue := q.MinValue
 	if len(worlds) > 0 {
 		minValue = 1
