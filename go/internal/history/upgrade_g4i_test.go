@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -85,17 +86,13 @@ func TestG4HProfileUpgradeAndLargeInventoryHistory(t *testing.T) {
 	if _, err := s.writer.Exec("DROP INDEX body_commander_time"); err != nil {
 		t.Fatal(err)
 	}
-	withoutIndex, slow := measure("without index (G4H)")
 	if _, err := s.writer.Exec("DELETE FROM schema_migrations WHERE version>=?", last); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("history: %d events, %d body observations, ingested in %s; inventory %d bodies in %s with the index, %s without (G4H)", len(lines), observations, ingest.Round(time.Millisecond), withIndex, fast.Round(time.Millisecond), slow.Round(time.Millisecond))
-	if withIndex != withoutIndex {
-		t.Fatalf("inventory differs with and without the index: %d vs %d", withIndex, withoutIndex)
-	}
+	t.Logf("history: %d events, %d body observations, ingested in %s; inventory %d bodies in %s with the index", len(lines), observations, ingest.Round(time.Millisecond), withIndex, fast.Round(time.Millisecond))
 
 	// Upgrade: reopening applies the G4I migration with a verified backup.
 	s, err = Open(dir)
@@ -120,5 +117,40 @@ func TestG4HProfileUpgradeAndLargeInventoryHistory(t *testing.T) {
 	upgraded, took := measure("after upgrade")
 	if upgraded != withIndex || took > 5*time.Second {
 		t.Fatalf("inventory after upgrade: %d bodies in %s", upgraded, took)
+	}
+}
+
+// The index changes only the speed of the inventory read, never its result.
+// This comparison was part of the large-profile test above, where the read
+// without the index took most of the package's time (45 s of 73 s, and more
+// than 2 m 51 s on a slow Windows runner). More bodies than the read's limit
+// are enough to compare the results.
+func TestInventoryIsTheSameWithoutTheG4IIndex(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	lines := largeExplorationJournal(3000)
+	for start := 2; start < len(lines); start += 250 {
+		commitChronologySource(t, s, fmt.Sprintf("small-%03d", start/250), append([]string{lines[0], lines[1]}, lines[start:min(start+250, len(lines))]...))
+	}
+	read := func() ([]ExplorationInventoryBody, time.Duration) {
+		t.Helper()
+		started := time.Now()
+		bodies, err := s.ExplorationInventory(context.Background(), "F9999001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bodies, time.Since(started)
+	}
+	with, fast := read()
+	if _, err := s.writer.Exec("DROP INDEX body_commander_time"); err != nil {
+		t.Fatal(err)
+	}
+	without, slow := read()
+	t.Logf("%d bodies in %s with the index, %s without", len(with), fast.Round(time.Millisecond), slow.Round(time.Millisecond))
+	if len(with) != 512 || !reflect.DeepEqual(with, without) {
+		t.Fatalf("inventory differs with and without the index: %d vs %d", len(with), len(without))
 	}
 }
