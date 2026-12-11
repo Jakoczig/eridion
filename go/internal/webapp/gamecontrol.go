@@ -36,11 +36,11 @@ func presetBindingNote(control legacyControl) string {
 			continue
 		}
 		if slot.Device != "Keyboard" {
-			return "Bound only to " + slot.Device + ". ERIDION sends single keyboard keys only; add a keyboard binding in the game or choose a key here."
+			return "Bound only to " + slot.Device + ". ERIDION sends single keyboard keys only; add a keyboard binding in the game or choose a key in Key Controls."
 		}
-		return "The keyboard binding uses a modifier or an unsupported key. Choose a single key here."
+		return "The keyboard binding uses a modifier or an unsupported key. Choose a single key in Key Controls."
 	}
-	return "Not bound in the installed preset. Choose a key here."
+	return "Not bound in the game preset. Choose a key in Key Controls."
 }
 
 func presetGameKey(control legacyControl) string {
