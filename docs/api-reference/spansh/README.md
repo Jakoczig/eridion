@@ -4,18 +4,54 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 
 ## Contract summary
 
-- **[Official]** `api.openapi.json` (OpenAPI 3.1.0, API version 3.3.0, server `https://spansh.co.uk/api`) documents `GET /dump/{id64}`, `/system/{id64}`, `/body/{id64}` and `/station/{marketId}`. The galaxy and systems dump JSON Schemas describe the dump formats; the dumps are never downloaded. All are cache-only, since no licence is stated.
-- **[Observed]** The route planner endpoints are **not** in the published document:
-  - jobs posted to `/api/route`, `/api/riches/route`, `/api/exobiology/route`, `/api/tourist/route` and `/api/colonisation/route`;
-  - results polled at `/api/results/{job}`;
-  - the Powerplay search `POST /api/systems/search`.
+- **[Official]** `api.openapi.json` (API version 3.5.0, server `https://spansh.co.uk/api`, reviewed 2026-12-10) documents:
+  - lookups: `GET /dump/{id64}`, `/system/{id64}`, `/body/{id64}`, `/station/{marketId}`;
+  - searches: `/systems`, `/stations`, `/search`, `/nearest` and the searchable and sortable field lists;
+  - route planners: `POST /route`, `/tourist/route`, `/riches/route`, `/exobiology/route`, `/colonisation/route` and others, as `application/x-www-form-urlencoded`;
+  - results: `GET /results/{job}`. An expired route is queued again under the same job.
+- **[Official] Planner limits ERIDION follows:** `range` from 10 LY, at most 10 `via` systems, `max_results` 1 to 1000, `max_distance` more than 0 and left out for no limit, `final_destination` and `to` left out when there is none.
+- **[Observed]** The Powerplay search `POST /api/systems/search` is not in the document. Its shape is enforced by `go/internal/providers/powerplay.go`.
+- **[Observed]** On 2026-12-10 stations listed the raw service token `UnderworldContact` beside "Interstellar Factors Contact", and systems mixed `Anarchy` with raw `$GALAXY_MAP_SECURITY_…_criminal;` tokens. ERIDION reads only the exact `UnderworldContact` as a Record Cleaner.
+- **[ERIDION]** Responses must carry the exact requested identity (`id64`/`market_id`). Lookups share one durable budget of one request per minute, and HTTP 429 `Retry-After` is honoured. Route astronomy (`/api/dump/{id64}`, G4I) has its own budget with 6 s spacing; it shares the 429 backoff.
 
-  Treat their shapes as observed behaviour, enforced by `go/internal/providers/spansh_contract.go`.
-- **[ERIDION]** Responses must carry the exact requested identity (`id64`/`market_id`). Lookups share one durable budget of one request per minute, and HTTP 429 `Retry-After` is honoured.
+### Planner request fields observed in Spansh's own web client
+
+- **[Observed]** Read on 2026-12-05 from the public `spansh.co.uk` web application bundle. No job was submitted.
+  - The client posts `application/x-www-form-urlencoded`, with arrays as repeated keys (`via=A&via=B`).
+  - A system may be given as a name or as an id64.
+- **[Observed]** Fields per endpoint:
+
+  | Endpoint | Fields |
+  | --- | --- |
+  | `/api/route` (neutron) | `range`, `from`, `to`, `via` (repeated), `supercharge_multiplier` (4, or 6 for overcharge) |
+  | `/api/tourist/route` | `range`, `source`, `final_destination`, `destination` (repeated), `loop` (0/1) |
+  | `/api/riches/route` | `radius`, `range`, `from`, optional `to`, `max_results`, `max_distance`, `min_value`, `use_mapping_value` (0/1), `avoid_thargoids` (0/1), `loop` (0/1) |
+  | `/api/riches/route` (Ammonia, Earth-like, Rocky/HMC) | the same, with `min_value=1` and repeated `body_types`, without `use_mapping_value` |
+  | `/api/exobiology/route` | `radius`, `range`, `from`, optional `to`, `max_results`, `max_distance`, `min_value`, `avoid_thargoids` (0/1), `loop` (0/1) |
+  | `/api/colonisation/route` | `source_system`, `destination_system` |
+
+- **[Observed]** Replies:
+  - A queued job answers `{"status":"queued","job":…}`.
+  - An error answers `{"status":"error","error":…}` or a non-2xx status with a body.
+- **[Observed] `efficiency` (resolved in G4I follow-up):** the current web client sends no `efficiency` parameter. The word does not occur anywhere in the first-party application bundle (`elite-dangerous-gui-7da3a87ed2a536a18714b3049b234f9c.js`, SHA-256 `215659dce0b1a44dcd775b0cec9c0e12d85eb219e029599a844515915b4f6c95`, re-checked 2026-12-05).
+  - ERIDION no longer sends it. It is still accepted from older displays and ignored.
+  - The regression test now expects the four-field neutron form.
+- **[Observed] Physical HTTP 400, cause still unverified:** physical tests on G4H saw HTTP 400 from `POST /api/route` at 2026-12-04 13:12:09 and 13:13:14 UTC. The G4H log has no reply body.
+  - The rejected request still sent `efficiency`. The current client's other fields and serialization (form-urlencoded, repeated `via`) match ERIDION's.
+  - Systems unknown to Spansh are a second candidate. The web client resolves names through its own search before plotting; ERIDION sends the typed name.
+  - Since G4I the local log records Spansh's `error` text and the submitted field shapes (never values), and the planner shows the reason.
+- **Physical test procedure** (no credentials involved):
+  1. Enable verbose logging in the launcher.
+  2. Plan a neutron route between two well-known systems (for example Sol to Colonia) at a realistic jump range.
+  3. If it is rejected, read the planner's reason and the `spansh.planner` record in the exported diagnostics.
+  4. Repeat once with an intentionally misspelled origin to see Spansh's unknown-system reply.
+
+- **[Observed]** 2026-12-11, 18:49 UTC, physical session: `POST /api/route` answered HTTP 400 with `{"error":"Could not find starting system"}` for a system the commander was in. Spansh's `/api/dump` had no record of it either (HTTP 404). This is a legitimate provider limitation, not a malformed request.
+- **[ERIDION]** For that reply ERIDION asks `GET /api/nearest?x=&y=&z=` (official, API 3.5.0) with the system's journal coordinates and offers the known system it returns as a starting point. Only the three coordinates are sent; the player chooses, and nothing is calculated until they press Calculate. These reads have their own spacing of 10 s and share Spansh's HTTP 429 backoff (`go/internal/providers/spansh_nearest.go`).
 
 ## Unresolved
 
-Rate limits are not published. The planner contract is undocumented.
+Rate limits are not published. The planner contract has been published since API 3.5.0; the field table above was read earlier from the web client and agrees with it. The cause of the G4H HTTP 400 is open; `efficiency` is no longer sent (see above).
 
 ## Documents and coverage
 
@@ -25,25 +61,26 @@ Rate limits are not published. The planner contract is undocumented.
 - `go/internal/providers/reference.go`: system, body, station and dump lookups
 - `go/internal/providers/spansh_plan.go`: Route planner jobs
 - `go/internal/providers/spansh_astronomy.go`: Bounded astronomy dump read
+- `go/internal/providers/spansh_nearest.go`: Known system nearest a position (alternative planner origin)
 - `go/internal/providers/spansh_contract.go`: Response validation
 
 **Reference documents** (from `manifest.json`)
 
 - **Spansh API OpenAPI document** (`spansh-openapi`, official)
-  - Source: <https://docs.spansh.co.uk/api.openapi.json>; version `see document info.version`; retrieved 2026-12-05
-  - Licence: no licence statement; copy: cache-only (`.cache/pinned/spansh-openapi/`, `410cfab139c9`)
-  - Limitations: Covers the documented lookup endpoints; the route planner endpoints ERIDION uses are not in it.
+  - Source: <https://docs.spansh.co.uk/api.openapi.json>; version `see document info.version`; retrieved 2026-12-10
+  - Licence: no licence statement; copy: cache-only (`.cache/pinned/spansh-openapi/`, `8d074186cde5`)
+  - Limitations: API 3.5.0 documents lookups, searches, route planners and results. The Powerplay search endpoint ERIDION uses is not in it.
 - **Spansh galaxy dump JSON Schema** (`spansh-galaxy-schema`, official)
-  - Source: <https://docs.spansh.co.uk/galaxy.schema.json>; version `unknown`; retrieved 2026-12-05
-  - Licence: no licence statement; copy: cache-only (`.cache/pinned/spansh-galaxy-schema/`, `beb1189091ef`)
+  - Source: <https://docs.spansh.co.uk/galaxy.schema.json>; version `unknown`; retrieved 2026-12-10
+  - Licence: no licence statement; copy: cache-only (`.cache/pinned/spansh-galaxy-schema/`, `3d1bc08c5a8c`)
   - Limitations: Schema only; the dumps themselves are not downloaded.
 - **Spansh systems dump JSON Schema** (`spansh-systems-schema`, official)
-  - Source: <https://docs.spansh.co.uk/systems.schema.json>; version `unknown`; retrieved 2026-12-05
-  - Licence: no licence statement; copy: cache-only (`.cache/pinned/spansh-systems-schema/`, `759a496d8bc3`)
+  - Source: <https://docs.spansh.co.uk/systems.schema.json>; version `unknown`; retrieved 2026-12-10
+  - Licence: no licence statement; copy: cache-only (`.cache/pinned/spansh-systems-schema/`, `819ae0a1228f`)
   - Limitations: Schema only.
 - **Spansh documentation index** (`spansh-docs-index`, official)
-  - Source: <https://docs.spansh.co.uk/>; version `unknown`; retrieved 2026-12-05
-  - Licence: no licence statement; copy: cache-only (`.cache/pinned/spansh-docs-index/`, `8d2487df2801`)
+  - Source: <https://docs.spansh.co.uk/>; version `unknown`; retrieved 2026-12-10
+  - Licence: no licence statement; copy: cache-only (`.cache/pinned/spansh-docs-index/`, `acc84f9501e7`)
   - Limitations: HTML page; content may change without notice.
 - **spansh/elite_dangerous_schemas** (`spansh-schemas-repo`, community)
   - Source: <https://github.com/spansh/elite_dangerous_schemas/tree/9355a09c054ebf0975a1e662a62dec46b303e990>; version `git:spansh/elite_dangerous_schemas@9355a09c054ebf0975a1e662a62dec46b303e990`; retrieved 2026-12-05
@@ -52,6 +89,6 @@ Rate limits are not published. The planner contract is undocumented.
 
 **Coverage**
 
-- Missing: No licence or redistribution statement for the documentation; Route planner, results and Powerplay search endpoints are not in the published OpenAPI document
-- Open questions: Rate limits are not published; Planner job and result endpoints are observed behaviour
+- Missing: No licence or redistribution statement for the documentation; The Powerplay search (POST /api/systems/search) is not in the published OpenAPI document
+- Open questions: Rate limits are not published; Service, security and government names mix old words and new 4.5 tokens (10 December 2026)
 <!-- END GENERATED: documents -->

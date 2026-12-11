@@ -16,11 +16,8 @@ async function stageFieldIntegrations (client) {
     ['        <h2>Route Plan</h2>', '        <ActiveRoute gameDestination={navRoute?.destination?.system}>\n        <h2>Route Plan</h2>'],
     ['      </Panel>', '        </ActiveRoute>\n      </Panel>']
   ]))
-  const powerplay = path.join(client, 'pages/missions/powerplay.js')
-  const powerplaySource = await fs.readFile(powerplay, 'utf8')
-  await fs.writeFile(powerplay, augmentPage(powerplaySource, "import { BGSTally } from 'components/panels/g4d/bgs-tally'", [
-    ['      </Panel>', "        <BGSTally scope='powerplay' collapsed />\n      </Panel>"]
-  ]))
+  // The Powerplay page's collapsed "Local activity tally" was removed on
+  // 12 December (maintainer request); the Local Activity page keeps it.
 }
 
 module.exports = { augmentPage, stageFieldIntegrations }

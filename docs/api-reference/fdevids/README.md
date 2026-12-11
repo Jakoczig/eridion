@@ -7,6 +7,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 - **[Community]** EDCD/FDevIDs maps Frontier identifiers (ships, modules, commodities, materials, ranks, economies and more) to names. The CSVs ERIDION uses are already bundled in `resources/data/edcd/fdevids/` and pinned, with hashes, in `/upstream-sources.lock.json`. `go/internal/catalog/PROVENANCE.md` explains the refresh and review rules.
 - **[Community]** The README and "Frontier API" notes are cached here at the same pinned revision. FDevIDs has no licence file, so attribution is kept and nothing more is redistributed.
 - **[ERIDION]** Refresh the bundled catalogues only with `go run ./cmd/upstream-sources` (see `docs/testing/upstream-conformance.md`), never with this library's tool.
+- **[ERIDION]** The pinned revision has no rows for game update 4.5 (checked 2026-12-10). The new ship and modules are in `go/internal/catalog/supplement-4-5.csv`, a separate reviewed file. Pinned rows win once a refresh lists them.
 
 ## Documents and coverage
 

@@ -10,6 +10,7 @@ const { stageBioSurface } = require('./g4g-bio-surface.cjs')
 const { stageFlightSwitch } = require('./g4e-flight-stage.cjs')
 const { stageBranding } = require('./g4h-branding-stage.cjs')
 const { stageBioValue } = require('./g4h-bio-value-stage.cjs')
+const { stageG4I } = require('./g4i-stage.cjs')
 const { exportAssets } = require('./export-go-assets.cjs')
 const { patch } = require('./lib/anchored-patch.cjs')
 
@@ -226,6 +227,22 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     ['dist + org.colonyDistance', 'dist + (org.colonyDistance || 0)'],
     ['org.colonyDistance * 1.5', '(org.colonyDistance || 0) * 1.5'],
     ['org => !org.isComplete', 'org => !org.isComplete && Number.isFinite(org.colonyDistance)'],
+    // G4I: highest credit value first, unknown values last; ties by name and
+    // then scanned before predicted, so the order never depends on arrival.
+    ['  // Split into valuable / non-valuable for sectioned display', `  const g4iBioValue = bio => typeof bio.reward === 'number' && Number.isFinite(bio.reward) ? bio.reward : null
+  combinedBios.sort((a, b) => {
+    const va = g4iBioValue(a)
+    const vb = g4iBioValue(b)
+    if (va !== vb) {
+      if (va == null) return 1
+      if (vb == null) return -1
+      return vb - va
+    }
+    const name = bio => [bio.genus, bio.species, bio.variant ?? '', bio.source === 'scanned' ? 0 : 1].join(' | ')
+    return name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0
+  })
+
+  // Split into valuable / non-valuable for sectioned display`],
     ['isFiltered, player, planetRadius, isFirstFootfall', 'isFiltered, isFirstFootfall'],
     [spacing, `  if (isScanned && Number.isFinite(bio.g4bNearestScanDistance) && Number.isFinite(bio.g4bDistanceRemaining)) {
     nearestScanDist = bio.g4bNearestScanDistance
@@ -287,6 +304,7 @@ function engineeringEvents (callback) {
   await stageFieldIntegrations(path.join(original, 'src/client'))
   await stageLandingPad(path.join(original, 'src/client'))
   await stageBioValue(original)
+  await stageG4I(original)
   npm(['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--loglevel=error'], original)
   npm(['run', 'build:client'], original)
   await overlayExports(path.join(original, 'build/client'), path.join(root, 'build/client'), overlay)

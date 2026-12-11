@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -278,7 +279,9 @@ func (s *Server) diagnosticsSummary() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "ERIDION diagnostics\nVersion %s (revision %s) %s/%s\nGenerated %s\n", v.Identity.Version, v.Identity.ShortRevision, v.Identity.Target.OS, v.Identity.Target.Arch, time.Now().UTC().Format(time.RFC3339))
 	fmt.Fprintf(&b, "Automatic publication: %v — %s\n", v.Publication["available"], v.Publication["notice"])
-	fmt.Fprintf(&b, "Verbose logging: %v; log write failing: %v\n\nServices\n", v.Logging.Verbose, v.Logging.WriteFailing)
+	fmt.Fprintf(&b, "Verbose logging: %v; log write failing: %v\n", v.Logging.Verbose, v.Logging.WriteFailing)
+	b.WriteString(s.runtimeSummary())
+	b.WriteString("\nServices\n")
 	for _, d := range v.Services {
 		line := fmt.Sprintf("- %s: read=%v upload=%v paused=%v credential=%v", d.ID, d.ReadConsent, d.UploadConsent, d.Paused, d.CredentialStored)
 		if d.Gate != "" {
@@ -380,4 +383,37 @@ func (s *Server) diagnosticsRPC(ctx context.Context, name string, message json.R
 		return map[string]any{"opened": true}, s.diagnostics.openFolder()
 	}
 	return nil, errors.New("Unknown diagnostics request")
+}
+
+// runtimeSummary describes the terminal connections and history store for
+// the export (G4I P1-04): no payloads, identities or credentials.
+func (s *Server) runtimeSummary() string {
+	var b strings.Builder
+	s.socketMu.Lock()
+	sockets := len(s.sockets)
+	s.socketMu.Unlock()
+	fmt.Fprintf(&b, "\nRuntime\n- goroutines=%d terminalConnections=%d\n", runtime.NumGoroutine(), sockets)
+	if s.game != nil {
+		db, dbErr := s.game.History()
+		summary := s.game.Snapshot()
+		fmt.Fprintf(&b, "- history available=%v stage=%s source=%s importInProgress=%v", db != nil, summary.Stage, summary.SourceState, summary.ImportInProgress)
+		if dbErr != "" {
+			fmt.Fprintf(&b, " error=%q", dbErr)
+		}
+		b.WriteString("\n")
+		if db != nil {
+			for name, st := range db.PoolStats() {
+				fmt.Fprintf(&b, "- history %s pool: open=%d inUse=%d idle=%d maxOpen=%d waits=%d waitMs=%d\n", name, st["open"], st["inUse"], st["idle"], st["maxOpen"], st["waits"], st["waitMs"])
+			}
+		}
+	}
+	stats := RPCStatistics()
+	requests, _ := stats["requests"].(map[string]rpcStat)
+	fmt.Fprintf(&b, "- terminal requests: laneBusyRefusals=%v\n", stats["laneBusyRefusals"])
+	for name, st := range requests {
+		if st.Slow > 0 || st.Errors > 0 || st.MaxMs >= 500 {
+			fmt.Fprintf(&b, "  - %s: count=%d slow=%d errors=%d maxMs=%d avgMs=%d\n", name, st.Count, st.Slow, st.Errors, st.MaxMs, st.TotalMs/max(1, st.Count))
+		}
+	}
+	return b.String()
 }

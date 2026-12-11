@@ -3,6 +3,7 @@ package webapp
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -220,12 +221,35 @@ func legacySurveyBiology(view map[string]any, survey explorestate.ExplorationVie
 			}
 			confirmed[o.SpeciesID] = true
 		}
+		listed := map[string]bool{}
 		for _, c := range candidates[body.BodyID] {
-			if c.Inference == fieldops.Excluded || confirmed[c.Symbol] {
+			if confirmed[c.Symbol] || (c.Inference == fieldops.Excluded && !slices.Contains(body.CodexSpecies, c.Symbol)) {
 				continue
 			}
+			listed[c.Symbol] = true
 			detail = append(detail, map[string]any{"genus": fieldops.GenusName(c.Genus), "genusId": c.Genus,
-				"species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "evidenceState": c.Inference})
+				"species": c.Name, "speciesId": c.Symbol, "reward": c.BaseValue, "evidenceState": c.Inference,
+				"genusConfirmed": slices.Contains(body.GenusIDs, c.Genus), "codexIdentified": slices.Contains(body.CodexSpecies, c.Symbol)})
+		}
+		// Species identified by a Codex entry for this body but not
+		// predicted (G4I P1-03): identified, not sampled.
+		for i, symbol := range body.CodexSpecies {
+			reward := fieldops.BioBaseValue(symbol)
+			if confirmed[symbol] || listed[symbol] || reward == nil || i >= len(body.CodexNames) {
+				continue
+			}
+			name := body.CodexNames[i]
+			genus, _, _ := strings.Cut(name, " ")
+			row := map[string]any{"genus": genus, "species": name, "speciesId": symbol, "reward": reward, "codexIdentified": true}
+			// The catalogue genus, so a Codex-identified species occupies
+			// the same genus as its predicted alternatives (G4I).
+			if id := fieldops.SpeciesGenus(symbol); id != "" {
+				row["genusId"] = id
+				if label := fieldops.GenusName(id); label != "" {
+					row["genus"] = label
+				}
+			}
+			detail = append(detail, row)
 		}
 		if len(detail) > 0 {
 			rows[i]["speciesDetail"] = detail
@@ -316,7 +340,14 @@ func legacySystem(p *navcontext.Point) map[string]any {
 	}
 	// Omit stars until a verified orbital hierarchy can be supplied. The
 	// original component uses its telemetry-unavailable state for this shape.
-	return map[string]any{"name": p.Name, "position": p.Coordinates, "security": p.Security, "objectsInSystem": []any{}}
+	system := map[string]any{"name": p.Name, "position": p.Coordinates, "security": p.Security, "objectsInSystem": []any{}}
+	if p.Government != "" {
+		system["government"] = p.Government
+	}
+	if p.Allegiance != "" {
+		system["allegiance"] = p.Allegiance
+	}
+	return system
 }
 
 func legacyOrbitalSystem(p *navcontext.Point, survey explorestate.ExplorationView) map[string]any {
@@ -507,8 +538,22 @@ func addLegacyRouteSurveySignals(route, survey map[string]any, address string) {
 		if address != "" && row["address"] == address && row["system"] == survey["name"] {
 			row["valuableBiologicals"] = total
 			row["bioSignalEvidence"] = evidence
+			if p, _ := row["bioPotential"].(map[string]any); p != nil && knownWithoutBiology(survey, p["body"]) {
+				delete(row, "bioPotential")
+			}
 		}
 	}
+}
+
+// knownWithoutBiology: the commander's own scan says the body a provider
+// record predicts biology for has none. The newer local evidence wins.
+func knownWithoutBiology(survey map[string]any, body any) bool {
+	for _, row := range survey["bodies"].([]map[string]any) {
+		if signals, _ := row["bioSignals"].(*int); signals != nil && *signals == 0 && row["name"] == body && row["bioSignalSource"] == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // The original route compares estimated base value with the estimated base
@@ -537,32 +582,86 @@ func addLegacyRouteBioValue(route map[string]any, observations map[string][]expl
 	}
 }
 
-func addLegacyRouteBodyCounts(route map[string]any, reports func(map[string]string) map[string]community.RouteBodyReport) {
+// addLegacyRouteCommunity adds each stop's community evidence (G4I): body
+// coverage, the cartographic estimate of scanning and mapping the recorded
+// bodies (no discovery bonus: a provider record proves the bodies are known),
+// community-reported biological signals and EDSM's first submitter of the
+// main star. Unknown, unrecorded, incomplete and complete are distinct.
+func addLegacyRouteCommunity(route map[string]any, summaries func(map[string]string) map[string]community.RouteSummary) {
 	systems := make(map[string]string)
 	for _, row := range route["route"].([]map[string]any) {
-		if row["bodyCount"] == nil {
-			systems[row["address"].(string)] = row["system"].(string)
-		}
+		systems[row["address"].(string)] = row["system"].(string)
 	}
-	coverageByAddress := reports(systems)
+	byAddress := summaries(systems)
 	for _, row := range route["route"].([]map[string]any) {
-		if row["bodyCount"] != nil {
+		address, _ := row["address"].(string)
+		summary, ok := byAddress[address]
+		if !ok {
 			continue
 		}
-		address, _ := row["address"].(string)
-		if coverage := coverageByAddress[address]; coverage.Count != nil {
-			source := "EDSM"
-			if coverage.Source == "spansh" {
-				source = "Spansh"
+		source := "EDSM"
+		if summary.Source == "spansh" {
+			source = "Spansh"
+		}
+		journal := row["bodyCount"] != nil
+		switch summary.Status {
+		case "unrecorded":
+			if !journal {
+				row["bodyStatus"] = "unrecorded"
+				row["bodyStatusText"] = "Unrecorded"
+				row["bodyStatusTitle"] = "Neither Spansh nor EDSM has a record of this system"
 			}
-			row["bodyCount"] = *coverage.Count
+			continue
+		case "complete":
+			if !journal {
+				row["bodyStatus"] = "complete"
+				row["bodyStatusText"] = fmt.Sprintf("%d %s", summary.Bodies, map[bool]string{true: "body", false: "bodies"}[summary.Bodies == 1])
+			}
+		default:
+			if !journal {
+				row["bodyStatus"] = "partial"
+				if summary.Reported != nil && *summary.Reported > summary.Bodies {
+					row["bodyStatusText"] = fmt.Sprintf("%d/%d recorded", summary.Bodies, *summary.Reported)
+				} else if summary.Bodies == 0 {
+					row["bodyStatusText"] = "No bodies recorded"
+				} else {
+					row["bodyStatusText"] = fmt.Sprintf("%d recorded · incomplete", summary.Bodies)
+				}
+			}
+		}
+		title := source + " community record"
+		if summary.Status != "complete" {
+			title += "; incomplete, so values cover only the recorded bodies"
+		}
+		if summary.Stale {
+			title += " (older cached copy)"
+		}
+		if !journal {
+			row["bodyStatusTitle"] = title
+			if summary.Reported != nil {
+				row["bodyCount"] = *summary.Reported
+			} else {
+				row["bodyCount"] = summary.Bodies
+			}
 			row["bodyCountSource"] = source + " community record"
-			row["bodyStatus"] = "partial"
-			label := fmt.Sprintf("%d bodies reported by %s", *coverage.Count, source)
-			if coverage.Stale {
-				label += " (stale cache)"
-			}
-			row["bodyStatusText"] = label
+		}
+		// With journal survey data the display uses the journal's own values
+		// (journal evidence wins over provider records).
+		if summary.Value > 0 && !journal {
+			row["bodyValue"] = summary.Value
+			row["bodyValueBasis"] = "Scan and map every recorded body, without first-discovery bonuses. " + title
+			row["valuableBodies"] = summary.ValuableBodies
+		}
+		if summary.BioSignals != nil && row["valuableBiologicals"] == nil {
+			row["valuableBiologicals"] = *summary.BioSignals
+			row["bioSignalEvidence"] = "Biological signals reported by " + source
+		}
+		if summary.Discoverer != "" {
+			row["discoverer"] = summary.Discoverer
+		}
+		if p := summary.BioPotential; p != nil {
+			// A prediction from the record (G4I P1-03); never a total.
+			row["bioPotential"] = map[string]any{"maxBase": p.MaxBase, "species": p.Species, "body": p.Body, "signalBodies": p.SignalBodies, "source": source}
 		}
 	}
 }
@@ -570,8 +669,67 @@ func addLegacyRouteBodyCounts(route map[string]any, reports func(map[string]stri
 // legacyShip converts only witnessed and catalogue-resolved values. It does not
 // expose raw Loadout records or attempt to reconstruct engineering multipliers.
 func legacyShip(v paritystate.View) map[string]any {
-	modules := make(map[string]any, len(v.Modules))
-	for _, m := range v.Modules {
+	if v.Ship.Controlled == "vessel" && v.Ship.Vessel != nil {
+		return legacyVessel(v)
+	}
+	modules := legacyModules(v.Modules)
+	shipType := catalog.ShipDisplayName(v.Ship.ShipType)
+	if shipType == "" {
+		shipType = "Unknown"
+	}
+	pips := map[string]any{}
+	if p := v.Status.Pips; p != nil {
+		pips["systems"], pips["engines"], pips["weapons"] = p.Sys*2, p.Eng*2, p.Wep*2
+	}
+	cargo := []map[string]any{}
+	for _, item := range v.Cargo.Items {
+		name := item.Label
+		if name == "" {
+			name = item.Name
+		}
+		cargo = append(cargo, map[string]any{"name": name, "count": item.Count, "mission": item.Mission, "stolen": item.Stolen != nil && *item.Stolen > 0})
+	}
+	return map[string]any{
+		"type": shipType, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
+		"modules": modules, "pips": pips, "fuelLevel": v.Status.FuelMainT,
+		"fuelReservoir": v.Status.FuelReservoirT, "fuelCapacity": v.Ship.FuelCapacityT,
+		"maxJumpRange": v.Ship.MaxJumpRangeLY, "rebuy": v.Ship.RebuyCredits,
+		"onBoard": v.Status.Flags != nil && v.Status.Flags.InMainShip,
+		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": cargo},
+	}
+}
+
+// legacyVessel is the Ship page while the commander pilots the Nomad (G4I
+// item 9): the vessel's own name, live Status telemetry and its own loadout
+// modules without engineering. Values the journal did not report stay
+// unknown; nothing of the mothership is shown as the vessel's.
+func legacyVessel(v paritystate.View) map[string]any {
+	vessel := v.Ship.Vessel
+	name := vessel.Name
+	if name == "" {
+		name = catalog.ShipDisplayName(vessel.Type)
+	}
+	out := map[string]any{
+		"type": name, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
+		"modules": legacyModules(v.VesselModules), "pips": map[string]any{},
+		"fuelLevel": nil, "fuelReservoir": nil, "fuelCapacity": vessel.FuelCapacityT,
+		"maxJumpRange": vessel.MaxJumpRangeLY, "rebuy": nil, "onBoard": true,
+		"cargo":   map[string]any{"capacity": vessel.CargoCapacityT, "count": nil, "inventory": []map[string]any{}},
+		"vehicle": "vessel", "hullHealth": vessel.HullHealth,
+	}
+	if t := v.VesselStatus; t != nil {
+		out["fuelLevel"], out["fuelReservoir"] = t.FuelMainT, t.FuelReservoirT
+		out["cargo"].(map[string]any)["count"] = t.CargoT
+	}
+	if mothership := catalog.ShipDisplayName(v.Ship.ShipType); mothership != "" {
+		out["mothership"] = mothership
+	}
+	return out
+}
+
+func legacyModules(list []paritystate.Module) map[string]any {
+	modules := make(map[string]any, len(list))
+	for _, m := range list {
 		slot := strings.ToLower(m.Slot)
 		utility := strings.HasPrefix(slot, "tinyhardpoint")
 		hardpoint := strings.Contains(slot, "hardpoint")
@@ -587,7 +745,7 @@ func legacyShip(v paritystate.View) map[string]any {
 		case "armour", "powerplant", "mainengines", "frameshiftdrive", "lifesupport", "powerdistributor", "radar", "fueltank":
 			core = true
 		}
-		entry := map[string]any{"slot": m.Slot, "slotName": m.Slot, "name": m.Name, "symbol": m.Item, "health": m.Health, "on": m.On, "size": size, "hardpoint": hardpoint && !utility, "utility": utility, "core": core, "internal": strings.HasPrefix(slot, "slot")}
+		entry := map[string]any{"slot": m.Slot, "slotName": SlotLabel(m.Slot), "name": m.Name, "symbol": m.Item, "health": m.Health, "on": m.On, "size": size, "hardpoint": hardpoint && !utility, "utility": utility, "core": core, "internal": strings.HasPrefix(slot, "slot")}
 		if m.Reference != nil {
 			entry["class"], entry["rating"] = m.Reference.Class, m.Reference.Rating
 			entry["mass"], entry["power"], entry["description"] = m.Reference.MassT, m.Reference.PowerMW, m.Reference.Description
@@ -622,30 +780,7 @@ func legacyShip(v paritystate.View) map[string]any {
 		}
 		modules[m.Slot] = entry
 	}
-	shipType := catalog.ShipDisplayName(v.Ship.ShipType)
-	if shipType == "" {
-		shipType = "Unknown"
-	}
-	pips := map[string]any{}
-	if p := v.Status.Pips; p != nil {
-		pips["systems"], pips["engines"], pips["weapons"] = p.Sys*2, p.Eng*2, p.Wep*2
-	}
-	cargo := []map[string]any{}
-	for _, item := range v.Cargo.Items {
-		name := item.Label
-		if name == "" {
-			name = item.Name
-		}
-		cargo = append(cargo, map[string]any{"name": name, "count": item.Count, "mission": item.Mission, "stolen": item.Stolen != nil && *item.Stolen > 0})
-	}
-	return map[string]any{
-		"type": shipType, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
-		"modules": modules, "pips": pips, "fuelLevel": v.Status.FuelMainT,
-		"fuelReservoir": v.Status.FuelReservoirT, "fuelCapacity": v.Ship.FuelCapacityT,
-		"maxJumpRange": v.Ship.MaxJumpRangeLY, "rebuy": v.Ship.RebuyCredits,
-		"onBoard": v.Status.Flags != nil && v.Status.Flags.InMainShip,
-		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": cargo},
-	}
+	return modules
 }
 
 func legacyStatus(v paritystate.StatusView) any {

@@ -86,6 +86,7 @@ func initData() {
 			candidates[key] = append(candidates[key], e.ID)
 		}
 	}
+	loadSupplement()
 	// Reference data per symbol. A shared symbol's reference describes its
 	// standard module: the lowest ID (every reviewed collision is a standard
 	// module plus newer pre-built variants; collisions-reviewed.txt).
@@ -119,6 +120,7 @@ func initData() {
 	if json.Unmarshal(b, &pinned) == nil {
 		stockByID = pinned.Modules
 	}
+	describeSupplement()
 }
 
 func withStock(id string, m Module) Module {
@@ -178,6 +180,9 @@ var wordBreak = regexp.MustCompile(`([a-z])([A-Z0-9])`)
 func ModuleDisplayName(symbol string) string {
 	if m, ok := ModuleBySymbol(symbol); ok && m.Name != "" {
 		return m.Name
+	}
+	if sharedWithSupplementOnly(symbol) {
+		return entries[candidates[moduleKey(symbol)][0]].Name
 	}
 	if names := candidateNames(symbol); len(names) > 1 {
 		return strings.Join(names, " or ")

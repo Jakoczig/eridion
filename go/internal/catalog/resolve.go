@@ -3,6 +3,7 @@ package catalog
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Module identity outcomes (Task 16 / F20).
@@ -30,17 +31,30 @@ type Resolution struct {
 // or standard identification; pre-built variants get name/class/rating only,
 // because the bundled stock statistics describe standard modules.
 func ResolveModule(symbol, id string, engineered bool) Resolution {
+	return ResolveModuleAt(symbol, id, engineered, time.Time{})
+}
+
+// ResolveModuleAt is ResolveModule for an observation made at a known time.
+// A variant released later cannot be the observed module, so a loadout from
+// before game update 4.5 keeps its exact identification. A zero time means
+// the observation time is unknown.
+func ResolveModuleAt(symbol, id string, engineered bool, at time.Time) Resolution {
 	once.Do(initData)
 	key := moduleKey(symbol)
 	ids := candidates[key]
+	if !at.IsZero() && at.Before(update45) && sharedWithSupplementOnly(symbol) {
+		ids = ids[:1]
+	}
 	if id != "" {
 		e, ok := entries[id]
 		if !ok || moduleKey(e.Symbol) != key {
 			return Resolution{Status: StatusUnknown}
 		}
 		r := Resolution{Status: StatusExactID, ID: id, Module: Module{Source: "bundled_edcd_fdevids", Name: e.Name, Rating: e.Rating, Class: copyPtr(e.Class)}}
-		if ids[0] == id {
+		if candidates[key][0] == id {
 			r.Module = modules[key]
+		} else if e.Category == "mercgear" {
+			r.Module.Description = "Merc Gear: pre-built, not conventional engineering."
 		}
 		r.Module = withStock(id, r.Module)
 		return r
@@ -59,7 +73,14 @@ func ResolveModule(symbol, id string, engineered bool) Resolution {
 		// observation is therefore the standard module.
 		return Resolution{Status: StatusStandardUnengineered, ID: ids[0], Module: withStock(ids[0], modules[key])}
 	default:
-		return Resolution{Status: StatusAmbiguous, Candidates: candidateNames(symbol)}
+		r := Resolution{Status: StatusAmbiguous, Candidates: candidateNames(symbol)}
+		if sharedWithSupplementOnly(symbol) {
+			// The symbol itself states what the variants share: the kind of
+			// module, its size and its rating. Nothing else is claimed.
+			e := entries[ids[0]]
+			r.Module = Module{Source: "shared_symbol", Name: e.Name, Rating: e.Rating, Class: copyPtr(e.Class)}
+		}
+		return r
 	}
 }
 

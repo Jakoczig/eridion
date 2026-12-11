@@ -13,6 +13,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 - **[Official]** Each schema and its README are under `vendor/EDDN/schemas/`. ERIDION uses `journal-v1.0.json`, `commodity-v3.0.json`, `outfitting-v2.0.json` and `shipyard-v2.0.json`.
 - **[ERIDION]** The runtime embeds its own copies of the four schemas in `go/internal/providers/schemas/`, pinned in `/upstream-sources.lock.json` (EDCD/EDDN `153e624…`). On 2026-12-05 they were byte-identical to the copies here (`live` at `4ad669bb…`).
 - **[ERIDION]** Messages are validated locally against the bundled schemas before any upload. Uploads are unavailable in this build. See [service contracts](../../integrations/service-contracts.md#eddn) and [publication trust model](../../integrations/publication-trust-model.md).
+- **[Observed]** The public relay (`tcp://eddn.edcd.io:9500/`, described in `Developers.md`) carried 4.5.0.0 messages under the unchanged schemas on 2026-12-10. It was read without publishing anything. Items added in 4.5 are not in ERIDION's publication inventory, so a station snapshot with one is withheld.
 
 ## Documents and coverage
 

@@ -103,27 +103,31 @@ async function main () {
     await viewport(1366, 860)
 
     await enter('cmdr/overview', 'PRIVATE_SYNTHETIC')
-    await contains('Superpower reputation')
+    // 12 December redesign: the section is now "Superpower standing".
+    await contains('Superpower standing')
     await contains('Pilot ranks')
     await contains('Federation')
-    await contains('30 %')
-    await contains('45 %')
+    await contains('30%')
+    await contains('45%')
     await record('Resolved commander, pilot ranks and reputation view.')
 
     await enter('cmdr/session', '20 CR')
     await contains('250,060 CR')
     await record('Exact in-session purchase expenditure and gross sale receipts.')
 
-    await enter('cmdr/community-goals', 'Fixture Community Goal')
-    const refresh = byText('button', 'Refresh Frontier goals')
-    assert.equal(await evaluate(refresh + '.disabled'), true)
+    // 12 December (maintainer request): only running goals; the fixture
+    // goal ended in January 2026. Refresh appears once Frontier reads are
+    // allowed; its provenance line is gone. This previously expected the
+    // goal, a disabled refresh button and the text "Frontier snapshot".
+    await enter('cmdr/community-goals', 'No active community goals')
+    const refresh = byText('button', 'Refresh')
+    assert.equal(await evaluate('!!(' + refresh + ')'), false)
     await waitFor(async () => (await rpc('getGoAccounts')).settings?.defaultFID === 'SYNTHETIC-G2B')
     await rpc('configureGoProvider', { id: 'frontier', config: { read: true } })
     await rpc('readGoProvider', { id: 'frontier', kind: 'profile' })
     const membership = JSON.stringify((await rpc('getGoOperations', { kind: 'goals' })).goalMembership)
     host.child.stdin.write('frontier-tick\n')
-    await click('button', 'Refresh Frontier goals')
-    await contains('Frontier snapshot')
+    await click('button', 'Refresh')
     assert.equal(JSON.stringify((await rpc('getGoOperations', { kind: 'goals' })).goalMembership), membership)
     await record('Consent gates refresh. Mock Frontier data leaves journal membership intact.')
 
@@ -154,23 +158,30 @@ async function main () {
     await enter('missions/local-activity', 'Fixture Cooperative')
     await input('input:not([type=checkbox])', 'unknown faction')
     await click('button', 'Filter')
-    await contains('No matching local activity records')
+    await contains('No activity')
     await input('input:not([type=checkbox])', 'Fixture Cooperative')
     await click('button', 'Filter')
     await contains('Fixture Cooperative')
     await record('Private BGS faction filter changes observed results.')
 
-    await enter('nav/neutron-plotter', 'Import itinerary')
-    await attach(itinerary)
-    await click('button', 'Import CSV')
-    await contains('Itinerary imported')
-    await fillInput('(' + byText('label', 'Next waypoint index') + ')?.querySelector("input")', '2')
-    await click('label', 'I reviewed this waypoint')
-    await click('button', 'Activate or correct progress')
-    await contains('Manual progress saved')
-    await c.call('Page.reload')
-    await contains('Selected waypoint · Complete')
-    await record('CSV import and reviewed progress survive reload.')
+    // G4I final refinement (maintainer specification): the Spansh page has
+    // no CSV import or manual progress any more; saved plans show Planner,
+    // From and To with Import and Delete. Two plans are imported through the
+    // host, then the inactive one is imported (activated) and the other
+    // deleted through the page.
+    const csv = require('node:fs').readFileSync(itinerary).toString('base64')
+    await rpc('importGoItinerary', { name: 'Fixture plan one', csvBase64: csv })
+    await rpc('importGoItinerary', { name: 'Fixture plan two', csvBase64: csv })
+    await enter('nav/neutron-plotter', 'Saved plans')
+    const plans = () => rpc('getGoFieldView').then(view => view.plans || [])
+    const inactive = (await plans()).find(plan => !plan.active)
+    const press = label => evaluate('Array.from(document.querySelectorAll("button")).find(b => b.textContent.trim() === ' + JSON.stringify(label) + ' && !b.disabled)?.click()')
+    await press('Import')
+    await waitFor(async () => (await plans()).find(plan => plan.id === inactive.id)?.active === true)
+    await waitFor(() => evaluate('Array.from(document.querySelectorAll("button")).some(b => b.textContent.trim() === "Delete" && !b.disabled)'))
+    await press('Delete')
+    await waitFor(async () => (await plans()).length === 1)
+    await record('Saved plans import and delete from the planner page.')
 
     await enter('ship/carrier', 'Fixture Owned Carrier')
     await contains('250 t')
@@ -201,13 +212,14 @@ async function main () {
     await enter('trade/routes', 'Find quotes')
     await input('input:not([type=checkbox])', 'gold')
     await click('button', 'Find quotes')
-    await contains('No fresh verified quotes')
-    await click('label', 'Require verified large pads')
+    await contains('No current prices')
+    await click('label', 'Large pads only')
     await select('Buy station', '9007199254740993')
     await select('Sell station', '9007199254740994')
     await contains('30 CR')
-    await contains('Volume requires known free cargo space and verified large pads')
-    await record('The verified-pad filter and price comparison preserve unknown volume.')
+    // 12 December: the explanation is gone; unknown volume stays a dash.
+    await waitFor(() => evaluate('Array.from(' + panel + '.querySelectorAll("dl div")).find(n=>n.querySelector("dt")?.textContent==="Tonnes")?.querySelector("dd").textContent === "—"'))
+    await record('The large-pad filter and price comparison preserve unknown volume.')
 
     for (const [key, url, copy] of [
       ['fcoc', 'https://inara.cz/elite/squadron/7636/', 'Fleet Carrier Owners Club'],
@@ -221,13 +233,13 @@ async function main () {
 
     await viewport(680, 580)
     await c.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
-    await enter('cmdr/community-goals', 'Fixture Community Goal')
+    // 12 December (maintainer request): only running goals are listed and
+    // the past-rewards section left the page. The fixture goal ended on
+    // 8 January 2026, so it is not shown. This step previously expected the
+    // goal and opened the past participation by touch.
+    await enter('cmdr/community-goals', 'No active community goals')
     assert.equal(await evaluate(panel + '.scrollWidth - ' + panel + '.clientWidth <= 2'), true)
-    const summary = byText('summary', 'Past participation and rewards')
-    const touch = await waitFor(() => evaluate('(() => { const node = ' + summary + '; if (!node) return null; node.scrollIntoView({ block: "center" }); const box = node.getBoundingClientRect(); return { x: box.left + 8, y: box.top + box.height / 2 } })()'))
-    await c.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] })
-    await c.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await waitFor(() => evaluate(summary + '?.parentElement.open === true'))
+    assert.equal(await evaluate('document.body.innerText.toUpperCase().includes("FIXTURE COMMUNITY GOAL")'), false)
     await shot('community-goals-compact')
 
     await rpc('setGoAccounts', { multiple: true, selected: 'SYNTHETIC-G2B' })
@@ -258,7 +270,7 @@ async function main () {
     assert.equal(await evaluate('!' + panel + '.innerText.includes("PRIVATE_SYNTHETIC")'), true)
     await enter('exploration/log', 'Other Account System')
     await select('Log view', 'survey')
-    await contains('No matching expedition observations')
+    await contains('No entries')
     report.commanderIsolation = true
     assert.deepEqual(Object.keys(report.pages).sort(), [...pages].sort())
     assert.deepEqual(report.errors, [])

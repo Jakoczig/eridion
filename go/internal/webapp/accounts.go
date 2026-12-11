@@ -49,6 +49,8 @@ func (s *Server) accountRPC(ctx context.Context, name string, raw json.RawMessag
 		if e == nil {
 			fid, _ := v["fid"].(string)
 			v["avatar"] = s.avatarURIFor(fid)
+			// Displays show the commander, never the account identifier.
+			delete(v, "fid")
 		}
 		return v, e
 	}

@@ -8,10 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
 )
@@ -98,7 +103,17 @@ func (m *Manager) currentSpanshJobLocked(fid string) (history.PlannerJob, error)
 	return j, err
 }
 
+// StartSpanshPlan records why a calculation did not start: the player sees
+// the same reason, so a refusal is never a dead button or a generic error.
 func (m *Manager) StartSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanView, error) {
+	view, err := m.startSpanshPlan(fid, q)
+	if err != nil {
+		diaglog.Info("spansh.plan", "Calculation not started", "mode", q.Mode, "reason", err.Error())
+	}
+	return view, err
+}
+
+func (m *Manager) startSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanView, error) {
 	if q.Mode == "" {
 		q.Mode = "neutron"
 	}
@@ -129,12 +144,19 @@ func (m *Manager) StartSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanVi
 		return SpanshPlanView{}, err
 	}
 	if j.Hash == hash && (planPending(j.State) || j.State == "completed") {
+		diaglog.Info("spansh.plan", "Stored calculation reused", "mode", q.Mode, "state", j.State, "imported", j.RouteID != "")
 		return plannerView(j, true), nil
 	}
 	now := m.opts.Now()
 	p := m.states["spansh"]
-	if m.spanshPlan != nil || p.busy || now.Before(p.next) || now.Before(m.hostCooldown["spansh.co.uk"]) {
-		return SpanshPlanView{}, errors.New("Spansh is running a calculation or is in cooldown")
+	if m.spanshPlan != nil {
+		return SpanshPlanView{}, errors.New("A Spansh calculation is already running")
+	}
+	if until := m.hostCooldown["spansh.co.uk"]; now.Before(until) {
+		return SpanshPlanView{}, errors.New("Spansh asked ERIDION to wait. Try again in " + waitText(until.Sub(now)))
+	}
+	if now.Before(p.next) {
+		return SpanshPlanView{}, errors.New("ERIDION sends Spansh one calculation a minute. Try again in " + waitText(p.next.Sub(now)))
 	}
 	id, err := newPlannerID()
 	if err != nil {
@@ -150,10 +172,39 @@ func (m *Manager) StartSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanVi
 	ctx, cancel := context.WithTimeout(p.ctx, spanshJobTimeout)
 	run := &spanshPlanRun{fid: fid, id: j.ID, generation: p.generation, cancel: cancel}
 	m.spanshPlan = run
-	p.busy, p.next = true, now.Add(time.Minute)
+	p.next = now.Add(time.Minute)
+	diaglog.Info("spansh.plan", "Calculation requested", "mode", q.Mode)
 	m.wg.Add(1)
 	go m.runSpanshPlan(ctx, run, j, q, path, values.Encode())
 	return plannerView(j, true), nil
+}
+
+func waitText(d time.Duration) string {
+	if seconds := int((d + time.Second - 1) / time.Second); seconds < 90 {
+		return strconv.Itoa(seconds) + " seconds"
+	}
+	return strconv.Itoa(int((d+time.Minute-1)/time.Minute)) + " minutes"
+}
+
+// acquireSpansh waits for the single in-flight Spansh request slot. A route
+// lookup holds it for a moment every few seconds; a calculation the player
+// asked for waits its turn instead of being refused.
+func (m *Manager) acquireSpansh(ctx context.Context) bool {
+	for {
+		m.mu.Lock()
+		p := m.states["spansh"]
+		if !p.busy && ctx.Err() == nil {
+			p.busy = true
+			m.mu.Unlock()
+			return true
+		}
+		m.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
 }
 
 func (m *Manager) CancelSpanshPlan(fid, id string) (SpanshPlanView, error) {
@@ -187,17 +238,79 @@ func (m *Manager) ActivateSpanshPlan(fid, id, name string) error {
 	if !m.spanshPlanEnabledLocked(fid) {
 		return errors.New("Spansh planner unavailable")
 	}
-	_, err := m.history.ActivatePlannerRoute(fid, id, name)
-	return err
+	route, err := m.history.ActivatePlannerRoute(fid, id, name)
+	if err != nil {
+		diaglog.Warn("spansh.plan", "Import and follow refused", "reason", err.Error())
+		return err
+	}
+	diaglog.Info("spansh.plan", "Itinerary imported and followed", "stops", len(route.Stops), "completed", route.Completed, "lifecycle", route.Lifecycle, "revision", route.Revision)
+	return nil
+}
+
+// spanshErrorText extracts Spansh's "error" message from a reply, as plain
+// printable text of at most 160 characters. Planner requests carry no
+// credentials, so the reply holds no secret; it may repeat a system name the
+// commander entered.
+func spanshErrorText(raw []byte) string {
+	var reply struct {
+		Error any `json:"error"`
+	}
+	if json.Unmarshal(raw, &reply) != nil {
+		return ""
+	}
+	text, _ := reply.Error.(string)
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(text) {
+		if b.Len() >= 160 {
+			b.WriteString("…")
+			break
+		}
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// spanshFieldShapes describes a submitted form without its values, for
+// local diagnostics: field names with the value kind and text length.
+func spanshFieldShapes(form string) string {
+	values, err := url.ParseQuery(form)
+	if err != nil {
+		return "unparseable"
+	}
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		kinds := make([]string, 0, len(values[k]))
+		for _, v := range values[k] {
+			if _, err := strconv.ParseFloat(v, 64); err == nil {
+				kinds = append(kinds, "number")
+			} else if v == "" {
+				kinds = append(kinds, "empty")
+			} else {
+				kinds = append(kinds, "text("+strconv.Itoa(len(v))+")")
+			}
+		}
+		parts = append(parts, k+"="+strings.Join(kinds, "|"))
+	}
+	return strings.Join(parts, " ")
 }
 
 func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j history.PlannerJob, q SpanshPlanRequest, path, form string) {
 	defer m.wg.Done()
 	defer run.cancel()
+	acquired := false
 	defer func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		m.states["spansh"].busy = false
+		if acquired {
+			m.states["spansh"].busy = false
+		}
 		m.spanshPlan = nil
 	}()
 	finish := func(state, reason string) bool {
@@ -216,7 +329,14 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 			q.lastError = "Spansh job status could not be saved"
 			return false
 		}
+		if !planPending(state) {
+			diaglog.Info("spansh.plan", "Calculation finished", "mode", j.Family, "state", state, "reason", reason, "resultBytes", len(j.Result))
+		}
 		return planPending(state)
+	}
+	if acquired = m.acquireSpansh(ctx); !acquired {
+		finish("cancelled", "Planning context changed")
+		return
 	}
 	method := http.MethodPost
 	endpoint := spanshPlannerHost + path
@@ -245,7 +365,19 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 			return
 		}
 		if code < 200 || code >= 300 {
-			finish("rejected", "Spansh did not accept the calculation")
+			// G4I: Spansh's planner contract is undocumented. Its own reason
+			// and the submitted field shapes (no values) are recorded locally
+			// so a rejection can be diagnosed; the reason is shown, bounded.
+			reason := spanshErrorText(raw)
+			diaglog.Warn("spansh.planner", "Spansh did not accept the planner request", "mode", q.Mode, "method", method,
+				"endpoint", diaglog.Endpoint(endpoint), "status", code, "fields", spanshFieldShapes(form), "providerError", reason)
+			message := "Spansh did not accept the calculation"
+			if reason != "" {
+				message += ": " + reason
+			} else {
+				message += " (HTTP " + strconv.Itoa(code) + ")"
+			}
+			finish("rejected", message)
 			return
 		}
 		var r spanshResponse
@@ -269,7 +401,13 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 			return
 		}
 		if r.Status == "error" || r.State == "failed" {
-			finish("rejected", "Spansh could not calculate a route for these inputs")
+			reason := spanshErrorText(raw)
+			diaglog.Info("spansh.planner", "Spansh could not calculate the route", "mode", q.Mode, "providerError", reason)
+			message := "Spansh could not calculate a route for these inputs"
+			if reason != "" {
+				message += ": " + reason
+			}
+			finish("rejected", message)
 			return
 		}
 		if r.Job != "" && (!spanshJobID.MatchString(r.Job) || (j.ProviderJob != "" && j.ProviderJob != r.Job)) {

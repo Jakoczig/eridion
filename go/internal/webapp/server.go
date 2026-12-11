@@ -19,6 +19,10 @@ import (
 )
 
 type Server struct {
+	// autoCopy is the host-owned Auto copy switch (G4I final refinement).
+	autoCopyOnce  sync.Once
+	autoCopyValue *autoCopy
+
 	legacyTrial               bool
 	atlas                     *atlas.Manager
 	spatial                   *atlas.SpatialManager
@@ -29,6 +33,8 @@ type Server struct {
 	accountConfirmed          atomic.Bool
 	copyWaypoint              func(string) error
 	gameControls              *gamecontrol.Service
+	bindings                  *gameBindings
+	routeHide                 hiddenRoutes
 	saveFieldCSV              func(string, string) error
 	diagnostics               diagnosticsHooks
 	diagMu                    sync.Mutex
@@ -128,6 +134,9 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 				opts.CommunityClient = server.providers.PublicReadClient()
 			}
 			server.community = community.NewWithClock(dir, opts.CommunityClient, opts.CommunityNow)
+			if opts.CommunityAstronomySpacing > 0 {
+				server.community.SetAstronomySpacing(opts.CommunityAstronomySpacing)
+			}
 			if opts.EnableJournal {
 				server.community.RequireHistory()
 			}
@@ -141,7 +150,10 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 				if opts.LANRemote && server.providers != nil {
 					server.community.SetPreferredAstronomy(server.providers.ReadSpanshAstronomy)
 				}
-				server.startRouteEnrichment(server.gameContext, opts.FixtureWholeRoute && opts.CommunityClient != nil)
+				server.startRouteEnrichment(server.gameContext)
+			}
+			if server.game != nil {
+				server.startAutoCopy(server.gameContext)
 			}
 		}
 		// Normal mode with no display: prepare no view-only projections.

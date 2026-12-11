@@ -1,7 +1,7 @@
 import { goalCards } from '../lib/goal-cards'
 import { useEffect, useState } from 'react'
 import { Metric } from './go-terminal-widgets'
-export { goalCards } from '../lib/goal-cards'
+export { goalCards, activeGoalCards } from '../lib/goal-cards'
 const fields = r => r?.details?.fields || r?.details || {}
 const amount = v => { if (v == null || v === '') return null; try { return BigInt(v).toLocaleString() } catch { return String(v) } }
 const date = v => { const d = new Date(v); return Number.isNaN(d.getTime()) ? 'Not reported' : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }

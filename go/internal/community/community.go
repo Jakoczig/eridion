@@ -9,6 +9,7 @@ import (
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
+	"github.com/Jakoczig/eridion/go/internal/fieldops"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -83,7 +85,36 @@ type Manager struct {
 	// G4H: retry attempts per system and first conclusive evidence.
 	attempts map[string]int
 	evidence map[string]Evidence
+	// G4I: route astronomy has its own short request spacing, separate from
+	// the one-minute spacing of interactive reads and the authenticated
+	// account quotas. These are ERIDION's own conservative choices; neither
+	// provider documents a public API rate (docs/api-reference).
+	astronomySpacing     time.Duration
+	edsmAstronomySpacing time.Duration
+	// edsmKnown records EDSM's answer to a multi-system metadata lookup
+	// (api-v1/systems with systemName[]): address -> known, with its time.
+	edsmKnown map[string]edsmPresence
+	// route names the protected route systems (address -> name) for the
+	// metadata batch.
+	route map[string]string
+	// summaries memoises RouteSummaries per record fetch time.
+	summaries map[string]routeSummaryEntry
 }
+
+type edsmPresence struct {
+	known bool
+	at    time.Time
+}
+
+// AstronomySpacing is the minimum interval between automatic route
+// astronomy lookups (one Spansh and at most two EDSM requests each).
+const (
+	AstronomySpacing      = 6 * time.Second
+	EDSMAstronomySpacing  = 10 * time.Second
+	SpanshAstronomyBudget = "spansh-astronomy"
+	EDSMAstronomyBudget   = "edsm-astronomy"
+	edsmMetadataBatch     = 25
+)
 
 func New(profile string, client *http.Client) *Manager {
 	return NewWithClock(profile, client, time.Now)
@@ -96,7 +127,7 @@ func NewWithClock(profile string, client *http.Client, now func() time.Time) *Ma
 	if client == nil {
 		client = &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, MaxIdleConns: 2, MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect rejected") }}
 	}
-	m := &Manager{profile: profile, client: client, addresses: map[string]string{}, cache: map[string]entry{}, now: now, cooldown: time.Minute}
+	m := &Manager{profile: profile, client: client, addresses: map[string]string{}, cache: map[string]entry{}, now: now, cooldown: time.Minute, astronomySpacing: AstronomySpacing, edsmAstronomySpacing: EDSMAstronomySpacing}
 	if profile != "" {
 		raw, err := privatefs.Read(profile, "community.json")
 		if err == nil {
@@ -250,37 +281,190 @@ func (m *Manager) CachedBodyReport(name, address string) (history.AstronomyCover
 	return coverage, !fetched.IsZero() && !m.now().Before(fetched.Add(ttl))
 }
 
-type RouteBodyReport struct {
-	history.AstronomyCoverage
-	Stale bool
+// testAfterUnlockedRead lets tests change consent while a status or summary
+// read runs without the manager mutex; nil in production.
+var testAfterUnlockedRead func()
+
+// RouteSummary is the compact community evidence for one route stop (G4I).
+// Status is "complete", "incomplete" or "unrecorded"; a stop with no
+// conclusive answer has no summary.
+type RouteSummary struct {
+	Status         string
+	Source         string
+	Bodies         int
+	Reported       *int
+	Stale          bool
+	Value          float64
+	ValuableBodies int
+	// BioSignals sums the biological signal counts the record reports; nil
+	// when no body carries a signal count.
+	BioSignals *int
+	Discoverer string
+	// BioPotential is a prediction from the record (G4I); nil without
+	// biological signals.
+	BioPotential *BioPotential
 }
 
-func (m *Manager) RouteBodyReports(ctx context.Context, systems map[string]string) map[string]RouteBodyReport {
+type routeSummaryEntry struct {
+	fetched string
+	summary RouteSummary
+}
+
+func summarizeRoute(v View, now time.Time) RouteSummary {
+	out := RouteSummary{Source: v.Source, Bodies: len(v.Bodies), Reported: v.ReportedBodyCount}
+	if fetched, err := time.Parse(time.RFC3339, v.FetchedAt); err == nil {
+		out.Stale = !now.Before(fetched.Add(ttl))
+	}
+	out.Status = "incomplete"
+	if completeView(v) {
+		out.Status = "complete"
+	}
+	bodies := make([]fieldops.SystemBody, 0, len(v.Bodies))
+	for _, b := range v.Bodies {
+		mass := 0.0
+		kind := b.Kind
+		if b.Details != nil {
+			if b.Details.MassEarths != nil {
+				mass = *b.Details.MassEarths
+			} else if b.Details.MassSolar != nil {
+				mass = *b.Details.MassSolar
+			}
+			if b.Details.MainStar && b.Details.Discoverer != "" && out.Discoverer == "" {
+				out.Discoverer = b.Details.Discoverer
+			}
+			if kind == "" && b.Details.IsStar {
+				kind = "Star"
+			}
+		}
+		bodies = append(bodies, fieldops.SystemBody{Kind: kind, Terraformable: b.Terraformable != nil && *b.Terraformable, Mass: mass, MainStar: b.Details != nil && b.Details.MainStar})
+		if b.BioSignals != nil {
+			total := *b.BioSignals
+			if out.BioSignals != nil {
+				total += *out.BioSignals
+			}
+			out.BioSignals = &total
+		}
+	}
+	reported := 0
+	if v.ReportedBodyCount != nil {
+		reported = *v.ReportedBodyCount
+	}
+	if len(bodies) > 0 {
+		value := fieldops.SystemCartographic(bodies, reported)
+		out.Value, out.ValuableBodies = value.Value, value.ValuableBodies
+	}
+	out.BioPotential = bioPotential(v)
+	return out
+}
+
+// RouteSummaries reads the persistent astronomy cache (and conclusive "no
+// record" evidence) for route stops, so a route shows every stop's known
+// community evidence across routes, restarts and displays. Summaries are
+// memoised per record fetch time.
+func (m *Manager) RouteSummaries(ctx context.Context, systems map[string]string) map[string]RouteSummary {
+	out := make(map[string]RouteSummary)
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := make(map[string]RouteBodyReport)
 	if !m.enabled || len(systems) == 0 {
+		m.mu.Unlock()
 		return out
 	}
 	now := m.now()
-	set := func(address string, coverage history.AstronomyCoverage) {
-		fetched, _ := time.Parse(time.RFC3339, coverage.FetchedAt)
-		out[address] = RouteBodyReport{coverage, !fetched.IsZero() && !now.Before(fetched.Add(ttl))}
+	if m.evidence == nil {
+		m.loadEvidenceLocked()
 	}
-	if m.history != nil {
-		reports, _ := m.history.AstronomyCoverages(ctx, systems)
-		for address, coverage := range reports {
-			set(address, coverage)
+	// G4I P0-01: database reads run outside the manager mutex, so lookups,
+	// status reads and journal-driven work never wait behind a route read.
+	views := map[string]View{}
+	missing := map[string]string{}
+	for address, name := range systems {
+		if e, ok := m.cache[key(name, address)]; ok {
+			views[address] = e.view
+		} else {
+			missing[address] = name
 		}
 	}
-	for _, entry := range m.cache {
-		v := entry.view
-		if strings.EqualFold(systems[v.SystemAddress], v.SystemName) && v.ReportedBodyCount != nil {
-			fetched := v.BodyCountFetchedAt
-			if fetched == "" {
-				fetched = v.FetchedAt
+	store := m.history
+	gen := m.generation // consent generation the reads belong to
+	m.mu.Unlock()
+	availability := map[string]history.Availability{}
+	if store != nil && len(missing) > 0 {
+		availability, _ = store.AstronomyAvailabilities(ctx, missing)
+	}
+	if testAfterUnlockedRead != nil {
+		testAfterUnlockedRead()
+	}
+	type work struct {
+		address, name, fetched string
+		view                   *View
+	}
+	pending := []work{}
+	m.mu.Lock()
+	if !m.enabled || m.generation != gen {
+		// Consent changed during the unlocked read: nothing it read may be
+		// shown or remembered.
+		m.mu.Unlock()
+		return map[string]RouteSummary{}
+	}
+	if m.summaries == nil {
+		m.summaries = map[string]routeSummaryEntry{}
+	}
+	for address, name := range systems {
+		fetched := availability[address].Fetched
+		var view *View
+		if v, ok := views[address]; ok {
+			view, fetched = &v, v.FetchedAt
+		}
+		if fetched == "" {
+			if e, ok := m.evidence[address]; ok && e.Status == "not_recorded" {
+				if at, err := time.Parse(time.RFC3339, e.At); err == nil && now.Before(at.Add(24*time.Hour)) {
+					out[address] = RouteSummary{Status: "unrecorded"}
+				}
 			}
-			set(v.SystemAddress, history.AstronomyCoverage{Count: v.ReportedBodyCount, Source: v.BodyCountSource, FetchedAt: fetched})
+			continue
+		}
+		if entry, ok := m.summaries[key(name, address)]; ok && entry.fetched == fetched {
+			s := entry.summary
+			if at, err := time.Parse(time.RFC3339, fetched); err == nil {
+				s.Stale = !now.Before(at.Add(ttl))
+			}
+			out[address] = s
+			continue
+		}
+		pending = append(pending, work{address, name, fetched, view})
+	}
+	m.mu.Unlock()
+	computed := map[string]routeSummaryEntry{}
+	for _, w := range pending {
+		if ctx.Err() != nil {
+			break
+		}
+		view := w.view
+		if view == nil {
+			if store == nil {
+				continue
+			}
+			record, err := store.Astronomy(ctx, w.address, w.name)
+			if err != nil {
+				continue
+			}
+			v := astronomyView(record, now)
+			view = &v
+		}
+		s := summarizeRoute(*view, now)
+		computed[key(w.name, w.address)] = routeSummaryEntry{w.fetched, s}
+		out[w.address] = s
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.enabled || m.generation != gen {
+		return map[string]RouteSummary{}
+	}
+	if len(computed) > 0 {
+		if len(m.summaries)+len(computed) > 4096 {
+			clear(m.summaries)
+		}
+		for k, e := range computed {
+			m.summaries[k] = e
 		}
 	}
 	return out
@@ -347,9 +531,18 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	}
 	requests := &lookupRequests{db: m.history}
 	m.busy = true
-	m.next = m.now().Add(m.cooldown)
+	_, astronomyJob := ctx.Value(astronomyOnlyKey{}).(astronomyQuery)
+	timeout := 16 * time.Second
+	if astronomyJob {
+		// Route astronomy does not take the interactive one-minute slot; each
+		// request waits (bounded) for its own provider budget instead.
+		m.next = m.now().Add(m.astronomySpacing)
+		timeout = 45 * time.Second
+	} else {
+		m.next = m.now().Add(m.cooldown)
+	}
 	gen := m.generation
-	ctx, cancel := context.WithTimeout(ctx, 16*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	m.cancel = cancel
 	m.mu.Unlock()
 	started := m.now()
@@ -458,6 +651,9 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	if loaded.Source == "edsm" && requests.spanshMiss {
 		checked["spansh"] = "no_record"
 	}
+	if requests.spanshIncomplete {
+		checked["spansh"] = "record"
+	}
 	m.recordEvidenceLocked(loaded.SystemAddress, "recorded", checked, bodyIDs)
 	diaglog.Info("astronomy.lookup", "Community lookup stored", "system", loaded.SystemName, "address", loaded.SystemAddress, "provider", loaded.Source, "bodies", len(loaded.Bodies), "latency", m.now().Sub(started))
 	for i, x := range m.order {
@@ -487,16 +683,57 @@ type lookupRequests struct {
 	admitted bool
 	// spanshMiss records a conclusive Spansh "no record" before falling back.
 	spanshMiss bool
+	// spanshIncomplete: Spansh has a record without (all of) its bodies.
+	spanshIncomplete bool
 }
 
 func (m *Manager) get(ctx context.Context, path, name string, out any) error {
-	if err := checkLookup(ctx); err != nil {
-		return err
-	}
 	params := url.Values{"systemName": {name}}
 	if path == "api-v1/system" {
 		params.Set("showCoordinates", "1")
 		params.Set("showId", "1")
+	}
+	return m.getParams(ctx, path, params, out)
+}
+
+// waitAstronomySlot waits, bounded by ctx, until budget's next request slot.
+// It records nothing; the caller authorizes afterwards.
+func waitAstronomySlot(ctx context.Context, db *history.Store, budget, parent string, spacing time.Duration, now func() time.Time) error {
+	at, reason, err := db.ReadAvailabilityEvery(budget, parent, now(), spacing)
+	if err != nil || !at.After(now()) {
+		return err
+	}
+	if reason == history.WaitProviderBackoff {
+		// A provider rate-limit reply is not waited out inside a lookup.
+		return history.ErrProviderCooldown
+	}
+	diaglog.Debug("astronomy.budget", "Waiting for ERIDION's own request spacing", "budget", budget, "until", at.UTC().Format(time.RFC3339))
+	timer := time.NewTimer(at.Sub(now()))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (m *Manager) getParams(ctx context.Context, path string, params url.Values, out any) error {
+	if err := checkLookup(ctx); err != nil {
+		return err
+	}
+	_, astronomy := ctx.Value(astronomyOnlyKey{}).(astronomyQuery)
+	account, _ := ctx.Value(lookupRequestsKey{}).(*lookupRequests)
+	if astronomy && account != nil && account.db != nil && !account.admitted {
+		if err := waitAstronomySlot(ctx, account.db, EDSMAstronomyBudget, "edsm", m.edsmAstronomySpacing, m.now); err != nil {
+			if errors.Is(err, history.ErrProviderCooldown) {
+				return providerFailure{status: http.StatusTooManyRequests, retry: time.Minute, local: true}
+			}
+			return err
+		}
+		if err := checkLookup(ctx); err != nil {
+			return err
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://www.edsm.net/"+path+"?"+params.Encode(), nil)
 	if err != nil {
@@ -504,8 +741,23 @@ func (m *Manager) get(ctx context.Context, path, name string, out any) error {
 	}
 	req.Header.Set("User-Agent", "ERIDION-Go-Preview/1 (read-only system lookup)")
 	req.Header.Set("Accept", "application/json")
-	account, _ := ctx.Value(lookupRequestsKey{}).(*lookupRequests)
-	if account != nil && account.db != nil {
+	if account != nil && account.db != nil && astronomy {
+		// One lookup may send a second EDSM request (metadata, then bodies);
+		// it is recorded on the same budget without a second wait.
+		var err error
+		if account.admitted {
+			err = account.db.RecordNestedRead(EDSMAstronomyBudget, path, m.now())
+		} else {
+			err = account.db.AuthorizeReadEvery(EDSMAstronomyBudget, "edsm", path, m.now(), m.edsmAstronomySpacing)
+			account.admitted = err == nil
+		}
+		if err != nil {
+			if errors.Is(err, history.ErrProviderCooldown) {
+				return providerFailure{status: http.StatusTooManyRequests, retry: m.edsmAstronomySpacing, local: true}
+			}
+			return err
+		}
+	} else if account != nil && account.db != nil {
 		var err error
 		if account.admitted {
 			err = account.db.RecordNestedRead("edsm", path, m.now())
@@ -611,8 +863,16 @@ type providerBody struct {
 	AtmosphereType      string
 	VolcanismType       string
 	TerraformingState   string
-	Parents             []map[string]json.Number
-	Rings               []struct {
+	IsMainStar          *bool
+	// Discovery is EDSM's first submitter of the body. It appears in EDSM
+	// bodies replies but is not in the saved documentation example
+	// (docs/api-reference/edsm): an observed field, used only when present.
+	Discovery *struct {
+		Commander string
+		Date      string
+	}
+	Parents []map[string]json.Number
+	Rings   []struct {
 		Name        string
 		Type        string
 		InnerRadius *float64
@@ -637,43 +897,179 @@ func (m *Manager) SetPreferredAstronomy(load func(context.Context, string) ([]by
 }
 
 func (m *Manager) load(ctx context.Context, name, address string, astronomy bool) (View, error) {
+	account, _ := ctx.Value(lookupRequestsKey{}).(*lookupRequests)
+	var incomplete *View
 	if astronomy && m.preferred != nil && checkLookup(ctx) == nil {
 		// Spansh gets its own share of the lookup budget so a slow reply
 		// still leaves time for the complementary EDSM lookup.
-		preferredCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		preferredCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		bytes, err := m.preferred(preferredCtx, address)
 		cancel()
 		if err == nil {
 			var dump struct{ System astronomyReply }
 			if json.Unmarshal(bytes, &dump) == nil && dump.System.Bodies != nil &&
 				history.EqualAstronomyIdentity(name, address, dump.System.Name, exactID(dump.System.ID64.String())) {
-				return m.normalizeBodies(dump.System, name, address, "spansh"), nil
+				v := m.normalizeBodies(dump.System, name, address, "spansh")
+				if completeView(v) {
+					return v, nil
+				}
+				// G4I: a recorded system without (all of) its bodies is
+				// incomplete, not empty. The complementary provider is tried.
+				diaglog.Debug("astronomy.fallback", "Spansh record incomplete; trying EDSM", "address", address, "bodies", len(v.Bodies), "reported", v.ReportedBodyCount)
+				incomplete = &v
+				if account != nil {
+					account.spanshIncomplete = true
+				}
+			} else {
+				diaglog.Debug("astronomy.fallback", "Spansh reply unusable; trying EDSM", "address", address)
 			}
-			diaglog.Debug("astronomy.fallback", "Spansh reply unusable; trying EDSM", "address", address)
 		} else {
 			if errors.Is(err, history.ErrAstronomyNotRecorded) {
-				if account, _ := ctx.Value(lookupRequestsKey{}).(*lookupRequests); account != nil {
+				if account != nil {
 					account.spanshMiss = true
 				}
 			}
 			diaglog.Debug("astronomy.fallback", "Spansh unavailable for this lookup; trying EDSM", "address", address, "reason", err)
 		}
 	}
+	if astronomy {
+		if known, ok := m.edsmPresence(ctx, name, address); ok && !known {
+			// EDSM's documented multi-system lookup has no record of the
+			// system, so its bodies endpoint is not asked.
+			if incomplete != nil {
+				return *incomplete, nil
+			}
+			return View{}, providerFailure{status: http.StatusNotFound}
+		}
+	}
 	var raw astronomyReply
 	if err := m.get(ctx, "api-system-v1/bodies", name, &raw); err != nil {
+		if incomplete != nil {
+			return *incomplete, nil
+		}
 		return View{}, err
 	}
 	if raw.Name == "" && raw.ID64 == "" && raw.Bodies == nil && raw.BodyCount == nil {
+		if incomplete != nil {
+			return *incomplete, nil
+		}
 		return View{}, providerFailure{status: http.StatusNotFound}
 	}
 	if !history.EqualAstronomyIdentity(name, address, raw.Name, exactID(raw.ID64.String())) {
+		if incomplete != nil {
+			return *incomplete, nil
+		}
 		return View{}, errors.New("system identity mismatch")
 	}
 	v := m.normalizeBodies(raw, name, address, "edsm")
+	if incomplete != nil {
+		v = combineAstronomy(*incomplete, v)
+	}
 	if astronomy {
 		return v, nil
 	}
 	return m.loadStations(ctx, name, address, raw.ID, v), nil
+}
+
+// completeView reports whether a provider record lists every body it
+// reports. A system always has at least one body, so a record with none is
+// incomplete (G4I).
+func completeView(v View) bool {
+	return len(v.Bodies) > 0 && !v.Truncated && (v.ReportedBodyCount == nil || *v.ReportedBodyCount <= len(v.Bodies))
+}
+
+// combineAstronomy merges two providers' records of the same system: the one
+// listing more bodies leads and the other fills missing bodies and fields.
+func combineAstronomy(a, b View) View {
+	lead, other := b, a
+	if len(a.Bodies) > len(b.Bodies) {
+		lead, other = a, b
+	}
+	mergeAstronomy(&lead, history.AstronomyRecord{Address: other.SystemAddress, Name: other.SystemName, Provider: other.Source,
+		FetchedAt: other.FetchedAt, UpdatedAt: other.ProviderUpdatedAt, Coordinates: other.Coordinates, CoordinateSource: other.CoordinateSource,
+		BodyCount: other.ReportedBodyCount, BodyCountSource: other.BodyCountSource, BodyCountFetchedAt: other.BodyCountFetchedAt,
+		Bodies: other.Bodies, Truncated: other.Truncated})
+	return lead
+}
+
+type edsmSystem struct {
+	Name     string
+	ID64     json.Number `json:"id64"`
+	HiddenAt string      `json:"hidden_at"`
+	MergedTo json.Number `json:"mergedTo"`
+}
+
+// edsmPresence answers whether EDSM knows the system, from a fresh earlier
+// answer or one documented multi-system request (api-v1/systems with
+// systemName[] and showId) covering this system and other route systems
+// without a fresh answer. ok is false when EDSM could not be asked.
+func (m *Manager) edsmPresence(ctx context.Context, name, address string) (known, ok bool) {
+	m.mu.Lock()
+	now := m.now()
+	if p, found := m.edsmKnown[address]; found && now.Before(p.at.Add(24*time.Hour)) {
+		m.mu.Unlock()
+		return p.known, true
+	}
+	batch := map[string]string{address: name}
+	for a, n := range m.route {
+		if len(batch) >= edsmMetadataBatch {
+			break
+		}
+		if p, found := m.edsmKnown[a]; !found || !now.Before(p.at.Add(24*time.Hour)) {
+			batch[a] = n
+		}
+	}
+	m.mu.Unlock()
+	if len(batch) < 2 {
+		// For one system the bodies request answers presence as well, so a
+		// metadata request would only add traffic.
+		return false, false
+	}
+	params := url.Values{"showId": {"1"}}
+	names := make([]string, 0, len(batch))
+	for _, n := range batch {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		params.Add("systemName[]", n)
+	}
+	var raw json.RawMessage
+	if err := m.getParams(ctx, "api-v1/systems", params, &raw); err != nil {
+		diaglog.Debug("astronomy.metadata", "EDSM multi-system lookup unavailable", "systems", len(batch), "error", err)
+		return false, false
+	}
+	var found []edsmSystem
+	if trimmed := strings.TrimSpace(string(raw)); trimmed != "{}" && trimmed != "[]" {
+		if err := json.Unmarshal(raw, &found); err != nil {
+			return false, false
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.edsmKnown == nil {
+		m.edsmKnown = map[string]edsmPresence{}
+	}
+	at := m.now()
+	knownCount := 0
+	for a, n := range batch {
+		present := slices.ContainsFunc(found, func(f edsmSystem) bool {
+			return f.HiddenAt == "" && f.MergedTo == "" && history.EqualAstronomyIdentity(n, a, f.Name, exactID(f.ID64.String()))
+		})
+		if present {
+			knownCount++
+		}
+		m.edsmKnown[a] = edsmPresence{known: present, at: at}
+	}
+	if len(m.edsmKnown) > 4096 {
+		for a, p := range m.edsmKnown {
+			if !at.Before(p.at.Add(24 * time.Hour)) {
+				delete(m.edsmKnown, a)
+			}
+		}
+	}
+	diaglog.Info("astronomy.metadata", "EDSM multi-system lookup", "systems", len(batch), "known", knownCount)
+	return m.edsmKnown[address].known, true
 }
 
 func (m *Manager) normalizeBodies(raw astronomyReply, name, address, provider string) View {
@@ -705,6 +1101,10 @@ func (m *Manager) normalizeBodies(raw astronomyReply, name, address, provider st
 		d.Composition = fractions(r.SolidComposition)
 		d.Materials = fractions(r.Materials)
 		d.Provider = provider
+		d.MainStar = r.IsMainStar != nil && *r.IsMainStar
+		if provider == "edsm" && r.Discovery != nil && clean(r.Discovery.Commander) != "" && len(r.Discovery.Commander) <= 64 {
+			d.Discoverer = clean(r.Discovery.Commander)
+		}
 		d.ProviderBodyID = exactID(r.ID64.String())
 		d.ProviderUpdatedAt = providerTimestamp(r.UpdateTime)
 		d.ProviderSignalsAt = providerTimestamp(r.Signals.Updated)
@@ -733,7 +1133,16 @@ func (m *Manager) normalizeBodies(raw astronomyReply, name, address, provider st
 			}
 			d.Rings = append(d.Rings, explorestate.RingView{Name: clean(x.Name), Class: clean(x.Type), InnerKM: number(x.InnerRadius, 0, 1e12), OuterKM: number(x.OuterRadius, 0, 1e12)})
 		}
-		v.Bodies = append(v.Bodies, explorestate.BodyView{BodyID: id, Name: clean(r.Name), Kind: clean(r.SubType), Landable: r.IsLandable, DistanceLS: number(r.DistanceToArrival, 0, 1e12), GravityG: number(r.Gravity, 0, 1e9), Atmosphere: clean(r.AtmosphereType), Volcanism: clean(r.VolcanismType), BioSignals: signal(r.Signals.Counts, "$SAA_SignalType_Biological;"), GeoSignals: signal(r.Signals.Counts, "$SAA_SignalType_Geological;"), Details: d})
+		var terraformable *bool
+		switch r.TerraformingState {
+		case "Candidate for terraforming", "Terraformable", "Being terraformed", "Terraformed", "Terraforming":
+			t := true
+			terraformable = &t
+		case "Not terraformable":
+			f := false
+			terraformable = &f
+		}
+		v.Bodies = append(v.Bodies, explorestate.BodyView{BodyID: id, Name: clean(r.Name), Kind: clean(r.SubType), Landable: r.IsLandable, Terraformable: terraformable, DistanceLS: number(r.DistanceToArrival, 0, 1e12), GravityG: number(r.Gravity, 0, 1e9), Atmosphere: clean(r.AtmosphereType), Volcanism: clean(r.VolcanismType), BioSignals: signal(r.Signals.Counts, "$SAA_SignalType_Biological;"), GeoSignals: signal(r.Signals.Counts, "$SAA_SignalType_Geological;"), Details: d})
 	}
 	return v
 }
@@ -853,30 +1262,79 @@ func (m *Manager) saveOutcomeLocked(key, status string, duration time.Duration) 
 
 // AstronomyStatus reads only compact progress metadata, including for old route stops.
 func (m *Manager) AstronomyStatus(name, address string) string {
+	return m.AstronomyStatuses(context.Background(), map[string]string{address: name})[address]
+}
+
+// AstronomyStatuses reads compact progress metadata for many systems
+// (address -> name) with one batched database read outside the manager
+// mutex (G4I: a 200-stop route used to take 200 reads under the lock).
+func (m *Manager) AstronomyStatuses(ctx context.Context, systems map[string]string) map[string]string {
+	out := make(map[string]string, len(systems))
+	m.mu.Lock()
+	if !m.enabled {
+		m.mu.Unlock()
+		for address := range systems {
+			out[address] = "disabled"
+		}
+		return out
+	}
+	known := map[string]history.Availability{}
+	missing := map[string]string{}
+	for address, name := range systems {
+		if e, ok := m.cache[key(name, address)]; ok {
+			v := e.view
+			known[address] = history.Availability{Fetched: v.FetchedAt, Complete: v.ReportedBodyCount != nil && *v.ReportedBodyCount <= len(v.Bodies) && !v.Truncated && len(v.Bodies) > 0}
+		} else {
+			missing[address] = name
+		}
+	}
+	store := m.history
+	gen := m.generation // consent generation the reads belong to
+	m.mu.Unlock()
+	if store != nil && len(missing) > 0 {
+		found, _ := store.AstronomyAvailabilities(ctx, missing)
+		for address, a := range found {
+			known[address] = a
+		}
+	}
+	if testAfterUnlockedRead != nil {
+		testAfterUnlockedRead()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.enabled {
-		return "disabled"
+	if !m.enabled || m.generation != gen {
+		// Consent changed during the unlocked read (G4I).
+		for address := range systems {
+			if m.enabled {
+				out[address] = "not_cached"
+			} else {
+				out[address] = "disabled"
+			}
+		}
+		return out
 	}
-	at := ""
-	var complete bool
-	if e, ok := m.cache[key(name, address)]; ok {
-		v := e.view
-		at = v.FetchedAt
-		complete = v.ReportedBodyCount != nil && *v.ReportedBodyCount <= len(v.Bodies) && !v.Truncated
-	} else if m.history != nil {
-		at, complete, _ = m.history.AstronomyAvailability(context.Background(), address, name)
+	if m.evidence == nil {
+		m.loadEvidenceLocked()
 	}
+	now := m.now()
+	for address, name := range systems {
+		a := known[address]
+		out[address] = m.statusLocked(name, address, a.Fetched, a.Complete, now)
+	}
+	return out
+}
+
+func (m *Manager) statusLocked(name, address, at string, complete bool, now time.Time) string {
 	if at != "" {
 		fetched, _ := time.Parse(time.RFC3339, at)
-		if m.now().Before(fetched.Add(ttl)) {
+		if now.Before(fetched.Add(ttl)) {
 			if !complete {
 				return "partial"
 			}
 			return "cached"
 		}
 	}
-	if state, ok := m.outcomes[key(name, address)]; ok && m.now().Before(state.until) {
+	if state, ok := m.outcomes[key(name, address)]; ok && now.Before(state.until) {
 		return state.status
 	}
 	if at != "" {
@@ -886,11 +1344,8 @@ func (m *Manager) AstronomyStatus(name, address string) string {
 		return "stale"
 	}
 	// A conclusive "no record" survives restarts for its 24-hour freshness.
-	if m.evidence == nil {
-		m.loadEvidenceLocked()
-	}
 	if e, ok := m.evidence[address]; ok && e.Status == "not_recorded" {
-		if checked, err := time.Parse(time.RFC3339, e.At); err == nil && m.now().Before(checked.Add(24*time.Hour)) {
+		if checked, err := time.Parse(time.RFC3339, e.At); err == nil && now.Before(checked.Add(24*time.Hour)) {
 			return "not_recorded"
 		}
 	}
@@ -901,6 +1356,27 @@ func (m *Manager) ProtectRoute(addresses []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.protected = append(m.protected[:0], addresses...)
+}
+
+// SetAstronomySpacing shortens route astronomy spacing for fixtures and
+// tests. Production uses AstronomySpacing and EDSMAstronomySpacing.
+func (m *Manager) SetAstronomySpacing(d time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.astronomySpacing, m.edsmAstronomySpacing = d, d
+}
+
+// SetRouteSystems names the current route's systems (address -> name) so one
+// EDSM multi-system request can cover several stops (G4I).
+func (m *Manager) SetRouteSystems(systems map[string]string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.route = make(map[string]string, len(systems))
+	for a, n := range systems {
+		if exactID(a) == a && a != "" && clean(n) == n && n != "" {
+			m.route[a] = n
+		}
+	}
 }
 
 func (m *Manager) CacheUsage(ctx context.Context) (history.AstronomyUsage, error) {

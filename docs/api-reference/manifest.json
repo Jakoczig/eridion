@@ -82,11 +82,13 @@
           "EDDN journal schemas (see eddn)"
         ],
         "missing": [
-          "Frontier publishes no machine-readable schema"
+          "Frontier publishes no machine-readable schema",
+          "No manual describes game update 4.5 yet (v39-v41 return 404 on 2026-12-10)"
         ],
         "questions": [
           "ERIDION polls a Materials.json sidecar; check whether the current manual defines one",
-          "Frontier's PDF has no explicit redistribution licence, so it stays cache-only"
+          "Frontier's PDF has no explicit redistribution licence, so it stays cache-only",
+          "Ship notoriety, Status.json values and prison events in 4.5: no real record seen (docs/compatibility/elite-4.5.0.0.md)"
         ]
       }
     },
@@ -131,7 +133,7 @@
       "integrations": [
         {
           "code": "go/internal/community/community.go",
-          "use": "Public system, bodies and stations lookups (api-v1/system, api-system-v1/bodies, api-system-v1/stations)"
+          "use": "Public system, bodies and stations lookups (api-v1/system, api-system-v1/bodies, api-system-v1/stations) and the route metadata batch (api-v1/systems with systemName[])"
         },
         {
           "code": "go/internal/providers/edsm_reference.go",
@@ -209,6 +211,10 @@
           "use": "Bounded astronomy dump read"
         },
         {
+          "code": "go/internal/providers/spansh_nearest.go",
+          "use": "Known system nearest a position (alternative planner origin)"
+        },
+        {
           "code": "go/internal/providers/spansh_contract.go",
           "use": "Response validation"
         }
@@ -220,11 +226,11 @@
         ],
         "missing": [
           "No licence or redistribution statement for the documentation",
-          "Route planner, results and Powerplay search endpoints are not in the published OpenAPI document"
+          "The Powerplay search (POST /api/systems/search) is not in the published OpenAPI document"
         ],
         "questions": [
           "Rate limits are not published",
-          "Planner job and result endpoints are observed behaviour"
+          "Service, security and government names mix old words and new 4.5 tokens (10 December 2026)"
         ]
       }
     },
@@ -571,7 +577,7 @@
     },
     {
       "retrieved": "2026-12-05",
-      "limitations": "Newest version found (v39-v42 return 404 on 2026-12-05). PDF only; no machine-readable schema.",
+      "limitations": "Newest version found (v39-v41 return 404 on 2026-12-10). Written before game update 4.5. PDF only; no machine-readable schema.",
       "id": "journal-manual-v38",
       "provider": "journal",
       "title": "Elite Dangerous Player Journal manual v38",
@@ -602,14 +608,14 @@
       "bytes": 1010215
     },
     {
-      "retrieved": "2026-12-05",
+      "retrieved": "2026-12-10",
       "limitations": "Community-maintained; written from the Frontier manual and observed journals. Where it disagrees with the manual or with observed records, record the disagreement in journal/README.md.",
       "id": "journal-schemas",
       "provider": "journal",
       "title": "Elite Dangerous journal JSON Schemas (jixxed/ed-journal-schemas)",
       "classification": "community",
-      "canonicalUrl": "https://github.com/jixxed/ed-journal-schemas/tree/6ec57e102fdd9a0b1acf9755b14d095e012a60e5",
-      "version": "git:jixxed/ed-journal-schemas@6ec57e102fdd9a0b1acf9755b14d095e012a60e5",
+      "canonicalUrl": "https://github.com/jixxed/ed-journal-schemas/tree/1d8bf3d2b9d6e4591e59ec43afdc8ef232693c55",
+      "version": "git:jixxed/ed-journal-schemas@1d8bf3d2b9d6e4591e59ec43afdc8ef232693c55",
       "license": "Apache-2.0",
       "licenseFile": "docs/api-reference/journal/vendor/ed-journal-schemas/LICENSE",
       "redistribution": "committed",
@@ -618,7 +624,7 @@
       "git": {
         "repo": "jixxed/ed-journal-schemas",
         "ref": "main",
-        "commit": "6ec57e102fdd9a0b1acf9755b14d095e012a60e5",
+        "commit": "1d8bf3d2b9d6e4591e59ec43afdc8ef232693c55",
         "include": [
           "^LICENSE$",
           "^README\\.md$",
@@ -908,8 +914,8 @@
         },
         {
           "path": "schemas/CommitCrime/CommitCrime.json",
-          "sha256": "4f749f5b0cebbb299e2ca8fe1cabca5b6ca0340b1be8fe6cc4151c2634e0a831",
-          "bytes": 1234
+          "sha256": "11f1025a05557f1e10044553a55fd3abd651622ab8a69b41ffb2fe290a322a2d",
+          "bytes": 3180
         },
         {
           "path": "schemas/CommunityGoal/CommunityGoal.json",
@@ -983,13 +989,18 @@
         },
         {
           "path": "schemas/CrimeBountyPayoff/CrimeBountyPayoff.json",
-          "sha256": "6750ce94bff1927ffb102e83d31dd78ca69b50276085634e0a69b8749ebdf895",
-          "bytes": 1803
+          "sha256": "096aa3bd1c89c614099c3e67ae43ef7881ff9765f4400205324bc5464eefe576",
+          "bytes": 2088
+        },
+        {
+          "path": "schemas/CrimeConfirm/CrimeConfirm.json",
+          "sha256": "0d6d0d3910bab73da8ab1a317f345b2ae11f8100e5ce67dbb1a73ae32194eddc",
+          "bytes": 1868
         },
         {
           "path": "schemas/CrimeVictim/CrimeVictim.json",
-          "sha256": "feb36610401b90894feb10fd1d859f0a54dbcb5af1d14eb56615daf5290057dd",
-          "bytes": 1128
+          "sha256": "8cd414d5797c5945893f3be1ae56089bda9b32972a0e1bdbc9eadc431428def6",
+          "bytes": 2944
         },
         {
           "path": "schemas/DataScanned/DataScanned.json",
@@ -1803,8 +1814,8 @@
         },
         {
           "path": "schemas/ShipTargeted/ShipTargeted.json",
-          "sha256": "76e9b653811ff15c88bd8acaec01a4fd65ae7522d77fe5c26ad4c9581dd1bb4e",
-          "bytes": 4153
+          "sha256": "90505dc494a35d457f7803d0ab95ba6e7d7c0f1cdf34286ac281cab1200732bf",
+          "bytes": 4483
         },
         {
           "path": "schemas/Shipyard/Shipyard.json",
@@ -1888,8 +1899,8 @@
         },
         {
           "path": "schemas/Statistics/Statistics.json",
-          "sha256": "e97c07366a3b946be181dc05f31d732c2470a8cb267daf09d95d1fb744656533",
-          "bytes": 61662
+          "sha256": "ff849ff7128790ba25005b4b7cd5f1f54d3f5523b4e0fcf4e13b8483c7a18ee2",
+          "bytes": 66199
         },
         {
           "path": "schemas/Status/Status.json",
@@ -2512,8 +2523,8 @@
       ]
     },
     {
-      "retrieved": "2026-12-05",
-      "limitations": "Covers the documented lookup endpoints; the route planner endpoints ERIDION uses are not in it.",
+      "retrieved": "2026-12-10",
+      "limitations": "API 3.5.0 documents lookups, searches, route planners and results. The Powerplay search endpoint ERIDION uses is not in it.",
       "id": "spansh-openapi",
       "provider": "spansh",
       "title": "Spansh API OpenAPI document",
@@ -2524,11 +2535,11 @@
       "license": "no licence statement",
       "redistribution": "cache-only",
       "format": "openapi",
-      "sha256": "410cfab139c9aa379839190507fd1c8184401f69068b04c472f3c4122215fa3f",
-      "bytes": 7156
+      "sha256": "8d074186cde5e4f5d5be0a1f51a9890f21fef5c56902b7346599ba60b14b0c60",
+      "bytes": 72623
     },
     {
-      "retrieved": "2026-12-05",
+      "retrieved": "2026-12-10",
       "limitations": "Schema only; the dumps themselves are not downloaded.",
       "id": "spansh-galaxy-schema",
       "provider": "spansh",
@@ -2540,11 +2551,11 @@
       "license": "no licence statement",
       "redistribution": "cache-only",
       "format": "json-schema",
-      "sha256": "beb1189091ef5972d12a16062aa85e1814b5afe56bf502cbce5fa1ff307b8dba",
-      "bytes": 64917
+      "sha256": "3d1bc08c5a8c04b0919db70dbe13ad1c04322b9002ab47a68620fcd8a2f03f39",
+      "bytes": 65062
     },
     {
-      "retrieved": "2026-12-05",
+      "retrieved": "2026-12-10",
       "limitations": "Schema only.",
       "id": "spansh-systems-schema",
       "provider": "spansh",
@@ -2556,11 +2567,11 @@
       "license": "no licence statement",
       "redistribution": "cache-only",
       "format": "json-schema",
-      "sha256": "759a496d8bc32b1b8a3cee310e7968c2394eda919d97d5af005d16060c857980",
-      "bytes": 4269
+      "sha256": "819ae0a1228fc26d17bdbdc110a48644c4d79d97adf5cb0903eee4d33908400e",
+      "bytes": 4344
     },
     {
-      "retrieved": "2026-12-05",
+      "retrieved": "2026-12-10",
       "limitations": "HTML page; content may change without notice.",
       "id": "spansh-docs-index",
       "provider": "spansh",
@@ -2573,8 +2584,8 @@
       "license": "no licence statement",
       "redistribution": "cache-only",
       "format": "html",
-      "sha256": "8d2487df28018ae0e879b59fd8a7ecd03a4c89988ec0dc73368c332e66559aab",
-      "bytes": 188338
+      "sha256": "acc84f9501e75514dd71c2f104a96752605d3f92455144e39d3847ae6ae4373a",
+      "bytes": 352648
     },
     {
       "retrieved": "2026-12-05",
@@ -2590,7 +2601,7 @@
       "refresh": false
     },
     {
-      "retrieved": "2026-12-05",
+      "retrieved": "2026-12-10",
       "limitations": "HTML page.",
       "id": "edastro-api-info",
       "provider": "edastro",
@@ -2602,11 +2613,11 @@
       "license": "no licence statement",
       "redistribution": "cache-only",
       "format": "html",
-      "sha256": "891a6656028a726af2e4e12dcf8527d4faa41951a860e4cfd2f3fb3a92b24827",
+      "sha256": "e86cd8b349a52e1b15fb4b19cf2917e3e62966d6271f8c64c772b269e3287d25",
       "bytes": 8368
     },
     {
-      "retrieved": "2026-12-05",
+      "retrieved": "2026-12-10",
       "limitations": "HTML page.",
       "id": "edastro-api-details",
       "provider": "edastro",
@@ -2618,7 +2629,7 @@
       "license": "no licence statement",
       "redistribution": "cache-only",
       "format": "html",
-      "sha256": "d264fa8ee4bece6778a5159e38a567ecf82adfab7af41b82ba973e807a1d4cbb",
+      "sha256": "c9869d95dededaaf51af5f1781320bbfeaa85db92130cf44879fd61029817975",
       "bytes": 10343
     },
     {
@@ -2681,7 +2692,7 @@
       ]
     },
     {
-      "retrieved": "2026-12-05",
+      "retrieved": "2026-12-10",
       "limitations": "HTML page; its checksum changes with GitHub's page markup.",
       "id": "canonn-release-7.4.1",
       "provider": "canonn",
@@ -2694,8 +2705,8 @@
       "license": "GitHub page; GPL-3.0 project",
       "redistribution": "cache-only",
       "format": "html",
-      "sha256": "742a2afa1bb25e397512af36cab2fb69b0f3da68f0303b218c2dab466b691a2d",
-      "bytes": 156524
+      "sha256": "2ace3217396069e356d520e1effc916771c30a4ee6b3e094c254607cee720900",
+      "bytes": 157054
     },
     {
       "retrieved": "2026-12-05",
@@ -2901,7 +2912,7 @@
       "bytes": 20169
     },
     {
-      "retrieved": "2026-12-05",
+      "retrieved": "2026-12-10",
       "limitations": "Linked from the About page as the complete request definitions. No licence statement.",
       "id": "raven-openapi",
       "provider": "raven",
@@ -2913,8 +2924,8 @@
       "license": "no licence statement",
       "redistribution": "cache-only",
       "format": "openapi",
-      "sha256": "477065ddcd5a8b8231cb5da613be8e2663fc212ccc3cfba07d2d69ec8abfc23a",
-      "bytes": 241119
+      "sha256": "ee7b462444b3d78282eac68ff272a07241f255d804ab5166b6da4d701063be02",
+      "bytes": 241455
     },
     {
       "retrieved": "2026-12-05",

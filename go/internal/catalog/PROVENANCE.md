@@ -51,3 +51,16 @@ go -C go test ./internal/catalog -run TestUpstreamLockConformance
 ```
 
 The range model uses EDSY's proportional fuel estimate and EDDI's documented Guardian and supercharge composition. Frontier's journal defines the event evidence and EDDI supplies a captured 4× neutron event and independent conventional/SCO data. Fuel forecasts remain estimates. Journal final engineering values take precedence. A missing final engineered FSD attribute leaves its forecast unknown. [EDSY model](https://github.com/taleden/EDSY/blob/bee2ebab24fd563b637c56a0a192a8b450887686/edsy.js#L818-L829) · [EDDI range model](https://github.com/EDCD/EDDI/blob/a3572ab7a3a541c4b1834738d1d85c6f69dd4202/DataDefinitions/Ship.cs#L728-L765) · [EDDI FSD attributes](https://github.com/EDCD/EDDI/blob/a3572ab7a3a541c4b1834738d1d85c6f69dd4202/DataDefinitions/Module.cs#L211-L298) · [Frontier journal](https://hosting.zaonce.net/community/journal/v37/Journal_Manual_v37.pdf)
+
+## Game update 4.5 supplement (10 December 2026)
+
+`supplement-4-5.csv` is a manual ERIDION record of the ship and modules added on 9 December 2026. The pinned EDCD/FDevIDs revision does not list them yet. It only identifies and labels items; EDDN publication does not read it. A pinned row with the same ID wins.
+
+Evidence labels:
+
+- `live-id`: the symbol and numeric ID were seen together in station listings of game version 4.5.0.0 on the public EDDN relay (10 December 2026).
+- `live-symbol`: only the symbol was seen there. The ship's numeric ID is unknown and left blank.
+- `patch-notes`: the official 4.5.0.0 notes name the item.
+- `name-inferred`: the ID is real, the name is a conclusion. The notes announce two new Merc Gear items, a large plasma accelerator and a power plant; these are the only new IDs sold for Merc Coins.
+
+Mass, power, class and rating of the new modules, and the pad size of each hull, are game facts read from EDSY's published data of 6 December 2026 (https://edsy.org, by taleden). Values it does not have stay blank.

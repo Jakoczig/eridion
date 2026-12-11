@@ -21,10 +21,6 @@ async function main () {
   const byText = (selector, label) => 'Array.from(document.querySelectorAll(' + JSON.stringify(selector) + ')).find(n=>n.textContent.trim().startsWith(' + JSON.stringify(label) + '))'
   const button = label => byText('button', label)
   const tally = byText('details > summary[aria-disabled=false]', 'Local activity tally')
-  const toggleTally = async open => {
-    await press(tally)
-    await wait('(' + tally + ')?.parentElement.open === ' + open)
-  }
   async function press (node) {
     await wait('!!(' + node + ') && !(' + node + ').disabled')
     await evalValue('(' + node + ').click()')
@@ -66,7 +62,7 @@ async function main () {
     await c.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 860, deviceScaleFactor: 1, mobile: false })
     await visit('/nav/neutron-plotter')
-    await has('Enable Spansh planning in the launcher')
+    await has('Enable Spansh in the launcher')
     assert.equal(await evalValue(button('Calculate') + '.disabled'), true)
     await waitFor(async () => (await rpc('getGoAccounts')).settings?.defaultFID === 'SYNTHETIC-G2B')
     await rpc('configureGoProvider', { id: 'spansh', config: { read: true } })
@@ -76,43 +72,51 @@ async function main () {
     await input('Destination', 'Fixture Gamma')
     await press(button('Use reported maximum'))
     await sample('readySample')
-    await press('(' + byText('label', 'Send these planning inputs') + ')?.querySelector("input")')
+    // G4I final refinement: Calculate alone expresses the intent to use
+    // Spansh (the consent checkbox was removed by maintainer specification).
     await press(button('Calculate'))
     await wait('!!document.querySelector("[aria-label=\\"Reviewed Spansh result\\"]")')
     await shot('spansh-completed')
     await press(button('Import and follow'))
     await ready('/nav/route')
-    await has('Game NavRoute destination')
+    await has('Next planned stop')
     await has('Fixture Gamma')
+    assert.equal(await evalValue('document.body.innerText.includes("Game NavRoute destination")'), false)
     await shot('active-itinerary')
     await sample('importedSample')
     await visit('/nav/galaxy')
     await has('Planned itinerary')
     await wait('!!document.querySelector("[data-route-leg=planned]") && !!document.querySelector("[data-route-leg=upcoming]")')
     await shot('galaxy-route-evidence')
+    // The active route: Route to next stop with Auto copy (host-owned) and
+    // the itinerary table; the suspend and copy buttons were removed.
     await visit('/nav/route')
-    await press('(' + byText('label', 'Confirm route change') + ')?.querySelector("input")')
-    await press(button('Suspend itinerary'))
-    await has('Route Plan')
+    await has('Route to next stop')
     assert.equal(await evalValue('document.body.innerText.includes("Suspend itinerary")'), false)
+    await press('(' + byText('label', 'Auto copy') + ')?.querySelector("input")')
+    await waitFor(async () => (await rpc('getGoFieldView')).autoCopy === true)
+    await wait('Number(getComputedStyle(document.getElementById("loader") || document.body).opacity) < 0.05 || !document.getElementById("loader")')
+    await delay(600)
+    await shot('active-itinerary-controls')
+    await press('(' + byText('label', 'Auto copy') + ')?.querySelector("input")')
+    await waitFor(async () => (await rpc('getGoFieldView')).autoCopy === false)
     report.spansh = true
 
     await visit('/missions/local-activity')
     await has('Fixture Cooperative')
     await has('UTC day')
     await shot('private-bgs')
+    // 12 December (maintainer request): the collapsed "Local activity
+    // tally" left Missions and Powerplay; the Local Activity page above
+    // keeps the activity. These steps previously opened it on both pages.
     await visit('/missions/overview')
     await has('Active missions')
-    await toggleTally(true)
-    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE COOPERATIVE"))')
-    await toggleTally(false)
-    await wait('!document.querySelector(\'[aria-label="Local BGS activity"]\')')
-    await toggleTally(true)
-    await has('Fixture Cooperative')
+    await delay(800)
+    assert.equal(await evalValue('!!(' + tally + ')'), false)
     await visit('/missions/powerplay')
     await has('Powerplay')
-    await toggleTally(true)
-    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE POWER"))')
+    await delay(800)
+    assert.equal(await evalValue('!!(' + tally + ')'), false)
     await shot('contextual-powerplay')
     report.contextualActivity = true
 

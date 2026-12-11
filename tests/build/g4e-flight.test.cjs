@@ -18,148 +18,214 @@ mod._compile(transformSync(readFileSync(source, 'utf8'), {
 }).code, source)
 const { createFlightSwitch } = mod.exports
 
+// G4I final refinement (maintainer specification on PR #43): one terminal
+// state machine replaces the original socket rules and the earlier flight
+// switch. These tests replace the previous expectations, which encoded the
+// old behaviour (switch to System on arrival, map only via the flight
+// context, actions only from /exploration pages).
 const mapPath = '/nav/galaxy'
-const previous = '/exploration/system?system=Fixture%20Alpha'
-const policy = { mapDuringFSD: true, galaxyMap: true, localAtlas: true, selected: true, restore: true }
-const flightFrame = (mode, options = {}) => ({
-  navigation: { fresh: true, mode, episode: mode === 'idle' ? '' : 'first', ...options.navigation },
-  policy: { ...policy, ...options.policy }
-})
-const status = { _changedFile: 'Status' }
-const hyperspace = { event: 'StartJump', JumpType: 'Hyperspace' }
-const arrived = { event: 'FSDJump' }
+const route = '/exploration/route'
+const system = '/exploration/system'
+const bio = '/exploration/biologicals'
+const on = (more = {}) => ({ autoSwitch: true, mapDuringFSD: false, restore: true, ...more })
+const policy = { galaxyMap: true, localAtlas: true }
+const frame = (mode, episode = 'e1', more = {}) => ({ navigation: { fresh: true, mode, episode: mode === 'idle' ? '' : episode, ...more }, policy })
+const status = (flags, flags2 = 0) => ({ _changedFile: 'Status', Status: { Flags: flags, Flags2: flags2 } })
+const HYPER = [131072 | 16777216, 524288]
+const SUPERCRUISE_CHARGE = [131072 | 16777216, 0]
+const TRANSIT = [1073741824 | 16777216, 0]
+const IDLE = [16777216, 0]
+const log = (event, more = {}) => ({ event, ...more })
+const tick = () => new Promise(resolve => setImmediate(resolve))
 
-function fixture (initial = previous) {
-  const next = []
-  const frames = []
+function fixture (initial = '/ship/status', preferences = on(), lookupBio) {
+  const pushed = []
   const clock = { now: 50000 }
-  const calls = { reset: 0 }
   const router = {
     asPath: initial,
     events: new EventEmitter(),
-    replace (nextPath) {
-      next.push(nextPath)
-      this.move(nextPath)
+    push (next) {
+      pushed.push(next)
+      this.move(next)
       return Promise.resolve(true)
     },
-    move (nextPath) {
-      this.events.emit('routeChangeStart', nextPath)
-      this.asPath = nextPath
+    move (next) {
+      this.events.emit('routeChangeStart', next)
+      this.asPath = next
     }
   }
-  const controller = createFlightSwitch(router, message => frames.push(message), () => { calls.reset++ }, () => clock.now)
-  controller.open()
-  return { controller, router, next, frames, clock, calls }
+  const prefs = { ...preferences }
+  const sw = createFlightSwitch(router, () => {}, () => {}, () => clock.now, () => prefs, { lookupBio })
+  sw.open()
+  sw.event('gameStateChange', status(...IDLE))
+  return { sw, router, pushed, clock, prefs }
 }
 
-test('the canonical socket owns one map episode through charge, hyperspace, and arrival without needing a route', () => {
-  const { controller, router, next, frames, clock, calls } = fixture()
-  controller.accept(flightFrame('idle'))
-  assert.equal(controller.claims('gameStateChange', status), true)
-  assert.equal(controller.claims('newLogEntry', hyperspace), true)
-  assert.equal(controller.claims('newLogEntry', arrived), false)
-  const charge = flightFrame('charge', { navigation: { current: { name: 'Fixture' }, points: [] } })
-  controller.accept(charge)
-  assert.equal(controller.getContext(), charge)
-  assert.equal(controller.canReturn(), true)
-  assert.equal(controller.inManagedFlight(), true)
-  controller.accept(flightFrame('jump'))
-  controller.accept(flightFrame('jump', { navigation: { points: [{ name: 'New Route' }] } }))
-  assert.deepEqual(next, [mapPath])
-  assert.equal(calls.reset, 1)
-  assert.equal(router.asPath, mapPath)
-  controller.accept(flightFrame('idle'))
-  assert.deepEqual(next, [mapPath, previous])
-  assert.equal(controller.claims('newLogEntry', arrived), true)
-  clock.now += 3001
-  assert.equal(controller.claims('newLogEntry', arrived), false)
-  assert.equal(controller.claims('newLogEntry', { event: 'ApproachBody' }), false)
-  assert.equal(controller.inManagedFlight(), false)
-  assert.equal(controller.canReturn(), false)
-  assert.equal(frames.length, 5)
+test('Auto Switch on, map off: charge, jump and transit show Route; arrival stays; the first live Scan shows System', () => {
+  const { sw, pushed, router } = fixture('/ship/status')
+  sw.event('gameStateChange', status(...HYPER))
+  assert.deepEqual(pushed, [route], 'hyperspace charging shows Route from any gameplay page')
+  sw.accept(frame('charge'))
+  sw.event('gameStateChange', status(...HYPER))
+  assert.deepEqual(pushed, [route], 'repeated Status and the flight context do not navigate again')
+  sw.event('newLogEntry', log('StartJump', { JumpType: 'Hyperspace' }))
+  sw.event('gameStateChange', status(...TRANSIT))
+  sw.accept(frame('jump'))
+  assert.deepEqual(pushed, [route])
+  sw.event('newLogEntry', log('FSDJump', { systemAddress: '42' }))
+  sw.accept(frame('idle'))
+  sw.event('gameStateChange', status(...IDLE))
+  assert.equal(router.asPath, route, 'arrival stays on Route')
+  sw.event('newLogEntry', log('FSSDiscoveryScan', { systemAddress: '42' }))
+  sw.event('newLogEntry', log('Scan', { systemAddress: '41', scanType: 'AutoScan', bodyId: '0' }))
+  assert.equal(router.asPath, route, 'a discovery scan or another system\'s Scan is not a body Scan of the arrival')
+  sw.event('newLogEntry', log('Scan', { systemAddress: '42', scanType: 'AutoScan', bodyId: '0' }))
+  assert.deepEqual(pushed, [route, system])
+  sw.event('newLogEntry', log('Scan', { systemAddress: '42', scanType: 'Detailed', bodyId: '3' }))
+  assert.deepEqual(pushed, [route, system], 'only the first Scan after arrival navigates')
 })
 
-test('charge cancellation restores the original screen and journal-first hyperspace can open a later episode with a plotted route', () => {
-  const { controller, next } = fixture('/nav/route')
-  controller.accept(flightFrame('charge'))
-  controller.accept(flightFrame('idle'))
-  controller.accept(flightFrame('jump', { navigation: { episode: 'second', points: [{ name: 'A' }, { name: 'B' }] } }))
-  controller.accept(flightFrame('idle'))
-  assert.deepEqual(next, [mapPath, '/nav/route', mapPath, '/nav/route'])
+test('supercruise charging is not a jump; a cancelled hyperspace charge returns to the previous page', () => {
+  const { sw, pushed, router } = fixture('/ship/status')
+  sw.event('gameStateChange', status(...SUPERCRUISE_CHARGE))
+  sw.event('gameStateChange', status(...IDLE))
+  assert.deepEqual(pushed, [])
+  sw.event('gameStateChange', status(...HYPER))
+  sw.accept(frame('charge'))
+  sw.event('gameStateChange', status(...IDLE))
+  sw.accept(frame('idle'))
+  assert.deepEqual(pushed, [route, '/ship/status'])
+  // A later charge opens a new episode.
+  sw.accept(frame('charge', 'e2'))
+  assert.equal(router.asPath, route)
 })
 
-test('manual navigation wins throughout the managed episode and an explicit return survives disabled automatic restoration', () => {
-  const { controller, router, next } = fixture('/ship/status')
-  controller.accept(flightFrame('charge'))
-  router.move('/exploration/system')
-  controller.accept(flightFrame('jump'))
-  assert.equal(controller.inManagedFlight(), true)
-  controller.accept(flightFrame('idle'))
-  assert.deepEqual(next, [mapPath])
-  assert.equal(router.asPath, '/exploration/system')
-
-  const noRestore = { policy: { restore: false }, navigation: { episode: 'second' } }
-  controller.accept(flightFrame('jump', noRestore))
-  controller.accept(flightFrame('idle', { policy: { restore: false } }))
-  assert.equal(router.asPath, mapPath)
-  assert.equal(controller.canReturn(), true)
-  controller.returnToPrevious()
-  assert.equal(router.asPath, '/exploration/system')
-  assert.equal(controller.canReturn(), false)
+test('a cancelled charge after a manual page change stays where the player went', () => {
+  const { sw, pushed, router } = fixture('/ship/status')
+  sw.accept(frame('charge'))
+  router.move('/eng/engineers')
+  sw.accept(frame('idle'))
+  assert.deepEqual(pushed, [route])
+  assert.equal(router.asPath, '/eng/engineers')
 })
 
-test('renderer settings, per-display policy, verified context, and a dashboard route are independently required', () => {
-  const off = [
-    { policy: { selected: false } },
-    { policy: { mapDuringFSD: false } },
-    { policy: { galaxyMap: false, localAtlas: false } }
-  ]
-  for (const options of off) {
-    const { controller, next } = fixture()
-    controller.accept(flightFrame('charge', options))
-    assert.deepEqual(next, [])
-    assert.equal(controller.claims('gameStateChange', status), false)
-    assert.equal(controller.claims('newLogEntry', hyperspace), false)
+test('manual navigation is respected between distinct events', () => {
+  const { sw, pushed, router } = fixture('/ship/status')
+  sw.accept(frame('charge'))
+  router.move('/cmdr/overview')
+  sw.event('gameStateChange', status(...HYPER))
+  assert.equal(router.asPath, '/cmdr/overview', 'a repeated charge update does not undo the player\'s choice')
+  sw.event('newLogEntry', log('StartJump', { JumpType: 'Hyperspace' }))
+  assert.equal(router.asPath, route, 'the jump start is a distinct event')
+  sw.event('newLogEntry', log('FSDJump', { systemAddress: '7' }))
+  router.move('/trade/commodities')
+  sw.event('newLogEntry', log('Scan', { systemAddress: '7', scanType: 'AutoScan', bodyId: '0' }))
+  assert.deepEqual(pushed, [route, route, system])
+})
+
+test('approach with biological signals shows Biologicals, later signals re-evaluate, leaving shows System', async () => {
+  const { sw, router, pushed } = fixture('/exploration/system')
+  sw.event('newLogEntry', log('ApproachBody', { systemAddress: '9', bodyId: '4', bioSignals: 0 }))
+  await tick()
+  assert.equal(router.asPath, '/exploration/system', 'a body without biological signals does not open Biologicals')
+  sw.event('newLogEntry', log('LeaveBody', { systemAddress: '9', bodyId: '4' }))
+  assert.deepEqual(pushed, [], 'leaving a body without biology does not navigate')
+  sw.event('newLogEntry', log('ApproachBody', { systemAddress: '9', bodyId: '5', bioSignals: 3 }))
+  await tick()
+  assert.equal(router.asPath, bio)
+  sw.event('newLogEntry', log('LeaveBody', { systemAddress: '9', bodyId: '5' }))
+  assert.equal(router.asPath, system)
+  // Signals reported after the approach.
+  sw.event('newLogEntry', log('ApproachBody', { systemAddress: '9', bodyId: '6' }))
+  await tick()
+  sw.event('newLogEntry', log('SAASignalsFound', { systemAddress: '9', bodyId: '7', bioSignals: 2 }))
+  assert.equal(router.asPath, system, 'signals of another body do not count')
+  sw.event('newLogEntry', log('SAASignalsFound', { systemAddress: '9', bodyId: '6', bioSignals: 2 }))
+  assert.equal(router.asPath, bio)
+})
+
+test('signal counts the journal lacks come from the System page data', async () => {
+  const asked = []
+  const { sw, router } = fixture('/ship/status', on(), async (s, b) => { asked.push([s, b]); return b === '8' })
+  sw.event('newLogEntry', log('ApproachBody', { systemAddress: '9', bodyId: '8' }))
+  await tick()
+  assert.equal(router.asPath, bio)
+  assert.deepEqual(asked, [['9', '8']])
+})
+
+test('Show Map During FSD: the map replaces Route; Return After Jump decides the arrival', () => {
+  for (const restore of [true, false]) {
+    const { sw, router, pushed } = fixture('/ship/status', on({ mapDuringFSD: true, restore }))
+    sw.accept(frame('charge'))
+    assert.equal(router.asPath, mapPath)
+    sw.event('newLogEntry', log('StartJump', { JumpType: 'Hyperspace' }))
+    sw.event('newLogEntry', log('FSDJump', { systemAddress: '5' }))
+    assert.equal(router.asPath, restore ? route : mapPath)
+    sw.event('newLogEntry', log('Scan', { systemAddress: '5', scanType: 'AutoScan', bodyId: '0' }))
+    assert.equal(router.asPath, system, 'the next exploration change leaves the map')
+    assert.deepEqual(pushed, restore ? [mapPath, route, system] : [mapPath, system])
   }
-  const stale = fixture()
-  stale.controller.accept(flightFrame('charge', { navigation: { fresh: false } }))
-  assert.deepEqual(stale.next, [])
-  const launcher = fixture('/launcher')
-  launcher.controller.accept(flightFrame('jump'))
-  assert.deepEqual(launcher.next, [])
-  const localOnly = fixture()
-  localOnly.controller.accept(flightFrame('charge', { policy: { galaxyMap: false } }))
-  assert.deepEqual(localOnly.next, [mapPath])
-  localOnly.controller.accept(flightFrame('jump', { policy: { galaxyMap: false, localAtlas: false } }))
-  assert.deepEqual(localOnly.next, [mapPath, previous])
+  const disabled = fixture('/ship/status', on({ mapDuringFSD: true }))
+  disabled.sw.accept({ ...frame('charge'), policy: { galaxyMap: false, localAtlas: false } })
+  assert.equal(disabled.router.asPath, route, 'without map renderers the Route page is used')
 })
 
-test('disconnect clears the shared context and blocks reopening that episode, a new account clears the block', () => {
-  const { controller, next, router } = fixture()
-  controller.accept(flightFrame('jump'))
-  controller.close()
-  assert.equal(controller.getContext(), null)
-  assert.equal(router.events.listenerCount('routeChangeStart'), 0)
-  controller.open()
-  controller.accept(flightFrame('jump'))
-  assert.deepEqual(next, [mapPath, previous])
-  controller.resetAccount()
-  controller.accept(flightFrame('jump'))
-  assert.deepEqual(next, [mapPath, previous, mapPath])
+test('Auto Switch off: no event navigates; turning it off mid-flight ends the episode', async () => {
+  const off = fixture('/ship/status', on({ autoSwitch: false, mapDuringFSD: true }))
+  off.sw.event('gameStateChange', status(...HYPER))
+  off.sw.accept(frame('charge'))
+  off.sw.event('newLogEntry', log('StartJump', { JumpType: 'Hyperspace' }))
+  off.sw.accept(frame('jump'))
+  off.sw.event('newLogEntry', log('FSDJump', { systemAddress: '1' }))
+  off.sw.event('newLogEntry', log('Scan', { systemAddress: '1', scanType: 'AutoScan', bodyId: '0' }))
+  off.sw.event('newLogEntry', log('ApproachBody', { systemAddress: '1', bodyId: '2', bioSignals: 4 }))
+  await tick()
+  off.sw.event('newLogEntry', log('LeaveBody', { systemAddress: '1', bodyId: '2' }))
+  assert.deepEqual(off.pushed, [])
+  const mid = fixture('/ship/status')
+  mid.sw.accept(frame('charge'))
+  mid.prefs.autoSwitch = false
+  mid.sw.refresh()
+  mid.sw.event('newLogEntry', log('FSDJump', { systemAddress: '3' }))
+  mid.sw.event('newLogEntry', log('Scan', { systemAddress: '3', scanType: 'AutoScan', bodyId: '0' }))
+  assert.deepEqual(mid.pushed, [route])
 })
 
-test('the pinned socket staging preserves the old hooks and adds one authenticated, pushed navigation context', () => {
+test('a login Location, a reconnect and a new commander never navigate or replay', () => {
+  const { sw, pushed } = fixture('/ship/status')
+  sw.event('newLogEntry', log('Location', { systemAddress: '2' }))
+  sw.event('newLogEntry', log('Scan', { systemAddress: '2', scanType: 'AutoScan', bodyId: '0' }))
+  assert.deepEqual(pushed, [], 'a Scan without a witnessed arrival does not navigate')
+  sw.accept(frame('jump'))
+  sw.resetAccount()
+  sw.event('newLogEntry', log('Scan', { systemAddress: '2', scanType: 'AutoScan', bodyId: '0' }))
+  sw.close()
+  sw.open()
+  sw.event('gameStateChange', status(...TRANSIT))
+  assert.deepEqual(pushed, [route], 'the first Status after a reconnect is a baseline, not a transition')
+})
+
+test('the launcher and unknown pages are never navigated', () => {
+  const { sw, pushed } = fixture('/launcher')
+  sw.accept(frame('charge'))
+  assert.deepEqual(pushed, [])
+})
+
+test('the pinned socket staging replaces the original rules with the state machine', () => {
   const original = execFileSync('git', ['show', '06a69635623c5bfacff51785a33fbb5f09948c9d:src/client/lib/socket.js'], { cwd: work, encoding: 'utf8' })
   const staged = extendFlightSwitch(original)
-  for (const destination of ['/exploration/route', '/exploration/system', '/exploration/biologicals']) {
-    assert.ok(staged.includes(`Router.push('${destination}')`))
-  }
-  assert.equal(staged.match(/sendEvent\('getGoNavigationContext'/g).length, 1)
-  assert.ok(staged.includes('getFlightAccountEpoch: () => flightAccountEpoch'))
-  assert.ok(staged.includes('if (!galaxyFlight.claims(name, message))'))
-  assert.ok(staged.includes("if (name === 'goNavigationContextChanged') {"))
-  assert.ok(staged.includes('flightOnly === (message.compact === true)'))
+  assert.ok(!staged.includes("Router.push('/exploration"), 'no original rule navigates')
+  assert.ok(!staged.includes("path.startsWith('/exploration')"), 'the /exploration-only restriction is gone')
+  assert.equal(staged.match(/galaxyFlight\.event\(name, message\)/g).length, 1)
+  assert.ok(staged.includes("'audioEnabled', 'galaxyMapDuringFSD', 'galaxyMapRestore']"))
+  assert.ok(staged.includes('autoSwitch: socketOptions.explorationAutoSwitch === true'))
+  assert.ok(staged.includes('galaxyFlight.refresh()'))
   assert.ok(staged.includes("sendEvent('getGoNavigationContext', { flightOnly: compact }"))
-  assert.ok(staged.includes("Router.events.on('routeChangeComplete', refreshFlightContext)"))
-  assert.ok(staged.includes("Router.events.off('routeChangeComplete', refreshFlightContext)"))
+  assert.ok(staged.includes("sendEvent('getExplorationSystem'"))
+})
+
+test('the socket staging accepts a CRLF checkout', () => {
+  const original = execFileSync('git', ['show', '06a69635623c5bfacff51785a33fbb5f09948c9d:src/client/lib/socket.js'], { cwd: work, encoding: 'utf8' })
+  const crlf = extendFlightSwitch(original.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'))
+  assert.equal(crlf, extendFlightSwitch(original))
 })

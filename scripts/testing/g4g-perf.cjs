@@ -274,11 +274,9 @@ function requests (profile) {
 }
 
 async function allCommunityRows (page, original) {
-  if (original) {
-    await page.waitForFunction(() => document.querySelectorAll('.exploration-route__table tbody tr .exploration-route__body-status--complete').length === 105, null, { timeout: 25000 })
-  } else {
-    await waitText(page, '[role=status]', 'Community systems 105 / 105', 30000)
-  }
+  // G4I final refinement: both builds are measured by the per-stop badges
+  // (the ERIDION summary line was removed).
+  await page.waitForFunction(() => document.querySelectorAll('.exploration-route__table tbody tr .exploration-route__body-status--complete').length === 105, null, { timeout: original ? 25000 : 30000 })
 }
 
 async function measureAstronomy (browser, label, executable, directory, journalFile, result) {
@@ -383,6 +381,11 @@ async function measure (label, executable, rep, lan) {
     }
     const lanURL = original ? `http://${lan}:${host.port}` : (await remote(local, lan, 'enable')).url
     lanView = await openBrowser(browser, lanURL + '/nav/route', { width: 1024, height: 768 })
+    if (!original) {
+      // G4I, 12 December: the LAN display is paired once with a launcher code.
+      await require('./g2d-visual.cjs').pairPage(lanView.page, lanURL, (await remote(local, lan, 'pair')).code)
+      await lanView.page.goto(lanURL + '/nav/route', { waitUntil: 'domcontentloaded' })
+    }
     await waitHeading(lanView.page, 'Perf Live Jump 11 End')
     const samples = []
     result.mainPlusRemote = await window(host.pid, browserRoot, [local, lanView], duration, async i => {

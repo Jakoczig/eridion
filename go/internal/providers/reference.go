@@ -113,7 +113,10 @@ func spanshStation(raw []byte, snapshot *Snapshot) (history.StationReference, er
 	if len(services) <= 128 {
 		for _, item := range services {
 			service, _ := item.(map[string]any)
-			for name, key := range map[string]string{"Repair": "repair", "Material Trader": "material_trader", "Technology Broker": "technology_broker"} {
+			// UnderworldContact is the game's service token for the Record
+			// Cleaner (update 4.5): an exact listing only, never inferred from
+			// a criminal system or from the removed Interstellar Factors.
+			for name, key := range map[string]string{"Repair": "repair", "Material Trader": "material_trader", "Technology Broker": "technology_broker", "UnderworldContact": "record_cleaner"} {
 				if text(service["name"]) == name {
 					v.Services[key] = true
 				}

@@ -8,6 +8,9 @@ import prerequisites from '../../service/data/engineer-prerequisites.json'
 import unlockStations from '../../service/data/engineer-unlock-stations.json'
 
 const grades = ['', 'Very Common', 'Common', 'Standard', 'Rare', 'Very Rare']
+// Game update 4.5 removed the Kill Warrant Scanner. A recorded one keeps its
+// name and engineering on the ship pages; no blueprint offers it any more.
+const retiredModules = new Set(['Kill warrant scanner', 'KWS'])
 const normalize = value => value?.trim().toLowerCase()
 const byName = (a, b) => a.name.localeCompare(b.name)
 
@@ -62,7 +65,7 @@ function blueprints (snapshot) {
         features: value.features,
         components: Object.entries(value.components).map(([name, cost]) => ({ ...(inventory.get(normalize(name)) ?? { name }), cost }))
       })),
-      modules: blueprint.modulename,
+      modules: blueprint.modulename.filter(name => !retiredModules.has(name)),
       appliedToModules: Object.values(snapshot.ship.modules).filter(item => item.engineering?.symbol === blueprint.symbol),
       engineers: providers
     }

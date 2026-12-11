@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const net = require('node:net')
 const path = require('node:path')
-const { browser, fixture, waitFor, delay } = require('./g2d-visual.cjs')
+const { browser, fixture, pairDisplay, waitFor, delay } = require('./g2d-visual.cjs')
 
 async function freePort (address) {
   const listener = net.createServer()
@@ -69,7 +69,9 @@ async function main () {
     await visit(main, host.url, '/ship/status')
     await delay(800)
     await visit(main, host.url, '/exploration/route')
-    await has(main, 'Community systems 105 / 105', 45000)
+    // G4I final refinement: the route summary line was removed; every stop
+    // shows its own recorded body badge.
+    await waitFor(() => evaluate(main, 'document.querySelectorAll(".exploration-route__table tbody tr :is(.exploration-route__body-status--complete, .exploration-route__body-status--partial)").length === 105'), 45000)
     await screenshot(main, 'enriched-105-system-route')
     report.routeSystems = 105
 
@@ -79,6 +81,7 @@ async function main () {
     const address = addresses.find(ip => settings.addresses.includes(ip))
     assert.ok(address, 'A private IPv4 interface is required for the LAN browser test')
     lan = (await ownerRemote('enable', { address, port: await freePort(address) })).url
+    await pairDisplay(lanBrowser.client, lan, (await ownerRemote('pair')).code)
     await visit(remote, lan, '/exploration/system')
     await has(remote, 'Fixture Alpha')
     await waitFor(() => evaluate(remote, '!!document.querySelector(".exploration-system__species-row")'))

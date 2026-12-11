@@ -22,8 +22,8 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
   - Licence: no licence statement; copy: cache-only (`.cache/pinned/raven-about/`, `59f96c459d49`)
   - Limitations: Describes the service, not a full API reference.
 - **Raven Colonial OpenAPI document** (`raven-openapi`, official)
-  - Source: <https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/openapi/v1.json>; version `see document info.version`; retrieved 2026-12-05
-  - Licence: no licence statement; copy: cache-only (`.cache/pinned/raven-openapi/`, `477065ddcd5a`)
+  - Source: <https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/openapi/v1.json>; version `see document info.version`; retrieved 2026-12-10
+  - Licence: no licence statement; copy: cache-only (`.cache/pinned/raven-openapi/`, `ee7b462444b3`)
   - Limitations: Linked from the About page as the complete request definitions. No licence statement.
 
 **Coverage**

@@ -18,7 +18,6 @@ function routePage (source) {
   }), [])
 
   const route = explorationRoute?.route`)
-  source = replace(source, '  const route = explorationRoute?.route ?? []', '  const route = explorationRoute?.route ?? []\n  const enrichment = explorationRoute?.g4fCommunityProgress')
   // The original '> 0' test stays: an explicit zero is not a biological
   // indicator (G4G audit AUD-09). It is asserted, not rewritten.
   source = replace(source, '{entry.valuableBiologicals > 0', '{entry.valuableBiologicals > 0')
@@ -26,63 +25,41 @@ function routePage (source) {
 
   source = replace(source, 'Refuel before leaving <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> or this route will strand the ship.', 'The next jump from <CopyOnClick>{fuelRunOutSystem}</CopyOnClick> exceeds the estimated range.')
   source = replace(source, '                              Refuel here', '                              Estimated range exceeded')
-  source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {['queued', 'loading', 'partial', 'not_recorded', 'unavailable', 'offline', 'failed', 'policy_limited', 'rate_limited', 'stale', 'stale_partial'].includes(entry.g4gCommunityStatus) &&
-                            <small className='text-muted' title={entry.g4gCommunityStatus === 'policy_limited' ? 'Provider policy allows automatic lookups only for the current system and the stop you select' : undefined}>{({
-                              queued: 'Lookup queued',
-                              loading: 'Looking up…',
-                              partial: 'Partial community record',
-                              not_recorded: 'Unrecorded by provider',
-                              unavailable: 'Provider unavailable · retrying',
-                              offline: 'Offline · retrying',
-                              failed: 'Lookup failed · retrying',
-                              policy_limited: 'Select to look up',
-                              rate_limited: 'Provider rate limited · retrying',
-                              stale: 'Older cached record',
-                              stale_partial: 'Older partial cached record'
-                            })[entry.g4gCommunityStatus]}</small>}
+  // G4I final refinement: only a stop that is genuinely queued or being
+  // looked up says so; provider and cache states stay out of the page.
+  source = replace(source, '                          {entry.fuelRunsOutHere &&', `                          {['queued', 'loading'].includes(entry.g4gCommunityStatus) &&
+                            <small className='text-muted'>Looking up…</small>}
                           {entry.fuelRunsOutHere &&`)
   const start = source.indexOf('                          {(() => {\n                            const hasBody')
   const end = source.indexOf('\n                        </td>', start)
   if (start < 0 || end < 0) throw Error('Pinned route values changed')
-  source = source.slice(0, start) + `                          {entry.bodyValue > 0 && <div>Cartographic estimate {entry.bodyValue.toLocaleString()} Cr</div>}
-                          {entry.bioValue > 0 && <div title={entry.bioValueCoverage}>
-                            Biology base estimate {entry.bioValue.toLocaleString()} Cr
-                            {entry.bioValueExtracted > 0 && <div>Analysed base {entry.bioValueExtracted.toLocaleString()} Cr</div>}
-                            {entry.bioFirstLogged?.firstLoggedBonus > 0 && <div className='text-secondary' title={entry.bioFirstLogged.basis}>+{entry.bioFirstLogged.firstLoggedBonus.toLocaleString()} Cr if first logged</div>}
-                            {entry.bioFirstLogged?.firstLogged === 'unknown' && <div className='text-muted' title={entry.bioFirstLogged.basis}>First-logged bonus unknown</div>}
+  source = source.slice(0, start) + `                          {entry.bodyValue > 0 && <div title={entry.bodyValueBasis}>Cartographic estimate {entry.bodyValue.toLocaleString()} Cr</div>}
+                          {entry.bioValue > 0 && <div title={entry.bioValueCoverage + (entry.bioFirstLogged?.firstLogged && entry.bioFirstLogged.firstLogged !== 'possible' ? ' · first-logged bonus ' + entry.bioFirstLogged.firstLogged + ': ' + (entry.bioFirstLogged.basis ?? '') : '')}>
+                            Biology {entry.bioValue.toLocaleString()} Cr
+                            {entry.bioFirstLogged?.firstLoggedBonus > 0 && <span className='text-secondary' title={'Possible extra if first logged (5× base in total). ' + (entry.bioFirstLogged.basis ?? '')}> +{entry.bioFirstLogged.firstLoggedBonus.toLocaleString()}</span>}
+                            {entry.bioValueExtracted > 0 && <div className='text-muted'>Analysed {entry.bioValueExtracted.toLocaleString()} Cr</div>}
                           </div>}
-                          {entry.bioFirstLogged?.confirmedSale > 0 && <div>Sold {entry.bioFirstLogged.confirmedSale.toLocaleString()} Cr{entry.bioFirstLogged.confirmedBonus > 0 ? ' + ' + entry.bioFirstLogged.confirmedBonus.toLocaleString() + ' Cr bonus' : ''}</div>}
+                          {!(entry.bioValue > 0) && entry.bioPotential && <div className='text-muted' title={entry.bioPotential.maxBase > 0 ? 'Prediction, not an observation: the most valuable plausible species (' + entry.bioPotential.species + ' on ' + entry.bioPotential.body + ') among ' + entry.bioPotential.signalBodies + ' bodies with biological signals in the ' + entry.bioPotential.source + ' record. Not part of any total.' : 'The ' + entry.bioPotential.source + ' record lists biological signals but lacks the body details needed to predict species.'}>{entry.bioPotential.maxBase > 0 ? 'Bio potential up to ' + entry.bioPotential.maxBase.toLocaleString() + ' Cr' : 'Bio potential unknown'}</div>}
+                          {entry.bioFirstLogged?.confirmedSale > 0 && <div className='text-muted' title='Vista Genomics sale receipts'>Sold {entry.bioFirstLogged.confirmedSale.toLocaleString()} Cr{entry.bioFirstLogged.confirmedBonus > 0 ? ' +' + entry.bioFirstLogged.confirmedBonus.toLocaleString() : ''}</div>}
                           {entry.bioSalesLinked > 0 && <div>{entry.bioSalesLinked} samples linked to sale receipts</div>}
-                          {!entry.bodyValue && !entry.bioValue && !entry.bioSalesLinked && <span className='text-muted'>—</span>}` + source.slice(end)
-  source = replace(source, "              <table className='exploration-route__table", `              {enrichment?.enabled && enrichment.total > 0 && <p className='text-muted' role='status'>
-                Community systems {enrichment.available + enrichment.partial} / {enrichment.total}
-                {enrichment.partial > 0 && ' · ' + enrichment.partial + ' partial'}
-                {enrichment.queued > 0 && ' · ' + enrichment.queued + ' queued'}
-                {enrichment.notRecorded > 0 && ' · ' + enrichment.notRecorded + ' unrecorded'}
-                {enrichment.loading > 0 && ' · looking up'}
-                {enrichment.offline > 0 && ' · ' + enrichment.offline + ' offline'}
-                {enrichment.failed > 0 && ' · ' + enrichment.failed + ' failed'}
-                {enrichment.unavailable - (enrichment.offline ?? 0) - (enrichment.failed ?? 0) > 0 && ' · ' + (enrichment.unavailable - (enrichment.offline ?? 0) - (enrichment.failed ?? 0)) + ' temporarily unavailable'}
-                {enrichment.rateLimited > 0 && ' · ' + enrichment.rateLimited + ' rate limited'}
-                {enrichment.policyLimited > 0 && ' · ' + enrichment.policyLimited + ' not looked up automatically (select a stop)'}
-              </p>}
-              <table className='exploration-route__table`)
-  // Selecting a stop is the explicit choice that provider policy allows for
-  // an automatic lookup (G4H). It replaces the former Look up button.
-  source = replace(source, '  useEffect(animateTableEffect, [explorationRoute])', `  const selectStop = async (entry) => {
-    if (!explorationRoute?.communityEnabled || entry.isCurrentSystem) return
-    const data = await fetchRoute({ selectedAddress: entry.address })
-    if (data) setExplorationRoute(data)
-  }
+                          {!entry.bodyValue && !entry.bioValue && !entry.bioSalesLinked && !entry.bioPotential && <span className='text-muted'>—</span>}` + source.slice(end)
 
-  useEffect(animateTableEffect, [explorationRoute])`)
-  source = replace(source, `                        className={\`\${entry.isCurrentSystem ? 'table__row--highlighted' : 'table__row--highlight-primary-hover'} \${isPast ? 'exploration-route__row--past' : ''}\`}
-                        tabIndex={0}
-                      >`, `                        className={\`\${entry.isCurrentSystem ? 'table__row--highlighted' : 'table__row--highlight-primary-hover'} \${isPast ? 'exploration-route__row--past' : ''}\`}
-                        tabIndex={0}
-                        onClick={() => selectStop(entry)}
-                        onKeyDown={(event) => { if (event.key === 'Enter') selectStop(entry) }}
-                      >`)
+  // G4I: every route stop is checked automatically; there is no row
+  // selection. Unrecorded stops have their own badge and every status has
+  // its basis as a tooltip.
+  source = replace(source, `function BodyStatusBadge ({ bodyStatus, bodyStatusText }) {
+  if (bodyStatus === 'unknown') {`, `function BodyStatusBadge ({ bodyStatus, bodyStatusText, bodyStatusTitle }) {
+  if (bodyStatus === 'unrecorded') {
+    return (
+      <span className='exploration-route__body-status exploration-route__body-status--unknown' title={bodyStatusTitle}>
+        <span className='text-muted'>{bodyStatusText}</span>
+      </span>
+    )
+  }
+  if (bodyStatus === 'unknown') {`)
+  source = replace(source, '      <span className=\'exploration-route__body-status exploration-route__body-status--partial\'>', '      <span className=\'exploration-route__body-status exploration-route__body-status--partial\' title={bodyStatusTitle}>')
+  source = replace(source, '    <span className=\'exploration-route__body-status exploration-route__body-status--complete\'>', '    <span className=\'exploration-route__body-status exploration-route__body-status--complete\' title={bodyStatusTitle}>')
+  source = replace(source, '<BodyStatusBadge bodyStatus={entry.bodyStatus} bodyStatusText={entry.bodyStatusText} />', '<BodyStatusBadge bodyStatus={entry.bodyStatus} bodyStatusText={entry.bodyStatusText} bodyStatusTitle={entry.bodyStatusTitle} />')
   const distanceCell = '                                {entry.distance != null ? `$' + "{entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 })} Ly` : '—'}"
   return replace(source, distanceCell, `                                {entry.distance != null ? entry.distance.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' Ly' : '—'}
                                 {entry.fuelRequiredFromPrevious != null && <div>Est. jump fuel {entry.fuelRequiredFromPrevious} t</div>}

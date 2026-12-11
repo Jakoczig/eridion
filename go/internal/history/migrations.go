@@ -27,8 +27,34 @@ CREATE TABLE engineering_wishlist (
 	commander_fid TEXT PRIMARY KEY REFERENCES commander(fid),
 	revision INTEGER NOT NULL CHECK(revision > 0),
 	data_json TEXT NOT NULL CHECK(json_valid(data_json))
-); `, routeSchema, astronomySchema)
+); `, routeSchema, astronomySchema,
+		// G4I: the Data Inventory reads a commander's newest observations; this
+		// index lets SQLite stop after the bounded page instead of sorting the
+		// whole history (the physical "Data Inventory not loading" report).
+		`CREATE INDEX body_commander_time ON body_observations(commander_fid,observed_at DESC,source_event_id DESC);`,
+		// G4I: before G4I a Nomad (lander01) Loadout was stored as an owned
+		// ship and marked the main ship as last known. Remove the Nomad's
+		// derived fleet rows and, for those commanders only, mark current
+		// again the ship with the latest active-ship event, unless it was
+		// sold or transferred afterwards. Journal events are untouched.
+		nomadFleetRepair,
+		// G4I, 12 December: the Data Inventory asks, per body, whether a
+		// sale is linked to its observation. The links were indexed by sale
+		// only, so each body scanned every link (4 to 6 seconds in a
+		// physical profile).
+		`CREATE INDEX IF NOT EXISTS sale_links_observation ON sale_item_links(observation_event_id,confidence);`)
 }
+
+const nomadFleetRepair = `CREATE TEMP TABLE g4i_nomad_fleet AS SELECT DISTINCT commander_fid FROM fleet_ships WHERE lower(model)='lander01';
+DELETE FROM fleet_ship_events WHERE (commander_fid,ship_id) IN (SELECT commander_fid,ship_id FROM fleet_ships WHERE lower(model)='lander01');
+DELETE FROM fleet_ships WHERE lower(model)='lander01';
+UPDATE fleet_ships SET state='known_active' WHERE state='last_known'
+ AND commander_fid IN (SELECT commander_fid FROM g4i_nomad_fleet)
+ AND NOT EXISTS (SELECT 1 FROM fleet_ships a WHERE a.commander_fid=fleet_ships.commander_fid AND a.state='known_active')
+ AND ship_id=(SELECT e.ship_id FROM fleet_ship_events e WHERE e.commander_fid=fleet_ships.commander_fid AND e.event_type IN ('Loadout','ShipyardSwap','ShipyardNew') ORDER BY e.observed_at DESC,e.event_id DESC LIMIT 1)
+ AND NOT EXISTS (SELECT 1 FROM fleet_ship_events x WHERE x.commander_fid=fleet_ships.commander_fid AND x.ship_id=fleet_ships.ship_id AND x.event_type IN ('ShipyardSell','SellShipOnRebuy','ShipyardTransfer')
+  AND x.observed_at>(SELECT max(y.observed_at) FROM fleet_ship_events y WHERE y.commander_fid=fleet_ships.commander_fid AND y.ship_id=fleet_ships.ship_id AND y.event_type IN ('Loadout','ShipyardSwap','ShipyardNew')));
+DROP TABLE g4i_nomad_fleet;`
 
 func migrate(db *sql.DB, dir string) error {
 	var count int

@@ -24,7 +24,7 @@ import (
 //go:embed schema.sql
 var schema string
 
-const schemaVersion = 10
+const schemaVersion = 11
 const maxCache = 32 << 20
 
 var ErrQuarantined = errors.New("Journal identity changed; cached history retained. Review quarantined source in Data/History")
@@ -84,6 +84,9 @@ func Open(dir string) (*Store, error) {
 		return fail(err)
 	}
 	if err := repairGoalMembership(db); err != nil {
+		return fail(err)
+	}
+	if err := repairActiveRoutes(db); err != nil {
 		return fail(err)
 	}
 	read, err := sql.Open("sqlite3", strings.Replace(dsn(path), "_txlock=immediate", "_txlock=deferred", 1)+"&_query_only=on")
@@ -216,4 +219,19 @@ func databaseURIPath(path string) string {
 		return "/" + v
 	}
 	return v
+}
+
+// PoolStats reports connection-pool contention for the local diagnostics
+// (G4I P1-04): open, in-use and idle connections, and how often and how
+// long callers waited for a connection.
+func (s *Store) PoolStats() map[string]map[string]int64 {
+	out := map[string]map[string]int64{}
+	for name, db := range map[string]*sql.DB{"reader": s.reader, "writer": s.writer} {
+		if db == nil {
+			continue
+		}
+		st := db.Stats()
+		out[name] = map[string]int64{"maxOpen": int64(st.MaxOpenConnections), "open": int64(st.OpenConnections), "inUse": int64(st.InUse), "idle": int64(st.Idle), "waits": st.WaitCount, "waitMs": st.WaitDuration.Milliseconds()}
+	}
+	return out
 }

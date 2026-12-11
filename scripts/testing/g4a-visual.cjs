@@ -54,12 +54,18 @@ async function main () {
     await screenshot('exploration-route')
     report.originalChargeDestinationReady = true
     report.chargeDestination = await evalValue('document.body.innerText')
+    // G4I final refinement (maintainer specification): a cancelled charge
+    // returns to the page shown before it; arrival stays on Route and the
+    // arrival star's first Scan opens System.
     host.child.stdin.write('cancel-charge\n')
-    await waitFor(() => evalValue('location.pathname === "/exploration/system"'))
+    await waitFor(() => evalValue('location.pathname === "/exploration/biologicals"'))
     report.originalChargeCancellation = true
     host.child.stdin.write('charge\n')
     await waitFor(() => evalValue('location.pathname === "/exploration/route"'))
     host.child.stdin.write('arrival\n')
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    if (await evalValue('location.pathname') !== '/exploration/route') throw new Error('Arrival left the Route page before the first Scan')
+    host.child.stdin.write('arrival-scan\n')
     await waitFor(() => evalValue('location.pathname === "/exploration/system" && document.body.innerText.toUpperCase().includes("FIXTURE ALPHA")'))
     report.originalArrivalSwitch = true
     host.child.stdin.write('empty-system\n')

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/frontend"
+	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 	"github.com/Jakoczig/eridion/go/internal/webapp"
@@ -93,11 +94,23 @@ func main() {
 		panic(err)
 	}
 	defer os.RemoveAll(root)
+	// The physical regressions restart ERIDION with the same profile and
+	// journal: the test owns that folder.
+	physical := *stage == "G2E" && filepath.Base(*fixture) == "g4i-physical"
+	restarted := false
+	if kept := os.Getenv("ERIDION_VISUAL_ROOT"); physical && filepath.IsAbs(kept) {
+		root = kept
+		_, err := os.Stat(filepath.Join(root, "journals", "Status.json"))
+		restarted = err == nil
+	}
 	journalDir := filepath.Join(root, "journals")
-	os.Mkdir(journalDir, 0700)
+	os.MkdirAll(journalDir, 0700)
 	pairs := [][2]string{{"replay.jsonl", "Journal.20260101.01.log"}, {"NavRoute.json", "NavRoute.json"}}
 	if *stage == "G2E" {
 		pairs = append(pairs, [2]string{"Status.json", "Status.json"}, [2]string{"Cargo.json", "Cargo.json"})
+	}
+	if restarted {
+		pairs = nil
 	}
 	for _, pair := range pairs {
 		raw, err := os.ReadFile(filepath.Join(*fixture, pair[0]))
@@ -166,18 +179,30 @@ func main() {
 			panic(err)
 		}
 	}
-	legacyTrial := g4fExploration || g4fSpansh || g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
+	// Game update 4.5: a Copperhead session for the main and paired displays.
+	update45 := *stage == "G2E" && filepath.Base(*fixture) == "update45"
+	legacyTrial := physical || update45 || g4fExploration || g4fSpansh || g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
 	if legacyTrial && !*frontierFixture {
 		providerOptions.Client = &http.Client{Transport: legacyFeedTransport{}}
 	}
 	if g4fSpansh {
 		providerOptions.Client = &http.Client{Transport: &g4fSpanshTransport{}}
 	}
+	var game *physicalGame
+	var gameInput func([]string) gamecontrol.Input
+	var gameBindings func() (*os.Root, *os.Root)
+	var copyWaypoint func(string) error
+	if physical {
+		providerOptions.Client = &http.Client{Transport: physicalSpansh{}}
+		game = newPhysicalGame(journalDir)
+		gameInput = func([]string) gamecontrol.Input { return game }
+		gameBindings, copyWaypoint = physicalBindings(*fixture), game.copy
+	}
 	// The diagnostic log behaves as in the native app (G4H).
 	_ = diaglog.Init(filepath.Join(root, "profile"), false)
 	defer diaglog.Close()
 	diaglog.Info("app.start", "Synthetic visual fixture starting", "stage", *stage)
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, LANRemote: g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{GameInput: gameInput, GameBindings: gameBindings, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
 	}
@@ -190,6 +215,9 @@ func main() {
 				continue
 			}
 			kind := scanner.Text()
+			if game != nil && game.command(kind) {
+				continue
+			}
 			if g4fExploration && writeG4FExploration(journalDir, kind) {
 				continue
 			}
@@ -352,6 +380,10 @@ func main() {
 				e = map[string]any{"event": "StartJump", "JumpType": "Hyperspace", "timestamp": at, "StarSystem": "Fixture Beta", "SystemAddress": uint64(9007199254740994)}
 			} else if kind == "arrival" {
 				e = map[string]any{"event": "FSDJump", "timestamp": at, "StarSystem": "Fixture Alpha", "SystemAddress": uint64(9007199254740993), "StarPos": []int{3, 4, 5}}
+			} else if kind == "arrival-scan" {
+				// The arrival star's automatic scan, the first body Scan after
+				// an arrival (G4I exploration auto-switch).
+				e = map[string]any{"event": "Scan", "timestamp": at, "ScanType": "AutoScan", "BodyName": "Fixture Alpha", "BodyID": 0, "StarSystem": "Fixture Alpha", "SystemAddress": uint64(9007199254740993), "DistanceFromArrivalLS": 0, "StarType": "G"}
 			}
 			if e != nil {
 				raw, _ := json.Marshal(e)

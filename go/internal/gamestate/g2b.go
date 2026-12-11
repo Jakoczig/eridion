@@ -3,6 +3,7 @@ package gamestate
 import (
 	"context"
 	"github.com/Jakoczig/eridion/go/internal/activitystate"
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/docking"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/journal"
@@ -12,14 +13,19 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/perfstats"
 	"github.com/Jakoczig/eridion/go/internal/shipstate"
 	"github.com/Jakoczig/eridion/go/internal/sidecar"
+	"strconv"
 	"sync"
+	"time"
 )
 
 // Projections is an internal, immutable, coalesced notification. Transport sends
 // only the separately typed allowlisted DTOs, never this service container.
 type Projections struct {
-	LegacyTransition LegacyTransition   `json:"-"`
-	LandingPad       docking.Assignment `json:"-"`
+	LegacyTransition LegacyTransition `json:"-"`
+	// LegacyTransitions are the recent live transitions of the displayed
+	// commander, oldest first; displays send those newer than they sent.
+	LegacyTransitions []LegacyTransition `json:"-"`
+	LandingPad        docking.Assignment `json:"-"`
 	// Revisions identify each domain's published value (not sent to clients).
 	Revisions   Revisions
 	Workspace   *WorkspaceView
@@ -212,25 +218,81 @@ func (s *Service) applyProjectionsLocked(e journal.Event, phase journal.Phase) {
 		}
 	}
 	s.views.navigation.ApplyEventPhase(s.active, e, phase)
-	s.views.exploration.ApplyEvent(s.active, e)
+	if signalEvent := phase == journal.Live && (e.Type == "FSSBodySignals" || e.Type == "SAASignalsFound"); signalEvent {
+		body := bodyIDText(e.Raw)
+		before, _ := s.views.exploration.SignalCounts(s.active, e.SystemAddress, body)
+		s.views.exploration.ApplyEvent(s.active, e)
+		after, mining := s.views.exploration.SignalCounts(s.active, e.SystemAddress, body)
+		logBioEvidence(e.Type, body, before, after, mining)
+	} else {
+		s.views.exploration.ApplyEvent(s.active, e)
+	}
 	s.views.dirty = true
 	s.navSignal.gen++
 }
+
+// logBioEvidence records a body's biological evidence when it changes, for
+// example from unknown to a known zero. Body numbers only, no names.
+func logBioEvidence(event, body string, before, after, mining *int) {
+	word := func(n *int) string {
+		if n == nil {
+			return "unknown"
+		}
+		return strconv.Itoa(*n)
+	}
+	if from, to := word(before), word(after); from != to {
+		diaglog.Debug("bio.evidence", "Biological signal evidence changed", "source", event, "body", body, "from", from, "to", to, "miningLocations", word(mining))
+	}
+}
+
+// bioUnreadableGrace is how long an unreadable or missing Status may last
+// before the radar is hidden. A write in progress is followed by a valid read
+// within milliseconds; persistent malformed or missing telemetry still hides
+// the radar (G4I).
+const bioUnreadableGrace = time.Second
+
 func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 	if c.Kind == "Status" {
 		// Keep the latest valid snapshot even during import; capture applies
 		// the live-source, commander and context checks.
 		s.bioObservation++
-		s.bioStatus = nil
-		s.bioStatusObservation = s.bioObservation
-		if c.Valid {
-			s.bioStatus = append([]byte(nil), c.Raw...)
+		if !c.Valid {
+			// An unreadable Status is usually a write in progress (the game
+			// rewrites the file constantly while moving): the radar keeps the
+			// last valid position and no frame is published. Telemetry that
+			// stays unreadable or missing for bioUnreadableGrace still hides
+			// the radar. Sample location waits for the next valid read, so an
+			// older snapshot is never used after an unknown newer write (G4I).
+			s.bioStatusUnreadable = true
+			observation := s.bioObservation
+			transient := c.State == "changing" || c.Detail == "empty" || c.Detail == "partial"
+			// readState is a fixed enum: the diagnostic sanitiser redacts an
+			// attribute named "state" (OAuth), so the sidecar read state uses
+			// its own name and only allowlisted values.
+			diaglog.Debug("bioscan.status", "Unreadable Status write; telemetry kept, sample location deferred", "observation", observation, "readState", sidecarReadState(c.State), "detail", sidecarReadDetail(c.Detail), "transient", transient)
+			// No early re-read: the game's completed write wakes the reader
+			// again, and an extra read during a write burst would only add
+			// unreadable observations, which leave samples unknown.
+			time.AfterFunc(bioUnreadableGrace, func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				if s.bioStatusUnreadable && s.bioObservation == observation {
+					diaglog.Debug("bioscan.status", "Status still unreadable or missing; radar hidden", "observation", observation)
+					s.bioStatus = nil
+					s.bioStatusObservation = observation
+					s.captureBioLocked()
+				}
+			})
+			return
 		}
+		s.bioStatusUnreadable = false
+		s.bioStatusObservation = s.bioObservation
+		s.bioStatus = append([]byte(nil), c.Raw...)
 		s.captureBioLocked()
 	}
 	if s.opts.EnableParity {
 		s.views.parity.ApplySidecar(s.active, c)
-		if c.Kind == "Status" && !s.summary.ImportInProgress && s.summary.SourceState == "live" {
+		if c.Kind == "Status" && s.liveTailingLocked() {
 			if s.navigationContext.Status(s.active, s.views.parity.Status(s.active)) {
 				s.navSignal.gen++
 			}
@@ -286,11 +348,7 @@ func (s *Service) publishProjectionsLocked() {
 	}
 	first := !s.views.hasLast || key != s.views.lastKey
 	p.LandingPad = pad
-	if s.legacyTransition.fid == s.displayFIDLocked() {
-		p.LegacyTransition = s.legacyTransition
-	} else {
-		p.LegacyTransition = LegacyTransition{}
-	}
+	s.attachTransitionsLocked(&p)
 	s.views.dirty = false
 	s.views.partial = 0
 	if !s.advanceRevisionsLocked(p, build, first) && !padChanged && p.Source.SourceState == s.views.last.Source.SourceState && p.Source.ImportInProgress == s.views.last.Source.ImportInProgress && p.LegacyTransition.Sequence == s.views.last.LegacyTransition.Sequence {
@@ -331,7 +389,11 @@ func (s *Service) SubscribeProjections(ctx context.Context) (<-chan Projections,
 		return ch, func() {}
 	}
 	s.views.subscribers[ch] = struct{}{}
-	ch <- s.projectionLocked()
+	// The first projection carries the transitions already seen, so a new
+	// connection starts after them instead of replaying the window (G4I).
+	first := s.projectionLocked()
+	s.attachTransitionsLocked(&first)
+	ch <- first
 	s.mu.Unlock()
 	var once sync.Once
 	finished := make(chan struct{})
@@ -432,4 +494,40 @@ func (s *Service) Workspace() WorkspaceView {
 func (s *Service) holdProjectionLocked(p Projections) {
 	s.cachedProjectionFID = s.displayFIDLocked()
 	s.cachedProjection = &p
+}
+
+// attachTransitionsLocked adds the displayed commander's recent live
+// transitions to a projection.
+func (s *Service) attachTransitionsLocked(p *Projections) {
+	if s.legacyTransition.fid == s.displayFIDLocked() {
+		p.LegacyTransition = s.legacyTransition
+	} else {
+		p.LegacyTransition = LegacyTransition{}
+	}
+	p.LegacyTransitions = nil
+	for _, t := range s.legacyTransitions {
+		if t.fid == s.displayFIDLocked() {
+			p.LegacyTransitions = append(p.LegacyTransitions, t)
+		}
+	}
+}
+
+// sidecarReadState and sidecarReadDetail return the allowlisted sidecar
+// read classifications for diagnostics; anything else is "other".
+func sidecarReadState(state string) string {
+	switch state {
+	case "missing", "permission_error", "unsafe", "too_large", "unreadable", "changing", "invalid", "stale", "valid":
+		return state
+	}
+	return "other"
+}
+
+func sidecarReadDetail(detail string) string {
+	switch detail {
+	case "":
+		return "none"
+	case "empty", "partial", "malformed", "rejected":
+		return detail
+	}
+	return "other"
 }

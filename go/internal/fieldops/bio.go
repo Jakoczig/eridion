@@ -274,7 +274,13 @@ type Spacing struct {
 	DistanceM         *float64 `json:"distanceM"`
 	RemainingM        *float64 `json:"remainingM"`
 	AllLocationsKnown bool     `json:"allLocationsKnown"`
-	Notice            string   `json:"notice"`
+	// Unknown counts samples of the cycle whose position is genuinely
+	// unavailable (G4I). Distances cover only the located samples.
+	Unknown int `json:"unknownSamples"`
+	// Estimated counts unknown samples shown at an estimated position
+	// (G4I); they are still unknown for exclusion and clearance.
+	Estimated int    `json:"estimatedSamples"`
+	Notice    string `json:"notice"`
 }
 
 func LiveSpacing(current Position, previous []Position, minimum *float64, complete bool) Spacing {
@@ -428,6 +434,18 @@ func SpeciesName(symbol string) string {
 	for _, s := range pack.Species {
 		if s.Symbol == symbol {
 			return s.Name
+		}
+	}
+	return ""
+}
+
+// SpeciesGenus returns the Codex genus identifier of a species symbol, or ""
+// when the symbol is not in the pack (G4I: one genus identity for every
+// species row, so alternatives of one genus are never counted twice).
+func SpeciesGenus(symbol string) string {
+	for _, s := range pack.Species {
+		if s.Symbol == symbol {
+			return s.Genus
 		}
 	}
 	return ""

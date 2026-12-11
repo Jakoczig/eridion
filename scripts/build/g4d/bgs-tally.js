@@ -42,14 +42,13 @@ function Tally ({ scope }) {
         )}
         <label>Faction <input value={factionDraft} maxLength={128} onChange={event => setFactionDraft(event.target.value)} /></label>
         <button type='submit'>Filter</button>
-        <label className={styles.checkbox}><input type='checkbox' checked={ticks} onChange={event => { setTicks(event.target.checked); reset() }} /> Show tick evidence</label>
+        <label className={styles.checkbox}><input type='checkbox' checked={ticks} onChange={event => { setTicks(event.target.checked); reset() }} /> Show ticks</label>
       </form>
-      <Notice value={read} empty='No matching local activity records.' hasData={rows.length} />
+      <Notice value={read} empty='No activity' hasData={rows.length} />
       {rows.length > 0 && (
         <>
-          <p className='text-muted'>Journal activity · {rows.length} records on this page. Verified tick boundaries apply where recorded. Other periods are UTC days.</p>
           <Table
-            label='Local BGS activity' headers={['Observed', 'Faction', 'System address', 'Journal activity', 'Amount', 'Evidence', 'Period']} rows={rows.map(row => [
+            label='Local BGS activity' headers={['Date', 'Faction', 'System', 'Activity', 'Amount', 'Basis', 'Period']} rows={rows.map(row => [
               row.event + ':' + row.ordinal, date(row.at), row.faction || '—', row.system || '—', words(row.category), show(row.amount, row.unit), words(row.qualifier), row.period
             ])}
           />

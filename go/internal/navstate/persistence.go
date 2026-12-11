@@ -3,13 +3,12 @@
 package navstate
 
 import (
-	"bytes"
 	sha256 "crypto/sha256"
-	"encoding/gob"
+	"github.com/Jakoczig/eridion/go/internal/memento"
 	time "time"
 )
 
-const CacheFormat = "f1696fb866b195c3dfee3b0f513959a7bbcca278fb14ba4ac4de415d740ad449"
+const CacheFormat = "a61a436bc712f88c935b4b3b6d7d81c18fe884f88e51b389e39a2878f9c8ea47"
 
 type persistedrouteHop struct {
 	FName    string
@@ -19,13 +18,11 @@ type persistedrouteHop struct {
 }
 
 func (v routeHop) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedrouteHop{FName: v.name, FClass: v.class, FAddress: v.address, FPos: v.pos})
-	return b.Bytes(), err
+	return memento.Encode(persistedrouteHop{FName: v.name, FClass: v.class, FAddress: v.address, FPos: v.pos})
 }
 func (v *routeHop) GobDecode(raw []byte) error {
 	var p persistedrouteHop
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.name = p.FName
@@ -45,13 +42,11 @@ type persistedroute struct {
 }
 
 func (v route) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedroute{FStamp: v.stamp, FFingerprint: v.fingerprint, FAmbiguous: v.ambiguous, FHops: v.hops, FOwner: v.owner, FEpoch: v.epoch})
-	return b.Bytes(), err
+	return memento.Encode(persistedroute{FStamp: v.stamp, FFingerprint: v.fingerprint, FAmbiguous: v.ambiguous, FHops: v.hops, FOwner: v.owner, FEpoch: v.epoch})
 }
 func (v *route) GobDecode(raw []byte) error {
 	var p persistedroute
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.stamp = p.FStamp
@@ -86,13 +81,11 @@ type persistedsessionState struct {
 }
 
 func (v sessionState) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedsessionState{FBoost: v.boost, FVerified: v.verified, FEpoch: v.epoch, FReset: v.reset, FMarker: v.marker, FBarrier: v.barrier, FRoute: v.route, FState: v.state, FCurrentName: v.currentName, FCurrentAddress: v.currentAddress, FTargetName: v.targetName, FTargetAddress: v.targetAddress, FArrival: v.arrival, FReported: v.reported, FMarkerLive: v.markerLive, FTargetLive: v.targetLive, FSourceFile: v.sourceFile, FSequence: v.sequence, FClearUnknown: v.clearUnknown})
-	return b.Bytes(), err
+	return memento.Encode(persistedsessionState{FBoost: v.boost, FVerified: v.verified, FEpoch: v.epoch, FReset: v.reset, FMarker: v.marker, FBarrier: v.barrier, FRoute: v.route, FState: v.state, FCurrentName: v.currentName, FCurrentAddress: v.currentAddress, FTargetName: v.targetName, FTargetAddress: v.targetAddress, FArrival: v.arrival, FReported: v.reported, FMarkerLive: v.markerLive, FTargetLive: v.targetLive, FSourceFile: v.sourceFile, FSequence: v.sequence, FClearUnknown: v.clearUnknown})
 }
 func (v *sessionState) GobDecode(raw []byte) error {
 	var p persistedsessionState
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.boost = p.FBoost
@@ -129,13 +122,11 @@ type persistedModel struct {
 }
 
 func (v Model) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedModel{FSessions: v.sessions, FOrder: v.order, FActive: v.active, FCandidate: v.candidate, FSourceValid: v.sourceValid, FOverflow: v.overflow, FSerial: v.serial, FClaimedThrough: v.claimedThrough})
-	return b.Bytes(), err
+	return memento.Encode(persistedModel{FSessions: v.sessions, FOrder: v.order, FActive: v.active, FCandidate: v.candidate, FSourceValid: v.sourceValid, FOverflow: v.overflow, FSerial: v.serial, FClaimedThrough: v.claimedThrough})
 }
 func (v *Model) GobDecode(raw []byte) error {
 	var p persistedModel
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.sessions = p.FSessions

@@ -20,7 +20,7 @@ const launcherOnlyError = "Launcher only: change this in the ERIDION launcher"
 
 var gameplayRPC = setOf(
 	"getG4FGameControls", "runG4FGameAction",
-	"getShipStatus", "getCmdrStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute",
+	"getShipStatus", "getCmdrStatus", "getGoLegalStatus", "getPreferences", "getNavRoute", "getSystem", "getExplorationSystem", "getExplorationRoute",
 	"getMaterials", "getEngineers", "getBlueprints", "getMaterialTraders", "getMaterialSources", "getEngineerPrerequisites", "getEngineerUnlockStations",
 	"getExplorationBiologicals", "setGoBioSurface", "getInventory",
 	"getEngineeringWishlist", "saveEngineeringWishlist",
@@ -28,6 +28,7 @@ var gameplayRPC = setOf(
 	"getExplorationInventory",
 	"getPowerplay", "getPowerplayNearbySources",
 	"getSystemMediaSession", "systemMediaTransport",
+	"reportGoClientError",
 	"getKeybindFiles", "getKeybinds", "getLegacyGameplayLog",
 	"galnetGetArticles", "galnetRefresh",
 	"getLoadingStatus", "hostInfo", "getJournalSummary", "getGoAccountGate", "setGoDemand",
@@ -36,9 +37,9 @@ var gameplayRPC = setOf(
 	"getGoCommunity", "refreshGoCommunity", "refreshGoCommunityGoals", "getGoProviderGameplay",
 	"getG4DExplorationLog", "getG4DLocalActivity", "exportG4FLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide",
 	"getGoCommanderOverview", "getGoOperations", "exportGoOperations",
-	"getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle",
+	"getGoSpanshPlan", "startGoSpanshPlan", "findGoSpanshOrigin", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle",
 	"getGoFieldView", "getGoLandingPad", "getGoBioScan", "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest",
-	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "exportGoItinerary",
+	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "copyGoSystem", "clearGoPlannedRoute", "setGoAutoCopy", "exportGoItinerary",
 	"getGoBGSTally", "exportGoBGSTally",
 )
 
@@ -62,10 +63,16 @@ func setOf(names ...string) map[string]bool {
 	return out
 }
 
+// lanPrivateRPC stays on the local displays. G4I consolidated item 8: the
+// maintainer authorized full gameplay parity for authenticated paired
+// displays, so game input (gear, lights, night vision, Galaxy Map waypoint),
+// the host clipboard, media transport, sale confirmation, the engineering
+// wishlist, Spansh planning and itinerary management are no longer here.
+// What remains writes files through a native save dialog on the gaming PC
+// (exports) or reads the private BGS activity ledger, as before.
 var lanPrivateRPC = setOf(
-	"runG4FGameAction", "systemMediaTransport", "confirmGoOrganicSale", "saveEngineeringWishlist",
 	"exportGoOperations", "exportGoItinerary", "exportGoBGSTally", "exportG4FLocalActivity",
-	"getGoBGSTally", "getGoSaleLinks", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "setGoRouteLifecycle",
+	"getGoBGSTally",
 )
 
 // rpcAllowed reports whether principal may call name. Unknown names fall

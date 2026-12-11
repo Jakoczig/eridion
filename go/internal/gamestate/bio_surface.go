@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"maps"
+	"strconv"
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
@@ -43,7 +44,22 @@ type pendingSample struct {
 	// witness orders this sample against Status polls: only a poll that
 	// started after the sample was committed can locate it.
 	witness uint64
+	// observation is the last Status observation delivered before this
+	// sample's journal line was applied (G4I same-second estimate).
+	observation uint64
 }
+
+// surfaceFix is one applied surface Status of the current body.
+type surfaceFix struct {
+	position   fieldops.Position
+	at         time.Time
+	body       string
+	generation uint64
+}
+
+// stationaryEstimateM is the largest movement between the two latest fixes
+// for which a same-second fix may serve as an estimated sample position.
+const stationaryEstimateM = 5.0
 
 // surfaceState keeps these identities apart (G4G re-audit B1-B3):
 //
@@ -73,6 +89,19 @@ type surfaceState struct {
 	points           []fieldops.Position
 	minimum          *float64
 	species, variant string
+	// unknown counts samples of the cycle left without a position; cycleKey
+	// identifies the cycle (its Log record) so reloading the same cycle after
+	// a later sample is located does not start a new display cycle (G4I).
+	unknown  int
+	cycleKey string
+	// estimated holds positions for unlocated samples of this cycle taken
+	// from a same-second fix that the host received before the sample's
+	// journal line, while the commander stood still (G4I P1-02). They are
+	// shown as estimates only: never exclusion evidence, never clearance,
+	// never stored as a confirmed position.
+	estimated []fieldops.Position
+	// lastFix and prevFix are the two latest applied surface fixes.
+	lastFix, prevFix *surfaceFix
 	// restored records the body/cycle already checked for persisted progress,
 	// so a restart reads SQLite once per body rather than on every movement.
 	restored string
@@ -101,8 +130,9 @@ func (s *Service) endBioCycleLocked() {
 	b := &s.bioSurface
 	b.pending = nil
 	b.system, b.body, b.species, b.variant = "", "", "", ""
-	b.points = nil
+	b.points, b.estimated = nil, nil
 	b.minimum = nil
+	b.unknown, b.cycleKey = 0, ""
 	b.restored = ""
 	b.cycle++
 }
@@ -135,7 +165,7 @@ func (s *Service) bioSurfaceLocked(time.Time) BioSurface {
 	b := &s.bioSurface
 	fid := s.displayFIDLocked()
 	if s.store == nil || !s.store.BuiltinEnabled("bioscan") || s.databaseError != "" ||
-		s.stopped || s.summary.ImportInProgress || s.summary.SourceState != "live" ||
+		s.stopped || !s.liveTailingLocked() ||
 		fid == "" || fid != s.active || fid != b.fid || s.activeSource != b.source ||
 		s.commanders[fid].systemAddress != b.view.System {
 		return BioSurface{Revision: b.revision, Cycle: b.cycle}
@@ -235,18 +265,29 @@ func (s *Service) witnessBioSampleLocked(event journal.Event) {
 		s.captureBioLocked()
 		return
 	}
-	b.points, b.minimum = nil, nil
-	b.species, b.variant = "", ""
-	b.cycle++
+	// A Sample of the organism already being sampled on this body continues
+	// its cycle: markers, exclusion and the display cycle are kept. A Log, or
+	// a sample of another organism or body, starts a new cycle (G4I).
+	continuing := sample.ScanType == "Sample" && b.species != "" && b.system == event.SystemAddress &&
+		b.body == sample.Body.String() && b.species == sample.Species && b.variant == sample.Variant
+	if !continuing {
+		b.points, b.minimum, b.estimated = nil, nil, nil
+		b.unknown, b.cycleKey = 0, ""
+		b.cycle++
+	}
 	b.system, b.body = event.SystemAddress, sample.Body.String()
 	if sample.ScanType == "Log" || sample.ScanType == "Sample" {
+		b.species, b.variant = sample.Species, sample.Variant
+		if b.minimum == nil {
+			b.minimum = fieldops.MinimumDistance(sample.Genus)
+		}
 		s.bioWitness++
 		diaglog.Debug("bioscan.sample", "Sample witnessed; waiting for post-commit Status evidence", "stage", sample.ScanType, "body", sample.Body.String())
 		b.pending = append(b.pending, &pendingSample{
 			ref: history.BioEventRef{Source: event.Position.FileID, Sequence: event.Position.Sequence, Offset: event.Position.Offset,
 				System: event.SystemAddress, Body: sample.Body.String(), Stage: sample.ScanType,
 				Genus: sample.Genus, Species: sample.Species, Variant: sample.Variant},
-			at: event.Timestamp, generation: b.generation, witness: s.bioWitness,
+			at: event.Timestamp, generation: b.generation, witness: s.bioWitness, observation: s.bioObservation,
 		})
 		if len(b.pending) > 8 {
 			b.pending = b.pending[len(b.pending)-8:]
@@ -274,7 +315,7 @@ func (s *Service) captureBioLocked() {
 		}
 	}
 	if s.store == nil || !s.store.BuiltinEnabled("bioscan") || fid == "" || fid != s.active ||
-		s.stopped || s.summary.ImportInProgress || s.summary.SourceState != "live" || system == "" {
+		s.stopped || !s.liveTailingLocked() || system == "" {
 		publishEmpty()
 		return
 	}
@@ -311,14 +352,24 @@ func (s *Service) captureBioLocked() {
 			s.loadActiveBioLocked(fid, system, body)
 		}
 	}
+	if fix := (surfaceFix{status.Position, status.At, body, b.generation}); b.lastFix == nil || *b.lastFix != fix {
+		b.prevFix, b.lastFix = b.lastFix, &fix
+	}
 	radar := &LegacyBioRadar{Player: status.Position, Heading: status.Heading}
 	v := BioSurface{System: system, Body: body, Radar: radar}
-	if b.system == system && b.body == body && len(b.points) > 0 {
-		v.Spacing = fieldops.LiveSpacing(status.Position, b.points, b.minimum, true)
-		if v.Spacing.AllLocationsKnown {
+	if b.system == system && b.body == body && b.species != "" {
+		// Located samples are always markers; exclusion evidence (Points) and
+		// clearance need every sample located. An unlocated sample is counted,
+		// never given a position (G4I).
+		v.Spacing = fieldops.LiveSpacing(status.Position, b.points, b.minimum, b.unknown == 0)
+		v.Spacing.Unknown = b.unknown
+		radar.Markers = b.points
+		if b.unknown == 0 {
 			radar.Points = b.points
-			v.Species, v.Variant = b.species, b.variant
 		}
+		radar.Estimated = b.estimated
+		v.Spacing.Estimated = len(b.estimated)
+		v.Species, v.Variant = b.species, b.variant
 	}
 	v.Cycle = b.cycle
 	if b.fid == fid && b.source == s.activeSource && sameBioView(b.view, v) {
@@ -338,6 +389,9 @@ func (s *Service) abandonPendingLocked(observed time.Time) {
 	for _, p := range b.pending {
 		if !observed.After(p.at) {
 			kept = append(kept, p)
+		} else if p.generation == b.generation && p.ref.System == b.system && p.ref.Body == b.body {
+			b.unknown++
+			diaglog.Debug("bioscan.sample", "Sample position left unknown", "stage", p.ref.Stage, "reason", "no usable surface fix before a later observation", "sampleAt", p.at, "observedAt", observed)
 		}
 	}
 	b.pending = kept
@@ -345,7 +399,7 @@ func (s *Service) abandonPendingLocked(observed time.Time) {
 
 // sameBioView compares everything a display receives except the revision.
 func sameBioView(a, b BioSurface) bool {
-	if a.System != b.System || a.Body != b.Body || a.Cycle != b.Cycle || a.Species != b.Species || a.Variant != b.Variant ||
+	if a.System != b.System || a.Body != b.Body || a.Cycle != b.Cycle || a.Species != b.Species || a.Variant != b.Variant || a.Spacing.Unknown != b.Spacing.Unknown || a.Spacing.Estimated != b.Spacing.Estimated ||
 		(a.Radar == nil) != (b.Radar == nil) || !sameFloat(a.Spacing.DistanceM, b.Spacing.DistanceM) ||
 		!sameFloat(a.Spacing.RemainingM, b.Spacing.RemainingM) || a.Spacing.AllLocationsKnown != b.Spacing.AllLocationsKnown {
 		return false
@@ -355,7 +409,7 @@ func sameBioView(a, b BioSurface) bool {
 	}
 	pa, pb := a.Radar.Player, b.Radar.Player
 	return pa.Latitude == pb.Latitude && pa.Longitude == pb.Longitude && pa.Radius == pb.Radius &&
-		sameFloat(a.Radar.Heading, b.Radar.Heading) && len(a.Radar.Points) == len(b.Radar.Points)
+		sameFloat(a.Radar.Heading, b.Radar.Heading) && len(a.Radar.Points) == len(b.Radar.Points) && len(a.Radar.Markers) == len(b.Radar.Markers)
 }
 
 func sameFloat(a, b *float64) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
@@ -392,7 +446,13 @@ func (s *Service) resolveBioPendingLocked(started uint64) {
 	fid := s.displayFIDLocked()
 	system := s.commanders[fid].systemAddress
 	if s.store == nil || !s.store.BuiltinEnabled("bioscan") || fid == "" || fid != s.active ||
-		s.stopped || s.summary.ImportInProgress || s.summary.SourceState != "live" || system == "" {
+		s.stopped || !s.liveTailingLocked() || system == "" {
+		return
+	}
+	if s.bioStatusUnreadable {
+		// The latest write could not be read; its content is unknown. Keep
+		// the samples pending for the next valid read.
+		b.pending = append(due, b.pending...)
 		return
 	}
 	status, valid := fieldops.ParseStatus(s.bioStatus)
@@ -401,9 +461,17 @@ func (s *Service) resolveBioPendingLocked(started uint64) {
 	}
 	body := s.views.exploration.BodyIDByName(fid, system, status.BodyName)
 	located := false
+	unknownBefore, estimatedBefore := b.unknown, len(b.estimated)
 	for _, p := range due {
 		if p.generation != b.generation || p.ref.System != system || p.ref.Body != body || !status.At.Before(p.at) {
-			diaglog.Debug("bioscan.sample", "Sample position left unknown", "stage", p.ref.Stage, "reason", bioUnlocatedReason(p.generation != b.generation, p.ref.Body != body, !status.At.Before(p.at)))
+			diaglog.Debug("bioscan.sample", "Sample position left unknown", "stage", p.ref.Stage, "reason", bioUnlocatedReason(p.generation != b.generation, p.ref.Body != body, !status.At.Before(p.at)), "sampleAt", p.at, "statusAt", status.At, "generation", p.generation, "currentGeneration", b.generation)
+			if p.generation == b.generation && p.ref.System == b.system && p.ref.Body == b.body {
+				b.unknown++
+				if s.sameSecondEstimateLocked(p, status, body) {
+					b.estimated = append(b.estimated, status.Position)
+					diaglog.Debug("bioscan.sample", "Sample position estimated from a same-second fix received before the sample while stationary", "stage", p.ref.Stage, "sampleAt", p.at)
+				}
+			}
 			continue
 		}
 		if err := s.store.RecordBioPosition(fid, p.ref, status.Position, history.BioPositionLatest, s.activeSource); err == nil {
@@ -414,7 +482,33 @@ func (s *Service) resolveBioPendingLocked(started uint64) {
 	if located && body != "" {
 		s.loadActiveBioLocked(fid, system, body)
 		s.captureBioLocked()
+	} else if b.unknown != unknownBefore || len(b.estimated) != estimatedBefore {
+		// Publish the unknown or estimated sample now rather than with the
+		// next Status change (G4I).
+		s.captureBioLocked()
 	}
+}
+
+// sameSecondEstimateLocked decides whether status, the post-commit fix,
+// may serve as an estimated position for p (G4I P1-02). Whole-second journal
+// time cannot order a fix and a sample from the same second. The estimate
+// needs all of: the same game second; the fix was delivered to the host
+// before the sample's journal line was applied; the same body, context and
+// cycle; and no movement beyond 5 m between the two latest fixes, so a fix
+// written after the commander moved is never assigned to the earlier
+// sample. Anything else stays unknown.
+func (s *Service) sameSecondEstimateLocked(p *pendingSample, status fieldops.StatusObservation, body string) bool {
+	b := &s.bioSurface
+	if !status.At.Equal(p.at) || s.bioStatusObservation > p.observation || b.lastFix == nil || b.prevFix == nil {
+		return false
+	}
+	last, prev := b.lastFix, b.prevFix
+	if !last.at.Equal(status.At) || last.position != status.Position || last.body != body || prev.body != body ||
+		last.generation != b.generation || prev.generation != b.generation {
+		return false
+	}
+	moved, ok := fieldops.SurfaceDistance(prev.position, last.position)
+	return ok && moved <= stationaryEstimateM && len(b.estimated) < b.unknown
 }
 
 // resolveBioCommittedLocked runs right after samples are committed. It reads
@@ -443,8 +537,16 @@ func (s *Service) loadActiveBioLocked(fid, system, body string) {
 	if len(samples) == 0 {
 		return
 	}
-	s.setActiveBioLocked(system, body, samples)
-	b.cycle++
+	// The cycle started by a witnessed Log has no store identity yet; the
+	// first reload of that same organism on that body adopts it.
+	adopt := b.cycleKey == "" && b.system == system && b.body == body && b.species == samples[0].Species && b.variant == samples[0].Variant
+	key := s.setActiveBioLocked(system, body, samples)
+	if key != b.cycleKey {
+		if !adopt {
+			b.cycle++
+		}
+		b.cycleKey = key
+	}
 	b.restored = system + "/" + body + "/" + uitoa(b.generation) + "/" + uitoa(b.cycle)
 }
 
@@ -455,24 +557,39 @@ func (s *Service) reloadActiveBioLocked(fid, system, body string) {
 	b := &s.bioSurface
 	samples := s.store.ActiveBioSamples(context.Background(), fid, system, body, s.activeSource)
 	if len(samples) == 0 {
-		if len(b.points) > 0 {
-			b.points, b.minimum = nil, nil
+		if len(b.points) > 0 || b.species != "" {
+			b.points, b.minimum, b.estimated = nil, nil, nil
 			b.species, b.variant = "", ""
+			b.unknown, b.cycleKey = 0, ""
 		}
 		return
 	}
-	s.setActiveBioLocked(system, body, samples)
+	b.cycleKey = s.setActiveBioLocked(system, body, samples)
 }
 
-func (s *Service) setActiveBioLocked(system, body string, samples []history.BioSample) {
+// setActiveBioLocked applies a committed cycle (newest first, ending with
+// its Log) and returns the cycle's identity. Located samples become points;
+// samples without a position are counted as unknown.
+func (s *Service) setActiveBioLocked(system, body string, samples []history.BioSample) string {
 	b := &s.bioSurface
 	points := make([]fieldops.Position, 0, len(samples))
+	unknown := 0
 	for _, sample := range samples {
+		if sample.Position == nil {
+			unknown++
+			continue
+		}
 		points = append(points, *sample.Position)
 	}
 	b.system, b.body = system, body
 	b.points, b.minimum = points, fieldops.MinimumDistance(samples[0].Genus)
 	b.species, b.variant = samples[0].Species, samples[0].Variant
+	b.unknown = unknown
+	if len(b.estimated) > unknown {
+		b.estimated = b.estimated[:unknown]
+	}
+	log := samples[len(samples)-1]
+	return log.Source + "/" + strconv.FormatInt(log.Event, 10)
 }
 
 func uitoa(v uint64) string {

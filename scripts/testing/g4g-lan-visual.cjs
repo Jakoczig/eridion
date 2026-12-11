@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const net = require('node:net')
 const path = require('node:path')
-const { browser, fixture, waitFor } = require('./g2d-visual.cjs')
+const { browser, fixture, pairDisplay, waitFor } = require('./g2d-visual.cjs')
 
 async function freePort (address) {
   const listener = net.createServer()
@@ -70,6 +70,7 @@ async function main () {
     const address = Object.values(os.networkInterfaces()).flat().find(item => item && !item.internal && settings.addresses.includes(item.address))?.address
     assert.ok(address, 'A private IPv4 interface is required for the LAN fixture')
     lan = (await remoteSettings('enable', { address, port: await freePort(address) })).url
+    await pairDisplay(viewer.client, lan, (await remoteSettings('pair')).code)
     await visit(viewer, lan, '/ship/status')
 
     await allowed(owner, 'setGoBuiltinModule', { id: 'landing-pad', enabled: true, acknowledge: true }, 'launcher')
@@ -112,10 +113,14 @@ async function main () {
     await shot(viewer, 'spansh-preview')
     const result = await allowed(viewer, 'activateGoSpanshPlan', { id: completed.id, name: 'Fixture LAN plan', acknowledge: true })
     assert.equal(result.plan.name, 'Fixture LAN plan')
-    assert.equal(Object.hasOwn(result, 'plans'), false, 'LAN activation disclosed the private itinerary list')
+    // G4I consolidated item 8 (maintainer mandate, PR #43): itinerary
+    // management from a paired display needs the saved-plan list, as on the
+    // main display. This used to assert that LAN received no list.
+    assert.ok(Array.isArray(result.plans) && result.plans.some(plan => plan.name === 'Private fixture itinerary'), 'LAN itinerary management lacks the saved plans')
     await visit(owner, host.url, '/nav/route')
     await visit(viewer, lan, '/nav/route')
-    const active = 'document.body?.innerText.includes(\'Fixture Gamma\') && document.body?.innerText.includes(\'Game NavRoute destination\')'
+    // G4I final refinement: the active route ends at Target (no NavRoute row).
+    const active = 'document.body?.innerText.includes(\'Fixture Gamma\') && document.body?.innerText.includes(\'Next planned stop\')'
     await Promise.all([wait(owner, active), wait(viewer, active)])
     await shot(viewer, 'active-itinerary')
     report.planning = 'LAN submitted, reviewed, and activated a mocked Spansh itinerary. Both displays rendered it beside the game route.'

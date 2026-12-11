@@ -1,52 +1,166 @@
 import { useState } from 'react'
-import { goalCards } from 'lib/goal-cards'
+import { activeGoalCards } from 'lib/goal-cards'
 import { Card, Copy, Facts, Notice, Pager, Table, date, details, show, styles, useAction, useRead, words } from './shared'
+import { percent, pilotCategories, rankLevel, rankName } from './ranks'
 
-const rankTitle = { explore: 'Exploration', exobiologist: 'Exobiology', cqc: 'CQC' }
-const rankLabel = category => rankTitle[category.toLowerCase()] || category[0].toUpperCase() + category.slice(1)
 const fact = (cmdr, field) => cmdr?.facts?.find(entry => entry.field === field)
-const origin = record => record ? (record.source || 'Journal') + (record.stale ? ' · last known' : '') + (record.observedAt || record.fetchedAt ? ' · ' + date(record.observedAt || record.fetchedAt) : '') : ''
 
-function Ranks ({ ranks }) {
+const SESSION = { in_game: 'In game', main_menu: 'Main menu', loaded: 'Game loaded', shutdown: 'Offline' }
+const amount = value => value == null || value === '' ? null : show(value)
+
+function Bar ({ value, label }) {
+  const pct = percent(value)
+  if (pct == null) return null
   return (
-    <>{ranks.length
-      ? <Table
-          label='Pilot ranks' headers={['Category', 'Grade', 'Progress', 'Evidence']} rows={ranks.map(rank => [
-            rank.category, rankLabel(rank.category), show(rank.rank),
-            rank.progress == null ? '—' : <><progress max='100' value={rank.progress} aria-label={rankLabel(rank.category) + ' progress'} /> {show(rank.progress, '%')}</>,
-            origin(rank) || 'Journal'
-          ])}
-        />
-      : <p className='text-muted'>Rank evidence unavailable.</p>}
-    </>
+    <div className={styles.bar}>
+      <div className={styles.track} role='progressbar' aria-label={label} aria-valuemin='0' aria-valuemax='100' aria-valuenow={pct}><i style={{ width: pct + '%' }} /></div>
+      <span className={styles.pct}>{pct}%</span>
+    </div>
   )
+}
+
+function RankTiles ({ ranks }) {
+  const byCategory = Object.fromEntries(ranks.map(rank => [String(rank.category).toLowerCase(), rank]))
+  const tiles = pilotCategories.filter(([category]) => rankName(category, byCategory[category]?.rank) != null)
+  if (!tiles.length) return <p className='text-muted'>—</p>
+  return (
+    <div className={styles.ranks}>
+      {tiles.map(([category, label, icon]) => {
+        const rank = byCategory[category]
+        return (
+          <article key={category} className={styles.rank}>
+            <i className={'icon daedalus-terminal-' + icon} aria-hidden='true' />
+            <div>
+              <span className={styles.label + ' text-primary'}>{label}</span>
+              <strong className={styles.rankName + ' text-info'}>{rankName(category, rank.rank)}</strong>
+              <Bar value={rank.progress} label={label + ' progress'} />
+            </div>
+          </article>
+        )
+      })}
+    </div>
+  )
+}
+
+function Standing ({ ranks, reputation }) {
+  const naval = Object.fromEntries(ranks.map(rank => [String(rank.category).toLowerCase(), rank]))
+  const rows = ['Federation', 'Empire', 'Alliance'].map(power => {
+    const value = reputation.find(row => row.faction === power)?.value
+    const rank = power === 'Alliance' ? null : rankName(power.toLowerCase(), naval[power.toLowerCase()]?.rank)
+    return { power, value, rank }
+  }).filter(row => row.value != null || row.rank)
+  if (!rows.length) return <p className='text-muted'>—</p>
+  return (
+    <div className={styles.standing}>
+      {rows.map(row => (
+        <div key={row.power} className={styles.standingRow}>
+          <div className={styles.standingTop}><strong className='text-info'>{row.power}</strong>{percent(row.value) != null && <span className='text-secondary'>{show(Math.round(Number(row.value)))}%</span>}</div>
+          {row.rank && row.rank !== 'None' && <span className={styles.sub + ' text-muted'}>{row.rank}</span>}
+          {percent(row.value) != null && <div className={styles.track} aria-hidden='true' style={{ marginTop: '.4rem' }}><i style={{ width: percent(row.value) + '%' }} /></div>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Metric ({ label, value, unit, className = 'text-info' }) {
+  return (
+    <div>
+      <span className={styles.label + ' text-primary'}>{label}</span>
+      <span className={styles.value + ' ' + (value == null ? 'text-muted' : className)}>{value == null ? '—' : <>{value}{unit && <small className='text-muted'> {unit}</small>}</>}</span>
+    </div>
+  )
+}
+
+// Game update 4.5: the newest crime records the journal reported, per
+// jurisdiction. An amount the game did not report stays blank, never 0.
+const CRIME = { unconfirmed: 'Unconfirmed', confirmed: 'Confirmed', paid: 'Paid' }
+export function crimeRow (record, index) {
+  const amounts = [['Bounty', record.bounty], ['Fine', record.fine]].filter(([, amount]) => Number.isFinite(amount) && amount > 0)
+  return [
+    index, record.name, CRIME[record.status] + (Number.isFinite(record.tier) ? ' · Tier ' + record.tier : ''),
+    amounts.map(([label, amount]) => label + ' ' + amount.toLocaleString() + ' CR').join(' · ') || null, date(record.at)
+  ]
 }
 
 export function CommanderOverview () {
   const commander = useRead('getGoCommanderOverview')
+  const legal = useRead('getGoLegalStatus')
   const workspace = useRead('getGoWorkspace')
   const value = commander.data
-  const credits = fact(value, 'credits')
-  const debt = fact(value, 'debt')
-  const standing = workspace.data?.activity?.commander?.reputation || []
+  const credits = fact(value, 'credits')?.value
+  const debt = fact(value, 'debt')?.value
+  const activity = workspace.data?.activity?.commander
+  const reputation = activity?.reputation || []
+  const ranks = value?.ranks || []
+  const state = SESSION[activity?.session?.gameState]
+  const squadron = details(value?.squadron?.[0])
+  const power = details(value?.powerplay?.[0])
+  const status = legal.data?.status
+  const records = legal.data?.records || []
   return (
     <>
-      <Notice value={commander} empty='Commander identity unavailable.' hasData={value?.name} />
-      {value?.name && <h3 className='text-info'>{value.name}</h3>}
-      {value?.journalMismatch && <p role='status'>Showing the selected profile. The game journal is on a different commander.</p>}
-      <Facts rows={[
-        ['Ship', [value?.shipName, value?.shipType].filter(Boolean).join(' · ')],
-        ['System', value?.system],
-        ['Credits', credits?.value, 'CR', origin(credits)],
-        ['Debt', debt?.value, 'CR', origin(debt)],
-        ['Owned ships recorded', value?.fleetCount]
-      ]}
-      />
-      {credits && <p className='text-muted'>Credit evidence · {origin(credits)}</p>}
-      <Card title='Pilot ranks'><Ranks ranks={value?.ranks || []} /></Card>
-      <Card title='Superpower reputation'>
-        {standing.length ? <Facts rows={standing.map(row => [row.faction, row.value, '%'])} /> : <p className='text-muted'>Reputation has not been observed.</p>}
-      </Card>
+      <Notice value={commander} hasData={value?.name} />
+      {value?.journalMismatch && <p role='status' className='text-warning'>The game is on another commander</p>}
+      <section className={styles.profile} aria-label='Commander'>
+        <div className={styles.portrait}>
+          {value?.avatar ? <img src={value.avatar} alt={'Portrait of ' + (value.name || 'the commander')} /> : <i className='icon daedalus-terminal-logo text-primary' aria-hidden='true' />}
+        </div>
+        <div className={styles.identity}>
+          <h3 className='text-info'><span className={styles.cmdr + ' text-primary'}>CMDR</span>{value?.name || '—'}</h3>
+          {state && <p className={styles.presence + ' ' + (activity?.session?.gameState === 'in_game' ? 'text-success' : 'text-muted')}>{state}</p>}
+          <div className={styles.pair}>
+            <div>
+              <span className={styles.label + ' text-primary'}>Current ship</span>
+              <span className={styles.value + ' text-info'}>{value?.shipName || value?.shipType || '—'}</span>
+              {value?.shipName && value?.shipType && <span className={styles.sub + ' text-muted'}>{value.shipType}</span>}
+            </div>
+            <div>
+              <span className={styles.label + ' text-primary'}>Current system</span>
+              <span className={styles.value + ' text-info'}>{value?.system || '—'}</span>
+            </div>
+          </div>
+        </div>
+        <div className={styles.summary}>
+          <span className={styles.label + ' text-primary'}>Credits</span>
+          <div className={styles.credits + ' text-info'}>{credits == null ? <span className='text-muted'>—</span> : <>{show(credits)} <small className='text-muted'>CR</small></>}</div>
+          <div className={styles.summaryGrid}>
+            <Metric label='Fleet' value={value?.fleetCount == null ? null : value.fleetCount + (value.fleetCount === 1 ? ' ship' : ' ships')} />
+            <Metric label='Legal status' value={status ? words(status) : null} className={status === 'Clean' ? 'text-success' : 'text-warning'} />
+            <Metric label='Debt' value={amount(debt)} unit={debt == null ? '' : 'CR'} />
+            <Metric label='Squadron' value={squadron.SquadronName || null} />
+          </div>
+        </div>
+      </section>
+      <div className={styles.columns}>
+        <section aria-label='Pilot ranks'>
+          <h3 className={styles.sectionTitle + ' text-primary'}>Pilot ranks</h3>
+          <RankTiles ranks={ranks} />
+        </section>
+        <section aria-label='Superpower standing'>
+          <h3 className={styles.sectionTitle + ' text-primary'}>Superpower standing</h3>
+          <Standing ranks={ranks} reputation={reputation} />
+        </section>
+      </div>
+      {(records.length > 0 || power.Power) && (
+        <div className={styles.bottom}>
+          {records.length > 0
+            ? (
+              <details className={styles.legal}>
+                <summary className='text-primary'>Crime records</summary>
+                <Table label='Crime records' headers={['Jurisdiction', 'Status', 'Amount', 'Last reported']} rows={records.map(crimeRow)} />
+              </details>
+              )
+            : <div />}
+          {power.Power && (
+            <div className={styles.pledge}>
+              <span className={styles.label + ' text-primary'}>Powerplay</span>
+              <span className={styles.value + ' text-info'}>{power.Power}</span>
+              {rankLevel(power.Rank) != null && <span className={styles.sub + ' text-muted'}>Rank {rankLevel(power.Rank)}{power.Merits != null ? ' · ' + show(power.Merits) + ' merits' : ''}</span>}
+            </div>
+          )}
+        </div>
+      )}
     </>
   )
 }
@@ -57,73 +171,61 @@ export function SessionSummary () {
   const commander = useRead('getGoCommanderOverview')
   const activity = workspace.data?.activity?.commander
   const session = activity?.session
-  const credit = fact(commander.data, 'credits')
+  const credits = fact(commander.data, 'credits')?.value
   const known = !!session?.startedAt
   return (
     <>
-      <Notice value={workspace} empty='Load a game session to begin tracking activity.' hasData={known} />
+      <Notice value={workspace} empty='No game session yet' hasData={known} />
       <Facts rows={[
-        ['Started', date(session?.startedAt)], ['Last event', date(session?.lastEventAt)],
-        ['Session state', session?.gameState], ['Jump count', known ? session.jumps : null],
-        ['Observed jump distance', summary.data?.jumpDistanceLY, 'LY'],
-        ['Systems visited', summary.data?.systemsVisited], ['Purchased units', known ? session.boughtUnits : null],
-        ['Sold units', known ? session.soldUnits : null]
+        ['Started', date(session?.startedAt)], ['Last activity', date(session?.lastEventAt)],
+        ['Status', SESSION[session?.gameState]], ['Jumps', known ? session.jumps : null],
+        ['Distance travelled', summary.data?.jumpDistanceLY, 'LY'],
+        ['Systems visited', summary.data?.systemsVisited], ['Units bought', known ? session.boughtUnits : null],
+        ['Units sold', known ? session.soldUnits : null]
       ]}
       />
       <Card title='Credits and trade'>
         <Facts rows={[
-          ['Opening balance', summary.data?.creditsAtStart, 'CR', 'Journal LoadGame'],
-          ['Last verified balance', credit?.value, 'CR', origin(credit)],
-          ['Commodity expenditure', summary.data?.tradeSpent, 'CR'], ['Commodity sale receipts', summary.data?.tradeReceipts, 'CR']
+          ['Credits at start', summary.data?.creditsAtStart, 'CR'],
+          ['Credits', credits, 'CR'],
+          ['Spent on commodities', summary.data?.tradeSpent, 'CR'], ['Commodity sales', summary.data?.tradeReceipts, 'CR']
         ]}
         />
-        {credit && <p className='text-muted'>Balance evidence · {origin(credit)}</p>}
-        <p className='text-muted'>The commodity ledger covers recorded purchases and sales in this session.</p>
         {summary.error && <Notice value={summary} />}
       </Card>
-      <Card title='Rank progress'><Ranks ranks={commander.data?.ranks || []} /></Card>
+      <Card title='Pilot ranks'><RankTiles ranks={commander.data?.ranks || []} /></Card>
     </>
   )
 }
 
+// 12 December: only goals that are still running. Stored records, older
+// snapshots and past rewards stay in history.
 export function CommunityGoals () {
   const page = useRead('getGoOperations', { kind: 'goals', limit: 30 })
   const providers = useRead('getGoProviderGameplay')
   const action = useAction(page.refresh)
-  const cards = goalCards(page.data)
-  const past = (page.data?.rows || []).filter(row => row.entity && (row.kind === 'CommunityGoalReward' || !page.data?.goalMembership?.ids?.includes(row.entity)))
+  const cards = activeGoalCards(page.data)
   const canRefresh = providers.data?.some(provider => provider.id === 'frontier' && provider.readReady)
   return (
     <>
-      <div className={styles.controls}>
-        <button type='button' disabled={!canRefresh || action.busy} onClick={() => action.run('refreshGoCommunityGoals', {}, 'Frontier goals refreshed')}>Refresh Frontier goals</button>
-      </div>
-      {!canRefresh && providers.data && <p className='text-muted'>Enable Frontier reads in the launcher to refresh global goals.</p>}
-      <Notice value={page} empty='No goals in the saved snapshots.' hasData={cards.length || past.length} />
+      {canRefresh && (
+        <div className={styles.controls}>
+          <button type='button' disabled={action.busy} onClick={() => action.run('refreshGoCommunityGoals', {}, '')}>Refresh</button>
+        </div>
+      )}
+      <Notice value={page} empty='No active community goals' hasData={cards.length} />
       {cards.map(goal => (
         <Card key={goal.id} title={goal.title}>
-          <p className='text-info'>{[goal.system, goal.station].filter(Boolean).join(' · ') || 'Location unreported'}</p>
+          <p className='text-info'>{[goal.system, goal.station].filter(Boolean).join(' · ') || '—'}</p>
           <div className={styles.controls}><Copy value={goal.system} /></div>
           {goal.objective && <p>{goal.objective}</p>}
           <Facts rows={[
-            ['Participation', goal.subscribed ? 'Subscribed' : 'Global goal'],
-            ['Status', goal.complete == null ? null : goal.complete ? 'Complete' : 'In progress when observed'],
             ['Deadline', date(goal.expiry)], ['Global total', goal.total], ['Global target', goal.target],
-            ...(goal.subscribed ? [['Your contribution', goal.contribution], ['Tier', goal.tier], ['Received reward', goal.reward, 'CR']] : [])
+            ...(goal.subscribed ? [['Your contribution', goal.contribution], ['Tier', goal.tier]] : [])
           ]}
           />
-          <small className='text-muted'>{[goal.remote ? (goal.stale ? 'Expired Frontier snapshot' : 'Frontier snapshot') + ' · ' + date(goal.fetched) : null, goal.observed ? 'Journal evidence · ' + date(goal.observed) : null].filter(Boolean).join(' / ')}</small>
         </Card>
       ))}
-      {past.length > 0 && (
-        <details><summary>Past participation and rewards</summary>
-          <Table
-            label='Goal history' headers={['Goal', 'Event', 'Reward', 'Observed']} rows={past.map(row => [
-              row.id, details(row).Title || 'Goal ' + row.entity, words(row.kind), show(details(row).Reward, 'CR'), date(row.at)
-            ])}
-          />
-        </details>
-      )}
       {action.notice && <p role='status'>{action.notice}</p>}
     </>
   )
@@ -143,10 +245,9 @@ export function WingCrew () {
           </select>
         </label>
       </div>
-      <p className='text-muted'>Last witnessed journal activity. Presence is unverified.</p>
-      <Notice value={read} empty='No matching wing or crew records.' hasData={page?.rows?.length} />
+      <Notice value={read} empty='No activity' hasData={page?.rows?.length} />
       {page?.rows?.length > 0 && <Table
-        label='Crew activity' headers={['Event', 'Reported members', 'Role or rank', 'Observed']} rows={page.rows.map(row => {
+        label='Activity history' headers={['Event', 'Commanders', 'Role or rank', 'Date']} rows={page.rows.map(row => {
           const d = details(row)
           const people = [d.Name, d.Captain, d.SquadronName, ...(Array.isArray(d.Others) ? d.Others : []), ...(Array.isArray(d.Members) ? d.Members : [])].filter(x => typeof x === 'string').join(', ')
           return [row.id, words(row.kind), people || '—', show(d.Role ?? d.NewRank ?? d.CurrentRank ?? d.CombatRank), date(row.at)]

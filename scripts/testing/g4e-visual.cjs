@@ -63,7 +63,8 @@ async function main () {
   }
   async function until (test, label) {
     try { return await waitFor(typeof test === 'string' ? () => evaluate(test) : test) } catch (error) {
-      throw new Error('Expected ' + label, { cause: error })
+      const at = await evaluate('location.pathname + location.search').catch(() => '?')
+      throw new Error('Expected ' + label + ' (at ' + at + ')', { cause: error })
     }
   }
   const ready = route => until('location.pathname === ' + JSON.stringify(route) + ' && document.getElementById("loader") && Number(getComputedStyle(document.getElementById("loader")).opacity) < 0.05', 'ready original page ' + route)
@@ -179,8 +180,9 @@ async function main () {
     await ready('/nav/galaxy')
     await until('document.querySelectorAll("[data-marker=current]").length === 3', 'known current XYZ')
     await includes('local detail unavailable')
-    assert.equal(await evaluate(map + '.querySelectorAll("form input").length'), 1)
-    assert.equal(await evaluate(map + '.querySelectorAll("form button").length'), 1)
+    // 12 December (maintainer request): the map has no search form; this
+    // previously expected one input and one button.
+    assert.equal(await evaluate(map + '.querySelectorAll("form").length'), 0)
 
     const coverageStart = performance.now()
     await evaluate('window.g4e.coverage = true; window.dispatchEvent(new Event("eridion-atlas-changed"))')
@@ -193,12 +195,11 @@ async function main () {
     await screenshot('local-16x9')
     await idle('localIdle')
 
-    const query = '[aria-label="Galaxy system search"]'
-    await evaluate(`(() => {const n=document.querySelector(${JSON.stringify(query)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(n,"Fixture Beta");n.dispatchEvent(new Event("input",{bubbles:true}));n.focus()})()`)
-    await until('!document.querySelector(".go-galaxy-sidebar form button").disabled', 'search enabled')
-    await c.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 })
-    await c.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
-    await includes('Distance 5.0 LY')
+    // 12 December (maintainer request): the map has no search of its own;
+    // Navigation Search, as on the other Navigation pages, is visible and
+    // usable beside it. This step previously searched inside the map.
+    assert.equal(await evaluate('!!document.querySelector(\'[aria-label="Galaxy system search"]\')'), false)
+    await until('(() => { const b = document.getElementById("secondary-navigation__search-toggle"); if (!b || b.disabled) return false; const r = b.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width > 0 && (top === b || b.contains(top)) })()', 'Navigation Search visible on top')
 
     await click('Galaxy')
     await mode('galaxy')

@@ -29,8 +29,8 @@ Canonn publishes no documentation, terms, limits or attribution text for `getSys
   - Licence: GPL-3.0 (cache-only by conservative project choice; the licence permits redistribution under its terms); copy: cache-only (`.cache/pinned/canonn-plugin-source/`, 4 files)
   - Limitations: Plugin source, not API documentation. The getSystemPoi URL pattern is read from codex.py.
 - **EDMC-Canonn release 7.4.1 ('Removed API calls for api.canonn.tech')** (`canonn-release-7.4.1`, community)
-  - Source: <https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.4.1>; version `7.4.1`; retrieved 2026-12-05
-  - Licence: GitHub page; GPL-3.0 project; copy: cache-only (`.cache/pinned/canonn-release-7.4.1/`, `742a2afa1bb2`)
+  - Source: <https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.4.1>; version `7.4.1`; retrieved 2026-12-10
+  - Licence: GitHub page; GPL-3.0 project; copy: cache-only (`.cache/pinned/canonn-release-7.4.1/`, `2ace32173960`)
   - Limitations: HTML page; its checksum changes with GitHub's page markup.
 
 **Coverage**

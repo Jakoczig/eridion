@@ -100,6 +100,7 @@ func keyHeld(vk uintptr) bool {
 func (input *eliteGameInput) Tap(target gamecontrol.Window, scan uint16) error {
 	const (
 		inputKeyboard = 1
+		extendedKey   = 0x0001
 		keyUp         = 0x0002
 		useScanCode   = 0x0008
 	)
@@ -112,9 +113,17 @@ func (input *eliteGameInput) Tap(target gamecontrol.Window, scan uint16) error {
 	if target.Handle == 0 || input.Foreground() != target {
 		return errors.New("The known game window is no longer foreground")
 	}
+	// Extended keys (navigation cluster, arrows) send their low byte with
+	// KEYEVENTF_EXTENDEDKEY; MapVirtualKeyEx above accepts the 0xE0 prefix.
+	flags := uint32(useScanCode)
+	code := scan
+	if gamecontrol.ExtendedKey(scan) {
+		flags |= extendedKey
+		code = scan & 0xff
+	}
 	events := [2]scanInput{
-		{kind: inputKeyboard, scan: scan, flags: useScanCode},
-		{kind: inputKeyboard, scan: scan, flags: useScanCode | keyUp},
+		{kind: inputKeyboard, scan: code, flags: flags},
+		{kind: inputKeyboard, scan: code, flags: flags | keyUp},
 	}
 	count, _, _ := gameSendInput.Call(2, uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0]))
 	if count == 1 {

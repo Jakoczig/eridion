@@ -29,6 +29,11 @@ func normalizeFleet(tx *sql.Tx, event int64, fid, kind, at string, v map[string]
 	if model == "" {
 		model = text(v["Ship"])
 	}
+	// A Loadout for a vehicle (the Nomad, G4I item 9) is not an owned ship
+	// and must not mark the active main ship as last known.
+	if model != "" && catalog.VehicleKind(model) != "ship" && (kind == "Loadout" || kind == "ShipyardSwap" || kind == "ShipyardNew") {
+		return nil
+	}
 	switch kind {
 	case "Loadout", "ShipyardSwap", "ShipyardNew":
 		state = "known_active"
