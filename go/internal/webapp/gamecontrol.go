@@ -117,9 +117,6 @@ func logGameBindings(keys gamecontrol.Bindings, notes map[string]string, preset 
 	}
 	for _, a := range gameActions {
 		if note := notes[a.action]; note != "" {
-			if kind == "named" && preset.Name != "" {
-				note = strings.ReplaceAll(note, preset.Name, "(name withheld)")
-			}
 			diaglog.Info("game.bindings", "No usable key", "action", a.action, "preset", kind, "reason", note)
 			continue
 		}

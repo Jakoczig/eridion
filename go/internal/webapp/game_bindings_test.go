@@ -105,8 +105,12 @@ func TestAnUnusablePresetIsNeverReplacedByAnother(t *testing.T) {
 			}
 		}
 		keys, notes, preset := (&gameBindings{sources: sources}).resolve(gamecontrol.Config{LightsKey: "Key_K"}, true)
-		if (keys != gamecontrol.Bindings{Lights: "Key_K"}) || !strings.Contains(preset.Note, c.note) || !strings.Contains(notes[gamecontrol.Gear], "Choose a key here") {
+		if (keys != gamecontrol.Bindings{Lights: "Key_K"}) || !strings.Contains(preset.Note, c.note) || !strings.Contains(notes[gamecontrol.Gear], "Choose a key in Key Controls") {
 			t.Errorf("%s: keys %+v, note %q", name, keys, preset.Note)
+		}
+		// These reasons reach displays and the log: no preset name in them.
+		if preset.Name != "" && strings.Contains(notes[gamecontrol.Gear], preset.Name) {
+			t.Errorf("%s: %q names the preset", name, notes[gamecontrol.Gear])
 		}
 	}
 }

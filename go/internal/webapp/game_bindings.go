@@ -222,13 +222,15 @@ func resolveGameKeys(config gamecontrol.Config, preset shipPreset) (gamecontrol.
 			continue
 		}
 		if preset.controls == nil {
-			notes[a.action] = preset.Note + ". Choose a key here."
+			// The launcher names the preset itself (PresetNote); these
+			// reasons also reach displays and the diagnostic log.
+			notes[a.action] = "The game's key preset could not be read. Choose a key in Key Controls."
 			continue
 		}
 		control := preset.controls[a.element]
 		key := presetGameKey(control)
 		if key != "" && !english && layoutMoves[key] {
-			notes[a.action] = strings.TrimPrefix(key, "Key_") + " is in another place on your " + preset.layout + " keyboard. Choose a key here."
+			notes[a.action] = strings.TrimPrefix(key, "Key_") + " is in another place on your " + preset.layout + " keyboard. Choose a key in Key Controls."
 			continue
 		}
 		if *target = key; key == "" {
@@ -247,7 +249,7 @@ func resolveGameKeys(config gamecontrol.Config, preset shipPreset) (gamecontrol.
 				continue
 			}
 			*boundKey(&keys, a.action) = ""
-			notes[a.action] = strings.TrimPrefix(key, "Key_") + " is also used for " + strings.ToLower(b.label) + ". Choose another key."
+			notes[a.action] = strings.TrimPrefix(key, "Key_") + " is also used for " + strings.ToLower(b.label) + ". Choose another key in Key Controls."
 		}
 	}
 	return keys, notes
