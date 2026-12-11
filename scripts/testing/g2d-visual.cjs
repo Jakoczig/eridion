@@ -52,7 +52,9 @@ async function pairDisplay (client, lanURL, code) {
   await waitFor(() => evaluate('!!document.querySelector("[aria-labelledby=g4i-pairing-title] input")').catch(() => false), 20000)
   await evaluate(`(() => { const input = document.querySelector('[aria-labelledby=g4i-pairing-title] input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(code)}); input.dispatchEvent(new Event('input', { bubbles: true })) })()`)
   await waitFor(() => evaluate('!document.querySelector("[aria-labelledby=g4i-pairing-title] button").disabled').catch(() => false))
-  await evaluate('document.querySelector("[aria-labelledby=g4i-pairing-title] button").click()')
+  // The prompt reloads the page once paired: wait for the new document.
+  await evaluate('window.__pairing = true; document.querySelector("[aria-labelledby=g4i-pairing-title] button").click()')
+  await waitFor(() => evaluate('!window.__pairing && document.readyState === "complete"').catch(() => false), 20000)
   await waitFor(() => evaluate("fetch('/auth/session', { method: 'POST' }).then(r => r.ok)").catch(() => false), 20000)
 }
 
@@ -62,7 +64,8 @@ async function pairPage (page, lanURL, code) {
   const input = page.locator('[aria-labelledby=g4i-pairing-title] input')
   await input.waitFor({ timeout: 20000 })
   await input.fill(code)
-  await page.locator('[aria-labelledby=g4i-pairing-title] button').click()
+  // The prompt reloads the page once paired: wait for the new document.
+  await Promise.all([page.waitForEvent('load', { timeout: 20000 }), page.locator('[aria-labelledby=g4i-pairing-title] button').click()])
   await waitFor(() => page.evaluate(() => fetch('/auth/session', { method: 'POST' }).then(r => r.ok)).catch(() => false), 20000)
 }
 
