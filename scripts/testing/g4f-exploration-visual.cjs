@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const net = require('node:net')
 const path = require('node:path')
-const { browser, fixture, waitFor, delay } = require('./g2d-visual.cjs')
+const { browser, fixture, pairDisplay, waitFor, delay } = require('./g2d-visual.cjs')
 
 async function freePort (address) {
   const listener = net.createServer()
@@ -81,6 +81,7 @@ async function main () {
     const address = addresses.find(ip => settings.addresses.includes(ip))
     assert.ok(address, 'A private IPv4 interface is required for the LAN browser test')
     lan = (await ownerRemote('enable', { address, port: await freePort(address) })).url
+    await pairDisplay(lanBrowser.client, lan, (await ownerRemote('pair')).code)
     await visit(remote, lan, '/exploration/system')
     await has(remote, 'Fixture Alpha')
     await waitFor(() => evaluate(remote, '!!document.querySelector(".exploration-system__species-row")'))

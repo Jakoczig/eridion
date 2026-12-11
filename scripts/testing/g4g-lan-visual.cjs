@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const net = require('node:net')
 const path = require('node:path')
-const { browser, fixture, waitFor } = require('./g2d-visual.cjs')
+const { browser, fixture, pairDisplay, waitFor } = require('./g2d-visual.cjs')
 
 async function freePort (address) {
   const listener = net.createServer()
@@ -70,6 +70,7 @@ async function main () {
     const address = Object.values(os.networkInterfaces()).flat().find(item => item && !item.internal && settings.addresses.includes(item.address))?.address
     assert.ok(address, 'A private IPv4 interface is required for the LAN fixture')
     lan = (await remoteSettings('enable', { address, port: await freePort(address) })).url
+    await pairDisplay(viewer.client, lan, (await remoteSettings('pair')).code)
     await visit(viewer, lan, '/ship/status')
 
     await allowed(owner, 'setGoBuiltinModule', { id: 'landing-pad', enabled: true, acknowledge: true }, 'launcher')

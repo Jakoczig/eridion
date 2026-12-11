@@ -22,6 +22,12 @@ const path = require('node:path')
 const { spawn, execFileSync } = require('node:child_process')
 const [host, work, chromiumPath, pw, label, lowLatency = '0', seconds = '240'] = process.argv.slice(2)
 const { chromium } = require(pw)
+
+// G4I, 12 December: a LAN display is paired once with a launcher code.
+async function pairLAN (page, owner, lanURL) {
+  const { code } = await owner.evaluate(async () => (await fetch('/owner/remote', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Eridion-Scope': 'launcher' }, body: JSON.stringify({ action: 'pair' }) })).json())
+  await require('./g2d-visual.cjs').pairPage(page, lanURL, code)
+}
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 const second = (d = new Date()) => d.toISOString().replace(/\.\d{3}Z$/, 'Z')
 const HOPS = 200
@@ -93,6 +99,7 @@ async function main () {
     result.lan = !!lanURL
     for (const [name, base] of pages) {
       const page = name === 'main' ? main : await (await browser.newContext({ locale: 'en-US' })).newPage()
+      if (name === 'lan') await pairLAN(page, main, base)
       const d = { page, base, rpc: {}, done: [], closes: [], opens: 0, errors: [], navigations: [] }
       displays[name] = d
       page.on('console', m => { if (m.type() === 'error') d.errors.push(m.text().slice(0, 200)) })

@@ -39,4 +39,31 @@ async function main () {
 }
 if (require.main === module)main().catch(error => { console.error(error); process.exitCode = 1 })
 
-module.exports = { fixture, browser, waitFor, delay, pageTextReady, cdp }
+// G4I, 12 December: a LAN display is paired once with a code from the
+// launcher. pairDisplay enters the code in the display's own pairing prompt,
+// as the player does, and waits until the display is connected.
+async function pairDisplay (client, lanURL, code) {
+  const evaluate = async expression => {
+    const r = await client.call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)
+    return r.result.value
+  }
+  await client.call('Page.navigate', { url: lanURL + '/ship/status' })
+  await waitFor(() => evaluate('!!document.querySelector("[aria-labelledby=g4i-pairing-title] input")').catch(() => false), 20000)
+  await evaluate(`(() => { const input = document.querySelector('[aria-labelledby=g4i-pairing-title] input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(code)}); input.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await waitFor(() => evaluate('!document.querySelector("[aria-labelledby=g4i-pairing-title] button").disabled').catch(() => false))
+  await evaluate('document.querySelector("[aria-labelledby=g4i-pairing-title] button").click()')
+  await waitFor(() => evaluate("fetch('/auth/session', { method: 'POST' }).then(r => r.ok)").catch(() => false), 20000)
+}
+
+// The same for a Playwright page: its context keeps the pairing cookie.
+async function pairPage (page, lanURL, code) {
+  await page.goto(lanURL + '/ship/status')
+  const input = page.locator('[aria-labelledby=g4i-pairing-title] input')
+  await input.waitFor({ timeout: 20000 })
+  await input.fill(code)
+  await page.locator('[aria-labelledby=g4i-pairing-title] button').click()
+  await waitFor(() => page.evaluate(() => fetch('/auth/session', { method: 'POST' }).then(r => r.ok)).catch(() => false), 20000)
+}
+
+module.exports = { fixture, browser, waitFor, delay, pageTextReady, cdp, pairDisplay, pairPage }

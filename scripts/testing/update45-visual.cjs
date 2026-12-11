@@ -5,7 +5,7 @@ const fs = require('node:fs/promises')
 const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
-const { browser, fixture, waitFor } = require('./g2d-visual.cjs')
+const { browser, fixture, pairDisplay, waitFor } = require('./g2d-visual.cjs')
 
 async function main () {
   const output = path.resolve('temp/update45-visual')
@@ -61,9 +61,13 @@ async function main () {
     const { port } = listener.address()
     await new Promise(resolve => listener.close(resolve))
     lan = (await remote('enable', { address, port })).url
+    await pairDisplay(viewer.client, lan, (await remote('pair')).code)
 
     for (const [display, origin, name] of [[owner, host.url, 'main'], [viewer, lan, 'paired']]) {
       await visit(display, origin, '/cmdr/overview')
+      // 12 December redesign: crime records are in a collapsed section.
+      await waitFor(() => evaluate(display, '!!Array.from(document.querySelectorAll("summary")).find(n=>n.textContent.trim()==="Crime records")'))
+      await evaluate(display, 'Array.from(document.querySelectorAll("summary")).find(n=>n.textContent.trim()==="Crime records").click()')
       for (const value of ['Copperhead', 'Legal status', 'Wanted', 'Crime records', 'Fixture Syndicate', 'Confirmed', 'Fixture Power', 'Unconfirmed', 'Fixture Cooperative', 'Paid · Tier 2']) await has(display, value)
       const records = await evaluate(display, 'document.querySelector("table[aria-label=\\"Crime records\\"] tbody").innerText.toUpperCase()')
       assert.equal(records.split('FIXTURE SYNDICATE').length, 2, 'a confirmed crime is listed once')

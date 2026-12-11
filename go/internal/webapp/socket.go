@@ -837,6 +837,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					break
 				}
 				navigation, navContext, survey, species := s.game.ExplorationRouteSnapshot()
+				navigation = s.visibleNavigation(navigation)
 				route := legacyExplorationRoute(navigation, navContext, survey)
 				surveyView := legacyExploration(survey)
 				addLegacyRouteBioValue(route, species)
@@ -941,7 +942,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			case "getCmdrStatus":
 				response["message"] = map[string]any{"flags": s.game.Workspace().Parity.Status.Flags}
 			case "getNavRoute":
-				response["message"] = legacyRoute(s.game.Navigation(), s.game.NavigationContext())
+				response["message"] = legacyRoute(s.visibleNavigation(s.game.Navigation()), s.game.NavigationContext())
 			case "getSystem":
 				var query struct {
 					Name     string `json:"name"`
@@ -1132,7 +1133,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		case "getG4DExplorationLog", "getG4DLocalActivity", "exportG4FLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide":
 			if !legacyTrial || !s.g2e {
 				response["error"] = "Canonical gameplay data unavailable"
-			} else if value, err := s.g4dRPC(readCtx, request.Name, request.Message, principal.role == "owner"); err != nil {
+			} else if value, err := s.g4dRPC(readCtx, request.Name, request.Message, principal.role == "owner", principal.deviceID != ""); err != nil {
 				response["error"] = err.Error()
 			} else {
 				response["message"] = value
@@ -1145,7 +1146,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle":
+		case "getGoSpanshPlan", "startGoSpanshPlan", "findGoSpanshOrigin", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle":
 			if v, err := s.spanshRPC(request.Name, request.Message, true); err != nil {
 				response["error"] = err.Error()
 			} else {
@@ -1162,6 +1163,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = err.Error()
 			} else {
 				response["message"] = v
+			}
+		case "clearGoPlannedRoute":
+			if s.game == nil || strictDecode(request.Message, &struct{}{}) != nil {
+				response["error"] = "Invalid request"
+			} else if err := s.clearPlannedRoute(); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = map[string]bool{"cleared": true}
 			}
 		case "copyGoSystem":
 			if v, err := s.copySystemRPC(request.Message); err != nil {
@@ -1486,7 +1495,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = "Navigation not enabled"
 			} else {
 				navRequested.Store(true)
-				value := s.game.Navigation()
+				value := s.visibleNavigation(s.game.Navigation())
 				navigationNonempty = len(value.Hops) > 0
 				response["message"] = value
 			}

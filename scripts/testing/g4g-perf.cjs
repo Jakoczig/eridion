@@ -381,6 +381,11 @@ async function measure (label, executable, rep, lan) {
     }
     const lanURL = original ? `http://${lan}:${host.port}` : (await remote(local, lan, 'enable')).url
     lanView = await openBrowser(browser, lanURL + '/nav/route', { width: 1024, height: 768 })
+    if (!original) {
+      // G4I, 12 December: the LAN display is paired once with a launcher code.
+      await require('./g2d-visual.cjs').pairPage(lanView.page, lanURL, (await remote(local, lan, 'pair')).code)
+      await lanView.page.goto(lanURL + '/nav/route', { waitUntil: 'domcontentloaded' })
+    }
     await waitHeading(lanView.page, 'Perf Live Jump 11 End')
     const samples = []
     result.mainPlusRemote = await window(host.pid, browserRoot, [local, lanView], duration, async i => {

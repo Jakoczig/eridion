@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,7 +17,12 @@ import (
 	"github.com/coder/websocket/wsjson"
 )
 
-func TestLANDisplaysConnectWithoutPairingAndStopImmediately(t *testing.T) {
+// Changed on 12 December by maintainer requirement: a LAN display is paired
+// once with a code from the launcher (the independent audit found that any
+// host on the selected network could connect). This test previously expected
+// a session and socket without pairing; it now expects refusal until the
+// display is paired, then the same boundaries as before.
+func TestLANDisplaysPairOnceAndStopImmediately(t *testing.T) {
 	var address string
 	ifaces, _ := net.Interfaces()
 findAddress:
@@ -70,7 +76,8 @@ findAddress:
 		t.Fatalf("expected LAN bound exactly to %s, got %s", origin, result["url"])
 	}
 	dialer := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(address)}}
-	client := &http.Client{Transport: &http.Transport{DialContext: dialer.DialContext}, Timeout: time.Second}
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar, Transport: &http.Transport{DialContext: dialer.DialContext}, Timeout: time.Second}
 	t.Cleanup(client.CloseIdleConnections)
 	for _, check := range []struct{ name, method, path, host, header, value string }{
 		{"host", "GET", "/", "localhost", "", ""},
@@ -78,7 +85,6 @@ findAddress:
 		{"origin on session", "POST", "/auth/session", "", "Origin", "http://other.invalid"},
 		{"fetch site", "GET", "/", "", "Sec-Fetch-Site", "cross-site"},
 		{"forwarded", "GET", "/", "", "Forwarded", "for=192.168.10.2"},
-		{"pair", "POST", "/auth/pair", "", "Origin", origin},
 		{"launcher", "GET", "/launcher", "", "", ""},
 		{"control", "POST", "/owner/remote", "", "Origin", origin},
 	} {
@@ -112,13 +118,19 @@ findAddress:
 	if err != nil {
 		t.Fatal(err)
 	}
-	var session map[string]any
-	err = json.NewDecoder(res.Body).Decode(&session)
 	res.Body.Close()
-	if err != nil || res.StatusCode != 200 || session["role"] != "viewer" || len(res.Cookies()) != 0 {
-		t.Fatalf("unexpected session %v %v", res.StatusCode, session)
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("an unpaired display got a session: %d", res.StatusCode)
 	}
 	wsURL := "ws:" + strings.TrimPrefix(origin, "http:") + "/?scope=launcher"
+	if c, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Origin": {origin}}}); err == nil {
+		c.CloseNow()
+		t.Fatal("an unpaired display opened a socket")
+	}
+	if status, _, _ := remotePost(t, client, origin+"/auth/pair", origin, map[string]any{"code": "ABCDEF"}); status != http.StatusForbidden {
+		t.Fatalf("a wrong code paired: %d", status)
+	}
+	lanPair(t, s, owner, client, origin)
 	c, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Origin": {origin}}})
 	if err != nil {
 		t.Fatal(err)
@@ -232,7 +244,10 @@ func TestLANReadsG4FSettingsAndRequiresReenableAfterInterruptedRun(t *testing.T)
 	if err := json.Unmarshal(raw, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if string(saved["active"]) != "false" || string(saved["enabled"]) != "false" || saved["account"] != nil || saved["devices"] != nil {
+	// 12 December (persistent pairing): the selected commander's account
+	// hash is kept, because paired devices are bound to it. This test
+	// previously expected it to be dropped.
+	if string(saved["active"]) != "false" || string(saved["enabled"]) != "false" || string(saved["account"]) != `"`+strings.Repeat("d", 64)+`"` || saved["devices"] != nil {
 		t.Fatalf("unexpected persisted LAN endpoint: %s", raw)
 	}
 }
@@ -271,5 +286,22 @@ func TestLANPeerBoundary(t *testing.T) {
 	}
 	if allowedLANClient("192.168.10.4:8000", subnet) != "192.168.10.4" {
 		t.Fatal("same subnet declined")
+	}
+}
+
+// lanPair pairs a LAN display client (with a cookie jar) using a code from
+// the launcher, as a player does once per device.
+func lanPair(t *testing.T, s *Server, owner, client *http.Client, origin string) {
+	t.Helper()
+	issued := ownerAction(t, s, owner, map[string]any{"action": "pair"})
+	var code string
+	if err := json.Unmarshal(issued["code"], &code); err != nil || len(code) != 6 {
+		t.Fatalf("pairing code %s", issued["code"])
+	}
+	if status, body, _ := remotePost(t, client, origin+"/auth/pair", origin, map[string]any{"code": code, "name": "Fixture tablet"}); status != http.StatusOK {
+		t.Fatalf("pairing refused: %d %s", status, body)
+	}
+	if status, _, _ := remotePost(t, client, origin+"/auth/session", origin, nil); status != http.StatusOK {
+		t.Fatalf("paired display has no session: %d", status)
 	}
 }

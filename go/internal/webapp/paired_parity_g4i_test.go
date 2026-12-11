@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,8 +56,10 @@ func lanParityFixture(t *testing.T) (s *Server, lanDial func() *websocket.Conn, 
 	ownerAction(t, s, owner, map[string]any{"action": "enable", "address": address, "port": port})
 	origin := "http://" + net.JoinHostPort(address, strconv.Itoa(port))
 	dialer := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(address)}}
-	client := &http.Client{Transport: &http.Transport{DialContext: dialer.DialContext}, Timeout: 2 * time.Second}
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar, Transport: &http.Transport{DialContext: dialer.DialContext}, Timeout: 2 * time.Second}
 	t.Cleanup(client.CloseIdleConnections)
+	lanPair(t, s, owner, client, origin)
 	input = &noPhysicalInput{}
 	s.gameControls = gamecontrol.New(input, nil, func() gamecontrol.Snapshot {
 		return gamecontrol.Snapshot{Epoch: s.account.current(), Commander: "Fixture", Session: "Synthetic", System: "9007199254740993", Ready: true, StatusAt: time.Now()}

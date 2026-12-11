@@ -38,7 +38,7 @@ export default function RemoteDisplays () {
     return (
       <section aria-label='Remote display server'>
         {state.notice && <p role='status'>{state.notice}</p>}
-        <p>Enable only on a trusted local network. Devices on the selected network can see current gameplay, including surface coordinates.</p>
+        <p>Enable only on a trusted local network. Each display is paired once with a code. The connection is not encrypted: pairing keeps other devices out, but does not hide gameplay from someone watching the network.</p>
         {error && <p role='alert'>{error}</p>}
         {!state.enabled && !state.recoveryRequired && (
           <form onSubmit={event => { event.preventDefault(); act('enable', { address, port: Number(port) }) }}>
@@ -55,8 +55,13 @@ export default function RemoteDisplays () {
         {state.enabled && (
           <>
             <p>LAN address <a href={state.url} target='_blank' rel='noreferrer'>{state.url}</a></p>
+            <button disabled={pending} onClick={() => act('pair')}>Pair a display</button>
             <button disabled={pending} onClick={() => act('disable')}>Disable Remote Display Server</button>
+            {pairing && <p>Pairing code <output aria-label='Pairing code' style={{ display: 'block', fontFamily: 'monospace', fontSize: '2rem', letterSpacing: '.25em', userSelect: 'all' }}>{pairing.code}</output>Enter it on the display within 5 minutes.</p>}
           </>
+        )}
+        {state.devices?.length > 0 && (
+          <ul aria-label='Paired displays'>{state.devices.map(device => <LANDevice key={device.id} device={device} act={act} pending={pending} />)}</ul>
         )}
       </section>
     )
@@ -104,6 +109,17 @@ function Device ({ device, act, pending }) {
       <button disabled={pending} onClick={() => act('rename', { deviceId: device.id, name: name.trim() })}>Rename</button>
       <button disabled={pending} onClick={() => act('revoke', { deviceId: device.id })}>Revoke</button>
       <span>{device.requiresPairing ? 'Inactive legacy grant — generate a new pairing code for this commander, or revoke.' : device.active === false ? 'Inactive for the selected commander.' : 'Session expires ' + device.expires}</span>
+    </li>
+  )
+}
+
+function LANDevice ({ device, act, pending }) {
+  const [name, setName] = useState(device.name)
+  return (
+    <li>
+      <label>Display <input maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
+      <button disabled={pending || !name.trim() || name.trim() === device.name} onClick={() => act('rename', { deviceId: device.id, name: name.trim() })}>Rename</button>
+      <button disabled={pending} onClick={() => act('revoke', { deviceId: device.id })}>Revoke</button>
     </li>
   )
 }

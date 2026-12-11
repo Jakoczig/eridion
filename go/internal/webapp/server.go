@@ -34,6 +34,7 @@ type Server struct {
 	copyWaypoint              func(string) error
 	gameControls              *gamecontrol.Service
 	bindings                  *gameBindings
+	routeHide                 hiddenRoutes
 	saveFieldCSV              func(string, string) error
 	diagnostics               diagnosticsHooks
 	diagMu                    sync.Mutex
