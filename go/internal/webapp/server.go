@@ -33,6 +33,7 @@ type Server struct {
 	accountConfirmed          atomic.Bool
 	copyWaypoint              func(string) error
 	gameControls              *gamecontrol.Service
+	bindings                  *gameBindings
 	saveFieldCSV              func(string, string) error
 	diagnostics               diagnosticsHooks
 	diagMu                    sync.Mutex

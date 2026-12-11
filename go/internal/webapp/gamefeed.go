@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
@@ -28,6 +29,8 @@ type Options struct {
 	DesktopCloseMode  func(string)
 	DesktopWindows    func() map[string]bool
 	GameInput         func([]string) gamecontrol.Input
+	// GameBindings replaces the game's binding folders in tests.
+	GameBindings func() (custom, builtIn *os.Root)
 	// CommunityClient is injectable for offline tests; no endpoint is browser-configurable.
 	CommunityClient *http.Client
 	CommunityNow    func() time.Time

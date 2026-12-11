@@ -54,3 +54,4 @@ go/internal/fieldops/predicate-support.json -text
 # (docs/api-reference/manifest.json) and must be byte-identical everywhere.
 docs/api-reference/*/vendor/** -text
 go/internal/catalog/supplement-4-5.csv -text
+tests/testdata/bindings/** -text

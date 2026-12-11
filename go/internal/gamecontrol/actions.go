@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 )
 
 const (
@@ -43,6 +45,8 @@ var toggles = map[string]toggle{
 	Hardpoints:  {"hardpoints", func(b Bindings) string { return b.Hardpoints }, func(v Snapshot) bool { return v.Hardpoints }},
 }
 
+// Config is the launcher's choice. An empty Preset follows the preset the
+// game itself uses; an empty key follows that preset's binding.
 type Config struct {
 	Enabled        bool   `json:"enabled"`
 	Preset         string `json:"preset"`
@@ -50,6 +54,8 @@ type Config struct {
 	MapKey         string `json:"mapKey"`
 	LightsKey      string `json:"lightsKey,omitempty"`
 	NightVisionKey string `json:"nightVisionKey,omitempty"`
+	CargoScoopKey  string `json:"cargoScoopKey,omitempty"`
+	HardpointsKey  string `json:"hardpointsKey,omitempty"`
 }
 
 type Bindings struct{ Gear, Map, Lights, NightVision, CargoScoop, Hardpoints string }
@@ -82,6 +88,9 @@ type Snapshot struct {
 	Session         string
 	System          string
 	Ready           bool
+	Blocked         string // why Ready is false, for the player
+	Docked, Landed  bool
+	InDanger        bool
 	GuiFocus        int
 	GearDown        bool
 	LightsOn        bool
@@ -91,6 +100,7 @@ type Snapshot struct {
 	Supercruise     bool
 	StatusAt        time.Time
 	RouteIdentity   string
+	RouteNote       string // why there is no next stop, for the player
 	NextName        string
 	NextAddress     string
 	PlotDestination string
@@ -127,9 +137,30 @@ type View struct {
 	CanToggleHardpoints  bool       `json:"canToggleHardpoints"`
 	Ticket               string     `json:"ticket,omitempty"`
 	Operation            *Operation `json:"operation,omitempty"`
+	// Busy is true while an operation still holds the host. A finished
+	// operation and the next ticket always appear together.
+	Busy bool `json:"busy,omitempty"`
+	// Unavailable says, per action, why it cannot be used now.
+	Unavailable map[string]string `json:"unavailable,omitempty"`
+}
+
+// ActionSetting is one row of the launcher's Key Controls: the key in use,
+// whether it was detected or chosen, and why a key could not be detected.
+type ActionSetting struct {
+	Action string `json:"action"`
+	Label  string `json:"label"`
+	Field  string `json:"field"`
+	Key    string `json:"key"`
+	Manual bool   `json:"manual"`
+	Note   string `json:"note,omitempty"`
 }
 
 type Settings struct {
+	Actions []ActionSetting `json:"actions"`
+	// ActivePreset is the preset the game uses for the ship; PresetNote
+	// says why it could not be read.
+	ActivePreset string   `json:"activePreset,omitempty"`
+	PresetNote   string   `json:"presetNote,omitempty"`
 	Config       Config   `json:"config"`
 	Platform     string   `json:"platform"`
 	Supported    bool     `json:"supported"`
@@ -168,14 +199,14 @@ type Service struct {
 	keys    Bindings
 	save    func(Config) error
 
-	sequence            identity
-	ticket              string
-	usedGear, usedRoute bool
-	used                map[string]bool
-	cancel              context.CancelFunc
-	last                Operation
-	lastEpoch           uint64
-	history             map[string]struct {
+	notes     map[string]string // per action: why its key is not usable
+	sequence  identity
+	ticket    string
+	offered   string // last logged availability
+	cancel    context.CancelFunc
+	last      Operation
+	lastEpoch uint64
+	history   map[string]struct {
 		epoch     uint64
 		operation Operation
 	}
@@ -237,6 +268,26 @@ func (s *Service) Configure(config Config, bindings Bindings) error {
 	return nil
 }
 
+// Bindings returns the keys in use.
+func (s *Service) Bindings() Bindings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.keys
+}
+
+// SetBindings replaces the resolved keys after the game's preset or its
+// file changed. It sends nothing and does not touch the opt-in; a ticket
+// issued for the earlier keys is no longer valid.
+func (s *Service) SetBindings(bindings Bindings, notes map[string]string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.keys != bindings {
+		s.keys, s.ticket = bindings, ""
+		diaglog.Info("game.control", "Key bindings resolved", "gear", bindings.Gear != "", "map", bindings.Map != "", "lights", bindings.Lights != "", "nightVision", bindings.NightVision != "", "cargoScoop", bindings.CargoScoop != "", "hardpoints", bindings.Hardpoints != "")
+	}
+	s.notes = notes
+}
+
 func (s *Service) Cancel() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -245,9 +296,70 @@ func (s *Service) Cancel() {
 	}
 }
 
+// usable reports a Status that describes the running session's ship. Elite
+// writes Status only when something changes, so its age says nothing: a ship
+// parked for an hour is still in the state last written. A closed or crashed
+// game has no focused window, and no input is ever sent without one.
 func (s *Service) usable(v Snapshot) bool {
-	age := s.now().Sub(v.StatusAt)
-	return v.Ready && v.Commander != "" && v.Session != "" && v.System != "" && age >= -2*time.Second && age <= 30*time.Second
+	return v.Ready && v.Commander != "" && v.Session != "" && v.System != "" && !v.StatusAt.IsZero() && s.now().Sub(v.StatusAt) >= -2*time.Second
+}
+
+// unavailable says why an action cannot run now, or "". Start and the
+// checks before input use the same rules as the view.
+func (s *Service) unavailable(action string, v Snapshot) string {
+	if !s.usable(v) {
+		if v.Blocked != "" {
+			return v.Blocked
+		}
+		return "Waiting for the game's ship status"
+	}
+	if action == Route {
+		switch {
+		case s.copy == nil:
+			return "The gaming PC clipboard is unavailable"
+		case !validNext(v):
+			if v.RouteNote != "" {
+				return v.RouteNote
+			}
+			return "No next stop"
+		case v.InDanger:
+			return "Not available while in danger"
+		case v.GuiFocus == 6:
+			return ""
+		case ScanCode(s.keys.Map) == 0:
+			return s.keyNote(Route, "No usable Galaxy Map key")
+		case v.GuiFocus != 0:
+			return "Close the open game panel first"
+		}
+		return ""
+	}
+	t := toggles[action]
+	if ScanCode(t.key(s.keys)) == 0 {
+		return s.keyNote(action, "No usable key for "+t.label)
+	}
+	switch action {
+	case Gear, CargoScoop, Hardpoints:
+		if v.Supercruise {
+			return "Not available in supercruise"
+		}
+		if v.Docked {
+			return "Not available while docked"
+		}
+		if v.Landed && action != CargoScoop {
+			return "Not available while landed"
+		}
+	}
+	if v.GuiFocus != 0 {
+		return "Close the open game panel first"
+	}
+	return ""
+}
+
+func (s *Service) keyNote(action, fallback string) string {
+	if note := s.notes[action]; note != "" {
+		return note
+	}
+	return fallback + ". Set it in the launcher (General › Key Controls)"
 }
 
 func validNext(v Snapshot) bool {
@@ -264,8 +376,6 @@ func (s *Service) updateTicket(v Snapshot) {
 			return
 		}
 		s.ticket = base64.RawURLEncoding.EncodeToString(bytes[:])
-		s.usedGear, s.usedRoute = false, false
-		s.used = map[string]bool{}
 	}
 }
 
@@ -279,23 +389,35 @@ func (s *Service) View() View {
 		operation := s.last
 		out.Operation = &operation
 	}
-	if !supported || !s.config.Enabled || !s.usable(v) || s.cancel != nil {
+	out.Busy = s.cancel != nil
+	if !supported || !s.config.Enabled {
+		return out
+	}
+	// The switches show the game's own flags, also while an operation runs.
+	out.LightsOn, out.NightVisionOn = v.LightsOn, v.NightVision
+	out.Unavailable = map[string]string{}
+	available := ""
+	for _, offer := range []struct {
+		action string
+		can    *bool
+	}{{Gear, &out.CanToggleGear}, {Route, &out.CanPrepareRoute}, {Lights, &out.CanToggleLights}, {NightVision, &out.CanToggleNightVision}, {CargoScoop, &out.CanToggleCargoScoop}, {Hardpoints, &out.CanToggleHardpoints}} {
+		if reason := s.unavailable(offer.action, v); reason != "" {
+			out.Unavailable[offer.action] = reason
+			available += offer.action + ": " + reason + "; "
+			continue
+		}
+		*offer.can = !out.Busy
+		available += offer.action + ": available; "
+	}
+	if available != s.offered {
+		s.offered = available
+		diaglog.Debug("game.control", "Availability changed", "actions", strings.TrimSuffix(available, "; "))
+	}
+	if out.Busy || len(out.Unavailable) == 1+len(toggles) {
 		return out
 	}
 	s.updateTicket(v)
-	if s.ticket == "" {
-		return out
-	}
-	out.CanToggleGear = !v.Supercruise && v.GuiFocus == 0 && ScanCode(s.keys.Gear) != 0 && !s.usedGear
-	out.CanPrepareRoute = validNext(v) && (v.GuiFocus == 6 || (v.GuiFocus == 0 && ScanCode(s.keys.Map) != 0)) && !s.usedRoute && s.copy != nil
-	out.LightsOn, out.NightVisionOn = v.LightsOn, v.NightVision
-	out.CanToggleLights = v.GuiFocus == 0 && ScanCode(s.keys.Lights) != 0 && !s.used[Lights]
-	out.CanToggleNightVision = v.GuiFocus == 0 && ScanCode(s.keys.NightVision) != 0 && !s.used[NightVision]
-	out.CanToggleCargoScoop = v.GuiFocus == 0 && ScanCode(s.keys.CargoScoop) != 0 && !s.used[CargoScoop]
-	out.CanToggleHardpoints = v.GuiFocus == 0 && !v.Supercruise && ScanCode(s.keys.Hardpoints) != 0 && !s.used[Hardpoints]
-	if out.CanToggleGear || out.CanPrepareRoute || out.CanToggleLights || out.CanToggleNightVision || out.CanToggleCargoScoop || out.CanToggleHardpoints {
-		out.Ticket = s.ticket
-	}
+	out.Ticket = s.ticket
 	return out
 }
 
@@ -303,7 +425,25 @@ var requestID = regexp.MustCompile(`^[A-Za-z0-9_-]{12,80}$`)
 
 // Start only accepts a typed, acknowledged request against a host issued
 // intent. The RPC returns immediately while one host-wide operation runs.
+// A ticket is good for one click: it is spent here, and the next one is
+// issued only after the operation released the host. The player can always
+// click again; nothing is repeated without a new click.
 func (s *Service) Start(ctx context.Context, request Request, authorized, verifyBinding func() bool) (Operation, error) {
+	op, err := s.start(ctx, request, authorized, verifyBinding)
+	if err != nil {
+		diaglog.Info("game.control", "Action refused", "action", loggedAction(request.Action), "reason", err.Error())
+	}
+	return op, err
+}
+
+func loggedAction(action string) string {
+	if _, known := toggles[action]; known || action == Route {
+		return action
+	}
+	return "unknown"
+}
+
+func (s *Service) start(ctx context.Context, request Request, authorized, verifyBinding func() bool) (Operation, error) {
 	if _, isToggle := toggles[request.Action]; !request.Acknowledge || !requestID.MatchString(request.ID) || (!isToggle && request.Action != Route) || authorized == nil || !authorized() {
 		return Operation{}, errors.New("Review and explicitly arm a supported game action")
 	}
@@ -319,34 +459,20 @@ func (s *Service) Start(ctx context.Context, request Request, authorized, verify
 	if s.cancel != nil {
 		return Operation{}, errors.New("A game action is already in progress")
 	}
-	if s.input == nil || !s.config.Enabled || !s.usable(v) {
-		return Operation{}, errors.New("Game actions require launcher opt-in and fresh in-game flight status")
+	if s.input == nil || !s.config.Enabled {
+		return Operation{}, errors.New("Game actions require launcher opt-in and a supported game installation")
+	}
+	if reason := s.unavailable(request.Action, v); reason != "" {
+		return Operation{}, errors.New(reason)
 	}
 	s.updateTicket(v)
 	if s.ticket == "" || request.Ticket != s.ticket {
-		return Operation{}, errors.New("Game context changed. Review the action again.")
+		return Operation{}, errors.New("The game changed since this page loaded. Try again.")
 	}
-	var scan uint16
-	switch request.Action {
-	case Gear:
-		scan = ScanCode(s.keys.Gear)
-		if v.Supercruise || v.GuiFocus != 0 || scan == 0 || s.usedGear {
-			return Operation{}, errors.New("Landing gear action is unavailable for the current context")
-		}
-		s.usedGear = true
-	case Route:
-		scan = ScanCode(s.keys.Map)
-		if s.copy == nil || !validNext(v) || (v.GuiFocus != 6 && (v.GuiFocus != 0 || scan == 0)) || s.usedRoute {
-			return Operation{}, errors.New("The next active waypoint cannot be prepared")
-		}
-		s.usedRoute = true
-	case Lights, NightVision, CargoScoop, Hardpoints:
-		t := toggles[request.Action]
+	s.ticket = ""
+	scan := ScanCode(s.keys.Map)
+	if t, isToggle := toggles[request.Action]; isToggle {
 		scan = ScanCode(t.key(s.keys))
-		if v.GuiFocus != 0 || scan == 0 || s.used[request.Action] || (request.Action == Hardpoints && v.Supercruise) {
-			return Operation{}, errors.New("The " + t.label + " action is unavailable for the current context or binding")
-		}
-		s.used[request.Action] = true
 	}
 	op := Operation{ID: request.ID, Action: request.Action, State: "waiting_focus", Detail: "Focus the Elite Dangerous game window within six seconds."}
 	opCtx, cancel := context.WithCancel(ctx)
@@ -357,6 +483,7 @@ func (s *Service) Start(ctx context.Context, request Request, authorized, verify
 		s.order = s.order[1:]
 	}
 	s.record(v.Epoch, op)
+	diaglog.Info("game.control", "Action armed", "action", op.Action)
 	go s.execute(opCtx, cancel, authorized, verifyBinding, op, v, scan)
 	return op, nil
 }
@@ -370,28 +497,22 @@ func (s *Service) record(epoch uint64, op Operation) {
 }
 
 func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, authorized, verifyBinding func() bool, op Operation, initial Snapshot, scan uint16) {
-	sideEffect := false
-	defer func() {
-		cancel()
-		s.mu.Lock()
-		s.cancel = nil
-		if !sideEffect && s.sequence == initial.identity() {
-			switch op.Action {
-			case Gear:
-				s.usedGear = false
-			case Route:
-				s.usedRoute = false
-			default:
-				delete(s.used, op.Action)
-			}
-		}
-		s.mu.Unlock()
-	}()
 	update := func(state, detail string) {
 		op.State, op.Detail = state, detail
 		s.mu.Lock()
 		s.record(initial.Epoch, op)
 		s.mu.Unlock()
+	}
+	// finish records the outcome and releases the host in one step: no view
+	// can show a finished operation without the next click being possible.
+	finish := func(state, detail string) {
+		op.State, op.Detail = state, detail
+		s.mu.Lock()
+		s.record(initial.Epoch, op)
+		s.cancel, s.ticket = nil, ""
+		s.mu.Unlock()
+		cancel()
+		diaglog.Info("game.control", "Action finished; controls released", "action", op.Action, "state", state, "detail", detail)
 	}
 	stillAuthorized := func() bool { return ctx.Err() == nil && authorized() }
 	contextMatches := func(current Snapshot) bool {
@@ -403,8 +524,7 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 		current := s.observe()
 		return stillAuthorized() && contextMatches(current) && current.GuiFocus == initial.GuiFocus && current.GearDown == initial.GearDown &&
 			current.LightsOn == initial.LightsOn && current.NightVision == initial.NightVision &&
-			current.CargoScoop == initial.CargoScoop && current.Hardpoints == initial.Hardpoints &&
-			(op.Action != Gear && op.Action != Hardpoints || !current.Supercruise)
+			current.CargoScoop == initial.CargoScoop && current.Hardpoints == initial.Hardpoints && s.allowedNow(op.Action, current)
 	}
 	var target Window
 	focusBy := s.now().Add(s.focusTimeout)
@@ -414,7 +534,7 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 			break
 		}
 		if !s.now().Before(focusBy) {
-			update("failed", "The supported game window did not gain focus. No input was sent.")
+			finish("failed", "The supported game window did not gain focus. No input was sent.")
 			return
 		}
 		if !s.wait(ctx) {
@@ -422,36 +542,35 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 		}
 	}
 	if target.Handle == 0 || !checkBeforeInput() {
-		update("cancelled", "Game context or permission changed before input.")
+		finish("cancelled", "Game context or permission changed before input.")
 		return
 	}
 	if verifyBinding != nil && !verifyBinding() {
-		update("cancelled", "The installed binding changed. Review the launcher settings before arming again.")
+		finish("cancelled", "The installed binding changed. Review the launcher settings before arming again.")
 		return
 	}
 
 	if op.Action == Route {
 		if s.input.Foreground() != target || !checkBeforeInput() {
-			update("cancelled", "Game focus or waypoint changed before copying.")
+			finish("cancelled", "Game focus or waypoint changed before copying.")
 			return
 		}
-		sideEffect = true
 		if err := s.copy(initial.NextName); err != nil {
-			update("failed", "Could not copy the verified waypoint to the host clipboard.")
+			finish("failed", "Could not copy the verified waypoint to the host clipboard.")
 			return
 		}
 	}
 	if !checkBeforeInput() || s.input.Foreground() != target {
-		update("cancelled", "Game focus, permission, or flight context changed before input.")
+		finish("cancelled", "Game focus, permission, or flight context changed before input.")
 		return
 	}
 	sentAt := s.now().Truncate(time.Second)
 	if op.Action != Route || initial.GuiFocus != 6 {
-		sideEffect = true
 		if err := s.input.Tap(target, scan); err != nil {
-			update("failed", "The game did not accept the requested input pair. Check the binding and focus.")
+			finish("failed", "The game did not accept the requested input pair. Check the binding and focus.")
 			return
 		}
+		diaglog.Info("game.control", "Key sent", "action", op.Action)
 	}
 	timeout := s.gearTimeout
 	if op.Action == Route {
@@ -464,11 +583,11 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 	for {
 		current := s.observe()
 		if !stillAuthorized() || !contextMatches(current) || s.input.Foreground() != target {
-			update("cancelled", "Game focus, permission, or flight context changed while waiting for confirmation.")
+			finish("cancelled", "Game focus, permission, or flight context changed while waiting for confirmation.")
 			return
 		}
-		if t, isToggle := toggles[op.Action]; isToggle && current.StatusAt.After(initial.StatusAt) && !current.StatusAt.Before(sentAt) && t.state(current) != t.state(initial) {
-			update("confirmed", "The game reported the expected "+t.label+" change.")
+		if t, isToggle := toggles[op.Action]; isToggle && !current.StatusAt.Before(sentAt) && t.state(current) != t.state(initial) {
+			finish("confirmed", "The game reported the expected "+t.label+" change.")
 			return
 		}
 		if op.Action == Route && current.PlotAt.After(initial.PlotAt) && !current.PlotAt.Before(sentAt) && current.PlotDestination == initial.NextAddress && initial.NextAddress != "" {
@@ -476,7 +595,6 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 			// Map with one tap of the same binding, only while it is still
 			// open in the focused game. The plot itself stays the player's.
 			if scan := ScanCode(s.keys.Map); scan != 0 && current.GuiFocus == 6 && stillAuthorized() && s.input.Foreground() == target {
-				sideEffect = true
 				if err := s.input.Tap(target, scan); err == nil {
 					closeBy := s.now().Add(s.routeCloseTimeout())
 					for s.now().Before(closeBy) && s.wait(ctx) {
@@ -486,22 +604,29 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 					}
 				}
 			}
-			update("confirmed", "The game reported a new plotted route to the verified waypoint.")
+			finish("confirmed", "The game reported a new plotted route to the verified waypoint.")
 			return
 		}
 		if !s.now().Before(deadline) {
 			if op.Action == Route {
-				update("manual", "Waypoint copied. Complete or verify the plot in the in-game Galaxy Map.")
+				finish("manual", "Waypoint copied. Complete or verify the plot in the in-game Galaxy Map.")
 			} else {
-				update("unconfirmed", "No new "+toggles[op.Action].label+" change was confirmed. Check the game directly.")
+				finish("unconfirmed", "No new "+toggles[op.Action].label+" change was confirmed. Check the game directly.")
 			}
 			return
 		}
 		if !s.wait(ctx) {
-			update("cancelled", "Action cancelled while waiting for game evidence.")
+			finish("cancelled", "Action cancelled while waiting for game evidence.")
 			return
 		}
 	}
+}
+
+// allowedNow rechecks an action's own rules with the host lock held.
+func (s *Service) allowedNow(action string, v Snapshot) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.unavailable(action, v) == ""
 }
 
 // routeCloseTimeout bounds the wait for the Galaxy Map to close.
