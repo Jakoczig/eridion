@@ -25,6 +25,16 @@ The full record is in the [compatibility matrix](../../compatibility/elite-4.5.0
   - `StationServices` has the new value `UnderworldContact` and no `facilitator`.
 - **[ERIDION]** Names shown to the player come from `go/internal/catalog/system_terms.go`. Stored records are not rewritten. Crime records are listed as reported, without a computed balance.
 
+### Body signal lists (`FSSBodySignals`, `SAASignalsFound`)
+
+- **[Community]** The schemas describe `Signals[]` with `Type` and `Count`: the number of surface signals per type found by the Full Spectrum Scan, or by the Detailed Surface Scan. Neither they nor the manual says what a type missing from the list means.
+- **[Observed]** Game version 4.5.0.0, 2026-12-11: `$PlanetaryMiningLocation_Name;` ("Planetary Mining Location") is a signal type of its own. Bodies that list only this type after a full Detailed Surface Scan also have an empty `Genuses`. In 274 scan and signal pairs relayed by EDDN, 76 bodies listed no biological signals at all; the game writes no entry with a count of 0.
+- **[ERIDION]** A complete, well-formed list without `$SAA_SignalType_Biological;` is read as "no biological signals". A missing, null or malformed list, or one that names a genus, leaves the count unknown. The surface scan takes precedence over the system scan, and the player's own lists over community data.
+
+### Key binding presets
+
+Not part of the journal. What ERIDION reads, and on what evidence, is in [G4F host controls](../../integrations/g4f-host-controls.md).
+
 ## Unresolved
 
 - What `ConfirmedBounty` contains when a jurisdiction already has a confirmed bounty (the new amount or the total).
