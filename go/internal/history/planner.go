@@ -55,7 +55,10 @@ func (s *Store) FinishPlannerStep(fid string, j PlannerJob, now time.Time) error
 }
 
 // ActivatePlannerRoute uses the stored preview and records its route in the
-// same transaction, so repeated approvals cannot create duplicate routes.
+// same transaction, so repeated approvals cannot create duplicate routes. A
+// calculation that was imported before, also in an earlier session, makes
+// the same route active again at its saved progress. Only when that route
+// was travelled to its end, or deleted, is the calculation imported anew.
 func (s *Store) ActivatePlannerRoute(fid, id, name string) (Itinerary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -71,7 +74,29 @@ func (s *Store) ActivatePlannerRoute(fid, id, name string) (Itinerary, error) {
 		return Itinerary{}, errors.New("This verified planner preview is unavailable")
 	}
 	if route.Valid {
-		return readPlan(tx, fid, strconv.FormatInt(route.Int64, 10))
+		p, err := readPlan(tx, fid, strconv.FormatInt(route.Int64, 10))
+		if err != nil && err != sql.ErrNoRows {
+			return Itinerary{}, err
+		}
+		if err == nil && p.Active && p.Next < len(p.Stops) {
+			return p, nil
+		}
+		if err == nil && p.Next < len(p.Stops) {
+			if err = activateRoute(tx, fid, p); err != nil {
+				return Itinerary{}, err
+			}
+			if err = tx.Commit(); err != nil {
+				return Itinerary{}, err
+			}
+			return readPlan(s.writer, fid, p.ID)
+		}
+		var copies int
+		if err = tx.QueryRow("SELECT count(*) FROM itineraries WHERE commander_fid=? AND source='spansh_planner' AND source_hash=?", fid, hash).Scan(&copies); err != nil {
+			return Itinerary{}, err
+		}
+		if copies > 0 {
+			name += " (" + strconv.Itoa(copies+1) + ")"
+		}
 	}
 	var stops []fieldops.Stop
 	if !json.Valid([]byte(input)) || json.Unmarshal([]byte(result), &stops) != nil {

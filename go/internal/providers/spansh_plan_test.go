@@ -216,8 +216,16 @@ func TestSpanshNativeJobSharedConsentAndAtomicActivation(t *testing.T) {
 	if err := m.ActivateSpanshPlan("SYNTHETIC-A", result.ID, "Again"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Itinerary("SYNTHETIC-A", ""); err == nil {
-		t.Fatal("duplicate approval reactivated suspended route")
+	// Changed on 11 December 2026 by maintainer requirement: Import and
+	// follow on an earlier calculation follows its itinerary again. This
+	// expected the click to do nothing, which is what the player reported.
+	// It is still the same itinerary, never a copy.
+	again, err := db.Itinerary("SYNTHETIC-A", "")
+	if err != nil || again.ID != active.ID || again.Name != "Approved" || again.Lifecycle != history.LifecycleInProgress {
+		t.Fatalf("%+v %v", again, err)
+	}
+	if all, err := db.Itineraries("SYNTHETIC-A"); err != nil || len(all) != 1 {
+		t.Fatalf("%d itineraries, %v", len(all), err)
 	}
 }
 

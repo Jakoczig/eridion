@@ -86,6 +86,9 @@ func Open(dir string) (*Store, error) {
 	if err := repairGoalMembership(db); err != nil {
 		return fail(err)
 	}
+	if err := repairActiveRoutes(db); err != nil {
+		return fail(err)
+	}
 	read, err := sql.Open("sqlite3", strings.Replace(dsn(path), "_txlock=immediate", "_txlock=deferred", 1)+"&_query_only=on")
 	if err != nil {
 		return fail(err)

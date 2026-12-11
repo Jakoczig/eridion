@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import { sendEvent } from 'lib/socket'
+import { useNativeControls } from 'components/g4i-native-toggles'
 import { Card, Facts, Notice, Table, show, styles, useAccountEpoch, useAction, useRead, words } from './shared'
 
 const modes = [
@@ -46,7 +47,10 @@ export function NativePlanner () {
   const readyToSend = !!job?.available && origin.trim() && (!destinationRequired || destination.trim()) &&
     (!needsRange || Number(range) >= 10) && (mode !== 'tourist' || (visits.length > 0 && visits.length <= 8)) &&
     !action.busy && !running
-  const readyToImport = job?.state === 'completed' && !job.routeId && !action.busy
+  // A calculation that was imported before, also in an earlier session, can
+  // be followed again: the host makes the same itinerary active at its saved
+  // progress and never creates a second copy.
+  const readyToImport = job?.state === 'completed' && !action.busy
   function edit (setter, value) { setter(value) }
   return (
     <Card title='Calculate a Spansh itinerary'>
@@ -143,7 +147,7 @@ export function NativePlanner () {
 // and the itinerary table. A system name copies to the gaming PC.
 function ImportedRoute ({ children }) {
   const view = useRead('getGoFieldView')
-  const controls = useRead('getG4FGameControls', {}, true, 2000)
+  const native = useNativeControls()
   const action = useAction(view.refresh)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')
@@ -159,20 +163,20 @@ function ImportedRoute ({ children }) {
     const timer = setTimeout(() => setCopied(''), 2000)
     return () => clearTimeout(timer)
   }, [copied])
+  const next = view.data?.nextStop?.system || view.data?.next?.name
+  // The host knows whether the next stop can be prepared; it changes with
+  // the itinerary as well as with the game.
+  useEffect(() => { native.refresh() }, [next, plan?.revision])
   if (!plan || view.data?.state === 'module_disabled') return children
-  const next = view.data.nextStop?.system || view.data.next?.name
   const read = view.data
   const stops = detail.data?.stops || detail.data?.waypoints || []
   if (!stops.length && !plan.total) return children
   const complete = plan.lifecycle === 'completed' || (read.total > 0 && read.completed >= read.total)
-  const game = controls.data
-  const pending = action.busy || (game?.operation?.action === 'route.prepareNext' && ['waiting_focus', 'checking'].includes(game.operation.state))
-  const canRoute = !complete && !action.busy && !!game?.ticket && !!game.canPrepareRoute
-  const routeTitle = !game ? '' : !game.supported ? (game.reason || 'Game input is unavailable on this host') : !game.enabled ? 'Allow game input in the ERIDION launcher' : pending ? (game.operation?.state === 'waiting_focus' ? 'Focus Elite Dangerous' : 'Waiting for the plot') : canRoute ? 'Copies the next stop to the gaming PC, opens the Galaxy Map, and closes it after you plot the route' : 'Unavailable in the current game state'
-  const routeToNext = async () => {
-    if (!canRoute) return
-    try { await sendEvent('runG4FGameAction', { id: actionId(), action: 'route.prepareNext', ticket: game.ticket, acknowledge: true }) } catch (failure) { setError(failure.message) } finally { controls.refresh() }
-  }
+  const pending = native.pending('route.prepareNext')
+  const canRoute = !complete && native.can('route.prepareNext')
+  const routeTitle = complete
+    ? 'The itinerary is complete'
+    : native.title('route.prepareNext') || (canRoute ? 'Copies the next stop to the gaming PC and opens the Galaxy Map. Search and plot there; the map closes after the plot.' : '')
   const copy = async name => {
     try { await sendEvent('copyGoSystem', { name }); setCopied(name) } catch (failure) { setError(failure.message) }
   }
@@ -189,23 +193,15 @@ function ImportedRoute ({ children }) {
       ]}
       />
       <div className={styles.controls}>
-        <button type='button' disabled={!canRoute} title={routeTitle} style={pending ? { opacity: 0.6 } : undefined} onClick={routeToNext}>Route to next stop</button>
+        <button type='button' aria-disabled={!canRoute} disabled={complete || pending} title={routeTitle} style={canRoute ? undefined : { opacity: 0.6 }} onClick={() => native.run('route.prepareNext')}>Route to next stop</button>
         <label className={styles.checkbox} title='After each arrival, put the next stop on the gaming PC clipboard. Sends no game input.'>
           <input type='checkbox' checked={read.autoCopy === true} disabled={complete || action.busy} onChange={event => action.run('setGoAutoCopy', { id: plan.id, enabled: event.target.checked })} /> Auto copy
         </label>
-        {error && <small role='status'>{error}</small>}
+        {(error || native.message) && <small role='status'>{error || native.message}</small>}
       </div>
       {!!stops.length && <Table label='Itinerary stops' headers={['System', 'Activity', 'Progress']} rows={stops.map((stop, index) => [stop.stopId || stop.id || index, systemCell(stop.system || stop.name), words(stop.kind || 'travel'), stop.completed ? 'Observed' : index === plan.next ? 'Next' : '—'])} />}
     </Card>
   )
-}
-
-// A paired LAN display is served over plain HTTP, where crypto.randomUUID is
-// not available; getRandomValues is (G4I item 8).
-function actionId () {
-  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
-  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
 
 export function ActiveRoute (props) {

@@ -103,7 +103,17 @@ func (m *Manager) currentSpanshJobLocked(fid string) (history.PlannerJob, error)
 	return j, err
 }
 
+// StartSpanshPlan records why a calculation did not start: the player sees
+// the same reason, so a refusal is never a dead button or a generic error.
 func (m *Manager) StartSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanView, error) {
+	view, err := m.startSpanshPlan(fid, q)
+	if err != nil {
+		diaglog.Info("spansh.plan", "Calculation not started", "mode", q.Mode, "reason", err.Error())
+	}
+	return view, err
+}
+
+func (m *Manager) startSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanView, error) {
 	if q.Mode == "" {
 		q.Mode = "neutron"
 	}
@@ -134,12 +144,19 @@ func (m *Manager) StartSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanVi
 		return SpanshPlanView{}, err
 	}
 	if j.Hash == hash && (planPending(j.State) || j.State == "completed") {
+		diaglog.Info("spansh.plan", "Stored calculation reused", "mode", q.Mode, "state", j.State, "imported", j.RouteID != "")
 		return plannerView(j, true), nil
 	}
 	now := m.opts.Now()
 	p := m.states["spansh"]
-	if m.spanshPlan != nil || p.busy || now.Before(p.next) || now.Before(m.hostCooldown["spansh.co.uk"]) {
-		return SpanshPlanView{}, errors.New("Spansh is running a calculation or is in cooldown")
+	if m.spanshPlan != nil {
+		return SpanshPlanView{}, errors.New("A Spansh calculation is already running")
+	}
+	if until := m.hostCooldown["spansh.co.uk"]; now.Before(until) {
+		return SpanshPlanView{}, errors.New("Spansh asked ERIDION to wait. Try again in " + waitText(until.Sub(now)))
+	}
+	if now.Before(p.next) {
+		return SpanshPlanView{}, errors.New("ERIDION sends Spansh one calculation a minute. Try again in " + waitText(p.next.Sub(now)))
 	}
 	id, err := newPlannerID()
 	if err != nil {
@@ -155,10 +172,39 @@ func (m *Manager) StartSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanVi
 	ctx, cancel := context.WithTimeout(p.ctx, spanshJobTimeout)
 	run := &spanshPlanRun{fid: fid, id: j.ID, generation: p.generation, cancel: cancel}
 	m.spanshPlan = run
-	p.busy, p.next = true, now.Add(time.Minute)
+	p.next = now.Add(time.Minute)
+	diaglog.Info("spansh.plan", "Calculation requested", "mode", q.Mode)
 	m.wg.Add(1)
 	go m.runSpanshPlan(ctx, run, j, q, path, values.Encode())
 	return plannerView(j, true), nil
+}
+
+func waitText(d time.Duration) string {
+	if seconds := int((d + time.Second - 1) / time.Second); seconds < 90 {
+		return strconv.Itoa(seconds) + " seconds"
+	}
+	return strconv.Itoa(int((d+time.Minute-1)/time.Minute)) + " minutes"
+}
+
+// acquireSpansh waits for the single in-flight Spansh request slot. A route
+// lookup holds it for a moment every few seconds; a calculation the player
+// asked for waits its turn instead of being refused.
+func (m *Manager) acquireSpansh(ctx context.Context) bool {
+	for {
+		m.mu.Lock()
+		p := m.states["spansh"]
+		if !p.busy && ctx.Err() == nil {
+			p.busy = true
+			m.mu.Unlock()
+			return true
+		}
+		m.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
 }
 
 func (m *Manager) CancelSpanshPlan(fid, id string) (SpanshPlanView, error) {
@@ -192,8 +238,13 @@ func (m *Manager) ActivateSpanshPlan(fid, id, name string) error {
 	if !m.spanshPlanEnabledLocked(fid) {
 		return errors.New("Spansh planner unavailable")
 	}
-	_, err := m.history.ActivatePlannerRoute(fid, id, name)
-	return err
+	route, err := m.history.ActivatePlannerRoute(fid, id, name)
+	if err != nil {
+		diaglog.Warn("spansh.plan", "Import and follow refused", "reason", err.Error())
+		return err
+	}
+	diaglog.Info("spansh.plan", "Itinerary imported and followed", "stops", len(route.Stops), "completed", route.Completed, "lifecycle", route.Lifecycle, "revision", route.Revision)
+	return nil
 }
 
 // spanshErrorText extracts Spansh's "error" message from a reply, as plain
@@ -253,10 +304,13 @@ func spanshFieldShapes(form string) string {
 func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j history.PlannerJob, q SpanshPlanRequest, path, form string) {
 	defer m.wg.Done()
 	defer run.cancel()
+	acquired := false
 	defer func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		m.states["spansh"].busy = false
+		if acquired {
+			m.states["spansh"].busy = false
+		}
 		m.spanshPlan = nil
 	}()
 	finish := func(state, reason string) bool {
@@ -275,7 +329,14 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 			q.lastError = "Spansh job status could not be saved"
 			return false
 		}
+		if !planPending(state) {
+			diaglog.Info("spansh.plan", "Calculation finished", "mode", j.Family, "state", state, "reason", reason, "resultBytes", len(j.Result))
+		}
 		return planPending(state)
+	}
+	if acquired = m.acquireSpansh(ctx); !acquired {
+		finish("cancelled", "Planning context changed")
+		return
 	}
 	method := http.MethodPost
 	endpoint := spanshPlannerHost + path

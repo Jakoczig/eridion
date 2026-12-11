@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 )
 
@@ -338,14 +339,7 @@ func (s *Store) setRouteLifecycle(fid, id, action string, revision int64) (Itine
 	defer tx.Rollback()
 	switch action {
 	case "activate":
-		if _, e = tx.Exec("UPDATE itineraries SET active=0,lifecycle=CASE WHEN lifecycle='in_progress' THEN 'suspended' ELSE lifecycle END,revision=revision+1 WHERE commander_fid=? AND active=1 AND id!=?", fid, p.ID); e != nil {
-			return p, e
-		}
-		lifecycle := LifecycleInProgress
-		if p.Next >= len(p.Stops) {
-			lifecycle = LifecycleCompleted
-		}
-		_, e = tx.Exec("UPDATE itineraries SET active=1,lifecycle=?,revision=revision+1,last_event=max(last_event,coalesce((SELECT max(event_id) FROM journal_events),0)) WHERE id=?", lifecycle, p.ID)
+		e = activateRoute(tx, fid, p)
 	case "suspend":
 		_, e = tx.Exec("UPDATE itineraries SET active=0,lifecycle='suspended',revision=revision+1 WHERE id=?", p.ID)
 	case "end":
@@ -360,6 +354,115 @@ func (s *Store) setRouteLifecycle(fid, id, action string, revision int64) (Itine
 		return p, e
 	}
 	return readPlan(s.writer, fid, p.ID)
+}
+
+// activateRoute makes p the followed route at its saved progress and
+// suspends the previously active one.
+func activateRoute(tx *sql.Tx, fid string, p Itinerary) error {
+	if _, err := tx.Exec("UPDATE itineraries SET active=0,lifecycle=CASE WHEN lifecycle='in_progress' THEN 'suspended' ELSE lifecycle END,revision=revision+1 WHERE commander_fid=? AND active=1 AND id!=?", fid, p.ID); err != nil {
+		return err
+	}
+	lifecycle := LifecycleInProgress
+	if p.Next >= len(p.Stops) {
+		lifecycle = LifecycleCompleted
+	}
+	_, err := tx.Exec("UPDATE itineraries SET active=1,lifecycle=?,revision=revision+1,last_event=max(last_event,coalesce((SELECT max(event_id) FROM journal_events),0)) WHERE id=?", lifecycle, p.ID)
+	return err
+}
+
+// repairActiveRoutes corrects routes that earlier builds left active but
+// suspended or ended: importing a saved plan set "active" and kept the old
+// lifecycle, so the route offered no next stop and stopped advancing.
+// Suspending and ending always clear "active", so the pair has no other
+// meaning. Stops keep their completion evidence. What the journal recorded
+// since that import is then applied under the normal rules, because a route
+// never advances past a missed stop. Journal records are only read.
+func repairActiveRoutes(db *sql.DB) error {
+	var typed bool
+	if err := db.QueryRow("SELECT count(*)>0 FROM pragma_table_info('itineraries') WHERE name='lifecycle'").Scan(&typed); err != nil || !typed {
+		return err // a schema from before route lifecycles
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query("SELECT cast(id AS TEXT),commander_fid,last_event FROM itineraries WHERE active=1 AND lifecycle IN ('suspended','ended')")
+	if err != nil {
+		return err
+	}
+	type route struct {
+		id, fid string
+		last    int64
+	}
+	var broken []route
+	for rows.Next() {
+		var r route
+		if err = rows.Scan(&r.id, &r.fid, &r.last); err != nil {
+			rows.Close()
+			return err
+		}
+		broken = append(broken, r)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil || len(broken) == 0 {
+		return err
+	}
+	for _, r := range broken {
+		p, err := readPlan(tx, r.fid, r.id)
+		if err != nil {
+			return err
+		}
+		lifecycle := LifecycleInProgress
+		if p.Next >= len(p.Stops) {
+			lifecycle = LifecycleCompleted
+		}
+		if _, err = tx.Exec("UPDATE itineraries SET lifecycle=?,revision=revision+1 WHERE id=?", lifecycle, r.id); err != nil {
+			return err
+		}
+		if err = replayRouteEvidence(tx, r.fid, r.last); err != nil {
+			return err
+		}
+		diaglog.Info("route.itinerary", "Frozen active itinerary repaired", "was", p.Lifecycle, "completedBefore", p.Completed, "stops", len(p.Stops))
+	}
+	return tx.Commit()
+}
+
+// replayRouteEvidence applies the stored events after an event ID to fid's
+// active route, exactly as their ingestion would have.
+func replayRouteEvidence(tx *sql.Tx, fid string, after int64) error {
+	type entry struct {
+		id                        int64
+		kind, address, stamp, raw string
+	}
+	for {
+		rows, err := tx.Query("SELECT event_id,type,coalesce(system_address,''),coalesce(event_utc,''),raw_relevant_json FROM journal_events WHERE commander_fid=? AND event_id>? AND type IN ('FSDJump','Location','CarrierJump','Scan','SAAScanComplete','ScanOrganic','MarketBuy','MarketSell') ORDER BY event_id LIMIT 256", fid, after)
+		if err != nil {
+			return err
+		}
+		var batch []entry
+		for rows.Next() {
+			var x entry
+			if err = rows.Scan(&x.id, &x.kind, &x.address, &x.stamp, &x.raw); err != nil {
+				rows.Close()
+				return err
+			}
+			batch = append(batch, x)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil || len(batch) == 0 {
+			return err
+		}
+		for _, x := range batch {
+			after = x.id
+			v := object([]byte(x.raw))
+			if err = advanceRoute(tx, fid, x.id, x.kind, text(v["StarSystem"]), x.address, x.stamp, v); err != nil {
+				return err
+			}
+		}
+	}
 }
 
 // CompleteStop records an explicit manual completion (or undoes one) for a
@@ -403,7 +506,8 @@ func (s *Store) CompleteStop(fid, routeID, stopID string, completed, ack bool) (
 
 // EditItinerary (existing manual correction) sets which stop is next: every
 // earlier stop is marked manually complete and every later one incomplete,
-// and activates the route.
+// and activates the route. It replaces completion evidence, so following a
+// saved plan again uses SetRouteLifecycle instead.
 func (s *Store) EditItinerary(fid, id string, next int, ack bool) (Itinerary, error) {
 	if !ack {
 		return Itinerary{}, errors.New("Preview the waypoint and acknowledge this manual correction")
@@ -428,7 +532,9 @@ func (s *Store) EditItinerary(fid, id string, next int, ack bool) (Itinerary, er
 	if _, e = tx.Exec("UPDATE itinerary_stops SET completed_at=CASE WHEN ordinal<? THEN coalesce(completed_at,?) END,completion=CASE WHEN ordinal<? THEN CASE WHEN completion='' THEN 'manual' ELSE completion END ELSE '' END,completion_event=CASE WHEN ordinal<? THEN completion_event END WHERE itinerary_id=?", next, utc(), next, next, p.ID); e != nil {
 		return p, e
 	}
-	if _, e = tx.Exec("UPDATE itineraries SET active=1,state='manual',origin='owner correction',last_event=coalesce((SELECT max(event_id) FROM journal_events),0) WHERE id=?", p.ID); e != nil {
+	// An active route is never suspended or ended; settleRoute marks it
+	// completed when no stop is left.
+	if _, e = tx.Exec("UPDATE itineraries SET active=1,lifecycle='in_progress',state='manual',origin='owner correction',last_event=coalesce((SELECT max(event_id) FROM journal_events),0) WHERE id=?", p.ID); e != nil {
 		return p, e
 	}
 	if e = settleRoute(tx, p.ID, "manual", "owner correction", 0); e != nil {

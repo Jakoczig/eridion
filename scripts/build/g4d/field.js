@@ -119,7 +119,7 @@ export function NeutronPlotter () {
               plannerName(plan),
               plan.from || '—',
               plan.to || '—',
-              <button key='import' type='button' disabled={busy || plan.active} onClick={() => run('editGoItinerary', { id: plan.id, next: plan.next, acknowledge: true })}>Import</button>,
+              <button key='import' type='button' disabled={busy || plan.active} onClick={() => run('setGoRouteLifecycle', { id: plan.id, revision: plan.revision, action: 'activate', acknowledge: true })}>Import</button>,
               <button key='delete' type='button' disabled={busy || plan.active} title={plan.active ? 'The active route cannot be deleted' : ''} onClick={() => run('deleteGoItinerary', { id: plan.id, hash: plan.hash, acknowledge: true })}>Delete</button>
             ])}
           />

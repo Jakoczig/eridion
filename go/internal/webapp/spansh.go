@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 )
 
@@ -29,9 +30,12 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 		if db == nil || !db.BuiltinEnabled("itinerary") {
 			return nil, errors.New("Route history is unavailable")
 		}
-		if _, err := db.SetRouteLifecycleIfRevision(fid, r.ID, r.Action, r.Revision); err != nil {
+		route, err := db.SetRouteLifecycleIfRevision(fid, r.ID, r.Action, r.Revision)
+		if err != nil {
+			diaglog.Info("route.itinerary", "Saved plan not changed", "reason", err.Error())
 			return nil, err
 		}
+		diaglog.Info("route.itinerary", "Saved plan changed", "active", route.Active, "lifecycle", route.Lifecycle, "stops", len(route.Stops), "completed", route.Completed, "revision", route.Revision)
 		return s.fieldView(includePlanList), nil
 	}
 	if s.providers == nil {
