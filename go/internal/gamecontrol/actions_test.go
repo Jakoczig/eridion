@@ -251,20 +251,13 @@ func TestG4FRouteUsesHostWaypointAndOnlyFreshDestinationEvidence(t *testing.T) {
 		t.Fatalf("copied unexpected system %q", got)
 	}
 	awaitOp(t, s, "checking")
-	state.change(func(v *Snapshot) {
-		v.GuiFocus = 6
-		v.PlotDestination, v.PlotAt = "9007199254741999", time.Now()
-	})
-	time.Sleep(10 * time.Millisecond)
-	if s.View().Operation.State != "checking" {
-		t.Fatal("a different game route was credited")
-	}
-	state.change(func(v *Snapshot) { v.PlotDestination, v.PlotAt = v.NextAddress, time.Now() })
-	// G4I final refinement (maintainer specification): a verified plot
-	// closes the still-open Galaxy Map with one tap of the same binding;
-	// nothing else is sent. This test previously expected no further input.
-	waitTap(t, input, "Key_M")
-	state.change(func(v *Snapshot) { v.GuiFocus = 0 })
+	// Maintainer specification of 11 December: the operation ends when the
+	// game reports the Galaxy Map open, and nothing more is sent, whatever
+	// the player then plots. This test previously waited for a plot of the
+	// waypoint and expected one map-closing tap after it.
+	state.change(func(v *Snapshot) { v.GuiFocus = 6 })
 	awaitOp(t, s, "confirmed")
+	state.change(func(v *Snapshot) { v.PlotDestination, v.PlotAt = v.NextAddress, time.Now() })
+	time.Sleep(20 * time.Millisecond)
 	assertNoTap(t, input)
 }

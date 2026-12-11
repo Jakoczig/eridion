@@ -16,11 +16,11 @@ const CAN = {
   'hardpoints.toggle': 'canToggleHardpoints',
   'route.prepareNext': 'canPrepareRoute'
 }
-// Outcomes the player has to act on; anything else stays silent.
+// 12 December: the switches show the game's state and nothing else; how an
+// action ended is in the diagnostics. Route to next stop says when the map
+// did not open, because the player then has to open it.
 const ACT = {
-  failed: 'Not sent: check the game focus and key binding',
-  cancelled: 'Cancelled: the game focus or state changed',
-  unconfirmed: 'The game reported no change'
+  'route.prepareNext': { failed: 'Not sent', unconfirmed: 'The Galaxy Map did not open' }
 }
 
 // A paired LAN display is served over plain HTTP, where crypto.randomUUID is
@@ -68,7 +68,8 @@ export function useNativeControls () {
     const key = operation ? operation.id + ':' + operation.state : ''
     if (!operation || key === seen.current || !mine.current.has(operation.id)) return
     seen.current = key
-    if (ACT[operation.state]) setNotice(ACT[operation.state])
+    const message = ACT[operation.action]?.[operation.state]
+    if (message) setNotice(message)
   }, [operation?.id, operation?.state])
   useEffect(() => {
     if (!notice) return
@@ -82,14 +83,14 @@ export function useNativeControls () {
     if (!controls) return ''
     if (!controls.supported) return controls.reason || 'Game input is unavailable on this host'
     if (!controls.enabled) return 'Allow game input in the ERIDION launcher (General › Key Controls)'
-    if (pending(action)) return operation?.state === 'waiting_focus' ? 'Focus Elite Dangerous' : 'Waiting for the game'
+    if (pending(action)) return ''
     return controls.unavailable?.[action] || ''
   }
   const run = async action => {
     if (pending(action)) return
     if (!can(action) || !client.current) {
       // A tooltip is out of reach on a touch display: say why, briefly.
-      setNotice(title(action) || (controls?.busy ? 'Another game control is running' : 'Waiting for the game'))
+      if (!controls?.busy) setNotice(title(action) || 'Waiting for the game')
       return
     }
     const id = actionId()
@@ -98,6 +99,6 @@ export function useNativeControls () {
     setNotice('')
     try { await client.current.act(action, id) } catch (error) { setNotice(error.message) } finally { setBusy('') }
   }
-  const message = notice || (operation?.state === 'waiting_focus' && mine.current.has(operation.id) ? 'Focus Elite Dangerous' : '')
+  const message = notice
   return { controls, can, run, pending, title, message, refresh }
 }

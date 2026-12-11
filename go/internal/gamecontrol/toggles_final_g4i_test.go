@@ -64,9 +64,10 @@ func TestNavigationKeysAreExtendedScanCodes(t *testing.T) {
 	}
 }
 
-// A verified plot never sends input when the player already closed the
-// Galaxy Map.
-func TestVerifiedPlotSendsNothingWhenTheMapIsAlreadyClosed(t *testing.T) {
+// A plot never sends input. Maintainer specification of 11 December: the
+// map stays open for the player; this test previously covered the map-close
+// tap that followed a verified plot.
+func TestPlottingNeverSendsInput(t *testing.T) {
 	s, input, state, copied := fixture()
 	input.focus(testGameWindow)
 	if _, err := s.Start(context.Background(), Request{ID: "waypoint-closed-map", Action: Route, Ticket: s.View().Ticket, Acknowledge: true}, func() bool { return true }, nil); err != nil {
@@ -74,8 +75,11 @@ func TestVerifiedPlotSendsNothingWhenTheMapIsAlreadyClosed(t *testing.T) {
 	}
 	waitTap(t, input, "Key_M")
 	<-copied
-	awaitOp(t, s, "checking")
-	state.change(func(v *Snapshot) { v.GuiFocus = 0; v.PlotDestination, v.PlotAt = v.NextAddress, time.Now() })
+	state.change(func(v *Snapshot) { v.GuiFocus = 6 })
 	awaitOp(t, s, "confirmed")
-	assertNoTap(t, input)
+	for _, gui := range []int{6, 0} {
+		state.change(func(v *Snapshot) { v.GuiFocus = gui; v.PlotDestination, v.PlotAt = v.NextAddress, time.Now() })
+		time.Sleep(20 * time.Millisecond)
+		assertNoTap(t, input)
+	}
 }

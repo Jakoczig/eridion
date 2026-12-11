@@ -278,7 +278,19 @@ func RedactText(v string) string {
 	return v
 }
 
+// operationStates are the fixed lifecycle names ERIDION logs under the key
+// "state" (game actions, Spansh calculations). Any other value under that
+// key, such as an OAuth state parameter, stays redacted.
+var operationStates = map[string]bool{
+	"waiting_focus": true, "checking": true, "confirmed": true, "unconfirmed": true, "manual": true,
+	"failed": true, "cancelled": true, "submitting": true, "queued": true, "running": true,
+	"completed": true, "rejected": true, "expired": true, "rate_limited": true,
+}
+
 func redactValue(k string, v any) any {
+	if text, ok := v.(string); ok && strings.EqualFold(k, "state") && operationStates[text] {
+		return text
+	}
 	if sensitiveKey.MatchString(k) {
 		return "[REDACTED]"
 	}

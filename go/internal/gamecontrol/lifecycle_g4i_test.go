@@ -118,8 +118,11 @@ func TestManualRetryNeedsANewClick(t *testing.T) {
 		}
 		waitTap(t, input, key)
 		if action == Route {
+			// 11 December: a map that does not open within a few seconds
+			// ends the operation as unconfirmed (previously "manual" after
+			// waiting for a plot).
 			<-copied
-			awaitOp(t, s, "manual")
+			awaitOp(t, s, "unconfirmed")
 		} else {
 			awaitOp(t, s, "unconfirmed")
 		}
