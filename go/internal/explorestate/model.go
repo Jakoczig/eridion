@@ -23,20 +23,23 @@ const (
 )
 
 type BodyView struct {
-	Details              *BodyDetails   `json:"details,omitempty"`
-	Organisms            []OrganismView `json:"organisms,omitempty"`
-	Name                 string         `json:"name"`
-	Kind                 string         `json:"kind"`
-	BodyID               string         `json:"bodyId"`
-	Atmosphere           string         `json:"atmosphere"`
-	Volcanism            string         `json:"volcanism"`
-	Landable             *bool          `json:"landable"`
-	Terraformable        *bool          `json:"terraformable"`
-	GravityG             *float64       `json:"gravityG"`
-	DistanceLS           *float64       `json:"distanceLS"`
-	BioSignals           *int           `json:"bioSignals"`
-	GeoSignals           *int           `json:"geoSignals"`
-	PreviouslyDiscovered *bool          `json:"previouslyDiscovered"`
+	Details       *BodyDetails   `json:"details,omitempty"`
+	Organisms     []OrganismView `json:"organisms,omitempty"`
+	Name          string         `json:"name"`
+	Kind          string         `json:"kind"`
+	BodyID        string         `json:"bodyId"`
+	Atmosphere    string         `json:"atmosphere"`
+	Volcanism     string         `json:"volcanism"`
+	Landable      *bool          `json:"landable"`
+	Terraformable *bool          `json:"terraformable"`
+	GravityG      *float64       `json:"gravityG"`
+	DistanceLS    *float64       `json:"distanceLS"`
+	BioSignals    *int           `json:"bioSignals"`
+	GeoSignals    *int           `json:"geoSignals"`
+	// MiningSignals counts Planetary Mining Locations (Rhino update). They
+	// are neither biology nor geology.
+	MiningSignals        *int  `json:"miningSignals,omitempty"`
+	PreviouslyDiscovered *bool `json:"previouslyDiscovered"`
 	// PreviouslyFootfalled is the game's WasFootfalled on Scan: whether
 	// anyone had set foot on the body. It is biological evidence, separate
 	// from astronomical discovery (G4I).
@@ -106,7 +109,7 @@ func (m *Model) BodyIDByName(commander, address, name string) string {
 	}
 	var id string
 	for candidate, body := range system.bodies {
-		if body.view.Name == name && (body.scanned || len(body.organisms) > 0 || body.view.BioSignals != nil || len(body.view.Genuses) > 0) {
+		if body.view.Name == name && (body.scanned || len(body.organisms) > 0 || biologyReported(body.view) || len(body.view.Genuses) > 0) {
 			if id != "" {
 				return ""
 			}
@@ -115,6 +118,21 @@ func (m *Model) BodyIDByName(commander, address, name string) string {
 	}
 	return id
 }
+
+// SignalCounts returns the biological and mining signal counts recorded for
+// one body, nil when unknown.
+func (m *Model) SignalCounts(key, address, body string) (bio, mining *int) {
+	if system := m.systems[systemKey{key, address}]; system != nil {
+		if b := system.bodies[body]; b != nil {
+			return copyPtr(b.view.BioSignals), copyPtr(b.view.MiningSignals)
+		}
+	}
+	return nil, nil
+}
+
+// biologyReported: a body without a Scan is listed only for biology that is
+// there; a known zero is no reason to show a ring or an unscanned body.
+func biologyReported(b BodyView) bool { return b.BioSignals != nil && *b.BioSignals > 0 }
 
 func NewModel() *Model { m := &Model{}; m.ResetSource(); return m }
 func (m *Model) ResetSource() {
@@ -412,18 +430,38 @@ func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 			}
 		}
 	case "SAASignalsFound", "FSSBodySignals":
+		// Both events list every signal type the scanner reports for the
+		// body ("to list the number of SAA signals found"), so a complete
+		// list without biology says there is none. A missing, null or
+		// malformed list, or one that names a genus all the same, says
+		// nothing. Observed on 11 December 2026 for mining-only bodies: the
+		// Detailed Surface Scan confirmed what the FSS list already said.
+		complete := data.Signals != nil && len(data.Genuses) == 0
+		// The surface scan is the closer look: a later FSS list never
+		// replaces its answer.
+		settled := e.Type == "FSSBodySignals" && b.DSSMapped && b.BioSignals != nil
+		var biology *int
 		for _, signal := range data.Signals {
 			n, ok := count(signal.Count, 100000)
-			if !ok {
+			if !ok || !text(signal.Type) {
 				target.partial = true
+				complete = false
 				continue
 			}
 			switch signal.Type {
 			case "$SAA_SignalType_Biological;":
-				b.BioSignals = &n
+				biology = &n
 			case "$SAA_SignalType_Geological;":
 				b.GeoSignals = &n
+			case "$PlanetaryMiningLocation_Name;":
+				b.MiningSignals = &n
 			}
+		}
+		if biology == nil && complete {
+			biology = new(int)
+		}
+		if biology != nil && !settled {
+			b.BioSignals = biology
 		}
 		if data.Genuses != nil {
 			// Identity is the genus symbol (Task 6); the localized label is
@@ -471,7 +509,7 @@ func (m *Model) buildView(key, address string) ExplorationView {
 	v.Truncated = state.overflow
 	ids := []string{}
 	for id, b := range state.bodies {
-		if b.scanned || len(b.organisms) > 0 || b.view.BioSignals != nil || len(b.view.Genuses) > 0 {
+		if b.scanned || len(b.organisms) > 0 || biologyReported(b.view) || len(b.view.Genuses) > 0 {
 			ids = append(ids, id)
 		}
 	}

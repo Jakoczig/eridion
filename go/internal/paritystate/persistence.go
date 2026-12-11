@@ -3,13 +3,12 @@
 package paritystate
 
 import (
-	"bytes"
-	"encoding/gob"
+	"github.com/Jakoczig/eridion/go/internal/memento"
 	shipstate "github.com/Jakoczig/eridion/go/internal/shipstate"
 	time "time"
 )
 
-const CacheFormat = "7ca657b0090286de146e9539c52577c78252d039345352977abc7540169e6e76"
+const CacheFormat = "2bd299f8a29521647d717749e012114e8ed99c180eeb6d322e04722be68c200e"
 
 type persistedstate struct {
 	FV           View
@@ -27,13 +26,11 @@ type persistedstate struct {
 }
 
 func (v state) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedstate{FV: v.v, FVerified: v.verified, FSession: v.session, FBarrier: v.barrier, FMarker: v.marker, FStatusStamp: v.statusStamp, FFile: v.file, FId: v.id, FOffset: v.offset, FSequence: v.sequence, FLocker: v.locker, FBackpack: v.backpack})
-	return b.Bytes(), err
+	return memento.Encode(persistedstate{FV: v.v, FVerified: v.verified, FSession: v.session, FBarrier: v.barrier, FMarker: v.marker, FStatusStamp: v.statusStamp, FFile: v.file, FId: v.id, FOffset: v.offset, FSequence: v.sequence, FLocker: v.locker, FBackpack: v.backpack})
 }
 func (v *state) GobDecode(raw []byte) error {
 	var p persistedstate
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.v = p.FV
@@ -60,13 +57,11 @@ type persistedcargoCandidate struct {
 }
 
 func (v cargoCandidate) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedcargoCandidate{FStamp: v.stamp, FHash: v.hash, FView: v.view, FAmbiguous: v.ambiguous, FOwner: v.owner})
-	return b.Bytes(), err
+	return memento.Encode(persistedcargoCandidate{FStamp: v.stamp, FHash: v.hash, FView: v.view, FAmbiguous: v.ambiguous, FOwner: v.owner})
 }
 func (v *cargoCandidate) GobDecode(raw []byte) error {
 	var p persistedcargoCandidate
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.stamp = p.FStamp
@@ -88,13 +83,11 @@ type persistedModel struct {
 }
 
 func (v Model) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedModel{FStates: v.states, FOrder: v.order, FShip: v.ship, FActive: v.active, FCandidate: v.candidate, FClaimed: v.claimed, FCargoValid: v.cargoValid})
-	return b.Bytes(), err
+	return memento.Encode(persistedModel{FStates: v.states, FOrder: v.order, FShip: v.ship, FActive: v.active, FCandidate: v.candidate, FClaimed: v.claimed, FCargoValid: v.cargoValid})
 }
 func (v *Model) GobDecode(raw []byte) error {
 	var p persistedModel
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.states = p.FStates

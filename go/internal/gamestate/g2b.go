@@ -13,6 +13,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/perfstats"
 	"github.com/Jakoczig/eridion/go/internal/shipstate"
 	"github.com/Jakoczig/eridion/go/internal/sidecar"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -217,9 +218,31 @@ func (s *Service) applyProjectionsLocked(e journal.Event, phase journal.Phase) {
 		}
 	}
 	s.views.navigation.ApplyEventPhase(s.active, e, phase)
-	s.views.exploration.ApplyEvent(s.active, e)
+	if signalEvent := phase == journal.Live && (e.Type == "FSSBodySignals" || e.Type == "SAASignalsFound"); signalEvent {
+		body := bodyIDText(e.Raw)
+		before, _ := s.views.exploration.SignalCounts(s.active, e.SystemAddress, body)
+		s.views.exploration.ApplyEvent(s.active, e)
+		after, mining := s.views.exploration.SignalCounts(s.active, e.SystemAddress, body)
+		logBioEvidence(e.Type, body, before, after, mining)
+	} else {
+		s.views.exploration.ApplyEvent(s.active, e)
+	}
 	s.views.dirty = true
 	s.navSignal.gen++
+}
+
+// logBioEvidence records a body's biological evidence when it changes, for
+// example from unknown to a known zero. Body numbers only, no names.
+func logBioEvidence(event, body string, before, after, mining *int) {
+	word := func(n *int) string {
+		if n == nil {
+			return "unknown"
+		}
+		return strconv.Itoa(*n)
+	}
+	if from, to := word(before), word(after); from != to {
+		diaglog.Debug("bio.evidence", "Biological signal evidence changed", "source", event, "body", body, "from", from, "to", to, "miningLocations", word(mining))
+	}
 }
 
 // bioUnreadableGrace is how long an unreadable or missing Status may last

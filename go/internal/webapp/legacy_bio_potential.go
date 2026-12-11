@@ -32,6 +32,10 @@ type legacyBioPotential struct {
 	// Unknown counts signals the model cannot predict (missing inputs or no
 	// plausible species): shown as unknown, never as zero.
 	Unknown int `json:"unknown"`
+	// Conditional marks an estimate for a body whose signal count is not
+	// known: the single most valuable plausible species, if there is any
+	// biology at all. No count is invented.
+	Conditional bool `json:"conditional,omitempty"`
 	// SortValue orders the Value column: Observed + Identified + High +
 	// FirstLogged (an optimistic estimate, labelled as such).
 	SortValue float64 `json:"sortValue"`
@@ -141,7 +145,14 @@ func bodyBioPotential(row map[string]any) *legacyBioPotential {
 		return list[i].key < list[j].key
 	})
 	slots := 0
-	if signals != nil {
+	switch {
+	case signals == nil && len(occupied) == 0 && len(list) > 0 && !list[0].confirmed:
+		slots, p.Conditional = 1, true
+	case signals != nil && *signals == 0:
+		// Known to have no biology: what was witnessed stays as evidence,
+		// nothing is predicted.
+		list = nil
+	case signals != nil:
 		slots = *signals - len(occupied)
 	}
 	// A genus the Detailed Surface Scan confirmed but with no plausible
@@ -173,5 +184,8 @@ func bodyBioPotential(row map[string]any) *legacyBioPotential {
 		p.Unknown += slots
 	}
 	p.SortValue = p.Observed + p.Identified + p.High + p.FirstLogged
+	if signals != nil && *signals == 0 && p.SortValue == 0 {
+		return nil
+	}
 	return p
 }

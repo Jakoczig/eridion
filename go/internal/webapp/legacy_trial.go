@@ -538,8 +538,22 @@ func addLegacyRouteSurveySignals(route, survey map[string]any, address string) {
 		if address != "" && row["address"] == address && row["system"] == survey["name"] {
 			row["valuableBiologicals"] = total
 			row["bioSignalEvidence"] = evidence
+			if p, _ := row["bioPotential"].(map[string]any); p != nil && knownWithoutBiology(survey, p["body"]) {
+				delete(row, "bioPotential")
+			}
 		}
 	}
+}
+
+// knownWithoutBiology: the commander's own scan says the body a provider
+// record predicts biology for has none. The newer local evidence wins.
+func knownWithoutBiology(survey map[string]any, body any) bool {
+	for _, row := range survey["bodies"].([]map[string]any) {
+		if signals, _ := row["bioSignals"].(*int); signals != nil && *signals == 0 && row["name"] == body && row["bioSignalSource"] == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // The original route compares estimated base value with the estimated base

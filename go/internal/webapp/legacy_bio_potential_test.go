@@ -3,6 +3,7 @@ package webapp
 import (
 	"testing"
 
+	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 )
@@ -93,5 +94,59 @@ func TestCodexFallbackRowOccupiesItsCatalogueGenus(t *testing.T) {
 	p := bodyBioPotential(row)
 	if p == nil || p.Identified != *fieldops.BioBaseValue(identified) || p.High != *fieldops.BioBaseValue(other) || p.Unknown != 0 {
 		t.Fatalf("potential counted a second Cactoida: %+v", p)
+	}
+}
+
+// Physical finding of 11 December: bodies with plausible species but no
+// signal report sorted as if they had no biological value, and a body known
+// to have no biology still showed its predictions.
+func TestBioPotentialWithoutAPositiveSignalCount(t *testing.T) {
+	bonus := plausible("x", "x2", 19e6)
+	bonus["firstLoggedBonus"] = 76e6
+	species := []map[string]any{plausible("x", "x1", 1e6), bonus, plausible("y", "y1", 5e6)}
+	unknown := bodyBioPotential(map[string]any{"bioSignals": (*int)(nil), "speciesDetail": species})
+	if unknown == nil || !unknown.Conditional || unknown.Signals != nil || unknown.High != 19e6 || unknown.Low != 0 || unknown.FirstLogged != 76e6 || unknown.SortValue != 95e6 || unknown.Unknown != 0 {
+		t.Fatalf("unknown count: %+v", unknown)
+	}
+	if zero := bodyBioPotential(map[string]any{"bioSignals": signalCount(0), "speciesDetail": species}); zero != nil {
+		t.Fatalf("known zero: %+v", *zero)
+	}
+	if one := bodyBioPotential(map[string]any{"bioSignals": signalCount(1), "speciesDetail": species}); one == nil || one.Conditional || one.High != 19e6 {
+		t.Fatalf("one signal: %+v", one)
+	}
+	observed := 1_000_000.0
+	witnessed := map[string]any{"genusId": "z", "speciesId": "z1", "reward": &observed, "isConfirmed": true}
+	// A witnessed organism is kept whatever the list says, and an unknown
+	// count adds nothing to it.
+	for _, signals := range []*int{signalCount(0), nil} {
+		p := bodyBioPotential(map[string]any{"bioSignals": signals, "speciesDetail": append([]map[string]any{witnessed}, species...)})
+		if p == nil || p.Observed != 1e6 || p.High != 0 || p.SortValue != 1e6 {
+			t.Fatalf("witnessed with signals %v: %+v", signals, p)
+		}
+	}
+}
+
+// The commander's own scan is newer and closer than a provider record: a
+// known zero is never replaced by the provider's signal count, and the
+// provider's predicted value for that body is dropped from the Route page.
+func TestLocalNegativeBiologyWinsOverProviderData(t *testing.T) {
+	zero, three := 0, 3
+	survey := explorestate.ExplorationView{SystemName: "Fixture", Bodies: []explorestate.BodyView{{BodyID: "7", Name: "Fixture 4", BioSignals: &zero}, {BodyID: "8", Name: "Fixture 5"}}}
+	external := community.View{Status: "cached", SystemName: "Fixture", SystemAddress: "77", Source: "spansh", Bodies: []explorestate.BodyView{{BodyID: "7", Name: "Fixture 4", BioSignals: &three}, {BodyID: "8", Name: "Fixture 5", BioSignals: &three}}}
+	view := legacyExploration(survey)
+	addCommunitySurveySignals(view, external, "Fixture", "77")
+	rows := view["bodies"].([]map[string]any)
+	if got := rows[0]["bioSignals"].(*int); got == nil || *got != 0 || rows[0]["bioSignalSource"] != nil {
+		t.Fatalf("local zero replaced: %v", rows[0])
+	}
+	if got := rows[1]["bioSignals"].(*int); got == nil || *got != 3 || rows[1]["bioSignalSource"] != "SPANSH" {
+		t.Fatalf("provider signal for an unknown body lost: %v", rows[1])
+	}
+	for body, kept := range map[string]bool{"Fixture 4": false, "Fixture 5": true} {
+		route := map[string]any{"route": []map[string]any{{"address": "77", "system": "Fixture", "bioPotential": map[string]any{"body": body, "maxBase": 19e6}}}}
+		addLegacyRouteSurveySignals(route, view, "77")
+		if _, found := route["route"].([]map[string]any)[0]["bioPotential"]; found != kept {
+			t.Errorf("provider potential of %s kept=%v, want %v", body, found, kept)
+		}
 	}
 }

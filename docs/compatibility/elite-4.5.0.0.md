@@ -80,7 +80,7 @@ Crimes recorded by an earlier ERIDION build were stored without details. Rebuild
 | Finding | Component | Status |
 | --- | --- | --- |
 | Government token is still `$government_Anarchy;`, now called Criminal | `catalog/system_terms.go` | Implemented |
-| `$GAlAXY_MAP_INFO_state_anarchy;` now appears only for systems without a government: Un-policed | same | Implemented |
+| `$GAlAXY_MAP_INFO_state_anarchy;` now appears only for systems without a government: Un-policed | same | Implemented. Confirmed on 11 December by the maintainer's journal: the game's own label is "Un-policed". |
 | New tokens `$GALAXY_MAP_SECURITY_low_criminal;`, `_medium_criminal;`, `_high_criminal;` | same | Implemented |
 | Records from before 4.5 | same | Implemented: they keep "Anarchy"; stored records are never rewritten |
 | Faction government and state tokens | BGS pages | Unaffected: `Anarchy` and the state names are unchanged in real records. Provider pages show the provider's value. |

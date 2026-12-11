@@ -3,12 +3,11 @@
 package activitystate
 
 import (
-	"bytes"
-	"encoding/gob"
+	"github.com/Jakoczig/eridion/go/internal/memento"
 	time "time"
 )
 
-const CacheFormat = "c9e76f8c4d78c110d167ba1310401d8cb10e8906a06c7a52017ca8ff3523959e"
+const CacheFormat = "2fdf00fd00992f628f7c6f1e85f479ecb44dafb7f3eb342edee6f7bdd02eaccf"
 
 type persistedstate struct {
 	FInMiningRing  bool
@@ -27,13 +26,11 @@ type persistedstate struct {
 }
 
 func (v state) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedstate{FInMiningRing: v.inMiningRing, FMiningAddress: v.miningAddress, FV: v.v, FVerified: v.verified, FFile: v.file, FPath: v.path, FFid: v.fid, FOffset: v.offset, FSequence: v.sequence, FLast: v.last, FMissions: v.missions, FMissionOrder: v.missionOrder, FTerminal: v.terminal})
-	return b.Bytes(), err
+	return memento.Encode(persistedstate{FInMiningRing: v.inMiningRing, FMiningAddress: v.miningAddress, FV: v.v, FVerified: v.verified, FFile: v.file, FPath: v.path, FFid: v.fid, FOffset: v.offset, FSequence: v.sequence, FLast: v.last, FMissions: v.missions, FMissionOrder: v.missionOrder, FTerminal: v.terminal})
 }
 func (v *state) GobDecode(raw []byte) error {
 	var p persistedstate
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.inMiningRing = p.FInMiningRing
@@ -59,13 +56,11 @@ type persistedModel struct {
 }
 
 func (v Model) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedModel{FStates: v.states, FOrder: v.order, FActive: v.active})
-	return b.Bytes(), err
+	return memento.Encode(persistedModel{FStates: v.states, FOrder: v.order, FActive: v.active})
 }
 func (v *Model) GobDecode(raw []byte) error {
 	var p persistedModel
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.states = p.FStates

@@ -3,11 +3,10 @@
 package shipstate
 
 import (
-	"bytes"
-	"encoding/gob"
+	"github.com/Jakoczig/eridion/go/internal/memento"
 )
 
-const CacheFormat = "332475aab9f02b7686f7dee986972724f4d23d167e03699cc8c67b63c38ebbc0"
+const CacheFormat = "833f30bb0348e7a259b45f13f9d5198f52e06a8a4c015b4361471537761a3ccb"
 
 type persistedstate struct {
 	FV        View
@@ -18,16 +17,16 @@ type persistedstate struct {
 	FSequence uint64
 	FMemo     View
 	FMemoID   string
+	FVessel   *VesselView
+	FDeployed string
 }
 
 func (v state) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedstate{FV: v.v, FVerified: v.verified, FFile: v.file, FId: v.id, FOffset: v.offset, FSequence: v.sequence, FMemo: v.memo, FMemoID: v.memoID})
-	return b.Bytes(), err
+	return memento.Encode(persistedstate{FV: v.v, FVerified: v.verified, FFile: v.file, FId: v.id, FOffset: v.offset, FSequence: v.sequence, FMemo: v.memo, FMemoID: v.memoID, FVessel: v.vessel, FDeployed: v.deployed})
 }
 func (v *state) GobDecode(raw []byte) error {
 	var p persistedstate
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.v = p.FV
@@ -38,6 +37,8 @@ func (v *state) GobDecode(raw []byte) error {
 	v.sequence = p.FSequence
 	v.memo = p.FMemo
 	v.memoID = p.FMemoID
+	v.vessel = p.FVessel
+	v.deployed = p.FDeployed
 	return nil
 }
 
@@ -47,13 +48,11 @@ type persistedModel struct {
 }
 
 func (v Model) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedModel{FStates: v.states, FOrder: v.order})
-	return b.Bytes(), err
+	return memento.Encode(persistedModel{FStates: v.states, FOrder: v.order})
 }
 func (v *Model) GobDecode(raw []byte) error {
 	var p persistedModel
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.states = p.FStates

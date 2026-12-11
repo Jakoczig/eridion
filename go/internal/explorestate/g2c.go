@@ -435,6 +435,7 @@ func CloneBody(b BodyView) BodyView {
 	b.DistanceLS = copyPtr(b.DistanceLS)
 	b.BioSignals = copyPtr(b.BioSignals)
 	b.GeoSignals = copyPtr(b.GeoSignals)
+	b.MiningSignals = copyPtr(b.MiningSignals)
 	b.PreviouslyDiscovered = copyPtr(b.PreviouslyDiscovered)
 	b.PreviouslyFootfalled = copyPtr(b.PreviouslyFootfalled)
 	b.CodexSpecies = slices.Clone(b.CodexSpecies)

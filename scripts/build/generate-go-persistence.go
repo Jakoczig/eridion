@@ -91,12 +91,12 @@ func main() {
 							fmt.Fprintf(&assign, "v.%s=p.%s;", n.Name, x)
 						}
 					}
-					fmt.Fprintf(&body, "type persisted%s struct{%s}\nfunc(v %s)GobEncode()([]byte,error){var b bytes.Buffer;err:=gob.NewEncoder(&b).Encode(persisted%s{%s});return b.Bytes(),err}\nfunc(v *%s)GobDecode(raw []byte)error{var p persisted%s;if err:=gob.NewDecoder(bytes.NewReader(raw)).Decode(&p);err!=nil{return err};%s;return nil}\n", t.Name, fields.String(), t.Name, t.Name, values.String(), t.Name, t.Name, assign.String())
+					fmt.Fprintf(&body, "type persisted%s struct{%s}\nfunc(v %s)GobEncode()([]byte,error){return memento.Encode(persisted%s{%s})}\nfunc(v *%s)GobDecode(raw []byte)error{var p persisted%s;if err:=memento.Decode(raw,&p);err!=nil{return err};%s;return nil}\n", t.Name, fields.String(), t.Name, t.Name, values.String(), t.Name, t.Name, assign.String())
 				}
 			}
 		}
 		var out bytes.Buffer
-		fmt.Fprintf(&out, "// Code generated for private durable reducer mementos; not a transport DTO.\n// Regenerate deliberately when reducer state changes; CacheFormat invalidates old caches.\npackage %s\nimport(\"bytes\";\"encoding/gob\";", pkg)
+		fmt.Fprintf(&out, "// Code generated for private durable reducer mementos; not a transport DTO.\n// Regenerate deliberately when reducer state changes; CacheFormat invalidates old caches.\npackage %s\nimport(\"github.com/Jakoczig/eridion/go/internal/memento\";", pkg)
 		for key := range used {
 			if path := imports[key]; path != "" {
 				fmt.Fprintf(&out, "%s %q;", key, path)
