@@ -678,3 +678,23 @@ func advanceRoute(tx *sql.Tx, fid string, eventID int64, kind, name, address, st
 	}
 	return settleRoute(tx, p.ID, how, "journal "+strings.ToLower(kind), eventID)
 }
+
+// SystemCoordinates returns the galactic position the journal last reported
+// for a system fid arrived in or was located at, by its name.
+func (s *Store) SystemCoordinates(fid, name string) ([3]float64, bool) {
+	var raw string
+	if fid == "" || strings.TrimSpace(name) == "" {
+		return [3]float64{}, false
+	}
+	if s.reader.QueryRow(`SELECT raw_relevant_json FROM journal_events
+		WHERE commander_fid=? AND type IN ('FSDJump','Location','CarrierJump')
+			AND json_valid(raw_relevant_json) AND json_extract(raw_relevant_json,'$.StarSystem')=? COLLATE NOCASE
+		ORDER BY event_id DESC LIMIT 1`, fid, strings.TrimSpace(name)).Scan(&raw) != nil {
+		return [3]float64{}, false
+	}
+	var v struct{ StarPos []float64 }
+	if json.Unmarshal([]byte(raw), &v) != nil || len(v.StarPos) != 3 {
+		return [3]float64{}, false
+	}
+	return [3]float64{v.StarPos[0], v.StarPos[1], v.StarPos[2]}, true
+}

@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 
@@ -59,6 +60,22 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 			return nil, errors.New("Confirm the itinerary inputs to send them to Spansh")
 		}
 		return s.providers.StartSpanshPlan(fid, r.SpanshPlanRequest)
+	case "findGoSpanshOrigin":
+		// Spansh does not know the requested origin: the known system
+		// nearest its journal position is offered. The player chooses it;
+		// nothing is substituted and no calculation starts here.
+		var r struct {
+			Origin string `json:"origin"`
+		}
+		db, _ := s.game.History()
+		if strictDecode(raw, &r) != nil || len(r.Origin) > 64 || db == nil {
+			return nil, errors.New("Choose a starting system")
+		}
+		at, ok := db.SystemCoordinates(fid, r.Origin)
+		if !ok {
+			return nil, errors.New("Its position is not in your journal")
+		}
+		return s.providers.NearestSpanshSystem(context.Background(), at[0], at[1], at[2])
 	case "cancelGoSpanshPlan":
 		var r struct {
 			ID string `json:"id"`

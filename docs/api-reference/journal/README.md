@@ -31,6 +31,11 @@ The full record is in the [compatibility matrix](../../compatibility/elite-4.5.0
 - **[Observed]** Game version 4.5.0.0, 2026-12-11: `$PlanetaryMiningLocation_Name;` ("Planetary Mining Location") is a signal type of its own. Bodies that list only this type after a full Detailed Surface Scan also have an empty `Genuses`. In 274 scan and signal pairs relayed by EDDN, 76 bodies listed no biological signals at all; the game writes no entry with a count of 0.
 - **[ERIDION]** A complete, well-formed list without `$SAA_SignalType_Biological;` is read as "no biological signals". A missing, null or malformed list, or one that names a genus, leaves the count unknown. The surface scan takes precedence over the system scan, and the player's own lists over community data.
 
+### Rank names
+
+- **[Official]** Journal manual v38, appendix 15.1 "Ranks", names the combat, trade, exploration, Federation, Empire, CQC, Military (Mercenary) and Exobiologist ranks by number. ERIDION's names come from there (`scripts/build/g4d/ranks.js`). The manual spells trade rank 1 "Mostly Pennliess"; ERIDION shows "Mostly Penniless".
+- **[ERIDION]** A rank number the manual does not name is shown as "Rank N". The Alliance has no naval rank.
+
 ### Key binding presets
 
 Not part of the journal. What ERIDION reads, and on what evidence, is in [G4F host controls](../../integrations/g4f-host-controls.md).

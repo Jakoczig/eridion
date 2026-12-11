@@ -211,6 +211,10 @@
           "use": "Bounded astronomy dump read"
         },
         {
+          "code": "go/internal/providers/spansh_nearest.go",
+          "use": "Known system nearest a position (alternative planner origin)"
+        },
+        {
           "code": "go/internal/providers/spansh_contract.go",
           "use": "Response validation"
         }

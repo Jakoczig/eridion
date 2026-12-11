@@ -51,6 +51,20 @@ export function NativePlanner () {
   // be followed again: the host makes the same itinerary active at its saved
   // progress and never creates a second copy.
   const readyToImport = job?.state === 'completed' && !action.busy
+  // 11 December: Spansh has no record of the starting system. The known
+  // system nearest its journal position is offered once; the player picks
+  // it, and nothing is calculated until they press Calculate.
+  const unknownOrigin = job?.state === 'rejected' && /could not find starting system/i.test(job.error || '') ? job.origin : ''
+  const [nearby, setNearby] = useState(null)
+  useEffect(() => {
+    setNearby(null)
+    if (!unknownOrigin) return
+    let active = true
+    sendEvent('findGoSpanshOrigin', { origin: unknownOrigin })
+      .then(found => { if (active) setNearby(found?.name ? found : { missing: true }) })
+      .catch(() => { if (active) setNearby({ missing: true }) })
+    return () => { active = false }
+  }, [job?.id, unknownOrigin])
   function edit (setter, value) { setter(value) }
   return (
     <Card title='Calculate a Spansh itinerary'>
@@ -111,12 +125,22 @@ export function NativePlanner () {
         <button type='submit' disabled={!readyToSend}>Calculate</button>
       </form>
       {lookup.error && <Notice value={lookup} />}
-      {job && !job.available && <p className='text-muted'>Enable Spansh planning in the launcher to calculate routes.</p>}
+      {job && !job.available && <p className='text-muted'>Enable Spansh in the launcher</p>}
       {job?.id && (
         <>
           <Facts rows={[['Plan', [job.origin, job.destination].filter(Boolean).join(' → ')], ['Status', words(job.state)]]} />
           {running && <button type='button' disabled={action.busy} onClick={() => action.run('cancelGoSpanshPlan', { id: job.id })}>Cancel calculation</button>}
-          {job.error && <p role='status'>{job.error}</p>}
+          {job.error && !unknownOrigin && <p role='status'>{job.error}</p>}
+          {unknownOrigin && (
+            <div className={styles.controls} role='status'>
+              <span className='text-warning'>Spansh does not know {unknownOrigin}</span>
+              {nearby?.name && (
+                <button type='button' disabled={origin === nearby.name} title={unknownOrigin + ' stays your current system'} onClick={() => edit(setOrigin, nearby.name)}>
+                  Start from {nearby.name} · {show(Math.round(nearby.distance * 10) / 10, 'LY')}{reportedRange > 0 && nearby.distance > reportedRange ? ' · more than one jump' : ''}
+                </button>
+              )}
+            </div>
+          )}
           {job.state === 'completed' && job.stops?.length > 0 && (
             <>
               <Table
@@ -150,7 +174,6 @@ function ImportedRoute ({ children }) {
   const native = useNativeControls()
   const action = useAction(view.refresh)
   const [error, setError] = useState('')
-  const [copied, setCopied] = useState('')
   const plan = view.data?.plan
   const detail = useRead('getGoItinerary', { id: plan?.id }, !!plan?.id)
   useEffect(() => {
@@ -158,11 +181,6 @@ function ImportedRoute ({ children }) {
     const timer = setTimeout(() => setError(''), 5000)
     return () => clearTimeout(timer)
   }, [error])
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(''), 2000)
-    return () => clearTimeout(timer)
-  }, [copied])
   const next = view.data?.nextStop?.system || view.data?.next?.name
   // The host knows whether the next stop can be prepared; it changes with
   // the itinerary as well as with the game.
@@ -176,12 +194,12 @@ function ImportedRoute ({ children }) {
   const canRoute = !complete && native.can('route.prepareNext')
   const routeTitle = complete
     ? 'The itinerary is complete'
-    : native.title('route.prepareNext') || (canRoute ? 'Copies the next stop to the gaming PC and opens the Galaxy Map. Search and plot there; the map closes after the plot.' : '')
+    : native.title('route.prepareNext') || (canRoute ? 'Copies the next stop to the gaming PC and opens the Galaxy Map' : '')
   const copy = async name => {
-    try { await sendEvent('copyGoSystem', { name }); setCopied(name) } catch (failure) { setError(failure.message) }
+    try { await sendEvent('copyGoSystem', { name }) } catch (failure) { setError(failure.message) }
   }
   const systemCell = name => name
-    ? <><button type='button' className='text-link' style={{ background: 'none', border: 0, padding: 0, color: 'inherit', textAlign: 'left', cursor: 'pointer' }} onClick={() => copy(name)}>{name}</button>{copied === name && <small className='text-muted'> Copied to clipboard</small>}</>
+    ? <button type='button' className='text-link' title='Copy to the gaming PC' style={{ background: 'none', border: 0, padding: 0, color: 'inherit', textAlign: 'left', cursor: 'pointer' }} onClick={() => copy(name)}>{name}</button>
     : null
   return (
     <Card title={plan.name}>
@@ -201,6 +219,28 @@ function ImportedRoute ({ children }) {
       </div>
       {!!stops.length && <Table label='Itinerary stops' headers={['System', 'Activity', 'Progress']} rows={stops.map((stop, index) => [stop.stopId || stop.id || index, systemCell(stop.system || stop.name), words(stop.kind || 'travel'), stop.completed ? 'Observed' : index === plan.next ? 'Next' : '—'])} />}
     </Card>
+  )
+}
+
+// Clear planned route (12 December). The game has no key binding that
+// clears its plotted route, so ERIDION stops showing that route; the game
+// keeps its plot until it is cleared there. Saved itineraries stay.
+export function ClearPlannedRoute ({ shown, onCleared }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!shown) return null
+  return (
+    <div className={styles.controls} style={{ justifyContent: 'flex-end' }}>
+      <button
+        type='button' disabled={busy} title='Clears it in ERIDION. The game keeps its plotted route until you clear it there.' onClick={async () => {
+          setBusy(true)
+          setError('')
+          try { await sendEvent('clearGoPlannedRoute', {}); onCleared?.() } catch (failure) { setError(failure.message) } finally { setBusy(false) }
+        }}
+      >Clear planned route
+      </button>
+      {error && <small role='status'>{error}</small>}
+    </div>
   )
 }
 

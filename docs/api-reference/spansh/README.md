@@ -46,6 +46,9 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
   3. If it is rejected, read the planner's reason and the `spansh.planner` record in the exported diagnostics.
   4. Repeat once with an intentionally misspelled origin to see Spansh's unknown-system reply.
 
+- **[Observed]** 2026-12-11, 18:49 UTC, physical session: `POST /api/route` answered HTTP 400 with `{"error":"Could not find starting system"}` for a system the commander was in. Spansh's `/api/dump` had no record of it either (HTTP 404). This is a legitimate provider limitation, not a malformed request.
+- **[ERIDION]** For that reply ERIDION asks `GET /api/nearest?x=&y=&z=` (official, API 3.5.0) with the system's journal coordinates and offers the known system it returns as a starting point. Only the three coordinates are sent; the player chooses, and nothing is calculated until they press Calculate. These reads have their own spacing of 10 s and share Spansh's HTTP 429 backoff (`go/internal/providers/spansh_nearest.go`).
+
 ## Unresolved
 
 Rate limits are not published. The planner contract has been published since API 3.5.0; the field table above was read earlier from the web client and agrees with it. The cause of the G4H HTTP 400 is open; `efficiency` is no longer sent (see above).
@@ -58,6 +61,7 @@ Rate limits are not published. The planner contract has been published since API
 - `go/internal/providers/reference.go`: system, body, station and dump lookups
 - `go/internal/providers/spansh_plan.go`: Route planner jobs
 - `go/internal/providers/spansh_astronomy.go`: Bounded astronomy dump read
+- `go/internal/providers/spansh_nearest.go`: Known system nearest a position (alternative planner origin)
 - `go/internal/providers/spansh_contract.go`: Response validation
 
 **Reference documents** (from `manifest.json`)
