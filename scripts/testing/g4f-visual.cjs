@@ -21,10 +21,6 @@ async function main () {
   const byText = (selector, label) => 'Array.from(document.querySelectorAll(' + JSON.stringify(selector) + ')).find(n=>n.textContent.trim().startsWith(' + JSON.stringify(label) + '))'
   const button = label => byText('button', label)
   const tally = byText('details > summary[aria-disabled=false]', 'Local activity tally')
-  const toggleTally = async open => {
-    await press(tally)
-    await wait('(' + tally + ')?.parentElement.open === ' + open)
-  }
   async function press (node) {
     await wait('!!(' + node + ') && !(' + node + ').disabled')
     await evalValue('(' + node + ').click()')
@@ -66,7 +62,7 @@ async function main () {
     await c.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 860, deviceScaleFactor: 1, mobile: false })
     await visit('/nav/neutron-plotter')
-    await has('Enable Spansh planning in the launcher')
+    await has('Enable Spansh in the launcher')
     assert.equal(await evalValue(button('Calculate') + '.disabled'), true)
     await waitFor(async () => (await rpc('getGoAccounts')).settings?.defaultFID === 'SYNTHETIC-G2B')
     await rpc('configureGoProvider', { id: 'spansh', config: { read: true } })
@@ -110,18 +106,17 @@ async function main () {
     await has('Fixture Cooperative')
     await has('UTC day')
     await shot('private-bgs')
+    // 12 December (maintainer request): the collapsed "Local activity
+    // tally" left Missions and Powerplay; the Local Activity page above
+    // keeps the activity. These steps previously opened it on both pages.
     await visit('/missions/overview')
     await has('Active missions')
-    await toggleTally(true)
-    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE COOPERATIVE"))')
-    await toggleTally(false)
-    await wait('!document.querySelector(\'[aria-label="Local BGS activity"]\')')
-    await toggleTally(true)
-    await has('Fixture Cooperative')
+    await delay(800)
+    assert.equal(await evalValue('!!(' + tally + ')'), false)
     await visit('/missions/powerplay')
     await has('Powerplay')
-    await toggleTally(true)
-    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE POWER"))')
+    await delay(800)
+    assert.equal(await evalValue('!!(' + tally + ')'), false)
     await shot('contextual-powerplay')
     report.contextualActivity = true
 

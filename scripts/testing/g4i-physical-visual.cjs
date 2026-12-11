@@ -8,7 +8,7 @@ const fs = require('node:fs/promises')
 const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
-const { browser, delay, fixture, waitFor } = require('./g2d-visual.cjs')
+const { browser, delay, fixture, pairDisplay, waitFor } = require('./g2d-visual.cjs')
 
 const controls = [['Ship lights', 1 << 8], ['Night vision', 1 << 28], ['Cargo Hatch', 1 << 9], ['Landing gear', 1 << 2], ['Hard points', 1 << 6]]
 
@@ -80,7 +80,11 @@ async function main () {
     lan = `http://${address}:${port}`
     origins.add(lan)
     assert.equal((await remote('enable', { address, port })).url, lan)
+    // Paired once; the pairing survives the restart below.
+    if (!paired) await pairDisplay(viewer.client, lan, (await remote('pair')).code)
+    paired = true
   }
+  let paired = false
   try {
     owner = await browser(output)
     viewer = await browser(output)
@@ -160,22 +164,29 @@ async function main () {
     assert.equal(followed.lifecycle, 'in_progress')
     assert.equal(followed.completed, 1, 'the progress is kept')
 
-    // Route to next stop, twice, and the map closes after the plot only.
-    for (const [display, origin] of [[owner, host.url], [viewer, lan]]) {
-      await visit(display, origin, '/nav/route')
-      const before = (await simulated()).taps
-      await press(display, 'Route to next stop')
-      const opened = await waitFor(async () => { const g = await simulated(); return g.gui === 6 && g })
-      assert.equal(opened.copied, 'Fixture Waypoint')
-      game('plot [{"StarSystem":"Fixture Survey","SystemAddress":9007199254749001,"StarPos":[10,20,30],"StarClass":"M"},{"StarSystem":"Elsewhere","SystemAddress":9007199254749999,"StarPos":[1,2,3],"StarClass":"K"}]')
-      await delay(1500)
-      assert.equal((await simulated()).gui, 6, 'another destination does not close the map')
-      game('plot [{"StarSystem":"Fixture Survey","SystemAddress":9007199254749001,"StarPos":[10,20,30],"StarClass":"M"},{"StarSystem":"Fixture Waypoint","SystemAddress":9007199254749002,"StarPos":[18,25,32],"StarClass":"K"}]')
-      await waitFor(async () => (await simulated()).gui === 0)
-      assert.equal((await simulated()).taps, before + 2)
-      await wait(display, '(' + button('Route to next stop') + ').getAttribute("aria-disabled")!=="true"', 'available again')
-    }
+    // Route to next stop (11 December): the name is copied and the map
+    // opened; the map stays open for the player, also after a plot, and an
+    // open map is not toggled again. The button is free again at once.
+    await visit(owner, host.url, '/nav/route')
+    await visit(viewer, lan, '/nav/route')
+    const tapsBefore = (await simulated()).taps
+    await press(owner, 'Route to next stop')
+    const opened = await waitFor(async () => { const g = await simulated(); return g.gui === 6 && g })
+    assert.equal(opened.copied, 'Fixture Waypoint')
+    assert.equal(opened.taps, tapsBefore + 1)
+    await wait(owner, '(' + button('Route to next stop') + ').getAttribute("aria-disabled")!=="true"', 'available again while the map is open')
+    game('plot [{"StarSystem":"Fixture Survey","SystemAddress":9007199254749001,"StarPos":[10,20,30],"StarClass":"M"},{"StarSystem":"Fixture Waypoint","SystemAddress":9007199254749002,"StarPos":[18,25,32],"StarClass":"K"}]')
+    await delay(1500)
+    assert.equal((await simulated()).gui, 6, 'a plot never closes the map')
+    assert.equal((await simulated()).taps, tapsBefore + 1, 'nothing is sent after the plot')
+    await press(viewer, 'Route to next stop')
+    await waitFor(async () => (await simulated()).copied === 'Fixture Waypoint')
+    await delay(500)
+    assert.equal((await simulated()).gui, 6, 'an open map stays open')
+    assert.equal((await simulated()).taps, tapsBefore + 1, 'no key for an open map')
+    assert.equal(await evaluate(owner, 'document.body.innerText.includes("closes after")'), false)
     await shot(owner, 'route-next-stop')
+    game('map closed')
 
     // Ship controls: no page change between clicks.
     const toggle = label => '(Array.from(document.querySelectorAll(".ship-panel__switches label")).find(n=>n.textContent.trim().toUpperCase()===' + JSON.stringify(label.toUpperCase()) + ')?.querySelector("input"))'
@@ -194,10 +205,13 @@ async function main () {
     for (const [label, bit] of controls) await cycle(viewer, label, bit, label === 'Night vision' ? 20 : 2)
     await wait(owner, '!' + toggle('Night vision') + '.checked', 'the main display follows the paired one')
     await shot(owner, 'ship-controls')
-    // Another window has focus: the page says so, then the key is sent.
+    // 12 December: no text under the switches for routine states. Another
+    // window has focus: the switch waits quietly, then the key is sent.
+    const status = 'document.querySelector(".ship-panel__switches + p[role=status]")?.textContent || ""'
     game('away on')
     await evaluate(owner, toggle('Ship lights') + '.click()')
-    await has(owner, 'Focus Elite Dangerous')
+    await delay(700)
+    assert.equal(await evaluate(owner, status), '', 'no focus message')
     const waiting = (await simulated()).taps
     game('away off')
     await wait(owner, toggle('Ship lights') + '.checked', 'lights after focus')
@@ -206,8 +220,10 @@ async function main () {
     game('silent on')
     await wait(owner, toggle('Ship lights') + '.getAttribute("aria-disabled")==="false"')
     await evaluate(owner, toggle('Ship lights') + '.click()')
-    await has(owner, 'The game reported no change')
-    assert.equal((await simulated()).taps, waiting + 2)
+    await waitFor(async () => (await simulated()).taps === waiting + 2)
+    await delay(4500)
+    assert.equal(await evaluate(owner, status), '', 'no outcome message')
+    assert.equal((await simulated()).taps, waiting + 2, 'not repeated')
     game('silent off')
     await cycle(owner, 'Ship lights', 1 << 8, 1)
     // Supercruise: gear, hatch and hardpoints explain themselves; lights work.

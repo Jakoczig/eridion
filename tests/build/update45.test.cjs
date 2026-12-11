@@ -34,7 +34,10 @@ test('crime records show reported amounts only', () => {
   const row = new Function('date', source.slice(start, source.indexOf('export function CommanderOverview')).replace('export ', '') + ';return crimeRow')(at => at)
   assert.deepEqual(row({ at: 'T', status: 'paid', name: 'Syndicate', bounty: 400, fine: 200, tier: 2 }, 0), [0, 'Syndicate', 'Paid · Tier 2', 'Bounty 400 CR · Fine 200 CR', 'T'])
   assert.deepEqual(row({ at: 'T', status: 'unconfirmed', name: 'Power', bounty: null, fine: null, tier: null }, 1), [1, 'Power', 'Unconfirmed', null, 'T'], 'unknown is blank, not 0')
-  assert.match(source, /legal\.data\?\.status \? \[\['Legal status'/, 'an unreported status is left out')
+  // 12 December (Commander redesign, maintainer request): an unreported
+  // status is shown as a dash, never as Clean. This previously checked that
+  // the row was left out of the fact list.
+  assert.match(source, /<Metric label='Legal status' value=\{status \? words\(status\) : null\}/, 'an unreported status is a dash')
   assert.doesNotMatch(source, /notoriety/i)
 })
 

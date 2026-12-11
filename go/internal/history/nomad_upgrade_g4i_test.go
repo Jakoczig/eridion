@@ -3,6 +3,7 @@ package history
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -43,7 +44,10 @@ func TestUpgradeRepairsANomadRecordedAsAnOwnedShip(t *testing.T) {
 	if err := s.reader.QueryRow("SELECT count(*) FROM journal_events").Scan(&events); err != nil {
 		t.Fatal(err)
 	}
-	exec("DELETE FROM schema_migrations WHERE version=?", len(migrations))
+	// The Nomad repair is no longer the newest migration (12 December added
+	// an index after it): the profile is taken back to just before it.
+	nomadVersion := slices.Index(migrations, nomadFleetRepair) + 1
+	exec("DELETE FROM schema_migrations WHERE version>=?", nomadVersion)
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +57,7 @@ func TestUpgradeRepairsANomadRecordedAsAnOwnedShip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if paths, _ := filepath.Glob(filepath.Join(dir, "backups", fmt.Sprintf("pre-migration-v%d-*.sqlite", len(migrations)-1))); len(paths) != 1 {
+	if paths, _ := filepath.Glob(filepath.Join(dir, "backups", fmt.Sprintf("pre-migration-v%d-*.sqlite", nomadVersion-1))); len(paths) != 1 {
 		t.Fatalf("missing migration backup: %v", paths)
 	}
 	var nomad, after int

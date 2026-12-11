@@ -26,7 +26,7 @@ export function ExplorationLog () {
           </select>
         </label>
       </div>
-      <Notice value={read} empty='No matching expedition observations.' hasData={read.data?.rows?.length} />
+      <Notice value={read} empty='No entries' hasData={read.data?.rows?.length} />
       {read.data?.rows?.length > 0 && <Table
         label='Exploration observations' headers={['System', 'Journal event', 'Body', 'Observed']} rows={read.data.rows.map(row => [
           row.id, row.system ? <>{row.system} <Copy value={row.system} /></> : '—', words(row.kind), row.subject || '—', date(row.at)
@@ -51,8 +51,8 @@ export function Missions () {
           </select>
         </label>
       </div>
-      <Notice value={read} empty={missions?.snapshotKnown ? 'No matching missions.' : 'A complete mission list has not been witnessed.'} hasData={rows.length} />
-      {missions?.truncated && <p role='status'>The journal projection is partial.</p>}
+      <Notice value={read} empty={missions?.snapshotKnown ? 'No missions' : 'No mission list yet'} hasData={rows.length} />
+      {missions?.truncated && <p role='status'>Partial list</p>}
       {rows.map((mission, index) => (
         <Card key={index} title={mission.localizedName || mission.name || 'Mission'}>
           <Facts rows={[
@@ -65,7 +65,6 @@ export function Missions () {
           <div className={styles.controls}><Copy value={mission.destinationSystem} /></div>
         </Card>
       ))}
-      <BGSTally scope='missions' collapsed />
     </>
   )
 }

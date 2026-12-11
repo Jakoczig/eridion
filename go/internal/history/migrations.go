@@ -37,7 +37,12 @@ CREATE TABLE engineering_wishlist (
 		// derived fleet rows and, for those commanders only, mark current
 		// again the ship with the latest active-ship event, unless it was
 		// sold or transferred afterwards. Journal events are untouched.
-		nomadFleetRepair)
+		nomadFleetRepair,
+		// G4I, 12 December: the Data Inventory asks, per body, whether a
+		// sale is linked to its observation. The links were indexed by sale
+		// only, so each body scanned every link (4 to 6 seconds in a
+		// physical profile).
+		`CREATE INDEX IF NOT EXISTS sale_links_observation ON sale_item_links(observation_event_id,confidence);`)
 }
 
 const nomadFleetRepair = `CREATE TEMP TABLE g4i_nomad_fleet AS SELECT DISTINCT commander_fid FROM fleet_ships WHERE lower(model)='lander01';

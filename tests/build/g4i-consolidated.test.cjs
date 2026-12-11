@@ -80,7 +80,10 @@ test('system copies use the host clipboard and paired displays can arm actions',
   // the itinerary table, through the host (the Copy buttons were removed).
   const planner = fs.readFileSync(path.join(root, 'scripts/build/g4d/native-planner.js'), 'utf8')
   assert.match(planner, /sendEvent\('copyGoSystem', \{ name \}\)/)
-  assert.match(planner, /Copied to clipboard/)
+  // 12 December (maintainer request): a routine copy shows no confirmation;
+  // a failure still does. This previously expected "Copied to clipboard".
+  assert.doesNotMatch(planner, /Copied to clipboard/)
+  assert.match(planner, /catch \(failure\) \{ setError\(failure\.message\) \}/)
   assert.match(planner, />Route to next stop</)
   assert.match(planner, /setGoAutoCopy/)
   assert.doesNotMatch(planner, /Send these planning inputs|Official Spansh website|Open in browser|Verified current system|Reported maximum|Suspend itinerary/)

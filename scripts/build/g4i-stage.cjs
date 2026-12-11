@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { radarStyle } = require('./g4g-bio-surface.cjs')
+const { stageTerminal } = require('./g4i-terminal-stage.cjs')
 
 // G4I physical-test corrections to the canonical staged frontend.
 
@@ -125,8 +126,9 @@ async function stageControls (original) {
     ["                    onChange={() => toggleSwitch('cargoHatch')}\n                    disabled\n                  />\n                  <span className='checkbox__control' />\n", "                    onChange={() => native.run('cargoScoop.toggle')}\n                    aria-disabled={!native.can('cargoScoop.toggle')}\n                  />\n                  <span className='checkbox__control' title={native.title('cargoScoop.toggle')} style={native.pending('cargoScoop.toggle') ? { filter: 'opacity(.65)' } : native.can('cargoScoop.toggle') ? undefined : { filter: 'opacity(.4)' }} />\n"],
     ["                    onChange={() => toggleSwitch('landingGear')}\n                    disabled\n                  />\n                  <span className='checkbox__control' />\n", "                    onChange={() => native.run('landingGear.toggle')}\n                    aria-disabled={!native.can('landingGear.toggle')}\n                  />\n                  <span className='checkbox__control' title={native.title('landingGear.toggle')} style={native.pending('landingGear.toggle') ? { filter: 'opacity(.65)' } : native.can('landingGear.toggle') ? undefined : { filter: 'opacity(.4)' }} />\n"],
     ["                    onChange={() => toggleSwitch('hardpoints')}\n                    disabled\n                  />\n                  <span className='checkbox__control' />\n", "                    onChange={() => native.run('hardpoints.toggle')}\n                    aria-disabled={!native.can('hardpoints.toggle')}\n                  />\n                  <span className='checkbox__control' title={native.title('hardpoints.toggle')} style={native.pending('hardpoints.toggle') ? { filter: 'opacity(.65)' } : native.can('hardpoints.toggle') ? undefined : { filter: 'opacity(.4)' }} />\n"],
-    // A short message only when the player must act (G4I final refinement).
-    ['          </tbody>\n        </table>\n\n        <table className={`ship-panel__ship-stats visible-medium', "          </tbody>\n        </table>\n        {native.message && <p className='text-primary text-center' role='status' style={{ margin: '.5rem 0 0' }}>{native.message}</p>}\n\n        <table className={`ship-panel__ship-stats visible-medium"]
+    // 12 December: a fixed line, so a reason for a tapped unavailable switch
+    // never moves the page; nothing is shown for routine actions.
+    ['          </tbody>\n        </table>\n\n        <table className={`ship-panel__ship-stats visible-medium', "          </tbody>\n        </table>\n        <p className='text-primary text-center' role='status' style={{ margin: '.25rem 0 0', minHeight: '1.6rem', lineHeight: '1.6rem' }}>{native.message}</p>\n\n        <table className={`ship-panel__ship-stats visible-medium"]
   ]
   for (const [anchor, replacement] of anchors) {
     if (source.split(anchor).length !== 2) throw Error('Pinned ship instrumentation anchor changed: ' + anchor.slice(0, 40))
@@ -407,6 +409,7 @@ async function stageG4I (original) {
   await stageBioCards(original)
   await stageSettings(original)
   await stageControls(original)
+  await stageTerminal(original)
 }
 
 module.exports = { stageG4I, bioCardStyle, settingsPatches, evidencePatches, socketPatches, speciesNameHelper, speciesNamePatches, systemValueHelper, systemValuePatches, copyOnClick }

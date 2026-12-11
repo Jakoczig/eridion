@@ -136,7 +136,6 @@ export function Copy ({ value, next = false }) {
           setFeedback('')
           try {
             await sendEvent('copyGoSystem', next ? { next: true, name: value } : { name: value })
-            setFeedback('Copied to the gaming PC')
           } catch (error) { setFeedback(error.message || 'Copy failed') } finally { setBusy(false) }
         }}
       >Copy system

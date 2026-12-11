@@ -23,7 +23,7 @@ export function FleetCarrier () {
   const orders = rows.filter(row => row.title.startsWith('order.'))
   return (
     <>
-      <Notice value={snapshot} empty='No owned carrier facts have been recorded.' hasData={rows.length} />
+      <Notice value={snapshot} empty='No carrier' hasData={rows.length} />
       {ids.length > 1 && (
         <div className={styles.controls}>
           <label>Owned carrier
@@ -36,14 +36,13 @@ export function FleetCarrier () {
       {rows.length > 0 && (
         <Card title={values.Name || values.Callsign || 'Owned carrier'}>
           <Facts rows={[
-            ...scalar.map(([label, key, unit]) => [label, values[key], unit, 'Last witnessed · ' + date(rows.find(row => row.title === key)?.at)]),
+            ...scalar.map(([label, key, unit]) => [label, values[key], unit, 'Updated ' + date(rows.find(row => row.title === key)?.at)]),
             ['Last confirmed system', values.location?.StarSystem],
             ['Jump state', values.jumpRequest?.state && words(values.jumpRequest.state)],
             ['Requested destination', values.jumpRequest?.request?.SystemName],
             ['Scheduled departure', date(values.jumpRequest?.request?.DepartureTime)]
           ]}
           />
-          <p className='text-muted'>Last witnessed carrier facts · {date(rows.reduce((at, row) => row.at > at ? row.at : at, ''))}</p>
           <div className={styles.controls}><Copy value={values.location?.StarSystem} /></div>
         </Card>
       )}
@@ -67,7 +66,7 @@ export function FleetCarrier () {
         </Card>
       )}
       <Card title='Carrier activity'>
-        <Notice value={history} empty='No matching carrier events on this page.' hasData={activity.length} />
+        <Notice value={history} empty='No carrier activity' hasData={activity.length} />
         {activity.length > 0 && <Table
           label='Carrier activity' headers={['Event', 'System or order', 'Observed']} rows={activity.map(row => [
             row.id, words(row.kind), row.details?.StarSystem || row.details?.SystemName || row.details?.Commodity || '—', date(row.at)
@@ -103,8 +102,7 @@ export function FleetManager () {
           </select>
         </label><button type='submit'>Find ships</button>
       </form>
-      <Notice value={fleet} empty='No matching ships in the resolved fleet.' hasData={rows.length} />
-      {page?.fleetCoverage && <p className='text-muted'>{page.fleetTotal} owned · {page.fleetCoverage} coverage</p>}
+      <Notice value={fleet} empty='No ships' hasData={rows.length} />
       {rows.length > 0 && <Table
         label='Resolved fleet' headers={['Ship', 'State', 'Last known location', 'Observed']} rows={rows.map(row => {
           const d = details(row)
@@ -141,7 +139,7 @@ export function FleetManager () {
               </div>
             </>
           )}
-          <Notice value={inspections} empty='No matching witnessed details.' hasData={inspections.data?.rows?.length} />
+          <Notice value={inspections} empty='No details' hasData={inspections.data?.rows?.length} />
           {mode === 'loadouts'
             ? inspections.data?.rows?.map(row => <details key={row.id}><summary>Fitted loadout · {date(row.at)}</summary><HistoricalLoadout rows={details(row).Modules} /></details>)
             : inspections.data?.rows?.length > 0 && <Table
@@ -159,7 +157,7 @@ export function FleetManager () {
 }
 
 function HistoricalLoadout ({ rows }) {
-  if (!Array.isArray(rows) || !rows.length) return <p className='text-muted'>No fitted module attributes in this record.</p>
+  if (!Array.isArray(rows) || !rows.length) return <p className='text-muted'>—</p>
   return (
     <Table
       label='Historical fitted modules' headers={['Slot', 'Module', 'State', 'Final engineering']} rows={rows.map((module, n) => [
@@ -190,25 +188,24 @@ export function ShipStatistics () {
   const selected = fitting.data?.modules?.[slot]
   return (
     <>
-      <Notice value={workspace} empty='No fitted ship has been witnessed.' hasData={ship?.shipType} />
+      <Notice value={workspace} empty='No ship yet' hasData={ship?.shipType} />
       {ship?.shipType && <h3 className='text-info'>{[identity.data?.shipName, identity.data?.shipType || fitting.data?.type].filter(Boolean).join(' · ')}</h3>}
       <Card title='Jump, mass and capacity'>
         <Facts rows={[
-          ['Reported maximum jump range', ship?.maxJumpRangeLY, 'LY'], ['Unladen mass', ship?.unladenMassT, 't'],
+          ['Maximum jump range', ship?.maxJumpRangeLY, 'LY'], ['Unladen mass', ship?.unladenMassT, 't'],
           ['Main fuel', status?.state === 'known' ? status.fuelMainT : ship?.fuelMainT, 't'], ['Fuel capacity', ship?.fuelCapacityT, 't'],
           ['Cargo carried', status?.state === 'known' ? status.cargoT : parity?.cargo?.count, 't'], ['Cargo capacity', ship?.cargoCapacityT, 't'],
           ['Hull integrity', ship?.hullHealth == null ? null : ship.hullHealth * 100, '%'], ['Insurance rebuy', ship?.rebuyCredits, 'CR']
         ]}
         />
-        <small className='text-muted'>Loadout · {date(ship?.loadoutAt)} · Status · {date(status?.observedAt)}</small>
       </Card>
       <Card title='Rated power'>
         <Facts rows={[
           ['Plant capacity', power?.capacityMW, 'MW'], ['Stowed draw', power?.stowedMW, 'MW'],
-          ['Deployed draw', power?.deployedMW, 'MW'], ['Deployed load', power?.deployedPercent, '%']
+          ['Deployed draw', power?.deployedMW, 'MW'], ['Deployed load', power?.deployedPercent, '%'],
+          ...(power?.unknownPower > 0 ? [['Modules without power data', power.unknownPower]] : [])
         ]}
         />
-        {power?.unknownPower > 0 && <p className='text-muted'>{power.unknownPower} fitted power inputs unverified. Full draw is unknown.</p>}
         {power?.knownPriorityMW && (
           <details><summary>Known power by priority</summary>
             <Facts rows={power.knownPriorityMW.map((value, i) => ['Priority ' + (i + 1), value, 'MW'])} />
@@ -220,7 +217,7 @@ export function ShipStatistics () {
           <label>Inspect module
             <select value={slot} onChange={e => setSlot(e.target.value)}>
               <option value=''>Choose a slot</option>
-              {Object.values(fitting.data?.modules || {}).map(module => <option key={module.slot} value={module.slot}>{module.slot} · {module.name}</option>)}
+              {Object.values(fitting.data?.modules || {}).map(module => <option key={module.slot} value={module.slot}>{module.slotName || module.slot} · {module.name}</option>)}
             </select>
           </label>
         </div>
@@ -229,9 +226,6 @@ export function ShipStatistics () {
           words(attribute.label), attribute.value, '', attribute.source
         ])}
                  />}
-        <details><summary>Unavailable performance figures</summary>
-          {(power?.unavailable || []).map(value => <p key={value}>{value}</p>)}
-        </details>
       </Card>
     </>
   )

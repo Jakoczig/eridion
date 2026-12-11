@@ -89,7 +89,9 @@ export default function GoGalaxy ({ context, route, sendEvent, role, policy = {}
   // data readiness, so a pending, incomplete or failed slice can be adjusted.
   // Only a complete response for the current query renders as Local data.
   const localLoading = wantsLocal && !local && (spatial?.key !== spatialKey || spatial.pending)
-  const localStatus = !wantsLocal || local ? '' : localLoading ? 'Loading local systems…' : spatial.failed ? 'Local data request failed. Adjust the slice or retry.' : (spatial.notice || 'Local data unavailable for this slice.')
+  // 12 December: the terminal states the outcome only; the reason is in the
+  // host's notice for diagnostics.
+  const localStatus = !wantsLocal || local ? '' : localLoading ? 'Loading local systems…' : spatial.failed ? 'Local data request failed. Adjust the slice or retry.' : canonical ? '' : (spatial.notice || 'Local data unavailable for this slice.')
   const mode = local ? 'local' : galaxyEnabled ? 'galaxy' : 'unavailable'
   useEffect(() => { if (local) previousMode.current = 'local'; else if (!wantsLocal) previousMode.current = 'galaxy' }, [local, wantsLocal])
   useEffect(() => {
@@ -138,7 +140,7 @@ export default function GoGalaxy ({ context, route, sendEvent, role, policy = {}
   useEffect(() => {
     if (!galaxyEnabled || local) return
     let active = true; let timer
-    const load = () => sendEvent('getGoAtlasView', { frame: JSON.parse(frameKey), projectionPixels: JSON.parse(queryPixelsKey), pixels: 512, compact }).then(v => { if (!active) return; setAtlas(v); setAtlasNotice(v.installed ? (v.pending ? 'Loading verified density…' : v.missing > 0 ? 'Verified density coverage is incomplete here' : '') : 'Galaxy atlas not installed'); if (v.pending) timer = setTimeout(load, 600) }).catch(() => { if (active) setAtlasNotice('Galaxy atlas unavailable') })
+    const load = () => sendEvent('getGoAtlasView', { frame: JSON.parse(frameKey), projectionPixels: JSON.parse(queryPixelsKey), pixels: 512, compact }).then(v => { if (!active) return; setAtlas(v); setAtlasNotice(v.installed ? (v.pending ? 'Loading…' : '') : canonical ? 'Galaxy map data not installed' : 'Galaxy atlas not installed'); if (v.pending) timer = setTimeout(load, 600) }).catch(() => { if (active) setAtlasNotice('Galaxy atlas unavailable') })
     timer = setTimeout(load, 180)
     return () => { active = false; clearTimeout(timer) }
   }, [sendEvent, frameKey, queryPixelsKey, galaxyEnabled, local, compact, refresh])
@@ -188,7 +190,8 @@ export default function GoGalaxy ({ context, route, sendEvent, role, policy = {}
   return (
     <section className={`go-page go-galaxy go-g3d ${compact ? 'is-compact' : ''}`} aria-label='Galaxy map' data-mode={mode}>
       <div className='go-galaxy-sidebar'><h2>Galaxy Map</h2>
-        <form onSubmit={e => { e.preventDefault(); search() }}><label>System<input aria-label='Galaxy system search' maxLength={128} value={query} onChange={e => editQuery(e.target.value)} /></label><button disabled={!query.trim() || busy === query.trim()}>Search</button></form>
+        {/* The terminal has one search, Navigation Search (12 December). */}
+        {!canonical && <form onSubmit={e => { e.preventDefault(); search() }}><label>System<input aria-label='Galaxy system search' maxLength={128} value={query} onChange={e => editQuery(e.target.value)} /></label><button disabled={!query.trim() || busy === query.trim()}>Search</button></form>}
         <div className='go-galaxy-mode'><button aria-pressed={mode === 'galaxy'} disabled={!galaxyEnabled} onClick={() => switchMode('galaxy')}>Galaxy</button><button aria-pressed={mode === 'local'} disabled={!localEnabled || !knownCenter} onClick={() => switchMode('local')}>Local</button></div>
         {onReturn && <button type='button' onClick={onReturn}>Return to previous screen</button>}
         <button onClick={() => { setManualFrame(null); setManualCamera(null); setForcedMode(null) }}>Fit Route</button>
@@ -198,7 +201,7 @@ export default function GoGalaxy ({ context, route, sendEvent, role, policy = {}
         {itinerary?.name && <p>Planned itinerary · {itinerary.name}{plannedKnown ? '' : ' · coordinates unavailable'}{itineraryStops.length > planned.length ? ' · first ' + planned.length + ' stops shown' : ''}</p>}
         <p>{current?.name || 'Current galactic position unknown'}</p><p>{coordinates(current) ? current.coordinates.map((v, i) => `${'XYZ'[i]} ${v}`).join(' · ') + ' LY' : 'No coordinates reported'}</p>
         {searched && <><p>{searched.name}</p><p>Distance {selectedDistance === null ? 'Unknown' : `${selectedDistance.toFixed(1)} LY`}</p><button onClick={() => { onViewSystem?.(); router.push({ pathname: '/nav/map', query: { system: searched.systemName || searched.name } }) }}>View System</button></>}
-        <div role='status'>{!galaxyEnabled && !localEnabled ? 'Map renderers disabled' : wantsLocal && !local && !localLoading ? (galaxyEnabled ? 'Local detail unavailable; showing available overview' : 'Local detail unavailable; Galaxy Map disabled') : !remaining.complete ? 'Some route coordinates are unknown' : verified?.truncated ? 'Showing nearby legs of a longer verified route' : ''}{!local && galaxyEnabled && atlasNotice && <p>{atlasNotice}</p>}{busy && !notice && <p>Searching system data…</p>}{notice && <p>{notice}</p>}</div>
+        <div role='status'>{!galaxyEnabled && !localEnabled ? 'Map renderers disabled' : wantsLocal && !local && !localLoading ? (galaxyEnabled ? (canonical ? 'Local detail unavailable' : 'Local detail unavailable; showing available overview') : 'Local detail unavailable; Galaxy Map disabled') : !remaining.complete ? 'Some route coordinates are unknown' : verified?.truncated ? 'Showing nearby legs of a longer verified route' : ''}{!local && galaxyEnabled && atlasNotice && <p>{atlasNotice}</p>}{busy && !notice && <p>Searching system data…</p>}{notice && <p>{notice}</p>}</div>
       </div>
       <div ref={area} className='go-galaxy-area'><div className='go-galaxy-projections' style={dimensions}>{['xz', 'xy', 'yz'].map(axes => <Projection key={axes} {...projectionProps} axes={axes} pixels={JSON.parse(pixelKey)[axes][0]} pixelHeight={JSON.parse(pixelKey)[axes][1]} />)}</div></div>
     </section>

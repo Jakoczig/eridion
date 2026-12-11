@@ -745,7 +745,7 @@ func legacyModules(list []paritystate.Module) map[string]any {
 		case "armour", "powerplant", "mainengines", "frameshiftdrive", "lifesupport", "powerdistributor", "radar", "fueltank":
 			core = true
 		}
-		entry := map[string]any{"slot": m.Slot, "slotName": m.Slot, "name": m.Name, "symbol": m.Item, "health": m.Health, "on": m.On, "size": size, "hardpoint": hardpoint && !utility, "utility": utility, "core": core, "internal": strings.HasPrefix(slot, "slot")}
+		entry := map[string]any{"slot": m.Slot, "slotName": SlotLabel(m.Slot), "name": m.Name, "symbol": m.Item, "health": m.Health, "on": m.On, "size": size, "hardpoint": hardpoint && !utility, "utility": utility, "core": core, "internal": strings.HasPrefix(slot, "slot")}
 		if m.Reference != nil {
 			entry["class"], entry["rating"] = m.Reference.Class, m.Reference.Rating
 			entry["mass"], entry["power"], entry["description"] = m.Reference.MassT, m.Reference.PowerMW, m.Reference.Description

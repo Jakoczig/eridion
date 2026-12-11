@@ -44,7 +44,7 @@ func newPhysicalGame(dir string) *physicalGame {
 }
 
 func (g *physicalGame) writeStatus() {
-	raw, _ := json.Marshal(map[string]any{"timestamp": time.Now().UTC().Format("2006-01-02T15:04:05Z"), "event": "Status", "Flags": g.flags, "Flags2": 0, "Pips": []int{4, 4, 4}, "FireGroup": 0, "GuiFocus": g.gui, "Fuel": map[string]float64{"FuelMain": 30, "FuelReservoir": 0.5}, "Cargo": 0})
+	raw, _ := json.Marshal(map[string]any{"timestamp": time.Now().UTC().Format("2006-01-02T15:04:05Z"), "event": "Status", "Flags": g.flags, "Flags2": 0, "Pips": []int{4, 4, 4}, "FireGroup": 0, "GuiFocus": g.gui, "Fuel": map[string]float64{"FuelMain": 30, "FuelReservoir": 0.5}, "Cargo": 0, "LegalState": "Clean"})
 	_ = os.WriteFile(filepath.Join(g.dir, "Status.json"), raw, 0o600)
 }
 
@@ -110,6 +110,10 @@ func (g *physicalGame) command(line string) bool {
 			panic(err)
 		}
 		g.journal(`{"timestamp":"` + at + `","event":"NavRoute"}`)
+	case "map":
+		// The player closes (or opens) the Galaxy Map in the game.
+		g.gui = map[bool]int{true: 6, false: 0}[rest == "open"]
+		g.writeStatus()
 	case "silent":
 		g.silent = rest == "on"
 	case "away":
