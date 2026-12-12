@@ -157,8 +157,19 @@ func (m *Manager) wakeLookupsLocked() {
 
 type lookupGuardKey struct{}
 
+// LookupIdle reports that no system lookup is running or waiting and none
+// started within quiet. Low-priority work (deferred startup checks) waits
+// for it, so it never takes a request slot a gameplay lookup is waiting
+// for.
+func (m *Manager) LookupIdle(quiet time.Duration) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.activeLookup == nil && len(m.pending) == 0 && !m.busy && m.lookupTimer == nil && !time.Now().Before(m.lastLookup.Add(quiet))
+}
+
 func (m *Manager) startLookupLocked(job *lookup) {
 	m.activeLookup = job
+	m.lastLookup = time.Now()
 	generation := m.generation
 	guard := func() bool {
 		m.mu.Lock()

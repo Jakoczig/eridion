@@ -132,6 +132,9 @@ func (m *Manager) outcomeLocked(batch []queued, status, reason string) {
 	}
 }
 func (m *Manager) cancelPublicationLocked() {
+	// An authorization boundary (commander, account, publication policy or
+	// live exception) also ends a shared game session.
+	m.endSessionLocked("The commander or publication settings changed")
 	selectedFID := m.accountFID
 	if selectedFID == "" {
 		selectedFID = m.fid

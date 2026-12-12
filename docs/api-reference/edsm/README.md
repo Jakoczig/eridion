@@ -77,7 +77,7 @@ Written from the official pages saved manually on 2026-12-05 (`manual` copies; r
 
 - **[ERIDION]** Route astronomy (G4I) uses the documented multi-system form of `api-v1/systems` (`systemName[]` with `showId=1`, up to 25 names per request) to learn which route systems EDSM knows. A name EDSM does not know is absent from the reply; the reply for no matches (`[]` or `{}`) is treated as "none known". It has its own budget, `edsm-astronomy`: one lookup per 10 s, at most two requests per lookup, honouring the `edsm` backoff. This is separate from the `get-logs` quota and from the interactive one-minute spacing.
 - **[Observed]** `api-system-v1/bodies` replies carry `discovery.commander` and `isMainStar` on bodies, which the saved documentation example does not show. ERIDION uses the main star's discoverer only when present.
-- **[ERIDION]** Endpoints used: `api-v1/system`, `api-v1/systems` (route metadata), `api-system-v1/bodies` and `stations` for community information; `api-v1/sphere-systems` (radius 1–100) and the `stations/*` reference reads; `api-logs-v1/get-logs` (24-hour window; the diagnostic uses one minute); and `api-journal-v1` uploads, which are unavailable in this build.
+- **[ERIDION]** Endpoints used: `api-v1/system`, `api-v1/systems` (route metadata), `api-system-v1/bodies` and `stations` for community information; `api-v1/sphere-systems` (radius 1–100) and the `stations/*` reference reads; `api-logs-v1/get-logs` (24-hour window; the diagnostic uses one minute); and `api-journal-v1` uploads, sent only during a game session the owner shares (publication trust model, option B).
 - **[ERIDION]** All of them share one durable budget of one request per minute. See [service contracts](../../integrations/service-contracts.md#edsm).
 
 ## Findings for future development
@@ -99,7 +99,7 @@ These are contradictions or gaps between the official pages and ERIDION's curren
 - `go/internal/community/community.go`: Public system, bodies and stations lookups (api-v1/system, api-system-v1/bodies, api-system-v1/stations) and the route metadata batch (api-v1/systems with systemName[])
 - `go/internal/providers/edsm_reference.go`: Public reference: sphere-systems, stations, market, shipyard, outfitting
 - `go/internal/providers/read.go`: Account flight log (api-logs-v1/get-logs)
-- `go/internal/providers/edsm_receipts.go`: Journal upload receipts (publication unavailable in this build)
+- `go/internal/providers/edsm_receipts.go`: Journal upload receipts (uploads only during a game session the owner shares; see the publication trust model)
 - `src/service/lib/edsm.js`: Legacy reference service: bodies and estimated value
 
 **Reference documents** (from `manifest.json`)

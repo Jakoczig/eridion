@@ -53,7 +53,7 @@ Required properties are marked `*`, as marked in red on the official page.
 
 ### ERIDION today
 
-- **[ERIDION]** The header sends `appName` `ERIDION`, `appVersion`, `isBeingDeveloped: true` and `APIkey`, plus `commanderName` when known. Uploads batch up to 16 events at least 60 s apart, and are unavailable in this build.
+- **[ERIDION]** The header sends `appName` `ERIDION`, `appVersion`, `isBeingDeveloped: true` and `APIkey`, plus `commanderName` when known. Uploads batch up to 16 events at least 60 s apart, only during a game session the owner shares (publication trust model, option B).
 - **[ERIDION]** Only 200/202 confirm an event; 204 and 400 do not. A header 400 is an authentication rejection. Profile reads require an exact `commanderName` match. See [service contracts](../../integrations/service-contracts.md#inara).
 
 ## Findings for future development
@@ -77,7 +77,7 @@ Required properties are marked `*`, as marked in red on the official page.
 
 - `go/internal/providers/read.go`: getCommanderProfile and getCommunityGoalsRecent reads
 - `go/internal/providers/diagnostics.go`: Read-only key and identity test
-- `go/internal/providers/manager.go`: Upload dispatch (publication unavailable in this build)
+- `go/internal/providers/manager.go`: Upload dispatch (uploads only during a game session the owner shares; see the publication trust model)
 
 **Reference documents** (from `manifest.json`)
 

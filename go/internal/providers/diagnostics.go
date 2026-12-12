@@ -109,8 +109,11 @@ type ServiceDiagnostics struct {
 	PublicationAvailable bool              `json:"publicationAvailable"`
 	PublicationNotice    string            `json:"publicationNotice,omitempty"`
 	LastSuccess          *serviceOutcome   `json:"lastSuccess,omitempty"`
-	LastFailure          *serviceOutcome   `json:"lastFailure,omitempty"`
-	LastTest             *ServiceTest      `json:"lastTest,omitempty"`
+	// DeliveryConfirmed: when a recipient last confirmed a submission in
+	// this run ("" before any).
+	DeliveryConfirmed string          `json:"deliveryConfirmed,omitempty"`
+	LastFailure       *serviceOutcome `json:"lastFailure,omitempty"`
+	LastTest          *ServiceTest    `json:"lastTest,omitempty"`
 }
 
 // requestFailure keeps the original message while recording why a request
@@ -312,7 +315,7 @@ func (m *Manager) Diagnostics() []ServiceDiagnostics {
 		d := ServiceDiagnostics{ID: id, Budget: ReadBudget(id), Read: append([]string{}, cap.Read...), Upload: append([]string{}, cap.Upload...), Unavailable: cap.Unavailable, Gate: cap.Gate,
 			ReadConsent: s.config.Read, UploadConsent: s.config.Upload, Paused: s.config.Paused,
 			CredentialStored:     m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "",
-			PublicationAvailable: len(cap.Upload) == 0 || publicationAvailable()}
+			PublicationAvailable: len(cap.Upload) == 0 || publicationAvailable(), DeliveryConfirmed: s.delivered}
 		if !d.PublicationAvailable {
 			d.PublicationNotice = PublicationUnavailable
 		} else if len(cap.Upload) > 0 {

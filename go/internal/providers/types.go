@@ -120,6 +120,9 @@ type queued struct {
 	generation            uint64
 	attempts              int
 	session               string // the shared game session it was queued under
+	// observed is the record's own game timestamp, kept so freshness is
+	// checked again immediately before every send.
+	observed time.Time
 }
 type providerState struct {
 	wake                   chan struct{}
@@ -133,9 +136,12 @@ type providerState struct {
 	noNewObservations      uint64
 	noNewLast              bool
 	lastSuccess, lastError string
-	counts                 map[string]uint64
-	snapshot               *Snapshot
-	busy                   bool
+	// delivered: the last submission the recipient confirmed (uploads only;
+	// reads never set it).
+	delivered string
+	counts    map[string]uint64
+	snapshot  *Snapshot
+	busy      bool
 	// backoff is the end of a provider rate-limit wait seen by a route
 	// astronomy read (G4I), which does not use next's one-minute spacing.
 	backoff time.Time

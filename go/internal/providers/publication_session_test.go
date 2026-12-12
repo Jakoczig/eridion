@@ -44,6 +44,11 @@ type sessionRig struct {
 	mu      sync.Mutex
 	uploads []string
 	skew    time.Duration // provider clock minus host clock
+	// retryAfter, when set, is sent as the recipient's Retry-After.
+	retryAfter string
+	// block, when set, runs before the recipient answers (an outstanding
+	// request).
+	block   func(*http.Request) error
 	fail    func(n int) (int, error)
 	sources map[string]*journal.Checkpoint
 }
@@ -59,6 +64,16 @@ func newSessionRig(t *testing.T, dir string, now *time.Time) *sessionRig {
 	t.Cleanup(func() { db.Close() })
 	r.db = db
 	transport := transportFunc(func(req *http.Request) (*http.Response, error) {
+		if r.block != nil && req.Method == "POST" {
+			body, _ := io.ReadAll(req.Body)
+			r.mu.Lock()
+			r.uploads = append(r.uploads, string(body))
+			r.mu.Unlock()
+			if err := r.block(req); err != nil {
+				return nil, err
+			}
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("OK"))}, nil
+		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		header := http.Header{"Date": {r.now.Add(r.skew).UTC().Format(http.TimeFormat)}}
@@ -71,6 +86,12 @@ func newSessionRig(t *testing.T, dir string, now *time.Time) *sessionRig {
 			status, err := r.fail(len(r.uploads))
 			if err != nil {
 				return nil, err
+			}
+			if r.retryAfter != "" {
+				header.Set("Retry-After", r.retryAfter)
+			}
+			if status == 200 {
+				return &http.Response{StatusCode: 200, Header: header, Body: io.NopCloser(strings.NewReader("OK"))}, nil
 			}
 			return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader("busy"))}, nil
 		}
@@ -171,6 +192,11 @@ func TestNoPublicationWithoutAnAttestedSession(t *testing.T) {
 	r.jump("journal-1", "Fixture One", 0)
 	if n := r.send(); n != 0 {
 		t.Fatalf("an unshared session published %d events", n)
+	}
+	for _, d := range r.m.Diagnostics() {
+		if d.ID == "eddn" && d.DeliveryConfirmed != "" {
+			t.Fatal("delivery confirmed without a delivery")
+		}
 	}
 	if v := r.m.PublicationSessionView(); v.State != "offered" || v.Commander != "Fixture" {
 		t.Fatalf("session view: %+v", v)
@@ -333,53 +359,101 @@ func TestFreshnessUsesTheVerifiedClock(t *testing.T) {
 	}
 }
 
-// Ambiguous delivery is held for reconciliation, never retried; an explicit
-// refusal (429/503) is retried under the same claim, at most once sent.
+// Nothing that left the host is ever resent: an uncertain transport, and
+// any recipient response, are terminal. 12 December (final round, review):
+// no recipient documents a refusal that guarantees the submission was not
+// processed (EDDN calls 503 "not running, or not responding"). This test
+// previously expected a 503 refusal to be retried three minutes later,
+// beyond the two-minute freshness window. A recipient's Retry-After holds
+// later work, which is sent only while still fresh.
 func TestDeliveryOutcomesAreDurableAndNotRepeated(t *testing.T) {
 	now := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)
 	r := newSessionRig(t, t.TempDir(), &now)
 	r.load("journal-1")
 	r.consent()
 	r.share()
+	account := hash(attestedFID)
+	attempts := func(text string) int {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		n := 0
+		for _, body := range r.uploads {
+			if strings.Contains(body, text) {
+				n++
+			}
+		}
+		return n
+	}
+	ledger := func(e journal.Event) string {
+		status, _ := r.db.PublicationClaim("eddn", account, logicalKey("eddn", account, e.Raw))
+		return status
+	}
+	alive := func() {
+		r.add("journal-1", `{"event":"Music","timestamp":"`+r.stamp(0)+`","MusicTrack":"NoTrack"}`, journal.Live)
+	}
+
 	r.fail = func(n int) (int, error) { return 0, errors.New("connection reset after the request was written") }
 	uncertain := r.jump("journal-1", "Fixture Uncertain", 0)
-	if n := r.send(); n != 1 {
-		t.Fatalf("uncertain delivery: %d attempts", n)
-	}
+	r.send()
 	*r.now = r.now.Add(10 * time.Minute)
-	if n := r.send(); n != 1 {
-		t.Fatalf("an uncertain delivery was retried: %d", n)
+	alive()
+	r.send()
+	if attempts("Fixture Uncertain") != 1 || ledger(uncertain) != "unknown_delivery" {
+		t.Fatalf("uncertain delivery: %d attempts, ledger %q", attempts("Fixture Uncertain"), ledger(uncertain))
 	}
-	account := hash(attestedFID)
-	if status, _ := r.db.PublicationClaim("eddn", account, logicalKey("eddn", account, uncertain.Raw)); status != "unknown_delivery" {
-		t.Fatalf("uncertain ledger status %q", status)
+
+	// 503: the gateway may have processed it. Uncertain, never resent; its
+	// Retry-After is respected.
+	r.fail, r.retryAfter = func(int) (int, error) { return 503, nil }, "120"
+	ambiguous := r.jump("journal-1", "Fixture Ambiguous", 0)
+	r.m.dispatch("eddn")
+	r.retryAfter = ""
+	if until := r.m.hostCooldown["eddn.edcd.io:4430"]; !until.After(r.now.Add(100 * time.Second)) {
+		t.Fatalf("503 Retry-After not respected: %v", until)
 	}
-	// The session is still shared (activity keeps it); a refusal retries.
-	r.add("journal-1", `{"event":"Music","timestamp":"`+r.stamp(0)+`","MusicTrack":"NoTrack"}`, journal.Live)
-	r.fail = func(n int) (int, error) {
-		if n == 2 {
-			return 503, nil
-		}
-		return 200, nil
+	*r.now = r.now.Add(121 * time.Second)
+	r.send()
+	*r.now = r.now.Add(time.Minute)
+	alive()
+	r.send()
+	if attempts("Fixture Ambiguous") != 1 || ledger(ambiguous) != "unknown_delivery" {
+		t.Fatalf("503: %d attempts, ledger %q", attempts("Fixture Ambiguous"), ledger(ambiguous))
 	}
+
+	// 429 with Retry-After: refused, not retried, and the wait is respected.
+	r.fail, r.retryAfter = func(int) (int, error) { return 429, nil }, "90"
 	refused := r.jump("journal-1", "Fixture Refused", 0)
-	r.send()
-	*r.now = r.now.Add(3 * time.Minute)
-	r.add("journal-1", `{"event":"Music","timestamp":"`+r.stamp(0)+`","MusicTrack":"NoTrack"}`, journal.Live)
-	r.send()
-	r.mu.Lock()
-	attempts := 0
-	for _, body := range r.uploads {
-		if strings.Contains(body, "Fixture Refused") {
-			attempts++
+	r.m.dispatch("eddn")
+	r.fail, r.retryAfter = func(int) (int, error) { return 200, nil }, ""
+	waiting := r.jump("journal-1", "Fixture Waiting", 0)
+	*r.now = r.now.Add(60 * time.Second)
+	r.m.dispatch("eddn")
+	if attempts("Fixture Refused") != 1 || ledger(refused) != "failed" || attempts("Fixture Waiting") != 0 || ledger(waiting) != "queued" {
+		t.Fatalf("429: refused %d (%q), waiting %d (%q)", attempts("Fixture Refused"), ledger(refused), attempts("Fixture Waiting"), ledger(waiting))
+	}
+	*r.now = r.now.Add(31 * time.Second) // the wait ended; 91 s old: still fresh
+	r.m.dispatch("eddn")
+	if attempts("Fixture Waiting") != 1 || ledger(waiting) != "confirmed" {
+		t.Fatalf("after the wait: %d attempts, ledger %q", attempts("Fixture Waiting"), ledger(waiting))
+	}
+	for _, d := range r.m.Diagnostics() {
+		if d.ID == "eddn" && d.DeliveryConfirmed == "" {
+			t.Fatal("a confirmed delivery was not recorded for the service status")
 		}
 	}
-	r.mu.Unlock()
-	if attempts != 2 {
-		t.Fatalf("refused record attempts: %d", attempts)
-	}
-	if status, _ := r.db.PublicationClaim("eddn", account, logicalKey("eddn", account, refused.Raw)); status != "confirmed" {
-		t.Fatalf("refused then accepted: ledger %q", status)
+
+	// A record still waiting when it is no longer fresh is never sent; its
+	// claim stays.
+	*r.now = r.now.Add(10 * time.Second)
+	r.fail, r.retryAfter = func(int) (int, error) { return 429, nil }, "300"
+	r.jump("journal-1", "Fixture Trigger", 0)
+	r.m.dispatch("eddn")
+	r.fail, r.retryAfter = func(int) (int, error) { return 200, nil }, ""
+	expiring := r.jump("journal-1", "Fixture Expiring", 0)
+	*r.now = r.now.Add(301 * time.Second)
+	r.m.dispatch("eddn")
+	if attempts("Fixture Expiring") != 0 || ledger(expiring) != "held" || len(r.m.states["eddn"].queue) != 0 {
+		t.Fatalf("expired: %d attempts, ledger %q, queue %d", attempts("Fixture Expiring"), ledger(expiring), len(r.m.states["eddn"].queue))
 	}
 }
 
@@ -426,4 +500,78 @@ func TestPublicationLedgerClaimsOnce(t *testing.T) {
 		t.Fatal("formatting changed the logical identity")
 	}
 	_ = strconv.Itoa
+}
+
+// Revoking the shared session immediately before the transport begins sends
+// nothing; revoking it (Stop sharing or a commander switch) while a request
+// is outstanding cancels the request, and the outcome is recorded as
+// uncertain, never resent (an accepted submission cannot be recalled).
+func TestSessionRevocationDuringDispatch(t *testing.T) {
+	account := hash(attestedFID)
+	setup := func(t *testing.T) *sessionRig {
+		now := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)
+		r := newSessionRig(t, t.TempDir(), &now)
+		r.load("journal-1")
+		r.consent()
+		r.share()
+		return r
+	}
+	ledger := func(r *sessionRig, e journal.Event) string {
+		status, _ := r.db.PublicationClaim("eddn", account, logicalKey("eddn", account, e.Raw))
+		return status
+	}
+	t.Run("before the transport begins", func(t *testing.T) {
+		r := setup(t)
+		e := r.jump("journal-1", "Fixture Revoked Early", 0)
+		r.m.beforeSend = func(string) { r.m.EndPublicationSession() }
+		r.m.dispatch("eddn")
+		r.m.beforeSend = nil
+		r.mu.Lock()
+		n := len(r.uploads)
+		r.mu.Unlock()
+		if n != 0 || ledger(r, e) != "held" || len(r.m.states["eddn"].queue) != 0 {
+			t.Fatalf("uploads %d, ledger %q, queue %d", n, ledger(r, e), len(r.m.states["eddn"].queue))
+		}
+	})
+	for name, revoke := range map[string]func(r *sessionRig){
+		"stop sharing while outstanding":     func(r *sessionRig) { r.m.EndPublicationSession() },
+		"commander switch while outstanding": func(r *sessionRig) { r.m.PinAccount("F9000002") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := setup(t)
+			started, cancelled := make(chan struct{}), make(chan bool, 1)
+			r.block = func(req *http.Request) error {
+				close(started)
+				select {
+				case <-req.Context().Done():
+					cancelled <- true
+					return req.Context().Err()
+				case <-time.After(5 * time.Second):
+					cancelled <- false
+					return nil
+				}
+			}
+			e := r.jump("journal-1", "Fixture Outstanding", 0)
+			done := make(chan struct{})
+			go func() { r.m.dispatch("eddn"); close(done) }()
+			<-started
+			revoke(r)
+			<-done
+			if !<-cancelled {
+				t.Fatal("the outstanding request was not cancelled")
+			}
+			r.block = nil
+			if ledger(r, e) != "unknown_delivery" {
+				t.Fatalf("ledger %q", ledger(r, e))
+			}
+			// Nothing is resent, even after the session is shared again.
+			r.m.dispatch("eddn")
+			r.mu.Lock()
+			n := len(r.uploads)
+			r.mu.Unlock()
+			if n != 1 || len(r.m.states["eddn"].queue) != 0 {
+				t.Fatalf("uploads %d, queue %d", n, len(r.m.states["eddn"].queue))
+			}
+		})
+	}
 }

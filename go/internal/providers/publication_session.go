@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"sync/atomic"
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
@@ -66,6 +67,10 @@ type sessionGrant struct {
 	// notBefore: records stamped before the second after the confirmation
 	// (verified clock) are not published, even when read after it.
 	notBefore time.Time
+	// ctx is cancelled when the session ends; outbound submissions made
+	// under it are bound to it.
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 // PublicationSession is the launcher's view of the current game session.
@@ -100,11 +105,33 @@ func randomSessionID() string {
 }
 
 func (m *Manager) endSessionLocked(reason string) {
-	if m.session.grant != nil {
-		diaglog.Info("publication.session", "Shared game session ended", "reason", reason)
-		m.session.ended = reason
+	g := m.session.grant
+	if g == nil {
+		return
 	}
+	diaglog.Info("publication.session", "Shared game session ended", "reason", reason)
+	m.session.ended = reason
 	m.session.grant = nil
+	// Outstanding submissions are cancelled where the transport still
+	// allows; queued work under the session is held at once, never sent.
+	if g.cancel != nil {
+		g.cancel()
+	}
+	for _, s := range m.states {
+		kept := s.queue[:0]
+		var held []queued
+		for _, item := range s.queue {
+			if item.session == g.id {
+				held = append(held, item)
+			} else {
+				kept = append(kept, item)
+			}
+		}
+		s.queue = kept
+		if len(held) > 0 {
+			m.outcomeLocked(held, "held", "Not sent: the shared game session ended ("+reason+")")
+		}
+	}
 }
 
 // observeSessionLocked follows the journal for session boundaries. It runs
@@ -153,6 +180,8 @@ func (m *Manager) observeClockLocked(date string) {
 	now := m.opts.Now()
 	m.session.clockOffset = at.Sub(now)
 	m.session.clockAt = now
+	// A clock that no longer agrees ends the session at once.
+	m.activeSessionLocked()
 }
 
 // trustedNowLocked is the current time corrected by the provider clock, and
@@ -246,7 +275,8 @@ func (m *Manager) AttestPublicationSession(id string) (PublicationSession, error
 	}
 	now := m.opts.Now()
 	trusted, _ := m.trustedNowLocked()
-	m.session.grant = &sessionGrant{sessionOffer: *o, attestedAt: now, lastLive: now, fromOffset: offset, notBefore: trusted.Truncate(time.Second).Add(time.Second)}
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.session.grant = &sessionGrant{sessionOffer: *o, attestedAt: now, lastLive: now, fromOffset: offset, notBefore: trusted.Truncate(time.Second).Add(time.Second), ctx: ctx, cancel: cancel}
 	m.session.offer = nil
 	m.session.ended = ""
 	diaglog.Info("publication.session", "Owner shared the current game session")
@@ -338,4 +368,69 @@ func (m *Manager) sessionNoticeLocked() string {
 		return ""
 	}
 	return PublicationNeedsSession
+}
+
+// Recipient freshness (12 December, final round, review). Every recipient
+// receives live observations only: EDDN relays them to live consumers, and
+// ERIDION publishes nothing older to EDSM, Inara or EDAstro (historical
+// publication is excluded). A record older than its recipient's window by
+// the verified clock is never sent, even if it was queued in time.
+var recipientFreshness = map[string]time.Duration{"eddn": freshness, "edsm": freshness, "inara": freshness, "edastro": freshness}
+
+func maxAge(id string) time.Duration {
+	if d, ok := recipientFreshness[id]; ok {
+		return d
+	}
+	return freshness
+}
+
+// expiredLocked: the queued record is no longer fresh for its recipient.
+func (m *Manager) expiredLocked(id string, item queued) bool {
+	now := m.opts.Now()
+	if attestationRequired {
+		trusted, ok := m.trustedNowLocked()
+		if !ok || item.observed.IsZero() {
+			return true
+		}
+		now = trusted
+	} else if item.observed.IsZero() {
+		return false
+	}
+	age := now.Sub(item.observed)
+	return age > maxAge(id) || age < -5*time.Second
+}
+
+// dropUnsendableLocked holds queued work whose session ended or whose
+// observation is no longer fresh. Claims stay: it is never sent later.
+func (m *Manager) dropUnsendableLocked(id string, s *providerState) {
+	// Ending the session holds its queued work itself; iterate a copy.
+	m.activeSessionLocked()
+	items := append([]queued(nil), s.queue...)
+	kept := make([]queued, 0, len(items))
+	var ended, expired []queued
+	for _, item := range items {
+		switch {
+		case !m.sessionCurrentLocked(item.session):
+			ended = append(ended, item)
+		case m.expiredLocked(id, item):
+			expired = append(expired, item)
+		default:
+			kept = append(kept, item)
+		}
+	}
+	s.queue = kept
+	if len(ended) > 0 {
+		m.outcomeLocked(ended, "held", "Not sent: the shared game session ended")
+	}
+	if len(expired) > 0 {
+		m.outcomeLocked(expired, "held", "Not sent: the observation was no longer fresh for this recipient")
+	}
+}
+
+// sendProbe records whether a submission may have left the host.
+type sendProbe struct{ sent atomic.Bool }
+type sendProbeKey struct{}
+
+func withSendProbe(ctx context.Context, p *sendProbe) context.Context {
+	return context.WithValue(ctx, sendProbeKey{}, p)
 }

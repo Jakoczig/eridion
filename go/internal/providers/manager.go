@@ -76,6 +76,9 @@ type Manager struct {
 	// session: the owner-attested live game session and the provider clock
 	// comparison (publication_session.go).
 	session sessionState
+	// beforeSend runs between the last queue decision and the final
+	// authorization check (tests: a revocation at that moment).
+	beforeSend func(id string)
 }
 
 func New(parent context.Context, dir string, opts Options) *Manager {
@@ -609,7 +612,7 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		} else if attestationRequired {
 			continue
 		}
-		s.queue = append(s.queue, queued{candidateID: candidateID, key: key, category: cat, body: body, endpoint: endpoint, contentType: ct, generation: s.generation, session: session})
+		s.queue = append(s.queue, queued{candidateID: candidateID, key: key, category: cat, body: body, endpoint: endpoint, contentType: ct, generation: s.generation, session: session, observed: e.Timestamp})
 		select {
 		case s.wake <- struct{}{}:
 		default:
@@ -639,21 +642,18 @@ func (m *Manager) dispatch(id string) {
 		return
 	}
 	// Work queued under a shared session leaves only while that session
-	// holds; otherwise it is held, never resent.
-	var stale []queued
-	kept := s.queue[:0]
-	for _, item := range s.queue {
-		if m.sessionCurrentLocked(item.session) {
-			kept = append(kept, item)
-		} else {
-			stale = append(stale, item)
-		}
-	}
-	s.queue = kept
-	if len(stale) > 0 {
-		m.outcomeLocked(stale, "held", "Not sent: the shared game session ended")
-	}
+	// holds, and a live observation only while it is fresh for its
+	// recipient; otherwise it is held, never sent (its claim stays).
+	m.dropUnsendableLocked(id, s)
 	if len(s.queue) == 0 {
+		m.mu.Unlock()
+		return
+	}
+	// A wait the recipient asked for (Retry-After) or ERIDION's own
+	// spacing: nothing is sent before it ends, and the work is checked for
+	// freshness again then.
+	if until := m.hostCooldown[hostOf(s.queue[0].endpoint)]; m.opts.Now().Before(until) {
+		s.next = until
 		m.mu.Unlock()
 		return
 	}
@@ -686,21 +686,71 @@ func (m *Manager) dispatch(id string) {
 	}
 	s.busy = true
 	generation := s.generation
+	// The request is bound to the provider and, under a shared session, to
+	// that session: Stop sharing, a commander change or any other end of the
+	// session cancels it wherever the transport still allows.
 	ctx, cancel := context.WithTimeout(s.ctx, 8*time.Second)
+	stopWatch := func() bool { return false }
+	if g := m.session.grant; attestationRequired && g != nil && g.ctx != nil {
+		stopWatch = context.AfterFunc(g.ctx, cancel)
+	}
 	s.next = m.opts.Now().Add(time.Duration(m.cap(id).IntervalSeconds) * time.Second)
+	hook := m.beforeSend
 	m.mu.Unlock()
-	// Uploads are judged by their per-event receipts, never by HTTP 200 alone.
-	raw, status, err := m.request(withRequestTag(ctx, id, "upload", true), "POST", q.endpoint, q.contentType, body, "")
+	if hook != nil {
+		hook(id)
+	}
+	// Authorization and freshness are checked again immediately before the
+	// transport begins.
+	m.mu.Lock()
+	authorized := ctx.Err() == nil
+	for _, item := range batch {
+		if !m.sessionCurrentLocked(item.session) || m.expiredLocked(id, item) {
+			authorized = false
+		}
+	}
+	m.mu.Unlock()
+	probe := &sendProbe{}
+	var raw []byte
+	var status int
+	var err error
+	if authorized {
+		// Uploads are judged by their per-event receipts, never by HTTP 200 alone.
+		raw, status, err = m.request(withSendProbe(withRequestTag(ctx, id, "upload", true), probe), "POST", q.endpoint, q.contentType, body, "")
+	}
 	requestCancelled := ctx.Err() != nil
+	stopWatch()
 	cancel()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s.busy = false
+	sent := probe.sent.Load()
 	if generation != s.generation {
+		// Publication was cancelled (consent, commander) meanwhile. A
+		// submission already on its way may have been accepted: say so.
+		if sent {
+			m.outcomeLocked(batch, "unknown_delivery", "Publication was cancelled while the submission was in flight; it may have been accepted and is never resent")
+		}
 		return
 	}
 	if len(s.queue) > 0 && s.queue[0].key == q.key {
 		s.queue = s.queue[len(batch):]
+	}
+	if !sent {
+		// Nothing left the host.
+		switch {
+		case !authorized || requestCancelled:
+			m.outcomeLocked(batch, "held", "Not sent: the shared game session ended or the record was no longer fresh before the submission began")
+		default:
+			// ERIDION's own cooldown held the request: keep the same claim
+			// and wait; the record is checked for freshness again.
+			m.outcomeLocked(batch, "queued", "Waiting for the recipient's requested delay; not sent yet")
+			s.queue = append(batch, s.queue...)
+			if until := m.hostCooldown[hostOf(q.endpoint)]; until.After(s.next) {
+				s.next = until
+			}
+		}
+		return
 	}
 	// EDAstro's JSON status 401 means no new observations, not HTTP authentication failure.
 	if err == nil && status >= 200 && status < 300 && id == "edastro" && fmt.Sprint(object(raw)["status"]) == "401" {
@@ -731,13 +781,13 @@ func (m *Manager) dispatch(id string) {
 				s.counts[batch[i].category]++
 			}
 		}
-		if confirmed == len(batch) {
+		if confirmed > 0 {
 			s.lastSuccess = m.opts.Now().UTC().Format(time.RFC3339)
+			s.delivered = s.lastSuccess
+		}
+		if confirmed == len(batch) {
 			s.lastError = ""
 		} else {
-			if confirmed > 0 {
-				s.lastSuccess = m.opts.Now().UTC().Format(time.RFC3339)
-			}
 			s.lastError = recipient + " did not confirm every event; see publication outcomes"
 		}
 		return
@@ -749,35 +799,39 @@ func (m *Manager) dispatch(id string) {
 			s.counts[item.category]++
 		}
 		s.lastSuccess = m.opts.Now().UTC().Format(time.RFC3339)
+		s.delivered = s.lastSuccess
 		s.lastError = ""
 		return
 	}
-	if err != nil {
-		m.outcomeLocked(batch, "unknown_delivery", "Transport outcome uncertain; no silent retry")
-	} else if status != 429 && status != 503 {
-		m.outcomeLocked(batch, "failed", "Recipient did not confirm acceptance")
-	}
-	s.lastError = "Submission not confirmed; no private server response retained"
-	// Only explicit refusal responses are safe to retry. A timeout is ambiguous:
-	// leave its durable marker and do not risk silently submitting twice.
-	if (status == 429 || status == 503) && q.attempts < 3 && !requestCancelled {
-		for i := range batch {
-			batch[i].attempts++
-		}
-		q.attempts++
-		jitter := time.Duration(q.key[0]%15) * time.Second
-		s.next = m.opts.Now().Add(time.Minute*time.Duration(1<<q.attempts) + jitter)
-		s.queue = append(batch, s.queue...)
-	} else if err == nil && (status == 429 || status == 503) {
-		// Task 7 / F08: refusals exhausted (or the refusal raced a
-		// cancellation): a terminal outcome, never residue in "queued".
-		reason := "Recipient refused repeatedly (HTTP " + strconv.Itoa(status) + "); not retried"
-		if requestCancelled {
-			reason = "Recipient refused (HTTP " + strconv.Itoa(status) + ") while publication was being cancelled; not retried"
-		}
-		m.outcomeLocked(batch, "failed", reason)
-	}
+	// 12 December (final round, review): no recipient documents a refusal
+	// that guarantees the submission was not processed (docs/api-reference:
+	// EDDN forbids retrying 400/426 and calls 503 "not running, or not
+	// responding"; EDSM and Inara document no such code; EDAstro documents
+	// none), so nothing that left the host is ever resent. A duplicate is
+	// worse than a missing report.
+	reason, outcome := deliveryFailure(err, status, requestCancelled)
+	m.outcomeLocked(batch, outcome, reason)
+	s.lastError = "Submission not confirmed; not resent"
 }
+
+// deliveryFailure classifies a submission that left the host without a
+// confirmation. Outcomes are terminal: never retried.
+func deliveryFailure(err error, status int, cancelled bool) (string, string) {
+	switch {
+	case cancelled:
+		return "Sharing ended or publication was cancelled while the submission was in flight; it may have been accepted and is never resent", "unknown_delivery"
+	case err != nil:
+		return "Transport outcome uncertain; it may have been accepted and is never resent", "unknown_delivery"
+	case status == 408 || status >= 500:
+		return "Recipient did not confirm (HTTP " + strconv.Itoa(status) + "); it may have been processed and is never resent", "unknown_delivery"
+	case status == 429:
+		return "Recipient refused (HTTP 429); not retried", "failed"
+	case status >= 400:
+		return "Recipient rejected the submission (HTTP " + strconv.Itoa(status) + "); not retried", "rejected"
+	}
+	return "Recipient did not confirm acceptance; not retried", "failed"
+}
+
 func (m *Manager) request(ctx context.Context, method, endpoint, ct string, body []byte, bearer string) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -812,6 +866,13 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 	}
 	started := m.opts.Now()
 	req, connected := traceConnection(req)
+	if probe, ok := ctx.Value(sendProbeKey{}).(*sendProbe); ok {
+		// From here the request may reach the recipient.
+		if ctx.Err() != nil {
+			return nil, 0, ctx.Err()
+		}
+		probe.sent.Store(true)
+	}
 	resp, err := m.client.Do(req)
 	if err != nil {
 		failure := classifyTransport(ctx, err, connected.Load())
@@ -826,7 +887,8 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 		m.observeClockLocked(date)
 		m.mu.Unlock()
 	}
-	if resp.StatusCode == 429 {
+	// A recipient's requested wait: 429, or 503 with Retry-After (RFC 9110).
+	if resp.StatusCode == 429 || (resp.StatusCode == 503 && resp.Header.Get("Retry-After") != "") {
 		wait := time.Minute
 		if seconds, e := strconv.Atoi(resp.Header.Get("Retry-After")); e == nil && seconds > 0 {
 			wait = time.Duration(min(seconds, 3600)) * time.Second

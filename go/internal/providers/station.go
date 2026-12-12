@@ -162,7 +162,7 @@ func (m *Manager) publishStationLocked(kind string) {
 	if err = m.history.CandidateOutcome(candidate.ID, "queued", "Fresh dock-matched sidecar authorized under exact recipient/category policy"); err != nil {
 		return
 	}
-	s.queue = append(s.queue, queued{candidateID: candidate.ID, key: key, category: cat, body: payload, endpoint: m.cap("eddn").Endpoint, contentType: "application/json", generation: s.generation, session: session})
+	s.queue = append(s.queue, queued{candidateID: candidate.ID, key: key, category: cat, body: payload, endpoint: m.cap("eddn").Endpoint, contentType: "application/json", generation: s.generation, session: session, observed: c.Timestamp})
 	select {
 	case s.wake <- struct{}{}:
 	default:

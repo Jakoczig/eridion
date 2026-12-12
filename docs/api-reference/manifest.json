@@ -107,7 +107,7 @@
         },
         {
           "code": "go/internal/providers/manager.go",
-          "use": "Upload dispatch (publication unavailable in this build)"
+          "use": "Upload dispatch (uploads only during a game session the owner shares; see the publication trust model)"
         }
       ],
       "coverage": {
@@ -145,7 +145,7 @@
         },
         {
           "code": "go/internal/providers/edsm_receipts.go",
-          "use": "Journal upload receipts (publication unavailable in this build)"
+          "use": "Journal upload receipts (uploads only during a game session the owner shares; see the publication trust model)"
         },
         {
           "code": "src/service/lib/edsm.js",
@@ -180,7 +180,7 @@
         },
         {
           "code": "go/internal/providers/manager.go",
-          "use": "journal/1 messages and the upload gateway (publication unavailable in this build)"
+          "use": "journal/1 messages and the upload gateway (uploads only during a game session the owner shares; see the publication trust model)"
         }
       ],
       "coverage": {
@@ -245,7 +245,7 @@
         },
         {
           "code": "go/internal/providers/manager.go",
-          "use": "Journal upload endpoint (publication unavailable in this build)"
+          "use": "Journal upload endpoint (uploads only during a game session the owner shares; see the publication trust model)"
         }
       ],
       "coverage": {

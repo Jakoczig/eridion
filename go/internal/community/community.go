@@ -78,6 +78,7 @@ type Manager struct {
 	cooldown       time.Duration
 	pending        []*lookup
 	activeLookup   *lookup
+	lastLookup     time.Time // when the last system lookup started (wall clock)
 	lookupTimer    *time.Timer
 	protected      []string
 	outcomes       map[string]lookupOutcome
@@ -531,6 +532,7 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	}
 	requests := &lookupRequests{db: m.history}
 	m.busy = true
+	m.lastLookup = time.Now()
 	_, astronomyJob := ctx.Value(astronomyOnlyKey{}).(astronomyQuery)
 	timeout := 16 * time.Second
 	if astronomyJob {

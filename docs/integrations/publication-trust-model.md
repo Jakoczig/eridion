@@ -71,9 +71,9 @@ Implemented in `go/internal/providers/publication_session.go`; the build decisio
 | Verified commander | The session's commander ID must have Frontier's shape (`F` and digits) and be the launcher's selected, verified commander. A commander change ends the session. |
 | Initial-content watermark | Only records the journal layer marks Publishable (appended to an established file after ERIDION first saw it) reach providers as Live. Any other record, including a replaced, truncated, copied or imported file's contents, ends the session. |
 | After the confirmation | Records appended to the same journal file after the confirmation, stamped in a later second than the confirmation by the verified clock. Records the game wrote just before the click are not sent even when read after it. |
-| Freshness window | Two minutes against the verified clock (this PC's clock corrected by a provider's `Date` header). |
+| Freshness window | Two minutes against the verified clock (this PC's clock corrected by a provider's `Date` header), checked when a record is queued and again immediately before every send, from the record's own game timestamp kept in the queue. Every recipient gets live observations only (`recipientFreshness`); an observation that is no longer fresh is held, never sent. |
 | Host clock agreement | A provider `Date` header from the last six hours must agree with this PC's clock within 60 s. Share asks a consenting service when no recent comparison exists (its connection test; for EDDN, which has no read, a body-less GET to its upload address: no data is sent). A later disagreement ends the session. |
-| Session end | `Shutdown`, a new `LoadGame` or `Fileheader`, a different journal file, a replayed record, 15 minutes without game activity, a commander change, clock disagreement, or **Stop sharing**. Work queued under an ended session is held, never sent. |
+| Session end | `Shutdown`, a new `LoadGame` or `Fileheader`, a different journal file, a replayed record, 15 minutes without game activity, a commander, account or publication-setting change, clock disagreement, or **Stop sharing**. Work queued under an ended session is held at once, never sent. Each submission is bound to the session: authorization and freshness are checked again immediately before the transport begins, and ending the session cancels an outstanding request where the transport still allows. A submission that had already left is recorded as an uncertain delivery (it may have been accepted and cannot be recalled) and is never resent. |
 | Durable dedupe | See [Duplicate prevention](#duplicate-prevention). |
 | Existing gates (unchanged) | Credentials in the OS vault, per-provider consent and categories, the commander publication policy (Never / After sale / Live, with live exceptions), pauses, the EDSM/Inara account-commander match, game version 4.x without letters, request spacing, `Retry-After`, history attribution of every record, provider schema validation (EDDN schemas are bundled and checked before upload). |
 
@@ -94,10 +94,20 @@ Audit result (12 December):
 | Restart | Ledger in `providers.json`, pruned after 10 minutes | `publication_ledger` table in the history database, never pruned |
 | Several terminals | Only the host publishes | Unchanged |
 | Duplicate callbacks, concurrent claims | — | The claim is an `INSERT … ON CONFLICT DO NOTHING` on (provider, account, logical key): exactly one wins (`TestPublicationLedgerClaimsOnce`) |
-| Retries | 429/503 retried up to three times | Retried under the same claim; the outcome is persisted before any retry |
-| Ambiguous delivery (transport error) | `unknown_delivery`, not retried | Unchanged; the ledger row records it and the record is never sent again (no provider offers an idempotency key, so reconciliation is manual) |
+| Retries | 429/503 retried up to three times | **None.** No recipient documents a refusal that guarantees the submission was not processed (below), so nothing that left the host is resent: 408 and 5xx are uncertain deliveries, 429 is a refusal, other 4xx are rejections. A recipient's `Retry-After` holds later work, which is sent only while still fresh. Only work ERIDION's own cooldown kept from leaving the host stays queued, under the same claim, with its outcome recorded first |
+| Ambiguous delivery (transport error, cancellation in flight, 408, 5xx) | `unknown_delivery`, not retried | The ledger row records it and the record is never sent again (no provider offers an idempotency key, so reconciliation is manual) |
+| Abandoned delivery (expired, session ended) | — | Held; the claim stays, so the record is never sent later |
 | Station snapshots | Content hash, 10 minutes | Ledger key is provider, kind, MarketID and game timestamp: a re-read snapshot is not resent; a later visit (new timestamp) is a separate record |
 | Two genuinely separate events with identical lines | — | Treated as one (limitation; the game stamps events to the second) |
+
+Recipient retry semantics (12 December, final round, review; from `docs/api-reference/`):
+
+| Recipient | Documented | Consequence |
+| --- | --- | --- |
+| EDDN | **[Official]** `Developers.md`: wait at least a minute before retrying; never retry 400 or 426; 413 may be retried. The reverse proxy's 503 means the gateway is "not running, or not responding"; 408 is a proxy timeout. | No response guarantees the message was not processed: nothing is resent. |
+| EDSM | **[Official]** `msgnum` codes; 429 is documented for `get-logs` only; a top-level 5xx is an "Exception". | Nothing is resent. |
+| Inara | **[Official]** per-event 200/202/204/400; no rate-limit code; excessive requests may invalidate the key. | Nothing is resent. |
+| EDAstro | No documented refusal semantics. | Nothing is resent. |
 
 ERIDION cannot see what other applications send: running EDMC, EDDiscovery or another uploader for the same services at the same time duplicates reports. The consent text says so.
 

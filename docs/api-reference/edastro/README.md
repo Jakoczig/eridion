@@ -10,7 +10,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
   - Every retrieval endpoint is rate-limited to **100 requests per 15 minutes**, with counters in the HTTP headers.
 - **[Official] Submission** (API information page, cached): `POST https://edastro.com/api/journal` for the low-volume journal events the API lists as wanted (carriers, codex, organic scans). Clients send only the requested event types.
 - **[Community]** EDMC's `plugins/edastro_core.py` is a reference uploader.
-- **[ERIDION]** ERIDION sends single-system `starsystem` lookups and reads the GEC rare layer with a 24-hour cache. Uploads are unavailable in this build.
+- **[ERIDION]** ERIDION sends single-system `starsystem` lookups and reads the GEC rare layer with a 24-hour cache. Uploads happen only during a game session the owner shares (publication trust model, option B).
 
 ## Documents and coverage
 
@@ -18,7 +18,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 **ERIDION integration**
 
 - `go/internal/providers/read.go`: GEC rare POI layer and starsystem lookup
-- `go/internal/providers/manager.go`: Journal upload endpoint (publication unavailable in this build)
+- `go/internal/providers/manager.go`: Journal upload endpoint (uploads only during a game session the owner shares; see the publication trust model)
 
 **Reference documents** (from `manifest.json`)
 
