@@ -315,6 +315,8 @@ func (m *Manager) Diagnostics() []ServiceDiagnostics {
 			PublicationAvailable: len(cap.Upload) == 0 || publicationAvailable()}
 		if !d.PublicationAvailable {
 			d.PublicationNotice = PublicationUnavailable
+		} else if len(cap.Upload) > 0 {
+			d.PublicationNotice = m.sessionNoticeLocked()
 		}
 		if e := m.outcomes[id]; e != nil {
 			d.LastSuccess, d.LastFailure = e[0], e[1]

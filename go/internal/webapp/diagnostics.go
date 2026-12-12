@@ -312,6 +312,8 @@ func (s *Server) diagnosticsRPC(ctx context.Context, name string, message json.R
 	switch name {
 	case "getGoDiagnostics":
 		return s.diagnosticsSnapshot(), nil
+	case "getGoServiceRound":
+		return s.serviceRoundView(), nil
 	case "testGoService", "testGoServices":
 		var q struct {
 			ID string `json:"id"`

@@ -1,6 +1,6 @@
 # Publication trust model
 
-Status: **proposal awaiting maintainer approval.** The physical gameplay preview submits no journal-derived data. That boundary stays closed until a model is approved; see [Current build](#current-build).
+Status: **option B approved by the maintainer on 12 December 2026 and implemented.** Nothing journal-derived is sent unless the owner shares the current game session in the launcher; see [Current build](#current-build). Live uploads from the implementation have not been physically accepted yet.
 
 ## The question
 
@@ -57,17 +57,66 @@ Investigated for the supported platforms. None of these gives an unprivileged, s
 | **C. Post-session corroboration (EDSM/Inara only)** | After the session, fetch Frontier CAPI `/journal` for the day and publish only records that match it byte for byte or field for field | Depends on Frontier's server copy; 206 partial days delay publication. EDDN is live-only and cannot use it. | OAuth for every sharing user, rate limits, delayed uploads |
 | **D. Privileged writer attribution** | Windows audit or ETW, Linux fanotify, as administrator or root | Process identity, not data authenticity | Elevated install. Not proposed. |
 
-**Recommendation:** approve B for EDDN, EDSM, Inara and EDAstro, with the residual risk stated in the consent text. Optionally add C later for EDSM and Inara. Until a decision is recorded here, the preview stays on A.
+**Decision (12 December 2026):** the maintainer approved B for EDDN, EDSM, Inara and EDAstro, to be enabled once qualified. C is not implemented.
 
 ## Current build
 
-- **Final outbound boundary:** `go/internal/providers/publication_boundary.go` has `publicationApproved = false`. It applies at the final outbound step (`Manager.dispatch`):
-  - queued work from a previously enabled profile, and retries, are held with "Not sent: automatic publication is unavailable in this test build" and never resent;
-  - live journal events, station sidecar snapshots and confirmed historical selections are never queued and never become publication candidates, so restoring publication later cannot submit them.
-- **Preserved:**
-  - stored credentials, consent, categories and publication policies;
-  - provider reads, including the registered Inara identity `ERIDION`;
-  - explicitly requested planning;
-  - local station, market, shipyard and outfitting evidence, which no longer depends on publication eligibility.
-- **Launcher:** each provider that offers uploads shows "Automatic publication is temporarily unavailable in this test build…", and an upload-only provider is shown as inactive.
-- **Reactivation:** set `publicationApproved = true` only after the maintainer approves a model above and its implementation passes an independent review. The journal publication watermark (`journal.Record.Publishable`) remains in place as one layer of any approved model.
+### Owner-attested live sessions (option B)
+
+Implemented in `go/internal/providers/publication_session.go`; the build decision is `publicationApproved = true` in `publication_boundary.go`. A record is published only when all of these hold:
+
+| Safeguard | Implementation |
+| --- | --- |
+| Launcher confirmation | The launcher shows **Share this game session** only when a service has upload consent and the game's `LoadGame` was observed as an append in this run. The owner confirms a dialog that states the residual risk. The RPCs (`shareGoPublicationSession`, `stopGoPublicationSession`) are launcher-only; gameplay and paired displays are refused. Nothing records an attestation automatically, and it is held in memory only: every run starts unshared. |
+| Verified commander | The session's commander ID must have Frontier's shape (`F` and digits) and be the launcher's selected, verified commander. A commander change ends the session. |
+| Initial-content watermark | Only records the journal layer marks Publishable (appended to an established file after ERIDION first saw it) reach providers as Live. Any other record, including a replaced, truncated, copied or imported file's contents, ends the session. |
+| After the confirmation | Records appended to the same journal file after the confirmation, stamped in a later second than the confirmation by the verified clock. Records the game wrote just before the click are not sent even when read after it. |
+| Freshness window | Two minutes against the verified clock (this PC's clock corrected by a provider's `Date` header). |
+| Host clock agreement | A provider `Date` header from the last six hours must agree with this PC's clock within 60 s. Share asks a consenting service when no recent comparison exists (its connection test; for EDDN, which has no read, a body-less GET to its upload address: no data is sent). A later disagreement ends the session. |
+| Session end | `Shutdown`, a new `LoadGame` or `Fileheader`, a different journal file, a replayed record, 15 minutes without game activity, a commander change, clock disagreement, or **Stop sharing**. Work queued under an ended session is held, never sent. |
+| Durable dedupe | See [Duplicate prevention](#duplicate-prevention). |
+| Existing gates (unchanged) | Credentials in the OS vault, per-provider consent and categories, the commander publication policy (Never / After sale / Live, with live exceptions), pauses, the EDSM/Inara account-commander match, game version 4.x without letters, request spacing, `Retry-After`, history attribution of every record, provider schema validation (EDDN schemas are bundled and checked before upload). |
+
+New installs publish nothing: upload consent is off by default, and the policy defaults to Never. Existing upload preferences are kept but are not permission: nothing is sent until the owner shares a session.
+
+### Historical exclusion
+
+Journal history is never published: startup and catch-up replays are not Live; records from before the confirmation are excluded by offset and timestamp; the history wizard's confirmation is refused ("Journal history is never published…"); queues are in memory and a restart marks queued and eligible candidates held (`HoldPending`) and their ledger claims held. Records suppressed while publication was unavailable never became candidates. Test fixtures and synthetic commanders (`SYNTHETIC-*`) cannot be shared (commander-ID shape), and automated tests use mocked transports only.
+
+### Duplicate prevention
+
+Audit result (12 December):
+
+| Case | Before | Now |
+| --- | --- | --- |
+| Same record, same file, re-read | Candidate keyed by event; in-memory ledger for 10 minutes | Unchanged, plus the durable ledger |
+| Same record under another file name (copy, sync client, rebuilt history) | New event ID: a second candidate | Ledger key is the record's content (JSON-compacted line) per recipient and account: claimed once |
+| Restart | Ledger in `providers.json`, pruned after 10 minutes | `publication_ledger` table in the history database, never pruned |
+| Several terminals | Only the host publishes | Unchanged |
+| Duplicate callbacks, concurrent claims | — | The claim is an `INSERT … ON CONFLICT DO NOTHING` on (provider, account, logical key): exactly one wins (`TestPublicationLedgerClaimsOnce`) |
+| Retries | 429/503 retried up to three times | Retried under the same claim; the outcome is persisted before any retry |
+| Ambiguous delivery (transport error) | `unknown_delivery`, not retried | Unchanged; the ledger row records it and the record is never sent again (no provider offers an idempotency key, so reconciliation is manual) |
+| Station snapshots | Content hash, 10 minutes | Ledger key is provider, kind, MarketID and game timestamp: a re-read snapshot is not resent; a later visit (new timestamp) is a separate record |
+| Two genuinely separate events with identical lines | — | Treated as one (limitation; the game stamps events to the second) |
+
+ERIDION cannot see what other applications send: running EDMC, EDDiscovery or another uploader for the same services at the same time duplicates reports. The consent text says so.
+
+### Residual risks
+
+- **T2/T4 during a shared session:** a program that appends fabricated or copied records with current timestamps to the shared journal file while the session is shared is reported as gameplay. The owner's confirmation is the mitigation.
+- **T1:** a restore of data written in the last two minutes into the shared file is current gameplay re-sent; the ledger stops exact duplicates.
+- **Clock:** a provider's `Date` header is trusted as the reference.
+- **Provider acceptance:** schemas and payload contracts are tested with fixtures and mocks; live acceptance by each service has not been observed.
+
+### Provider readiness
+
+| Provider | Uploads | Validation | Notes |
+| --- | --- | --- | --- |
+| EDDN | Journal (FSDJump, Location, CarrierJump, Scan, SAASignalsFound) and commodity/outfitting/shipyard snapshots | Bundled schemas, public-field allowlist; 4.5 items not in the inventory withhold a snapshot | No account. Upload address answers the clock check. |
+| EDSM | Journal events by category | API key and account name must match the journal commander; per-event receipts | Batches of up to 16 |
+| Inara | Travel, ranks, credits, loadout, materials | Registered application `ERIDION`; per-event receipts | Historical 30-day import stays disabled (history is never published) |
+| EDAstro | ScanOrganic, CarrierStats, CarrierJumpRequest | Field allowlist; "no new observations" recorded as such | — |
+
+### Earlier preview boundary
+
+`Manager.dispatch`, `Manager.Observe`, `publishStationLocked` and the history confirmation keep the fail-closed boundary: with publication switched off (`publicationEnabled = false`, used by tests) queued work and retries are held and nothing becomes a candidate. The journal publication watermark (`journal.Record.Publishable`) remains one layer of the model.

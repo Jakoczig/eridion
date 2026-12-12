@@ -13,21 +13,35 @@ export function providerHealth (v, since) {
   if (v.lastError) return 'error'
   return Date.parse(v.lastSuccess) >= since ? 'verified' : 'unverified'
 }
-export default function LauncherServices ({ sendEvent, connected, ready, eventListener }) {
-  const [values, setValues] = useState([]); const [index, setIndex] = useState(0); const [error, setError] = useState('')
-  const [started] = useState(Date.now())
+// 12 December (final round): the launcher shows the process's startup
+// service checks as they answer (go/internal/webapp/service_round.go). It
+// reads their status only; it never starts a check or a provider request.
+const LABELS = { online: 'online', unavailable: 'unavailable', rate_limited: 'rate limited', authentication_required: 'authentication required', deferred: 'deferred', checking: 'checking' }
+export function roundSummary (round) {
+  if (!round) return 'Checking services'
+  const active = (round.services || []).filter(s => s.state !== 'disabled')
+  if (round.state !== 'done') return 'Checking services'
+  if (active.length === 0) return 'No live services enabled'
+  const counts = {}
+  for (const s of active) counts[s.state] = (counts[s.state] || 0) + 1
+  if (counts.online === active.length) return 'All services online'
+  return Object.keys(LABELS).filter(k => counts[k]).map(k => counts[k] + ' ' + LABELS[k]).join(' · ')
+}
+export default function LauncherServices ({ sendEvent, connected, ready }) {
+  const [round, setRound] = useState(null); const [error, setError] = useState('')
   useEffect(() => {
     if (!connected || !ready) return
-    let active = true
-    // Owner-local telemetry only: never refresh credentials or probe a provider.
-    sendEvent('getGoProviders').then(v => { if (active) setValues(v.filter(p => (p.config.read || p.config.upload) && !p.config.paused && !p.capability.gate)) }).catch(() => { if (active) setError('Services not checked') })
-    return () => { active = false }
+    let active = true; let timer
+    const update = () => sendEvent('getGoServiceRound').then(v => {
+      if (!active) return
+      setRound(v); setError('')
+      const pending = v.state !== 'done' || (v.services || []).some(s => s.state === 'checking' || s.state === 'deferred')
+      timer = setTimeout(update, pending ? 1000 : 15000)
+    }).catch(() => { if (active) { setError('Service status unavailable'); timer = setTimeout(update, 5000) } })
+    update()
+    return () => { active = false; clearTimeout(timer) }
   }, [sendEvent, connected, ready])
-  useEffect(() => { if (index >= values.length) return; const timer = setTimeout(() => setIndex(index + 1), 650); return () => clearTimeout(timer) }, [index, values])
-  useEffect(() => eventListener?.('goProviderStatusChanged', v => { setError(''); setValues(v.filter(p => (p.config.read || p.config.upload) && !p.config.paused && !p.capability.gate)) }), [eventListener])
-  if (error) return <span>{error}</span>
-  if (index < values.length) return <span role='status'>Reviewing enabled services… {index + 1}/{values.length} · saved status only</span>
-  const current = values.filter(v => (v.config.read || v.config.upload) && !v.config.paused && !v.capability.gate)
-  const states = current.map(v => providerHealth(v, started)); const errors = states.filter(s => s === 'error').length; const verified = states.filter(s => s === 'verified').length
-  return <span>{current.length === 0 ? 'No live services enabled' : verified === current.length ? 'All services OK' : `${errors} service errors · ${verified} ready · ${current.length - errors - verified} not checked`}</span>
+  if (error && !round) return <span>{error}</span>
+  const title = (round?.services || []).filter(s => s.state !== 'disabled').map(s => s.name + ': ' + (LABELS[s.state] || s.state)).join('\n')
+  return <span role='status' title={title || undefined}>{roundSummary(round)}</span>
 }

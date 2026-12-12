@@ -119,6 +119,7 @@ type queued struct {
 	endpoint, contentType string
 	generation            uint64
 	attempts              int
+	session               string // the shared game session it was queued under
 }
 type providerState struct {
 	wake                   chan struct{}

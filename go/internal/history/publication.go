@@ -184,6 +184,10 @@ func (s *Store) CandidateOutcome(id, status, reason string) error {
 	if _, err = tx.Exec("UPDATE publication_candidates SET status=?,reason=? WHERE id=?", status, reason, n); err != nil {
 		return err
 	}
+	// The ledger keeps the record's latest outcome; its claim stays.
+	if _, err = tx.Exec("UPDATE publication_ledger SET status=?,updated_at=? WHERE candidate_id=?", status, utc(), n); err != nil {
+		return err
+	}
 	if status != "queued" && status != "held" {
 		if _, err = tx.Exec("INSERT INTO publication_attempts(candidate_id,attempted_at,receipt_hash,outcome) VALUES(?,?,?,?)", n, utc(), digest([]byte(reason)), status); err != nil {
 			return err
@@ -201,6 +205,10 @@ func (s *Store) CancelCandidates(fid, provider string) error {
 func (s *Store) HoldPending(reason string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.writer.Exec("UPDATE publication_candidates SET status='held',reason=? WHERE status IN ('queued','eligible')", reason)
+	if _, err := s.writer.Exec("UPDATE publication_candidates SET status='held',reason=? WHERE status IN ('queued','eligible')", reason); err != nil {
+		return err
+	}
+	// A record queued in an earlier run stays claimed and is never sent.
+	_, err := s.writer.Exec("UPDATE publication_ledger SET status='held',updated_at=? WHERE status='queued'", utc())
 	return err
 }

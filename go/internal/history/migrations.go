@@ -42,7 +42,9 @@ CREATE TABLE engineering_wishlist (
 		// sale is linked to its observation. The links were indexed by sale
 		// only, so each body scanned every link (4 to 6 seconds in a
 		// physical profile).
-		`CREATE INDEX IF NOT EXISTS sale_links_observation ON sale_item_links(observation_event_id,confidence);`)
+		`CREATE INDEX IF NOT EXISTS sale_links_observation ON sale_item_links(observation_event_id,confidence);`,
+		// 12 December, final round: the durable publication ledger.
+		publicationLedgerSchema)
 }
 
 const nomadFleetRepair = `CREATE TEMP TABLE g4i_nomad_fleet AS SELECT DISTINCT commander_fid FROM fleet_ships WHERE lower(model)='lander01';

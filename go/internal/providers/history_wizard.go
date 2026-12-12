@@ -114,6 +114,11 @@ func (m *Manager) Historical(ctx context.Context, selection HistorySelection, co
 	if !publicationAvailable() {
 		return out, errors.New(PublicationUnavailable)
 	}
+	// 12 December (final round): only records appended during a shared live
+	// game session are published. Historical selections are never sent.
+	if attestationRequired {
+		return out, errors.New(HistoricalPublicationUnavailable)
+	}
 	if !selection.Acknowledge || selection.Token == "" || selection.Token != out.Token {
 		return out, errors.New("Review changed or disclosure not acknowledged; preview again")
 	}

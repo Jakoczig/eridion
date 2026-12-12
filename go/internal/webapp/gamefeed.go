@@ -111,6 +111,8 @@ func (s *Server) startGame(ctx context.Context, opts Options) {
 		if s.community != nil {
 			_ = s.community.AttachHistory(db)
 		}
+		// Consent is known now: the process's one startup check round.
+		s.startServiceRound()
 	}, ProviderSidecar: func(c sidecar.Change) {
 		if s.providers != nil {
 			s.providers.ObserveSidecar(c)

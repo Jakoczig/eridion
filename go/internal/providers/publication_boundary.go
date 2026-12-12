@@ -1,6 +1,6 @@
 package providers
 
-// Publication boundary for the physical gameplay preview (G4G).
+// Publication boundary (G4G; option B approved 12 December, see below).
 //
 // Journal monitoring cannot prove that the game wrote a record. A backup
 // restored progressively into the journal folder produces the same file
@@ -16,9 +16,12 @@ package providers
 // publication is unavailable are never queued and never become candidates,
 // so restoring publication later cannot submit them.
 
-// publicationApproved is the build decision. It stays false until the
-// maintainer approves the publication trust model.
-const publicationApproved = false
+// publicationApproved is the build decision. On 12 December the maintainer
+// approved trust-model option B: journal-derived data may leave the host
+// only during a game session the owner shares from the launcher, under every
+// condition in publication_session.go. Without a shared session nothing is
+// sent, exactly as before.
+const publicationApproved = true
 
 // publicationEnabled is the effective switch. Only tests of the existing
 // upload contract change it.
@@ -28,6 +31,9 @@ var publicationEnabled = publicationApproved
 const PublicationUnavailable = "Automatic publication is temporarily unavailable in this test build. Nothing is sent. Your credentials, consent and categories are kept, and events observed now will not be sent later."
 
 const publicationHeld = "Not sent: automatic publication is unavailable in this test build"
+
+// HistoricalPublicationUnavailable: journal history is never published.
+const HistoricalPublicationUnavailable = "Journal history is never published. Only events the game writes during a game session you share from the launcher are sent."
 
 // publicationAvailable reports whether journal-derived data may leave the host.
 func publicationAvailable() bool { return publicationEnabled }

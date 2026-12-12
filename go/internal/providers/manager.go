@@ -72,6 +72,10 @@ type Manager struct {
 	// last owner-initiated connection test.
 	outcomes map[string]*[2]*serviceOutcome
 	tests    map[string]ServiceTest
+
+	// session: the owner-attested live game session and the provider clock
+	// comparison (publication_session.go).
+	session sessionState
 }
 
 func New(parent context.Context, dir string, opts Options) *Manager {
@@ -386,6 +390,8 @@ func (m *Manager) Status() []Status {
 		notice := ""
 		if !publication {
 			notice = PublicationUnavailable
+		} else if len(m.cap(id).Upload) > 0 {
+			notice = m.sessionNoticeLocked()
 		}
 		out = append(out, Status{PublicationAvailable: publication, PublicationNotice: notice, Capability: m.cap(id), Config: cfg, State: state, CredentialStored: m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "", Queue: len(s.queue), Sent: s.sent, NoNewObservations: s.noNewObservations, Dropped: s.dropped, LastSuccess: s.lastSuccess, LastError: strings.TrimSpace(m.notice + " " + s.lastError), RetryAt: retry, Counts: counts, Snapshot: snapshot})
 	}
@@ -464,6 +470,7 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		m.sourceFile = e.Position.FileID
 		m.sourceSequence = e.Position.Sequence
 	}
+	m.observeSessionLocked(e, phase, v)
 	m.stationEventLocked(e, phase, v)
 	if e.Type == "Fileheader" {
 		m.identity = ""
@@ -522,8 +529,18 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 	if !publicationAvailable() || m.blocked || (m.opts.RequireHistory && m.history == nil) || phase != journal.Live || (m.pinnedAccount != "" && m.pinnedAccount != m.fid) || (m.accountFID != "" && m.accountFID != m.fid) || m.identity == "" || !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz") {
 		return
 	}
-	age := m.opts.Now().Sub(e.Timestamp)
-	if e.Timestamp.IsZero() || age < -5*time.Second || age > 2*time.Minute {
+	// Owner-attested session (option B): only records appended after the
+	// owner shared this game session.
+	session, shared := m.sessionAllowsLocked(e, phase)
+	if !shared {
+		return
+	}
+	now := m.opts.Now()
+	if attestationRequired {
+		now, _ = m.trustedNowLocked()
+	}
+	age := now.Sub(e.Timestamp)
+	if e.Timestamp.IsZero() || age < -5*time.Second || age > freshness {
 		return
 	}
 	for _, id := range ids {
@@ -537,7 +554,7 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		}
 		candidateID := ""
 		if m.history != nil {
-			candidate, err := m.history.Candidate(m.fid, id, cat, e, phase, false, m.opts.Now())
+			candidate, err := m.history.Candidate(m.fid, id, cat, e, phase, false, now)
 			if err != nil {
 				s.lastError = "Database publication authorization failed"
 				continue
@@ -574,12 +591,25 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 			continue
 		}
 		if m.history != nil && candidateID != "" {
+			// Durable claim of the logical record for this recipient
+			// account, before it is queued: never sent twice.
+			claimed, err := m.history.ClaimPublication(id, m.identity, logicalKey(id, m.identity, e.Raw), candidateID)
+			if err != nil {
+				s.lastError = "Cannot persist publication ledger"
+				continue
+			}
+			if !claimed {
+				_ = m.history.CandidateOutcome(candidateID, "held", "Already submitted to this recipient for this commander; not sent again")
+				continue
+			}
 			if err := m.history.CandidateOutcome(candidateID, "queued", "Fresh authorized event queued"); err != nil {
 				s.lastError = "Cannot persist publication queue"
 				continue
 			}
+		} else if attestationRequired {
+			continue
 		}
-		s.queue = append(s.queue, queued{candidateID: candidateID, key: key, category: cat, body: body, endpoint: endpoint, contentType: ct, generation: s.generation})
+		s.queue = append(s.queue, queued{candidateID: candidateID, key: key, category: cat, body: body, endpoint: endpoint, contentType: ct, generation: s.generation, session: session})
 		select {
 		case s.wake <- struct{}{}:
 		default:
@@ -608,6 +638,26 @@ func (m *Manager) dispatch(id string) {
 		m.mu.Unlock()
 		return
 	}
+	// Work queued under a shared session leaves only while that session
+	// holds; otherwise it is held, never resent.
+	var stale []queued
+	kept := s.queue[:0]
+	for _, item := range s.queue {
+		if m.sessionCurrentLocked(item.session) {
+			kept = append(kept, item)
+		} else {
+			stale = append(stale, item)
+		}
+	}
+	s.queue = kept
+	if len(stale) > 0 {
+		m.outcomeLocked(stale, "held", "Not sent: the shared game session ended")
+	}
+	if len(s.queue) == 0 {
+		m.mu.Unlock()
+		return
+	}
+	q = s.queue[0]
 	for k, at := range m.ledger {
 		if m.opts.Now().Unix()-at > 600 {
 			delete(m.ledger, k)
@@ -770,6 +820,12 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 	}
 	defer resp.Body.Close()
 	m.logRequest(req, resp.StatusCode, started, nil)
+	if date := resp.Header.Get("Date"); date != "" {
+		// Publication compares this PC's clock with the services' clock.
+		m.mu.Lock()
+		m.observeClockLocked(date)
+		m.mu.Unlock()
+	}
 	if resp.StatusCode == 429 {
 		wait := time.Minute
 		if seconds, e := strconv.Atoi(resp.Header.Get("Retry-After")); e == nil && seconds > 0 {

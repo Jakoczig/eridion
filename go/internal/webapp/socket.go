@@ -28,6 +28,17 @@ func (s *Server) loadingStatus(importing bool) map[string]any {
 	return map[string]any{"loadingComplete": !importing, "loadingInProgress": importing, "numberOfFiles": 0, "numberOfEventsImported": 0, "numberOfLogLines": 0, "logSizeInBytes": 0, "offline": marker["offline"], "stage": marker["stage"]}
 }
 
+// gameplayLoading: a gameplay terminal is ready when the journal history is
+// loaded and the startup service checks have answered (or their time limit
+// passed).
+func (s *Server) gameplayLoading(importing, servicesChecking bool) map[string]any {
+	m := s.loadingStatus(importing || servicesChecking)
+	if servicesChecking {
+		m["servicesChecking"] = true
+	}
+	return m
+}
+
 func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	token := s.sessions.token(r)
 	if !s.sameOrigin(r) || !s.sessions.valid(token) {
@@ -221,8 +232,22 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	var bioSubscribed atomic.Bool
 	bioResync := make(chan struct{}, 1)
 	initialImport := legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress
-	if send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(initialImport)}) != nil {
+	// Startup service checks: a gameplay terminal opened in the first
+	// seconds waits (at most serviceGateLimit) until they have answered.
+	servicesPending := legacyTrial && !s.serviceGateOpen()
+	if send(map[string]any{"name": "loadingProgress", "message": s.gameplayLoading(initialImport, servicesPending)}) != nil {
 		return
+	}
+	if servicesPending {
+		go func() {
+			select {
+			case <-s.serviceGate():
+				if s.game == nil || !s.game.Snapshot().ImportInProgress {
+					_ = send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(false)})
+				}
+			case <-readCtx.Done():
+			}
+		}()
 	}
 	// Account epoch: every connection learns the epoch it was opened under.
 	// A commander switch closes gameplay connections (see accountSwitched);
@@ -425,7 +450,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					return nil
 				}
 				importing = summary.ImportInProgress
-				return send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(importing)})
+				return send(map[string]any{"name": "loadingProgress", "message": s.gameplayLoading(importing, !s.serviceGateOpen())})
 			}
 			var held *gamestate.Summary
 			for {
@@ -1009,9 +1034,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				case "getMaterials":
 					message["data"] = view.Parity.Materials
 				case "getEngineers":
-					message["data"] = view.Activity.Commander.Engineers
+					message["data"] = map[string]any{"engineers": view.Activity.Commander.Engineers, "reported": view.Activity.Commander.EngineersReported}
 				case "getBlueprints":
-					message["data"] = map[string]any{"materials": view.Parity.Materials, "engineers": view.Activity.Commander.Engineers, "ship": legacyShip(view.Parity)}
+					message["data"] = map[string]any{"materials": view.Parity.Materials, "engineers": view.Activity.Commander.Engineers, "engineersReported": view.Activity.Commander.EngineersReported, "ship": legacyShip(view.Parity)}
 				}
 			}
 			response["message"] = message
@@ -1095,7 +1120,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 			}
 		case "getLoadingStatus":
-			response["message"] = s.loadingStatus(legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress)
+			response["message"] = s.gameplayLoading(legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress, legacyTrial && !s.serviceGateOpen())
 		case "hostInfo":
 			response["message"] = map[string]any{"urls": []string{principal.url}}
 		case "getGoAccountGate":
@@ -1199,6 +1224,19 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			}
 		case "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest", "getGoSourceFacts", "getGoDataStatus", "queryGoHistory", "backupGoHistory", "exportGoHistory", "stageGoRestore", "rebuildGoHistory", "reimportGoSource", "getGoPublicationPolicy", "setGoPublicationPolicy", "setGoPublicationException":
 			value, err := s.historyRPC(readCtx, request.Name, request.Message)
+			if err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = value
+			}
+		case "getGoPublicationSession", "shareGoPublicationSession", "stopGoPublicationSession":
+			// Owner-attested sessions (publication trust model, option B):
+			// launcher only, never a gameplay display.
+			if s.providers == nil || principal.scope != scopeLauncher {
+				response["error"] = "Publication sessions unavailable"
+				break
+			}
+			value, err := s.publicationSessionRPC(readCtx, request.Name, request.Message)
 			if err != nil {
 				response["error"] = err.Error()
 			} else {
@@ -1346,7 +1384,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getGoDiagnostics", "testGoService", "testGoServices", "setGoVerboseLogging", "exportGoDiagnostics", "copyGoDiagnostics", "openGoLogFolder":
+		case "getGoDiagnostics", "getGoServiceRound", "testGoService", "testGoServices", "setGoVerboseLogging", "exportGoDiagnostics", "copyGoDiagnostics", "openGoLogFolder":
 			value, err := s.diagnosticsRPC(readCtx, request.Name, request.Message)
 			if err != nil {
 				response["error"] = err.Error()
