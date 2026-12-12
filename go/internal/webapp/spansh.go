@@ -31,6 +31,12 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 		if db == nil || !db.BuiltinEnabled("itinerary") {
 			return nil, errors.New("Route history is unavailable")
 		}
+		if r.Action == "suspend" || r.Action == "end" {
+			// Remove route: its Auto copy stops first, so no pending copy
+			// can write the clipboard after the route is gone.
+			s.stopAutoCopy(fid, "")
+		}
+		s.routeChanging()
 		route, err := db.SetRouteLifecycleIfRevision(fid, r.ID, r.Action, r.Revision)
 		if err != nil {
 			diaglog.Info("route.itinerary", "Saved plan not changed", "reason", err.Error())
@@ -50,7 +56,13 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 	}
 	switch method {
 	case "getGoSpanshPlan":
-		return s.providers.SpanshPlan(fid)
+		view, err := s.providers.SpanshPlan(fid)
+		if err != nil {
+			return nil, err
+		}
+		out := plannerView{SpanshPlanView: view}
+		out.Supercharge, out.SuperchargeDrive = superchargeAdvice(s.game.Workspace().Parity)
+		return out, nil
 	case "startGoSpanshPlan":
 		var r struct {
 			providers.SpanshPlanRequest
@@ -93,6 +105,7 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 		if strictDecode(raw, &r) != nil || len(r.ID) != 32 || !r.Acknowledge {
 			return nil, errors.New("Review the planner preview and confirm its import")
 		}
+		s.routeChanging()
 		if err := s.providers.ActivateSpanshPlan(fid, r.ID, r.Name); err != nil {
 			return nil, err
 		}

@@ -32,6 +32,13 @@ type autoCopy struct {
 	done    map[string]bool // arrival + itinerary revision already handled
 	last    string          // last outcome, for diagnostics only
 	wait    time.Duration
+	// gen changes whenever a route is imported, edited, replaced, removed
+	// or deleted, or Auto copy is stopped; a copy started under an older
+	// generation is abandoned.
+	gen uint64
+	// beforeWrite runs just before the final check (tests: a removal or a
+	// commander switch arriving at that moment).
+	beforeWrite func()
 }
 
 func autoCopyKey(fid, route string) string { return fid + "/" + route }
@@ -48,10 +55,22 @@ func (s *Server) autoCopyEnabled(route string) bool {
 	if s.game == nil || route == "" {
 		return false
 	}
+	// Lock order: the game's state first, then Auto copy's. Nothing calls
+	// into the game while holding a.mu (a commander switch takes a.mu from
+	// inside the game's publication).
+	fid := s.game.FieldCommander()
 	a := s.autoCopyState()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.enabled[autoCopyKey(s.game.FieldCommander(), route)]
+	return a.enabled[autoCopyKey(fid, route)]
+}
+
+// routeChanging abandons any copy in progress before a route changes.
+func (s *Server) routeChanging() {
+	a := s.autoCopyState()
+	a.mu.Lock()
+	a.gen++
+	a.mu.Unlock()
 }
 
 func (s *Server) setAutoCopy(raw json.RawMessage) (any, error) {
@@ -69,18 +88,19 @@ func (s *Server) setAutoCopy(raw json.RawMessage) (any, error) {
 	if err != nil || !v.Enabled || v.Progress.Plan.ID != r.ID {
 		return nil, errors.New("Auto copy applies to the active itinerary only")
 	}
+	fid := s.game.FieldCommander()
 	a := s.autoCopyState()
 	a.mu.Lock()
 	// Only one itinerary per commander can be on: a new active route starts
 	// off.
-	prefix := s.game.FieldCommander() + "/"
+	prefix := fid + "/"
 	for key := range a.enabled {
 		if strings.HasPrefix(key, prefix) {
 			delete(a.enabled, key)
 		}
 	}
 	if r.Enabled {
-		a.enabled[autoCopyKey(s.game.FieldCommander(), r.ID)] = true
+		a.enabled[autoCopyKey(fid, r.ID)] = true
 	}
 	a.mu.Unlock()
 	return s.fieldView(true), nil
@@ -123,6 +143,9 @@ func (s *Server) autoCopyArrival(ctx context.Context, arrival gamestate.LegacyTr
 		return
 	}
 	a := s.autoCopyState()
+	a.mu.Lock()
+	gen := a.gen
+	a.mu.Unlock()
 	go func() {
 		// Wait for the itinerary to record the arrival: the next planned stop
 		// is resolved from the journal, never from this automation. When the
@@ -174,26 +197,61 @@ func (s *Server) autoCopyArrival(ctx context.Context, arrival gamestate.LegacyTr
 			return
 		}
 		key := fid + "/" + plan.Progress.Plan.ID + "/" + strconv.FormatInt(plan.Progress.Plan.Revision, 10) + "/" + strconv.Itoa(plan.Progress.Plan.Next) + "/" + arrival.SystemAddress
-		a.mu.Lock()
-		if a.done[key] {
-			a.mu.Unlock()
-			return
-		}
-		a.done[key] = true
-		if len(a.done) > 512 {
-			a.done = map[string]bool{key: true}
-		}
-		a.mu.Unlock()
 		if s.copyWaypoint == nil || !validCopyName(next) {
 			a.note("skipped: clipboard unavailable")
 			return
 		}
-		if err := s.copyWaypoint(next); err != nil {
-			a.note("failed: clipboard refused")
-			return
+		// 12 December (audit: final side effect): the last check and the
+		// clipboard write happen under the lock that removing, importing,
+		// editing or replacing a route, turning Auto copy off and a commander
+		// switch also take first, so none of them can land between the
+		// check and the write. The game's state is read before the lock
+		// (lock order); a route change after that read bumps the generation.
+		if a.beforeWrite != nil {
+			a.beforeWrite()
 		}
-		a.note("prepared the next stop on the clipboard")
+		current, err := s.game.FieldProgress(false)
+		commander := s.game.FieldCommander()
+		a.mu.Lock()
+		outcome := func() string {
+			if a.done[key] {
+				return ""
+			}
+			if s.account.current() != epoch || commander != fid {
+				return "cancelled: commander changed"
+			}
+			if err != nil || a.gen != gen || current.Progress.Plan.ID != plan.Progress.Plan.ID || current.Progress.Plan.Revision != plan.Progress.Plan.Revision ||
+				!a.enabled[autoCopyKey(fid, current.Progress.Plan.ID)] || !strings.EqualFold(nextStop(current), next) {
+				return "cancelled: route removed, replaced or changed, or Auto copy turned off"
+			}
+			a.done[key] = true
+			if len(a.done) > 512 {
+				a.done = map[string]bool{key: true}
+			}
+			if err := s.copyWaypoint(next); err != nil {
+				return "failed: clipboard refused"
+			}
+			return "prepared the next stop on the clipboard"
+		}()
+		a.mu.Unlock()
+		if outcome != "" {
+			a.note(outcome)
+		}
 	}()
+}
+
+// stopAutoCopy turns Auto copy off for a commander's itinerary (all of the
+// commander's when route is ""), waiting for a copy in progress to finish.
+func (s *Server) stopAutoCopy(fid, route string) {
+	a := s.autoCopyState()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.gen++
+	for key := range a.enabled {
+		if route == "" && strings.HasPrefix(key, fid+"/") || key == autoCopyKey(fid, route) {
+			delete(a.enabled, key)
+		}
+	}
 }
 
 func (a *autoCopy) note(outcome string) {

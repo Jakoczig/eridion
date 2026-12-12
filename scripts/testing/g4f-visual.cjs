@@ -100,6 +100,28 @@ async function main () {
     await shot('active-itinerary-controls')
     await press('(' + byText('label', 'Auto copy') + ')?.querySelector("input")')
     await waitFor(async () => (await rpc('getGoFieldView')).autoCopy === false)
+    // 12 December (final round): Remove route stops following the
+    // itinerary (Auto copy with it); the saved plan and the Spansh
+    // calculation stay, and the plan resumes at its progress.
+    const active = (await rpc('getGoFieldView')).plan
+    await press('(' + byText('label', 'Auto copy') + ')?.querySelector("input")')
+    await waitFor(async () => (await rpc('getGoFieldView')).autoCopy === true)
+    await press(button('Remove route'))
+    await waitFor(async () => !(await rpc('getGoFieldView')).plan)
+    await wait('!document.body.innerText.includes("Route to next stop")')
+    await shot('itinerary-removed')
+    const saved = await rpc('getGoItinerary', { id: active.id })
+    assert.equal(saved.active, false)
+    assert.equal(saved.stops?.length || saved.waypoints?.length, active.total || saved.stops?.length || saved.waypoints?.length)
+    assert.equal((await rpc('getGoSpanshPlan')).state, 'completed', 'the Spansh calculation stays')
+    await visit('/nav/galaxy')
+    await delay(800)
+    assert.equal(await evalValue('!!document.querySelector("[data-route-leg=planned]")'), false, 'the map no longer shows the removed route')
+    await rpc('setGoRouteLifecycle', { id: active.id, revision: saved.revision, action: 'activate', acknowledge: true })
+    await visit('/nav/route')
+    await has('Route to next stop')
+    assert.equal((await rpc('getGoFieldView')).autoCopy, false, 'a resumed route starts with Auto copy off')
+    report.removeRoute = true
     report.spansh = true
 
     await visit('/missions/local-activity')

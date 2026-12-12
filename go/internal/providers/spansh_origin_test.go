@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -72,6 +73,23 @@ func TestNearestReplyIsValidated(t *testing.T) {
 	} {
 		if got, err := parseSpanshNearest([]byte(raw)); err == nil {
 			t.Errorf("%s accepted: %+v", name, got)
+		}
+	}
+}
+
+// 12 December: both multipliers reach Spansh as supercharge_multiplier
+// (API 3.5.0); nothing else is accepted.
+func TestSuperchargeMultiplierIsTransmitted(t *testing.T) {
+	for _, multiplier := range []int{4, 6} {
+		q := SpanshPlanRequest{Mode: "neutron", Origin: "Sol", Destination: "Colonia", Range: 50, SuperchargeMultiplier: multiplier}
+		path, form, err := q.submission()
+		if err != nil || path != "/api/route" || form.Get("supercharge_multiplier") != strconv.Itoa(multiplier) {
+			t.Fatalf("%d: %s %v %v", multiplier, path, form, err)
+		}
+	}
+	for _, multiplier := range []int{5, 8} {
+		if _, _, err := (SpanshPlanRequest{Mode: "neutron", Origin: "Sol", Destination: "Colonia", Range: 50, SuperchargeMultiplier: multiplier}).submission(); err == nil {
+			t.Fatalf("%d accepted", multiplier)
 		}
 	}
 }

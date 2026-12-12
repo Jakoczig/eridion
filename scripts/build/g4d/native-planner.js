@@ -22,7 +22,9 @@ export function NativePlanner () {
   const [loop, setLoop] = useState(false)
   const [avoidThargoids, setAvoidThargoids] = useState(false)
   const [mappingValue, setMappingValue] = useState(false)
-  const [multiplier, setMultiplier] = useState('4')
+  // 12 December: the multiplier follows the frame shift drive fitted in the
+  // current ship (6x only for the Mk II SCO drive) until the player picks one.
+  const [chosenMultiplier, setChosenMultiplier] = useState('')
   const [origin, setOrigin] = useState('')
   const [destination, setDestination] = useState('')
   const [range, setRange] = useState('')
@@ -32,6 +34,8 @@ export function NativePlanner () {
   const lookup = useRead('getGoSpanshPlan', {}, true, 3000)
   const action = useAction(lookup.refresh)
   const job = lookup.data
+  const fitted = job?.supercharge === 6 ? '6' : job?.supercharge === 4 ? '4' : ''
+  const multiplier = chosenMultiplier || fitted || '4'
   const current = context.data?.navigation?.current
   const target = nav.data?.destinationSystem
   const verifiedRoute = ['verified', 'verified_last_known', 'cached'].includes(nav.data?.routeState)
@@ -103,7 +107,9 @@ export function NativePlanner () {
         )}
         {mode === 'neutron' && (
           <label>Supercharge multiplier
-            <select value={multiplier} onChange={event => edit(setMultiplier, event.target.value)}><option value='4'>4×</option><option value='6'>6× (compatible drive)</option></select>
+            <select value={multiplier} onChange={event => edit(setChosenMultiplier, event.target.value)}>
+              <option value='4'>4×{fitted === '4' ? ' · fitted drive' : ''}</option><option value='6'>6×{fitted === '6' ? ' · fitted drive' : ' · Mk II SCO drive'}</option>
+            </select>
           </label>
         )}
         {mode === 'tourist' && (
@@ -192,9 +198,17 @@ function ImportedRoute ({ children }) {
   const complete = plan.lifecycle === 'completed' || (read.total > 0 && read.completed >= read.total)
   const pending = native.pending('route.prepareNext')
   const canRoute = !complete && native.can('route.prepareNext')
+  // 12 December: without native input (no current ship status, no key,
+  // input not allowed) the button still copies the next stop, and says so.
+  const copyOnly = !complete && !canRoute && !pending && !!next
   const routeTitle = complete
     ? 'The itinerary is complete'
-    : native.title('route.prepareNext') || (canRoute ? 'Copies the next stop to the gaming PC and opens the Galaxy Map' : '')
+    : canRoute ? 'Copies the next stop to the gaming PC and opens the Galaxy Map' : copyOnly ? 'Copies the next stop to the gaming PC' + (native.title('route.prepareNext') ? '. Galaxy Map: ' + native.title('route.prepareNext') : '') : native.title('route.prepareNext')
+  const routeToNext = async () => {
+    if (canRoute) return native.run('route.prepareNext')
+    if (!copyOnly) return
+    try { await sendEvent('copyGoItineraryNext', {}) } catch (failure) { setError(failure.message) }
+  }
   const copy = async name => {
     try { await sendEvent('copyGoSystem', { name }) } catch (failure) { setError(failure.message) }
   }
@@ -211,11 +225,16 @@ function ImportedRoute ({ children }) {
       ]}
       />
       <div className={styles.controls}>
-        <button type='button' aria-disabled={!canRoute} disabled={complete || pending} title={routeTitle} style={canRoute ? undefined : { opacity: 0.6 }} onClick={() => native.run('route.prepareNext')}>Route to next stop</button>
+        <button type='button' aria-disabled={!canRoute && !copyOnly} disabled={complete || pending} title={routeTitle} style={canRoute || copyOnly ? undefined : { opacity: 0.6 }} onClick={routeToNext}>Route to next stop</button>
         <label className={styles.checkbox} title='After each arrival, put the next stop on the gaming PC clipboard. Sends no game input.'>
           <input type='checkbox' checked={read.autoCopy === true} disabled={complete || action.busy} onChange={event => action.run('setGoAutoCopy', { id: plan.id, enabled: event.target.checked })} /> Auto copy
         </label>
-        {(error || native.message) && <small role='status'>{error || native.message}</small>}
+        {/* 12 December (final round): Remove route stops following this
+            itinerary through the revision-checked lifecycle. The saved plan,
+            its observed stops and any Spansh calculation stay; Saved plans
+            › Import resumes it. Auto copy stops with it. */}
+        <button type='button' disabled={action.busy} title='Stops following this itinerary. It stays in Saved plans with its progress.' onClick={() => action.run('setGoRouteLifecycle', { id: plan.id, revision: plan.revision, action: 'suspend', acknowledge: true })}>Remove route</button>
+        {(error || native.message || action.notice) && <small role='status'>{error || native.message || action.notice}</small>}
       </div>
       {!!stops.length && <Table label='Itinerary stops' headers={['System', 'Activity', 'Progress']} rows={stops.map((stop, index) => [stop.stopId || stop.id || index, systemCell(stop.system || stop.name), words(stop.kind || 'travel'), stop.completed ? 'Observed' : index === plan.next ? 'Next' : '—'])} />}
     </Card>

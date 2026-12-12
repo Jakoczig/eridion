@@ -14,6 +14,13 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 - **[Observed]** On 2026-12-10 stations listed the raw service token `UnderworldContact` beside "Interstellar Factors Contact", and systems mixed `Anarchy` with raw `$GALAXY_MAP_SECURITY_…_criminal;` tokens. ERIDION reads only the exact `UnderworldContact` as a Record Cleaner.
 - **[ERIDION]** Responses must carry the exact requested identity (`id64`/`market_id`). Lookups share one durable budget of one request per minute, and HTTP 429 `Retry-After` is honoured. Route astronomy (`/api/dump/{id64}`, G4I) has its own budget with 6 s spacing; it shares the 429 backoff.
 
+### Neutron supercharge multiplier (12 December, final round)
+
+- **[Official]** Spansh API 3.5.0 documents `supercharge_multiplier` for the neutron plotter (see `vendor/`).
+- **[Official]** Frontier's Caspian Explorer update notes state that the Mk II supercruise overcharge (SCO) frame shift drive gets a ×6 neutron and white-dwarf boost; conventional and first-generation SCO drives keep ×4 ([forum thread 643685](https://forums.frontier.co.uk/threads/643685/)).
+- **[Community]** EDCD FDevIDs `outfitting.csv`: the Mk II SCO drive is `int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii` (id 129038968). The community wiki pages for the drives refused automated reading (HTTP 402) and were not used.
+- **[ERIDION]** The planner proposes the multiplier from the fitted frame shift drive of the verified last loadout, never from the hull name: 6 for that item, 4 for any other `int_hyperdrive_*` item (conventional or SCO), none when the loadout is unverified or the item is unknown (the planner then defaults to 4 and never silently to 6). It follows ship and drive changes; a value the player chose stays. `providers.TestSuperchargeMultiplierIsTransmitted` checks the parameter in the request form.
+
 ### Planner request fields observed in Spansh's own web client
 
 - **[Observed]** Read on 2026-12-05 from the public `spansh.co.uk` web application bundle. No job was submitted.

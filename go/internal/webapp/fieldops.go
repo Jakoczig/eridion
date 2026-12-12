@@ -119,11 +119,13 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 		if len(r.CSV) > fieldops.MaxCSV {
 			return nil, errors.New("CSV exceeds 512 KiB")
 		}
+		s.routeChanging()
 		if _, e := db.ImportItinerary(fid, r.Name, []byte(r.CSV)); e != nil {
 			return nil, e
 		}
 		return s.fieldView(true), nil
 	case "deleteGoItinerary":
+		s.routeChanging()
 		if e := db.DeleteItinerary(fid, r.ID, r.Hash, r.Acknowledge); e != nil {
 			return nil, e
 		}
@@ -131,6 +133,7 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 	case "getGoItinerary":
 		return db.Itinerary(fid, r.ID)
 	case "editGoItinerary":
+		s.routeChanging()
 		if _, e := db.EditItinerary(fid, r.ID, r.Next, r.Acknowledge); e != nil {
 			return nil, e
 		}
