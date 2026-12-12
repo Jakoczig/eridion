@@ -8,7 +8,15 @@ function replaceOne (source, from, to) {
 
 function patchHeader (source) {
   source = source.replaceAll('\r\n', '\n')
-  source = replaceOne(source, "onClick={toggleLandingPad} className='button--icon' style={{ marginRight: '.5rem' }} data-tooltip='Landing pad overlay'", "onClick={toggleLandingPad} disabled={!landingPadEnabled} className='button--icon' style={{ marginRight: '.5rem' }} aria-label='Show assigned landing pad' data-tooltip='Assigned landing pad'")
+  // 12 December (final round): the button is this display's LandingPad
+  // switch, enabled whether or not a grant exists; a dismissed current
+  // assignment reopens with it. Notifications and COVAS audio leave the
+  // status bar; their settings and implementations stay.
+  source = replaceOne(source, 'const { landingPadEnabled, landingPadData, toggleLandingPad, dismissLandingPad } = useLandingPad()', 'const { landingPadEnabled, landingPadAssigned, landingPadTitle, landingPadData, toggleLandingPad, dismissLandingPad } = useLandingPad()')
+  source = replaceOne(source, "onClick={toggleLandingPad} className='button--icon' style={{ marginRight: '.5rem' }} data-tooltip='Landing pad overlay'", "onClick={toggleLandingPad} className='button--icon' style={{ marginRight: '.5rem' }} aria-label='Landing pad overlay' aria-pressed={landingPadEnabled} data-landing-pad-assigned={landingPadAssigned ? 'true' : 'false'} data-tooltip={landingPadTitle}")
+  source = replaceOne(source, "<i className={`icon daedalus-terminal-planet-lander ${landingPadEnabled ? '' : 'text-muted'}`}", "<i className={`icon daedalus-terminal-planet-lander ${landingPadEnabled ? (landingPadAssigned ? 'text-secondary' : '') : 'text-muted'}`}")
+  source = replaceOne(source, "<button tabIndex='1' onClick={toggleNotifications} className='button--icon' style={{ marginRight: '.5rem' }} data-tooltip='Notifications'>", "<button hidden tabIndex='1' onClick={toggleNotifications} className='button--icon' style={{ display: 'none' }} data-tooltip='Notifications'>")
+  source = replaceOne(source, "<button tabIndex='1' onClick={toggleAudio} className='button--icon' style={{ marginRight: '.5rem' }} data-tooltip='COVAS audio'>", "<button hidden tabIndex='1' onClick={toggleAudio} className='button--icon' style={{ display: 'none' }} data-tooltip='COVAS audio'>")
   return replaceOne(source, '<LandingPadOverlay data={landingPadData} onDismiss={dismissLandingPad} />', '{landingPadData && <LandingPadOverlay key={landingPadData.grantId} data={landingPadData} onDismiss={dismissLandingPad} />}')
 }
 

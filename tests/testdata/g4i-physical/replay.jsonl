@@ -1,4 +1,6 @@
 {"timestamp":"2026-12-11T08:00:00Z","event":"Fileheader","part":1,"Odyssey":true,"gameversion":"4.5.0.0"}
+{"timestamp":"2026-12-11T08:00:00Z","event":"Commander","FID":"SYNTHETIC-G2B","Name":"Fixture Pilot"}
+{"timestamp":"2026-12-11T08:00:00Z","event":"EngineerProgress","Engineers":[{"Engineer":"Felicity Farseer","EngineerID":300100,"Progress":"Unlocked","RankProgress":0,"Rank":5},{"Engineer":"Elvira Martuuk","EngineerID":300160,"Progress":"Unlocked","RankProgress":26,"Rank":2},{"Engineer":"Lei Cheung","EngineerID":300120,"Progress":"Unlocked","RankProgress":14,"Rank":4},{"Engineer":"Ram Tah","EngineerID":300110,"Progress":"Invited"},{"Engineer":"Liz Ryder","EngineerID":300080,"Progress":"Known"}]}
 {"timestamp":"2026-12-11T08:00:01Z","event":"LoadGame","FID":"SYNTHETIC-G2B","Commander":"Fixture Pilot","Horizons":true,"Odyssey":true,"Ship":"explorer_nx","Ship_Localised":"Caspian Explorer","ShipID":8,"FuelLevel":30.0,"FuelCapacity":32.0,"Credits":1284560000,"Loan":0,"GameMode":"Solo"}
 {"timestamp":"2026-12-11T08:00:01Z","event":"Rank","Combat":4,"Trade":7,"Explore":8,"Soldier":1,"Exobiologist":7,"Empire":7,"Federation":12,"CQC":0}
 {"timestamp":"2026-12-11T08:00:01Z","event":"Progress","Combat":62,"Trade":81,"Explore":38,"Soldier":24,"Exobiologist":74,"Empire":40,"Federation":100,"CQC":8}

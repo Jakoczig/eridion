@@ -150,6 +150,35 @@ async function main () {
     }
     await shot(owner, 'community-goals')
 
+    // 12 December (final round): Engineering › Engineers shows the
+    // journal's roster (restored from before LoadGame, rank progress in
+    // percent), and the status bar keeps LandingPad but not Notifications or
+    // COVAS audio. Both displays.
+    for (const [display, origin, name] of [[owner, host.url, 'main'], [viewer, lan, 'paired']]) {
+      await visit(display, origin, 'eng/engineers')
+      await wait(display, 'document.body.innerText.toUpperCase().includes("ELVIRA MARTUUK")', 'engineers listed')
+      const groups = await evaluate(display, `(() => {
+        const text = document.body.innerText.toUpperCase()
+        const names = ['UNLOCKED ENGINEERS', 'KNOWN / INVITED ENGINEERS', 'LOCKED ENGINEERS', 'PROGRESS NOT REPORTED', 'LOCKED OR NOT REPORTED']
+        const at = names.map(n => [n, text.indexOf('\\n' + n + '\\n')]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1])
+        const out = {}
+        at.forEach(([n, i], k) => { out[n] = text.slice(i + n.length + 2, k + 1 < at.length ? at[k + 1][1] : undefined) })
+        return out
+      })()`)
+      const unlocked = groups['UNLOCKED ENGINEERS'] || ''
+      assert.ok(/ELVIRA MARTUUK/i.test(unlocked) && /RANK 2/i.test(unlocked) && /LEI CHEUNG/i.test(unlocked) && /FELICITY FARSEER/i.test(unlocked), name + ' unlocked engineers: ' + unlocked.slice(0, 200))
+      assert.ok(/RAM TAH/i.test(groups['KNOWN / INVITED ENGINEERS'] || '') && /LIZ RYDER/i.test(groups['KNOWN / INVITED ENGINEERS'] || ''), name + ' invited and known engineers')
+      assert.ok(groups['LOCKED ENGINEERS'] !== undefined, name + ' locked engineers heading')
+      if (name === 'main') await shot(display, 'eng-engineers')
+      const bar = await evaluate(display, `(() => {
+        const tips = Array.from(document.querySelectorAll('header [data-tooltip]')).filter(b => b.offsetParent).map(b => b.dataset.tooltip)
+        const pad = document.querySelector('header [aria-label="Landing pad overlay"]')
+        return { tips, pad: pad && !pad.disabled && pad.offsetParent !== null }
+      })()`)
+      assert.ok(!bar.tips.some(t => /Notifications|COVAS/.test(t)), name + ' status bar: ' + bar.tips)
+      assert.ok(bar.pad, name + ' LandingPad button is shown and enabled')
+    }
+
     // Every page: visible text on both displays.
     for (const [display, origin, name] of [[owner, host.url, 'main'], [viewer, lan, 'paired']]) {
       for (const page of routes) {

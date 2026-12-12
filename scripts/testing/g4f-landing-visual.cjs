@@ -28,7 +28,10 @@ async function main () {
     await fs.writeFile(path.join(output, name + '.png'), Buffer.from(pic.data, 'base64'))
   }
   const overlay = 'document.querySelector("[data-landing-pad-layout]")'
-  const headerButton = 'document.querySelector(\'[aria-label="Show assigned landing pad"]\')'
+  // 12 December (final round, maintainer request): the header button is
+  // this display's LandingPad switch, enabled before any grant. This
+  // previously checked that it stayed disabled until a grant existed.
+  const headerButton = 'document.querySelector(\'[aria-label="Landing pad overlay"]\')'
   const active = (type, pad) => `${overlay}?.dataset.landingPadLayout === ${JSON.stringify(type)} && ${overlay}?.innerText.includes(${JSON.stringify('PAD ' + pad)})`
   const command = name => host.child.stdin.write('g4f-landing-' + name + '\n')
   try {
@@ -50,8 +53,21 @@ async function main () {
     })
     await c.call('Page.navigate', { url: host.url + '/ship/status' })
     await waitFor(() => evaluate('document.getElementById("loader") && Number(getComputedStyle(document.getElementById("loader")).opacity) < .05'))
-    await waitFor(() => evaluate(`${headerButton}?.disabled === true`))
+    await waitFor(() => evaluate(`${headerButton}?.disabled === false && ${headerButton}.getAttribute('aria-pressed') === 'true'`))
+    assert.equal(await evaluate('[...document.querySelectorAll("header [data-tooltip]")].filter(b => b.offsetParent).map(b => b.dataset.tooltip).some(t => /Notifications|COVAS/.test(t))'), false, 'Notifications and COVAS audio are not in the status bar')
     await setting(true)
+    // Off before the docking request: the grant is not shown on this display.
+    await evaluate(`${headerButton}.click()`)
+    await waitFor(() => evaluate(`${headerButton}.getAttribute('aria-pressed') === 'false'`))
+    command('starport')
+    await waitFor(() => evaluate(`${headerButton}.dataset.landingPadAssigned === 'true'`))
+    await new Promise(resolve => setTimeout(resolve, 400))
+    assert.equal(await evaluate('!' + overlay), true, 'off: no overlay')
+    // On while the assignment lasts: it shows at once.
+    await evaluate(`${headerButton}.click()`)
+    await waitFor(() => evaluate(active('starport', 15)))
+    command('cancel')
+    await waitFor(() => evaluate('!' + overlay))
     for (const [variant, layout, pad] of [
       ['starport', 'starport', 15],
       ['fleet', 'fleet-carrier', 16],
@@ -84,8 +100,17 @@ async function main () {
     await waitFor(() => evaluate('!' + overlay))
     await evaluate(`${headerButton}.click()`)
     await waitFor(() => evaluate(active('starport', 15)))
+    // Off hides the current assignment; the setting survives a reload.
+    await evaluate(`${headerButton}.click()`)
+    await waitFor(() => evaluate('!' + overlay))
+    await c.call('Page.reload', {})
+    await waitFor(() => evaluate(`${headerButton}?.getAttribute('aria-pressed') === 'false' && ${headerButton}.dataset.landingPadAssigned === 'true'`))
+    assert.equal(await evaluate('!' + overlay), true, 'off after reload')
+    await evaluate(`${headerButton}.click()`)
+    await waitFor(() => evaluate(active('starport', 15)))
     await setting(false)
     await waitFor(() => evaluate('!' + overlay))
+    await waitFor(() => evaluate(`${headerButton}.dataset.landingPadAssigned === 'false' && ${headerButton}.getAttribute('aria-pressed') === 'true'`))
     assert.deepEqual(report.errors, [])
     report.passed = true
   } finally {

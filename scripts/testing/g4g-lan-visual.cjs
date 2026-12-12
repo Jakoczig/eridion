@@ -79,10 +79,20 @@ async function main () {
     const dock = 'document.querySelector(\'[data-landing-pad-layout="starport"]\')?.innerText.includes(\'PAD 15\')'
     await Promise.all([wait(owner, dock), wait(viewer, dock)])
     await shot(viewer, 'same-assigned-pad')
+    // 12 December (final round): the header button is each display's own
+    // LandingPad switch. Off on the main display hides the assignment there
+    // only; the paired display keeps showing it.
+    const padButton = 'document.querySelector(\'header [aria-label="Landing pad overlay"]\')'
+    await evaluate(owner, padButton + '.click()')
+    await wait(owner, "!document.querySelector('[data-landing-pad-layout]') && " + padButton + ".getAttribute('aria-pressed') === 'false'")
+    await new Promise(resolve => setTimeout(resolve, 400))
+    assert.equal(await evaluate(viewer, dock), true, 'the paired display keeps its assignment')
+    await evaluate(owner, padButton + '.click()')
+    await wait(owner, dock)
     host.child.stdin.write('g4f-landing-cancel\n')
     const cleared = "!document.querySelector('[data-landing-pad-layout]')"
     await Promise.all([wait(owner, cleared), wait(viewer, cleared)])
-    report.docking = 'Both displays rendered and cleared the same live pad assignment'
+    report.docking = 'Both displays rendered and cleared the same live pad assignment; each display switches its own overlay'
 
     await visit(owner, host.url, '/nav/route')
     await visit(viewer, lan, '/nav/route')

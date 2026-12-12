@@ -7,3 +7,6 @@ commander are invented.
 - Body 2: scan values and signals of a real body with seven biological
   signals, relayed by EDDN on 11 December 2026 (sender data discarded).
 - Body 3: invented, a planet with a high cartographic value.
+- Commander and EngineerProgress (before LoadGame, as the game writes them): an invented
+  roster shaped like the maintainer's 12 December profile (unlocked at
+  ranks 5, 4 and 2 with rank progress 26 and 14, one invited, one known).

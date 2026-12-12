@@ -55,6 +55,14 @@ async function stageEngineering (original) {
   for (const [page, anchor] of engineeringIntros) {
     await patchFile(original, 'src/client/pages/eng/' + page + '.js', [[anchor, '']])
   }
+  // Final round, 12 December: an engineer the game has not reported is
+  // 'Not reported', not Locked, and is listed with the locked engineers
+  // under a heading that says so.
+  await patchFile(original, 'src/client/pages/eng/engineers.js', [
+    ["              engineers={engineers.filter(e => e.progress.status !== UNKNOWN_VALUE && e.progress.status.toLowerCase() !== 'unlocked')}", "              engineers={engineers.filter(e => e.progress.status !== UNKNOWN_VALUE && e.progress.status !== 'Not reported' && e.progress.status.toLowerCase() !== 'unlocked')}"],
+    ["              <h4 className='section-heading__text' style={{ marginTop: '1rem' }}>Locked Engineers</h4>", "              <h4 className='section-heading__text' style={{ marginTop: '1rem' }}>{engineers.some(e => e.progress.status === 'Not reported') ? (engineers.some(e => e.progress.status === UNKNOWN_VALUE) ? 'Locked or not reported' : 'Progress not reported') : 'Locked Engineers'}</h4>"],
+    ['              engineers={engineers.filter(e => e.progress.status === UNKNOWN_VALUE)}', "              engineers={engineers.filter(e => e.progress.status === UNKNOWN_VALUE || e.progress.status === 'Not reported')}"]
+  ])
 }
 
 // Engineering Wishlist: a ship is named by its name and model, never by the

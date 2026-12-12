@@ -30,17 +30,25 @@ function materials (snapshot) {
   })).sort(byName)
 }
 
-function engineers (progress) {
-  const current = new Map((progress ?? []).map(item => [normalize(item.name), item]))
+// 12 December (final round): engineers are matched by the game's
+// EngineerID, by name otherwise. Without a full roster from the game an
+// engineer it did not mention is 'Not reported', never Locked; with one, an
+// engineer missing from it is unknown to the commander ('Unknown', Locked).
+function engineers (data) {
+  const rows = Array.isArray(data) ? data : (data?.engineers ?? [])
+  const reported = Array.isArray(data) || data?.reported === true
+  const byID = new Map(rows.filter(item => item.id).map(item => [String(item.id), item]))
+  const named = new Map(rows.map(item => [normalize(item.name), item]))
   return engineerCatalog.map(item => {
-    const observed = current.get(normalize(item.name))
+    const observed = byID.get(String(item.id)) ?? named.get(normalize(item.name))
+    const status = observed?.progress || (reported && !observed ? 'Unknown' : 'Not reported')
     return {
       id: item.id,
       name: item.name,
       description: item.description,
       system: { address: item.systemAddress, name: item.systemName, position: item.systemPosition },
       marketId: item.marketId,
-      progress: { status: observed?.progress ?? 'Unknown', rank: observed?.rank ?? 0, rankProgress: observed?.rankProgress ?? 0 },
+      progress: { status, rank: observed?.rank ?? 0, rankProgress: observed?.rankProgress ?? 0 },
       unlockRequirements: item.unlockRequirements ?? []
     }
   }).sort(byName)
@@ -48,7 +56,7 @@ function engineers (progress) {
 
 function blueprints (snapshot) {
   const inventory = new Map(materials(snapshot.materials).map(item => [normalize(item.name), item]))
-  const people = new Map(engineers(snapshot.engineers).map(item => [normalize(item.name), item]))
+  const people = new Map(engineers({ engineers: snapshot.engineers, reported: snapshot.engineersReported }).map(item => [normalize(item.name), item]))
   return blueprintCatalog.map(blueprint => {
     const [module, upgrade] = blueprint.symbol.split('_')
     const providers = {}
