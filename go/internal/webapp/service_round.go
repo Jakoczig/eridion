@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -35,6 +36,10 @@ type serviceRound struct {
 	gateAt   time.Time
 	ids      []string
 	limit    time.Duration
+	// deferred: low-priority checks of the EDSM budget group; quiet and
+	// poll tune when they may run (tests shorten them).
+	deferred    []string
+	quiet, poll time.Duration
 }
 
 // ServiceRoundView is the launcher's live service status.
@@ -47,7 +52,8 @@ type ServiceRoundView struct {
 }
 
 // ServiceRoundItem: State is checking, online, unavailable, rate_limited,
-// authentication_required, disabled or deferred.
+// authentication_required, disabled, deferred, or unverified (an upload-only
+// service before a confirmed delivery in this run).
 type ServiceRoundItem struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
@@ -110,31 +116,50 @@ func (s *Server) openServiceGate(reason string) {
 // a request slot gameplay needs: while EDSM system information is on, its
 // one-request-per-minute EDSM budget belongs to system lookups, so it and
 // the services sharing that budget (EDSM account, EDSM public reference)
-// stay Deferred until their first lookup or Test all.
-func (s *Server) roundIDs() []string {
-	ids := []string{}
+// are deferred: low-priority checks that run, through the same queue and
+// budget, once system lookups are idle (runDeferredChecks).
+func (s *Server) roundIDs() (now, deferred []string) {
+	now, deferred = []string{}, []string{}
 	communityOn := false
 	if s.community != nil {
 		_, communityOn = s.community.Revision()
 	}
+	if communityOn {
+		deferred = append(deferred, "community")
+	}
 	if s.providers != nil {
 		for _, d := range s.providers.Diagnostics() {
-			if d.ReadConsent && !d.Paused && d.Gate == "" && len(d.Read) > 0 && !(communityOn && providers.ReadBudget(d.ID) == "edsm") {
-				ids = append(ids, d.ID)
+			if !d.ReadConsent || d.Paused || d.Gate != "" || len(d.Read) == 0 {
+				continue
+			}
+			if communityOn && providers.ReadBudget(d.ID) == "edsm" {
+				deferred = append(deferred, d.ID)
+			} else {
+				now = append(now, d.ID)
 			}
 		}
 	}
-	return ids
+	return now, deferred
 }
 
 // startServiceRound runs the process's one startup round.
 func (s *Server) startServiceRound() {
 	s.round.once.Do(func() {
-		ids := s.roundIDs()
+		ids, deferred := s.roundIDs()
 		s.round.mu.Lock()
-		s.round.started, s.round.ids = time.Now(), ids
+		s.round.started, s.round.ids, s.round.deferred = time.Now(), ids, deferred
 		s.round.mu.Unlock()
-		diaglog.Info("services.startup", "Checking services", "count", len(ids))
+		diaglog.Info("services.startup", "Checking services", "count", len(ids), "deferred", len(deferred))
+		if len(deferred) > 0 {
+			quiet, poll := s.round.quiet, s.round.poll
+			if quiet == 0 {
+				quiet = 30 * time.Second
+			}
+			if poll == 0 {
+				poll = 2 * time.Second
+			}
+			go s.runDeferredChecks(deferred, s.serviceGate(), quiet, poll)
+		}
 		if len(ids) == 0 {
 			s.finishServiceRound()
 			return
@@ -205,6 +230,10 @@ func (s *Server) serviceRoundView() ServiceRoundView {
 		inRound[id] = true
 	}
 	s.diagMu.Lock()
+	tested := map[string]bool{}
+	for id := range s.tested {
+		tested[id] = true
+	}
 	jobs := map[string]diagJob{}
 	for id, job := range s.diagJobs {
 		jobs[id] = *job
@@ -227,16 +256,11 @@ func (s *Server) serviceRoundView() ServiceRoundView {
 			}
 			return it
 		}
-		if last == nil {
+		if last == nil || !tested[id] {
+			// No result from this process: nothing cached is shown as
+			// current.
 			it.State = "checking"
 			if started.IsZero() || !inRound[id] {
-				it.State = "deferred"
-			}
-			return it
-		}
-		if at, err := time.Parse(time.RFC3339, last.At); err != nil || (!started.IsZero() && at.Before(started.Truncate(time.Second))) {
-			it.State = "checking"
-			if !inRound[id] {
 				it.State = "deferred"
 			}
 			return it
@@ -253,8 +277,19 @@ func (s *Server) serviceRoundView() ServiceRoundView {
 	}
 	if s.providers != nil {
 		for _, d := range s.providers.Diagnostics() {
-			if len(d.Read) == 0 {
-				continue // upload only: not tested
+			if len(d.Read) == 0 || (!d.ReadConsent && d.UploadConsent) {
+				// Upload only: never tested with a manufactured event.
+				// Delivery is unverified until a recipient confirms a real
+				// submission in this run.
+				it := ServiceRoundItem{ID: d.ID, Name: serviceName(d.ID), State: "disabled"}
+				if d.UploadConsent && !d.Paused && d.Gate == "" {
+					it.State = "unverified"
+					if d.DeliveryConfirmed != "" {
+						it.State, it.Detail = "online", d.DeliveryConfirmed
+					}
+				}
+				v.Services = append(v.Services, it)
+				continue
 			}
 			v.Services = append(v.Services, item(d.ID, d.ReadConsent && !d.Paused && d.Gate == "", d.LastTest))
 		}
@@ -283,4 +318,101 @@ func serviceName(id string) string {
 		return n
 	}
 	return id
+}
+
+// runDeferredChecks runs the deferred startup checks one at a time, after
+// gameplay terminals may open, each only when no system lookup is running
+// or waiting, none started in the last quiet period, and the shared budget
+// has a free slot. They go through the launcher's test queue (enqueueTests),
+// which still applies ERIDION's spacing and the providers' Retry-After; a
+// check another path (Test all) already answered is not repeated. A lookup
+// requested after a deferred check took the slot waits for the usual
+// spacing, as after any other request.
+func (s *Server) runDeferredChecks(ids []string, gate <-chan struct{}, quiet, poll time.Duration) {
+	ctx := s.gameContext
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	// Terminals open first: their system lookups go ahead of any deferred
+	// check.
+	select {
+	case <-gate:
+	case <-ctx.Done():
+		return
+	}
+	select {
+	case <-time.After(quiet):
+	case <-ctx.Done():
+		return
+	}
+	tick := time.NewTicker(poll)
+	defer tick.Stop()
+	for _, id := range ids {
+		for {
+			if s.answeredThisRound(id) {
+				break
+			}
+			if s.deferredSlotFree(id, quiet) {
+				diaglog.Debug("services.startup", "Running a deferred service check", "service", id)
+				s.enqueueTests([]string{id})
+				for s.testQueued(id) {
+					select {
+					case <-ctx.Done():
+						return
+					case <-tick.C:
+					}
+				}
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}
+}
+
+// deferredSlotFree: no system lookup is active or waiting, none started
+// within quiet, and the budget would admit a request now.
+func (s *Server) deferredSlotFree(id string, quiet time.Duration) bool {
+	if s.community != nil && !s.community.LookupIdle(quiet) {
+		return false
+	}
+	if s.testQueued(id) {
+		return false
+	}
+	// The budget's own clock decides; a reason means a wait is pending.
+	var reason string
+	switch {
+	case id == "community" && s.community != nil:
+		_, reason = s.community.TestSlot()
+	case s.providers != nil:
+		_, reason = s.providers.TestSlot(id)
+	}
+	return reason == ""
+}
+
+func (s *Server) testQueued(id string) bool {
+	s.diagMu.Lock()
+	defer s.diagMu.Unlock()
+	return s.diagJobs[id] != nil
+}
+
+// markTested records that the launcher's queue produced a result for id in
+// this process; only such results are shown as current.
+func (s *Server) markTested(id string) {
+	s.diagMu.Lock()
+	if s.tested == nil {
+		s.tested = map[string]bool{}
+	}
+	s.tested[id] = true
+	s.diagMu.Unlock()
+}
+
+// answeredThisRound: a test of id finished in this process.
+func (s *Server) answeredThisRound(id string) bool {
+	s.diagMu.Lock()
+	defer s.diagMu.Unlock()
+	return s.tested[id]
 }

@@ -43,7 +43,8 @@ type Server struct {
 	diagOrder                 []string
 	diagWorkers               map[string]bool
 	diagSleep                 func(context.Context, time.Duration) error
-	round                     serviceRound // startup service checks (service_round.go)
+	round                     serviceRound    // startup service checks (service_round.go)
+	tested                    map[string]bool // services with a test result from this process (diagMu)
 	chooseAvatar              func() ([]byte, error)
 	providers                 *providers.Manager
 	openAuthorization         func(string) error
@@ -143,6 +144,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 			}
 			server.openAuthorization = opts.OpenAuthorization
 		}
+		server.round.quiet, server.round.poll = opts.ServiceCheckQuiet, opts.ServiceCheckPoll
 		server.initServiceRound()
 		server.startGame(ctx, opts)
 		if server.g2e {

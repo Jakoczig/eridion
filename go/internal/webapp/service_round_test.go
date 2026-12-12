@@ -137,8 +137,12 @@ func TestStartupServiceRoundTimings(t *testing.T) {
 					t.Fatalf("%s: %s (all %v)", id, got[id], got)
 				}
 			}
-			if _, tested := got["eddn"]; tested {
-				t.Fatal("an upload-only service was tested")
+			// 12 December (final round, review): an upload-only service is
+			// never tested and shows its delivery as unverified until a real
+			// submission is confirmed. This previously expected it to be
+			// absent from the status. No request reaches it (uploads == 0).
+			if got["eddn"] != "unverified" {
+				t.Fatalf("upload-only service: %q", got["eddn"])
 			}
 			mu.Lock()
 			defer mu.Unlock()

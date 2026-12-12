@@ -65,6 +65,9 @@ test('startup progress shows the startup checks and never initiates provider tra
     assert.equal(summary({ state: 'done', services: [{ state: 'online' }, { state: 'disabled' }] }), 'All services online')
     assert.equal(summary({ state: 'done', services: [{ state: 'online' }, { state: 'unavailable' }, { state: 'rate_limited' }, { state: 'deferred' }] }), '1 online · 1 unavailable · 1 rate limited · 1 deferred')
     assert.equal(summary({ state: 'done', services: [{ state: 'authentication_required' }] }), '1 authentication required')
+    // 12 December (final round, review): an upload-only service stays in the
+    // status, delivery unverified until a confirmed submission.
+    assert.equal(summary({ state: 'done', services: [{ state: 'online' }, { state: 'unverified' }] }), '1 online · 1 delivery unverified')
     assert.equal(summary({ state: 'done', services: [{ state: 'disabled' }] }), 'No live services enabled')
     round = { state: 'done', services: [] }
   } finally { h.unmount(); global.setTimeout = originalSet; global.clearTimeout = originalClear }

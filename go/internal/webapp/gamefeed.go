@@ -37,16 +37,19 @@ type Options struct {
 	// CommunityAstronomySpacing overrides the route astronomy request
 	// spacing for fixtures and tests only; zero keeps the default.
 	CommunityAstronomySpacing time.Duration
-	StorageDir                string
-	EnableJournal             bool
-	EnableNavigation          bool
-	EnableExploration         bool
-	EnableDashboard           bool
-	EnableParity              bool
-	NavigationSmoke           bool
-	JournalDir                string
-	Discovery                 journal.DiscoveryOptions
-	PollInterval              time.Duration
+	// ServiceCheckQuiet and ServiceCheckPoll shorten when deferred startup
+	// checks may run (tests only; zero keeps 30 s and 2 s).
+	ServiceCheckQuiet, ServiceCheckPoll time.Duration
+	StorageDir                          string
+	EnableJournal                       bool
+	EnableNavigation                    bool
+	EnableExploration                   bool
+	EnableDashboard                     bool
+	EnableParity                        bool
+	NavigationSmoke                     bool
+	JournalDir                          string
+	Discovery                           journal.DiscoveryOptions
+	PollInterval                        time.Duration
 
 	// Diagnostics (G4H): native save, clipboard and log-folder actions.
 	SaveDiagnostics func(string, string) error

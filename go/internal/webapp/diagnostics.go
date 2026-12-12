@@ -158,6 +158,9 @@ func (s *Server) runQueuedTest(ctx context.Context, job *diagJob) {
 	for {
 		s.setJob(job, "running", "", "")
 		attempt, err := s.testService(ctx, job.ID)
+		if err == nil && !attempt.waiting() {
+			s.markTested(job.ID)
+		}
 		if err != nil || !attempt.waiting() {
 			return
 		}
@@ -170,6 +173,7 @@ func (s *Server) runQueuedTest(ctx context.Context, job *diagJob) {
 		if waited+d > diagMaxWait {
 			// Too long to follow: report the wait as the result.
 			s.keepTestResult(job.ID, attempt.result)
+			s.markTested(job.ID)
 			return
 		}
 		diaglog.Debug("diagnostics.test", "Service test queued for a request slot", "provider", job.ID, "budget", job.Budget, "reason", attempt.reason, "until", attempt.retryAt)
