@@ -232,7 +232,12 @@ async function main () {
     assert.equal(await evaluate(owner, toggle('Landing gear') + '.getAttribute("aria-disabled")'), 'true')
     await shot(owner, 'ship-controls-supercruise')
     await evaluate(owner, toggle('Landing gear') + '.click()')
-    await has(owner, 'Not available in supercruise')
+    // 12 December (final round, maintainer request): no message beneath the
+    // buttons; the reason stays in the tooltip (checked above). This
+    // previously expected the text on the page after the click.
+    await delay(600)
+    assert.equal(await evaluate(owner, status), '', 'no message beneath the controls')
+    assert.equal(await evaluate(owner, toggle('Landing gear') + '.parentElement.querySelector(".checkbox__control").title'), 'Not available in supercruise')
     await cycle(owner, 'Ship lights', 1 << 8, 2)
     game('supercruise')
 

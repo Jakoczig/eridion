@@ -73,9 +73,9 @@ func TestDiagnosticsQueueRunsSharedBudgetTestsInTurn(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	// 12 December (final round): the process's startup check round tests
-	// the enabled EDSM system information once. This test is about Test all,
-	// so it waits for that round and counts only the requests after it.
+	// 12 December (final round): the process's startup check round leaves
+	// the EDSM budget to system lookups while EDSM system information is on
+	// (Deferred), so it sends no EDSM request.
 	for s.serviceRoundView().State != "done" {
 		if time.Now().After(deadline) {
 			t.Fatal("startup service round did not finish")
@@ -83,8 +83,16 @@ func TestDiagnosticsQueueRunsSharedBudgetTestsInTurn(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	mu.Lock()
-	requests = nil
+	startup := len(requests)
 	mu.Unlock()
+	if startup != 0 {
+		t.Fatalf("the startup round took an EDSM request slot: %d requests", startup)
+	}
+	for _, item := range s.serviceRoundView().Services {
+		if item.ID == "community" && item.State != "deferred" {
+			t.Fatalf("EDSM system information: %s", item.State)
+		}
+	}
 	if err := s.providers.SetCredential("edsm", providers.Credential{APIKey: "synthetic-key", Commander: "Fixture"}); err != nil {
 		t.Fatal(err)
 	}

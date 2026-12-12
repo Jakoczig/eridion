@@ -106,18 +106,20 @@ func (s *Server) openServiceGate(reason string) {
 	})
 }
 
-// roundIDs: the services the owner enabled for reading, and the EDSM system
-// information service when it is on.
+// roundIDs: the services the owner enabled for reading. A check never takes
+// a request slot gameplay needs: while EDSM system information is on, its
+// one-request-per-minute EDSM budget belongs to system lookups, so it and
+// the services sharing that budget (EDSM account, EDSM public reference)
+// stay Deferred until their first lookup or Test all.
 func (s *Server) roundIDs() []string {
 	ids := []string{}
+	communityOn := false
 	if s.community != nil {
-		if _, enabled := s.community.Revision(); enabled {
-			ids = append(ids, "community")
-		}
+		_, communityOn = s.community.Revision()
 	}
 	if s.providers != nil {
 		for _, d := range s.providers.Diagnostics() {
-			if d.ReadConsent && !d.Paused && d.Gate == "" && len(d.Read) > 0 {
+			if d.ReadConsent && !d.Paused && d.Gate == "" && len(d.Read) > 0 && !(communityOn && providers.ReadBudget(d.ID) == "edsm") {
 				ids = append(ids, d.ID)
 			}
 		}
