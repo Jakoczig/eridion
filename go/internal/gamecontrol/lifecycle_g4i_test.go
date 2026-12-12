@@ -51,6 +51,9 @@ func TestTogglesRepeatWithoutLeavingThePage(t *testing.T) {
 				want = !want
 				state.change(func(v *Snapshot) {
 					tc.flip(v)
+					// A new Status write the host accepted, also when the
+					// game stamps it in the same second as the previous one.
+					v.StatusSeq++
 					if now := time.Now().Truncate(time.Second); now.After(v.StatusAt) {
 						v.StatusAt = now
 					}
@@ -89,10 +92,17 @@ func TestUnchangedStatusKeepsControlsAvailable(t *testing.T) {
 	if !v.CanPrepareRoute {
 		t.Errorf("route unavailable: %q", v.Unavailable[Route])
 	}
+	// Changed on 12 December (physical evidence): the game's clock ran about
+	// 13 s ahead of the PC's, and a Status "from the future" disabled every
+	// control. A Status ahead of the PC clock is now current; this
+	// previously expected the controls withdrawn.
+	state.change(func(v *Snapshot) { v.StatusAt = time.Now().Add(time.Minute) })
+	if v = s.View(); v.Ticket == "" || !v.CanToggleLights {
+		t.Errorf("a Status ahead of the PC clock withdrew the controls: %+v", v.Unavailable)
+	}
 	for name, change := range map[string]func(*Snapshot){
-		"future Status": func(v *Snapshot) { v.StatusAt = time.Now().Add(time.Minute) },
-		"no Status":     func(v *Snapshot) { v.StatusAt = time.Time{} },
-		"no session":    func(v *Snapshot) { v.StatusAt, v.Session = time.Now(), "" },
+		"no Status":  func(v *Snapshot) { v.StatusAt = time.Time{} },
+		"no session": func(v *Snapshot) { v.StatusAt, v.Session = time.Now(), "" },
 	} {
 		state.change(change)
 		if v = s.View(); v.Ticket != "" || v.CanToggleLights {

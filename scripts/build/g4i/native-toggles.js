@@ -88,11 +88,8 @@ export function useNativeControls () {
   }
   const run = async action => {
     if (pending(action)) return
-    if (!can(action) || !client.current) {
-      // A tooltip is out of reach on a touch display: say why, briefly.
-      if (!controls?.busy) setNotice(title(action) || 'Waiting for the game')
-      return
-    }
+    // 12 December: an unavailable control says why in its tooltip only.
+    if (!can(action) || !client.current) return
     const id = actionId()
     mine.current.add(id)
     setBusy(action)

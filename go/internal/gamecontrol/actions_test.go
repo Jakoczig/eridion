@@ -49,10 +49,18 @@ func (f *fakeActionContext) read() Snapshot {
 	return f.view
 }
 
+// change applies a new game state. A changed StatusAt models a Status
+// observation the host accepted, which gamestate numbers; a change without
+// one (stale evidence) keeps the number. Same-second observations number
+// themselves explicitly (StatusSeq).
 func (f *fakeActionContext) change(apply func(*Snapshot)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	before, seq := f.view.StatusAt, f.view.StatusSeq
 	apply(&f.view)
+	if !f.view.StatusAt.Equal(before) && f.view.StatusSeq == seq {
+		f.view.StatusSeq++
+	}
 }
 
 func fixture() (*Service, *fakeGameInput, *fakeActionContext, chan string) {

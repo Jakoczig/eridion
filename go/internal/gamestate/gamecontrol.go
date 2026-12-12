@@ -31,6 +31,7 @@ func (s *Service) GameActionSnapshot() gamecontrol.Snapshot {
 		return out
 	}
 	out.Session = s.activeSource + "/" + session.StartedAt + "/" + shipID
+	out.StatusSeq, out.StatusUncertain = s.telemetry.seq, s.telemetry.uncertain
 	status := s.views.parity.Status(fid)
 	out.StatusAt, _ = time.Parse(time.RFC3339Nano, status.ObservedAt)
 	if status.State != "known" || status.Flags == nil || status.GuiFocus == nil {

@@ -291,9 +291,19 @@ func (m *Model) correlate(key string, s *state) {
 	m.claimed = c.stamp
 	s.v.Cargo = c.view
 }
-func (m *Model) ApplySidecar(key string, c sidecar.Change) {
+
+// TransientRead reports a Status or Cargo read that caught the game in the
+// middle of a write (or an older read delivered late): the file is being
+// replaced, not removed. The last accepted observation stays the state.
+func TransientRead(c sidecar.Change) bool {
+	return !c.Valid && (c.State == "changing" || c.State == "stale" || c.Detail == "empty" || c.Detail == "partial")
+}
+
+// ApplySidecar applies a Status or Cargo observation. For Status it reports
+// whether the observation became the current one.
+func (m *Model) ApplySidecar(key string, c sidecar.Change) bool {
 	if c.Kind != "Status" && c.Kind != "Cargo" {
-		return
+		return false
 	}
 	s := m.states[key]
 	d := object(c.Raw)
@@ -304,11 +314,21 @@ func (m *Model) ApplySidecar(key string, c sidecar.Change) {
 	}
 	if c.Kind == "Status" {
 		if s == nil {
-			return
+			return false
 		}
-		s.v.Status = StatusView{State: "unverified"}
-		if !valid || !s.verified || key != m.active || !c.Timestamp.After(s.session) || !c.Timestamp.After(s.barrier) || c.Timestamp.Before(s.statusStamp) {
-			return
+		// 12 December: an observation that is not accepted never erases the
+		// current one. A write in progress keeps the last accepted Status
+		// (the reader delivers the completed write next); an older,
+		// unattributed or pre-session record is ignored. Only a Status that
+		// is gone or permanently unreadable clears it.
+		if !valid {
+			if !TransientRead(c) {
+				s.v.Status = StatusView{State: "unverified"}
+			}
+			return false
+		}
+		if !s.verified || key != m.active || !c.Timestamp.After(s.session) || !c.Timestamp.After(s.barrier) || c.Timestamp.Before(s.statusStamp) {
+			return false
 		}
 		s.statusStamp = c.Timestamp
 		s.v.Status = parseStatus(d)
@@ -329,7 +349,7 @@ func (m *Model) ApplySidecar(key string, c sidecar.Change) {
 			}
 			s.v.Status.FuelMainT, s.v.Status.FuelReservoirT, s.v.Status.CargoT, s.v.Status.Pips = nil, nil, nil, nil
 		}
-		return
+		return true
 	}
 	continuous := m.cargoValid
 	m.cargoValid = valid
@@ -337,7 +357,7 @@ func (m *Model) ApplySidecar(key string, c sidecar.Change) {
 		if s != nil {
 			s.v.Cargo = CargoView{State: "unverified", Items: []CargoItem{}}
 		}
-		return
+		return false
 	}
 	v := parseCargo(d)
 	if v.State != "known" {
@@ -345,7 +365,7 @@ func (m *Model) ApplySidecar(key string, c sidecar.Change) {
 		if s != nil {
 			s.v.Cargo = v
 		}
-		return
+		return false
 	}
 	candidate := &cargoCandidate{stamp: c.Timestamp, hash: sha256.Sum256(c.Raw), view: v}
 	if old := m.candidate; old != nil {
@@ -371,4 +391,5 @@ func (m *Model) ApplySidecar(key string, c sidecar.Change) {
 			m.correlate(key, s)
 		}
 	}
+	return false
 }

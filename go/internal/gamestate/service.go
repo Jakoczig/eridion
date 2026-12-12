@@ -95,6 +95,7 @@ type Service struct {
 	// bioObservation numbers each Status observation delivered by the
 	// sidecar reader; bioStatusObservation is the number of bioStatus.
 	bioObservation       uint64
+	telemetry            statusTelemetry
 	bioStatusObservation uint64
 	// bioStatusUnreadable: the latest Status delivery could not be read (a
 	// write in progress). bioStatus keeps the last valid snapshot for the

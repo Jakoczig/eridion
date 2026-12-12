@@ -95,22 +95,28 @@ type Input interface {
 }
 
 type Snapshot struct {
-	Epoch           uint64
-	Commander       string
-	Session         string
-	System          string
-	Ready           bool
-	Blocked         string // why Ready is false, for the player
-	Docked, Landed  bool
-	InDanger        bool
-	GuiFocus        int
-	GearDown        bool
-	LightsOn        bool
-	NightVision     bool
-	CargoScoop      bool
-	Hardpoints      bool
-	Supercruise     bool
-	StatusAt        time.Time
+	Epoch          uint64
+	Commander      string
+	Session        string
+	System         string
+	Ready          bool
+	Blocked        string // why Ready is false, for the player
+	Docked, Landed bool
+	InDanger       bool
+	GuiFocus       int
+	GearDown       bool
+	LightsOn       bool
+	NightVision    bool
+	CargoScoop     bool
+	Hardpoints     bool
+	Supercruise    bool
+	StatusAt       time.Time
+	// StatusSeq counts accepted Status observations on this host; a later
+	// one is newer evidence whatever the game's clock says (12 December).
+	StatusSeq uint64
+	// StatusUncertain: the newest read caught the game writing Status. The
+	// last accepted Status is still the state; input waits for a read.
+	StatusUncertain bool
 	RouteIdentity   string
 	RouteNote       string // why there is no next stop, for the player
 	NextName        string
@@ -227,6 +233,7 @@ type Service struct {
 
 	poll         time.Duration
 	focusTimeout time.Duration
+	statusSettle time.Duration
 	gearTimeout  time.Duration
 	routeTimeout time.Duration
 	now          func() time.Time
@@ -239,7 +246,7 @@ func New(input Input, copyWaypoint func(string) error, observe func() Snapshot, 
 			epoch     uint64
 			operation Operation
 		}),
-		poll: 75 * time.Millisecond, focusTimeout: 6 * time.Second, gearTimeout: 4 * time.Second, routeTimeout: 3 * time.Second, now: time.Now,
+		poll: 75 * time.Millisecond, focusTimeout: 6 * time.Second, statusSettle: 1500 * time.Millisecond, gearTimeout: 4 * time.Second, routeTimeout: 3 * time.Second, now: time.Now,
 	}
 }
 
@@ -320,7 +327,11 @@ func (s *Service) Cancel() {
 // parked for an hour is still in the state last written. A closed or crashed
 // game has no focused window, and no input is ever sent without one.
 func (s *Service) usable(v Snapshot) bool {
-	return v.Ready && v.Commander != "" && v.Session != "" && v.System != "" && !v.StatusAt.IsZero() && s.now().Sub(v.StatusAt) >= -2*time.Second
+	// 12 December: the game stamps Status with its own clock, which can run
+	// ahead of the PC's (about 13 s in the physical session). Freshness is
+	// the order in which this host accepted Status records, never a
+	// comparison of the two clocks.
+	return v.Ready && v.Commander != "" && v.Session != "" && v.System != "" && !v.StatusAt.IsZero()
 }
 
 // unavailable says why an action cannot run now, or "". Start and the
@@ -535,37 +546,76 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 		cancel()
 		diaglog.Info("game.control", "Action finished; controls released", "action", op.Action, "state", state, "detail", detail)
 	}
-	stillAuthorized := func() bool { return ctx.Err() == nil && authorized() }
-	contextMatches := func(current Snapshot) bool {
-		return s.usable(current) && current.Epoch == initial.Epoch &&
-			current.Commander == initial.Commander && current.Session == initial.Session && current.System == initial.System &&
-			(op.Action != Route || (current.RouteIdentity == initial.RouteIdentity && current.NextName == initial.NextName && current.NextAddress == initial.NextAddress))
+	// changed names the first reason the game context no longer matches the
+	// armed one ("" when it does), so a cancellation says exactly why.
+	changed := func(current Snapshot) string {
+		switch {
+		case ctx.Err() != nil:
+			return "cancelled by the launcher or a newer setting"
+		case !authorized():
+			return "the display disconnected, was revoked or the commander changed"
+		case current.Epoch != initial.Epoch || current.Commander != initial.Commander:
+			return "the commander changed"
+		case current.Session != initial.Session:
+			return "the game session or ship changed"
+		case current.System != initial.System:
+			return "the ship left the system"
+		case !s.usable(current):
+			if current.Blocked != "" {
+				return "the game state does not allow it: " + current.Blocked
+			}
+			return "no current ship status"
+		case op.Action == Route && (current.RouteIdentity != initial.RouteIdentity || current.NextName != initial.NextName || current.NextAddress != initial.NextAddress):
+			return "the itinerary changed"
+		}
+		return ""
 	}
-	checkBeforeInput := func() bool {
-		current := s.observe()
-		return stillAuthorized() && contextMatches(current) && current.GuiFocus == initial.GuiFocus && current.GearDown == initial.GearDown &&
-			current.LightsOn == initial.LightsOn && current.NightVision == initial.NightVision &&
-			current.CargoScoop == initial.CargoScoop && current.Hardpoints == initial.Hardpoints && s.allowedNow(op.Action, current)
+	changedBeforeInput := func(current Snapshot) string {
+		if reason := changed(current); reason != "" {
+			return reason
+		}
+		if current.GuiFocus != initial.GuiFocus || current.GearDown != initial.GearDown || current.LightsOn != initial.LightsOn ||
+			current.NightVision != initial.NightVision || current.CargoScoop != initial.CargoScoop || current.Hardpoints != initial.Hardpoints {
+			return "the game state changed before input"
+		}
+		if !s.allowedNow(op.Action, current) {
+			return "the action is no longer available"
+		}
+		return ""
+	}
+	cancelled := func(when, reason string) {
+		diaglog.Info("game.control", "Action cancelled", "action", op.Action, "when", when, "reason", reason)
+		finish("cancelled", "Cancelled "+when+": "+reason+".")
 	}
 	var target Window
 	focusBy := s.now().Add(s.focusTimeout)
-	for checkBeforeInput() {
-		target = s.input.Foreground()
-		if target.Handle != 0 {
-			break
+	// Input needs a completed Status read: while the newest read caught the
+	// game writing the file, wait (bounded) for the completed write.
+	settleBy := s.now().Add(s.statusSettle)
+	for {
+		current := s.observe()
+		if reason := changedBeforeInput(current); reason != "" {
+			cancelled("before input", reason)
+			return
 		}
-		if !s.now().Before(focusBy) {
+		if current.StatusUncertain {
+			if !s.now().Before(settleBy) {
+				cancelled("before input", "the game's Status file stayed unreadable")
+				return
+			}
+		} else if target = s.input.Foreground(); target.Handle != 0 {
+			break
+		} else if !s.now().Before(focusBy) {
+			diaglog.Info("game.control", "Action not sent", "action", op.Action, "reason", "the game window did not gain focus")
 			finish("failed", "The supported game window did not gain focus. No input was sent.")
 			return
 		}
 		if !s.wait(ctx) {
-			break
+			cancelled("before input", changed(s.observe()))
+			return
 		}
 	}
-	if target.Handle == 0 || !checkBeforeInput() {
-		finish("cancelled", "Game context or permission changed before input.")
-		return
-	}
+	checkBeforeInput := func() bool { return changedBeforeInput(s.observe()) == "" }
 	// The files are read again (verifyBinding: they still resolve to the
 	// keys in use), and the key in use is still the armed one. Together the
 	// game still binds exactly the armed key to this action.
@@ -578,13 +628,17 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 		return s.keys.keyFor(armed.action) == armed.key
 	}
 	if !armedStillBound() {
-		finish("cancelled", "The installed binding changed. Review the launcher settings before arming again.")
+		cancelled("before input", "the key binding changed")
 		return
 	}
 
 	if op.Action == Route {
-		if s.input.Foreground() != target || !checkBeforeInput() {
-			finish("cancelled", "Game focus or waypoint changed before copying.")
+		if s.input.Foreground() != target {
+			cancelled("before copying", "the game window lost focus")
+			return
+		}
+		if !checkBeforeInput() {
+			cancelled("before copying", changedBeforeInput(s.observe()))
 			return
 		}
 		if err := s.copy(initial.NextName); err != nil {
@@ -599,11 +653,23 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 			return
 		}
 	}
-	if !checkBeforeInput() || s.input.Foreground() != target || !armedStillBound() {
-		finish("cancelled", "Game focus, permission, or flight context changed before input.")
+	if current := s.observe(); changedBeforeInput(current) != "" || current.StatusUncertain {
+		reason := changedBeforeInput(current)
+		if reason == "" {
+			reason = "the game's Status file was being written"
+		}
+		cancelled("before input", reason)
 		return
 	}
-	sentAt := s.now().Truncate(time.Second)
+	if s.input.Foreground() != target {
+		cancelled("before input", "the game window lost focus")
+		return
+	}
+	if !armedStillBound() {
+		cancelled("before input", "the key binding changed")
+		return
+	}
+	sentSeq := s.observe().StatusSeq
 	if err := s.input.Tap(target, scan); err != nil {
 		finish("failed", "The game did not accept the requested input pair. Check the binding and focus.")
 		return
@@ -624,11 +690,20 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 			finish("confirmed", "Waypoint copied. The Galaxy Map is open.")
 			return
 		}
-		if !stillAuthorized() || !contextMatches(current) || s.input.Foreground() != target {
-			finish("cancelled", "Game focus, permission, or flight context changed while waiting for confirmation.")
+		// A Status write in progress is not a context change: the last
+		// accepted Status stays current until the completed write arrives.
+		if reason := changed(current); reason != "" {
+			cancelled("while waiting for the game", reason)
 			return
 		}
-		if t, isToggle := toggles[op.Action]; isToggle && !current.StatusAt.Before(sentAt) && t.state(current) != t.state(initial) {
+		if s.input.Foreground() != target {
+			cancelled("while waiting for the game", "the game window lost focus")
+			return
+		}
+		// Confirmation is a Status this host accepted after the key was
+		// sent, with the action's flag changed. A re-read of unchanged data
+		// is not a new observation (the reader deduplicates it).
+		if t, isToggle := toggles[op.Action]; isToggle && current.StatusSeq > sentSeq && t.state(current) != t.state(initial) {
 			finish("confirmed", "The game reported the expected "+t.label+" change.")
 			return
 		}
@@ -641,7 +716,7 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 			return
 		}
 		if !s.wait(ctx) {
-			finish("cancelled", "Action cancelled while waiting for game evidence.")
+			cancelled("while waiting for the game", changed(s.observe()))
 			return
 		}
 	}

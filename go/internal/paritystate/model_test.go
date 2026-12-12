@@ -24,15 +24,23 @@ func TestStatusCannotRegressOrRestoreCommander(t *testing.T) {
 		stamp := event(t, seq, "Anything", "").Timestamp
 		return sidecar.Change{Kind: "Status", Valid: true, Timestamp: stamp, Raw: []byte(fmt.Sprintf(`{"timestamp":%q,"event":"Status","Flags":16777216,"Fuel":{"FuelMain":%d}}`, stamp.Format("2006-01-02T15:04:05Z"), fuel))}
 	}
+	// Changed on 12 December by maintainer requirement: a rejected record
+	// no longer erases the current Status (it cost the physical session its
+	// ship controls). The older and the inactive commander's records must
+	// still never be applied; this previously expected the Status erased.
 	m.ApplySidecar("a", status(4, 4))
-	m.ApplySidecar("a", status(3, 3))
-	if m.View("a").Status.FuelMainT != nil {
-		t.Fatal("older snapshot restored current trusted state")
+	if m.ApplySidecar("a", status(3, 3)) {
+		t.Fatal("older snapshot accepted")
+	}
+	if f := m.View("a").Status.FuelMainT; f == nil || *f != 4 {
+		t.Fatal("older snapshot restored or erased current trusted state")
 	}
 	m.ApplyEvent("b", event(t, 5, "LoadGame", `,"FID":"other","Ship":"adder"`))
-	m.ApplySidecar("a", status(6, 6))
-	if m.View("a").Status.FuelMainT != nil {
+	if m.ApplySidecar("a", status(6, 6)) {
 		t.Fatal("inactive commander sidecar accepted")
+	}
+	if f := m.View("a").Status.FuelMainT; f != nil && *f == 6 {
+		t.Fatal("inactive commander sidecar applied")
 	}
 }
 

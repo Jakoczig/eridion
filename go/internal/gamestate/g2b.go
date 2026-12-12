@@ -291,7 +291,10 @@ func (s *Service) sidecarProjectionLocked(c sidecar.Change) {
 		s.captureBioLocked()
 	}
 	if s.opts.EnableParity {
-		s.views.parity.ApplySidecar(s.active, c)
+		accepted := s.views.parity.ApplySidecar(s.active, c)
+		if c.Kind == "Status" {
+			s.noteStatusLocked(c, accepted)
+		}
 		if c.Kind == "Status" && s.liveTailingLocked() {
 			if s.navigationContext.Status(s.active, s.views.parity.Status(s.active)) {
 				s.navSignal.gen++
