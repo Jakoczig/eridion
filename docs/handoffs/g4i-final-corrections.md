@@ -214,3 +214,54 @@ Physical evidence: the diagnostics of 09:24 UTC and the journal of the 08:48 ses
 8. Publication:
    - Read the launcher's timing note. If you choose Live (your decision), share the session and play a Scan or FSDJump.
    - Export diagnostics and check `admission=[…]` per service and the delivery state.
+
+## Binding compatibility, Live publication and the Advanced page, 13 December (second round)
+
+Physical acceptance was blocked by two issues: the setup rejected existing bindings, and the publication timing could not be found.
+
+### Spansh binding compatibility
+
+- **Compatibility decides.** Readiness is now computed from the active General and Ship presets alone.
+  - Any keyboard key, primary or secondary, that nothing else in the Galaxy Map uses can serve the sequence. Combinations are searched before the bindings are declared incompatible.
+  - The arrow-key requirement and the setup record are gone.
+  - Compatible bindings are ready at once: no button, no file change, no new preset, no restart. Deliberate game input must still be allowed, and Auto-target must still be switched on.
+- **Set up Spansh auto-targeting is a repair.**
+  - On compatible bindings it answers "No changes are necessary."
+  - Otherwise it moves only the translation slots that hold a key the sequence needs, preferring the arrow keys.
+  - Impossible repairs name the control, the key, its slot and what it collides with.
+- **Why your bindings may have been rejected.** These are candidates found in the code; without your binding XML this is not a diagnosis.
+  1. The arrow keys were required.
+  2. A setup record was required.
+  3. For any non-English keyboard layout, W, A, Q, Z, Y, M and 0 were discarded. On a QWERTZ layout such as Hungarian, that removes UI Panel Up's W while its arrow secondary collides with arrow translation.
+  4. The typed keys (Delete, Enter, Ctrl, V) were rejected whenever a Galaxy Map camera control used them, which they do not need to avoid.
+- **Narrow corrections.**
+  - Auto-target skips if the game is not in the foreground when its cooldown ends; it no longer inherits the manual six-second wait.
+  - Restore keeps a derived ERIDION preset the player changed since: it stays selected and only ERIDION's slots are reversed. A derived preset still used by another control context is not deleted.
+
+### Publication: Live is the standard
+
+- **No timing setting.** The Never, Live and After sale selection is gone, from the interface and from the backend. `Candidate` no longer reads a timing.
+  - New commanders start Live.
+  - A versioned migration turns existing Never and After sale commanders into Live and lapses the old live exceptions.
+  - Backup restoration no longer recreates a Never blocker.
+- **Unchanged:** provider upload consent, categories, credentials, the active commander, owner sharing of the current session, freshness, the durable ledger, account isolation, session expiry and uncertain-delivery handling.
+- **Held candidates stay held.** A held or previously handled candidate is never released or re-evaluated into eligibility.
+- **New authorization after the upgrade.** Sessions are not stored, so the first run after it requires a new Share this game session.
+- **Disclosure.** The share confirmation now says that eligible live observations are uploaded automatically to the enabled services in the selected categories.
+
+### Advanced page
+
+- **Diagnostics and troubleshooting only.** Advanced now shows service availability, delivery and upload decisions, Test all services, Copy diagnostics, Export sanitized log, Open log folder, verbose logging and the log.
+- **Removed from the interface:** Maintenance tools (data history, publication timing, astronomy cache, built-in modules, detailed provider controls). The databases, ledger, automatic cache limits, migration backups and recovery are unchanged.
+- **Moved:** the community EDSM lookups switch is now under External Services.
+
+### Terminal emblem
+
+The header emblem sat about 13 px too low and crossed the header line. It is now 4.4 rem, centred on the title and inside the header band. CI asserts the position on both terminals and saves a zoomed header shot.
+
+### Physical acceptance additions
+
+1. With your current bindings, open Settings › General › Key Controls.
+   - If they are compatible, Spansh auto-targeting says "ready" without pressing anything.
+   - Otherwise its note names the conflicting control and key. Please send that note and your `StartPreset.4.start` and General preset if it is not ready.
+2. After upgrading, share the game session again and check Advanced › service rows for upload decisions (accepted, rejected and so on).
