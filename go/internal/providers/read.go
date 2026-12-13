@@ -310,7 +310,7 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 			m.recordOutcome(id, kind, false, "profile did not match the journal commander")
 			return nil, errors.New("Frontier commander identity mismatch; account state was not accepted")
 		}
-		if err := m.verifyFrontierAccount(generation, commander); err != nil {
+		if err := m.verifyFrontierAccount(generation, commander, cred.Chain); err != nil {
 			return nil, err
 		}
 		m.recordOutcome(id, kind, true, "account profile accepted")

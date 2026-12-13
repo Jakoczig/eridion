@@ -22,6 +22,10 @@ type Credential struct {
 	AccessToken  string    `json:"accessToken,omitempty"`
 	RefreshToken string    `json:"refreshToken,omitempty"`
 	ExpiresAt    time.Time `json:"expiresAt,omitempty"`
+	// Chain identifies one Frontier authorization: a new sign-in starts a
+	// new chain, a token renewal keeps it. Verification of the commander
+	// belongs to its chain.
+	Chain string `json:"chain,omitempty"`
 }
 type Vault interface {
 	Load() (map[string]Credential, error)
