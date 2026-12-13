@@ -71,11 +71,18 @@ async function main () {
     assert.equal(await evalValue('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Beta")'), true)
     await input('Destination', 'Fixture Gamma')
     // 13 December: the planner uses the ship's current jump range, never the
-    // reported maximum (this previously pressed "Use reported maximum"). This
-    // fixture's loadout has no frame shift drive, so the current range is
-    // unavailable: Calculate waits for a deliberate manual range.
-    await wait('document.body.innerText.includes("Current range unavailable")')
-    assert.equal(await evalValue(button('Calculate') + '.disabled'), true, 'Calculate without any range')
+    // reported maximum (this previously pressed "Use reported maximum"). The
+    // fixture's live Status and loadout give a current range, so Calculate
+    // is ready with the field empty; a typed range is a manual override and
+    // "Use current range" returns to the current range.
+    const currentRange = 'Number(document.querySelector("[data-current-range]")?.dataset.currentRange)'
+    await wait(currentRange + ' >= 10 && document.body.innerText.includes("Current range ")')
+    await wait('!' + button('Calculate') + '.disabled')
+    await input('Jump range (LY)', '45')
+    await wait('document.body.innerText.includes("Manual range")')
+    await press(button('Use current range'))
+    await wait(currentRange + ' >= 10 && !document.body.innerText.includes("Manual range")')
+    await wait('!' + button('Calculate') + '.disabled')
     await input('Jump range (LY)', '45')
     await sample('readySample')
     // G4I final refinement: Calculate alone expresses the intent to use
