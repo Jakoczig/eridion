@@ -265,3 +265,47 @@ The header emblem sat about 13 px too low and crossed the header line. It is now
    - If they are compatible, Spansh auto-targeting says "ready" without pressing anything.
    - Otherwise its note names the conflicting control and key. Please send that note and your `StartPreset.4.start` and General preset if it is not ready.
 2. After upgrading, share the game session again and check Advanced › service rows for upload decisions (accepted, rejected and so on).
+
+## Current jump range and LandingPad, 13 December (third round)
+
+The physical test on `6a45bed` (diagnostics 20261213-144343, the journal, Status, ModulesInfo and ShipLocker) found that both the planner and Ship Status used the theoretical maximum, and that LandingPad never appeared.
+
+### Current jump range
+
+- **One model.** `go/internal/fsdrange` computes the current, unboosted single-jump range. `scripts/build/g4b-route.js` uses the same reference data and formula for reachability.
+  - The fuel for the jump is the lesser of the main tank and the drive's maximum fuel per jump.
+  - The mass is the game-reported unladen mass plus main tank fuel plus cargo. The reserve tank is not counted.
+  - The engineered optimal mass and maximum fuel per jump are the journal's effective values, applied once.
+  - An enabled, working Guardian FSD booster adds its range, scaled like the drive when the jump has less than full fuel.
+- **Physical validation.** The model reproduces the game's MaxJumpRange (86.3369 LY) and the fuel of ten ordinary jumps within 0.33 %. Six- and three-times supercharged jumps match within 1 % when the whole range, booster included, is multiplied.
+- **Mk II SCO drive.** The size 8 Mk II drive (`int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii`, 129038968) uses its own constants: optimal mass 4670 t, 6.8 t per jump, multiplier 0.011, exponent 2.5025. They are from the coriolis-data master and confirmed by the game's reported range. No size 7 or ordinary SCO values are assumed.
+- **Supercharge.** The Mk II reports neutron ×6 and white dwarf ×3. Both are recognised; the neutron estimate uses ×6 for this drive and ×4 for the others. The multiplier is kept separate from the range.
+- **Ship Status.** "Max jump dist" is now **Jump range**, updated from live Status and the verified loadout.
+- **Planner.** Every range mode uses the current range, resolved from fresh host evidence when you press Calculate. A typed range overrides it; **Use current range** clears the override.
+- **Unknown evidence.** When the evidence is missing (for example the Status.json shutdown snapshot with Flags 0), the range shows "unavailable" and a manual range is required; it is never treated as zero.
+- No claim is made about later jumps: the range is for the next jump at the ship's present fuel and cargo.
+
+### LandingPad
+
+- **Root cause.** A hidden host module switch, disabled by default, was checked on every grant. Its only control was in the Maintenance tools, so every grant was discarded. A grant also expired after two minutes.
+- **Corrected.**
+  - The host switch is removed, and an older profile's disabled record is ignored.
+  - The header button on each display is the only switch for that display's overlay. Switched off, the display shows nothing; switched back on, it shows the current assignment.
+  - The two-minute lifetime is removed. The physical approaches took 64 and 84 s.
+- **Lifecycle.**
+  - DockingRequested alone shows nothing.
+  - DockingGranted shows the layout and pad at once and keeps them through the approach.
+  - Docked, a cancellation, a denial or a timeout removes them, and a new grant replaces them.
+  - Status snapshots, the docking computer's music and unrelated events leave the assignment in place.
+  - Travel, shutdown, death, and session or commander changes still clear it. Manual dismiss and reopen are unchanged.
+- **Diagnostics.** One local line per accepted grant (layout and pad), per grant not shown (reason), and per clearing (reason), without the station name.
+- **Coverage.**
+  - The Ray Gateway (pad 10) and Kolmogorov City (pad 40) sequences are Go regression fixtures.
+  - They are also replayed in the canonical rendered interface on the main and paired terminals.
+  - Neither path uses the former host RPC.
+
+### Physical acceptance additions
+
+1. Ship Status shows **Jump range** close to the game's own value for your current fuel and cargo. It falls as you burn fuel or load cargo.
+2. Plot a route with no range typed: the planner uses the current range.
+3. Request docking: nothing appears until the grant. The pad then shows and stays until you dock.
