@@ -70,3 +70,41 @@ Synthetic timings (`webapp.TestStartupServiceRoundTimings`, mocked transports, l
 - **No remote retries:** no recipient guarantees that a refusal means "not processed" (see the trust model's retry table), so nothing that left the host is resent. 408 and 5xx are uncertain deliveries, 429 a refusal, other 4xx rejections. `Retry-After` holds later work. `TestDeliveryOutcomesAreDurableAndNotRepeated`, `TestG2HRetryIsBoundedAndErrorsAreNotSuccess` and `TestAuditRefusalExhaustion` previously expected retries; their expectations changed with notes.
 - **Session-bound dispatch:** each submission is bound to the shared session's context. Authorization is rechecked immediately before the transport begins; ending the session (Stop sharing, commander, account or publication-setting change, expiry, clock disagreement) holds queued work and cancels an outstanding request; one already in flight is recorded as an uncertain delivery, never resent (`TestSessionRevocationDuringDispatch`: before the transport, Stop sharing while outstanding, commander switch while outstanding).
 - **Deferred EDSM checks:** scheduled, low priority, as described above.
+
+## Final corrections, 13 December
+
+Physical evidence: diagnostics export of 13 December (session from 07:02:05 UTC, revision `54f9e4bc39d4`) and the matching journal. Accepted physically and frozen: the five ship switches, exploration auto-switching, biological exploration, Spansh planning and import, the 6× multiplier, itinerary removal. LandingPad is still pending.
+
+### Galaxy Map (Route to next stop)
+
+- **Evidence:** ten consecutive ship-switch taps were confirmed (07:08:08–07:08:30). Both route attempts (07:11:02 and 07:11:13) armed, copied the right stop, sent B and saw no map within the window. Status and the journal agree whenever the map really opens: when it was opened by hand, Status reported a panel at 07:11:10.6 and closed at 07:11:12.6, matching GalaxyMap music at 07:11:09 and Exploration at 07:11:12, seven seconds after ERIDION's first key and outside any operation. Map recognition (GuiFocus 6) and binding detection have no defect.
+- **Cause:** the Windows driver inserted key-down and key-up in one `SendInput` call, with no hold. The ship toggles accept that, but the map-opening action did not register a press that never stayed down across the game's input polling. Established Elite Dangerous automation holds keys for 200 ms by default (EDAPGui `key_def_hold_time = 0.2`).
+- **Correction:** for the Galaxy Map only, the key is held for 150 ms and always released (a deferred release, retried up to three times; release even if focus changes). The ship switches keep their accepted tap. Binding, foreground, commander and session checks, cancellation and at-most-once input are unchanged. An open map is never toggled, and an unconfirmed press is never repeated. The confirmation window is 5 s (was 3 s): on 13 December Status reported the opened map about 1.6 s after the music event. Tests: `gamecontrol.TestGalaxyMapKeyIsHeldOnceAndSwitchesStillTap`, `TestGalaxyMapKeyIsNeverRepeated`. Windows behaviour needs the physical retest.
+
+### Production publication
+
+- Publication is a normal feature. With consent (and credentials for EDSM and Inara), uploads run automatically while the owner shares the game session. Per-provider readiness, endpoints and contracts are in [the trust model](../integrations/publication-trust-model.md#provider-readiness-13-december-production-qualification). Fixed in this round:
+  - EDDN `horizons`/`odyssey` flags, which the contract makes mandatory;
+  - EDDN public system facts;
+  - EDSM unmodified lines with transient state, the discard list, and 5xx recorded as uncertain;
+  - Inara `isBeingDeveloped: false`.
+- **Diagnostics now agree:** the export header, Advanced diagnostics, the launcher and the provider status use the same fields.
+  - Publication: enabled, disabled, waiting for sharing or sharing.
+  - Delivery: no uploads yet, delivered, delivery failed or delivery uncertain.
+  - An upload-only service is reported as "upload only", never as unavailable.
+- **Session expiry:** an expired session is no longer revived by the next journal event (the activity was refreshed before the expiry check), and a timer ends it after 15 minutes without game activity, cancelling its outbound context. Test: `providers.TestExpiredSessionIsNotRevived` (fails without the fix).
+
+### External services
+
+- **Frontier CAPI `/profile`:** it answered 200 at 2026-12-11 16:29 UTC and HTTP 500 in every session since 18:47 the same day. No change touched the request path between those revisions, and token renewals keep succeeding (a rejected token gives 401/422). This is Frontier's service failing for this account; ERIDION keeps the sign-in and last-known data, and the journal is unaffected. Two ERIDION defects on the path were fixed:
+  - a renewal dropped the verified commander, blocking other CAPI reads until `/profile` answered;
+  - concurrent renewals could invalidate the rotating refresh token.
+
+  The diagnostic now reads "sign-in is valid; Frontier's profile service answered HTTP 500". Test: `providers.TestFrontierRenewalAndServerErrors`.
+- **EliteBGS:** the website answers, but every v5 API route accepts the connection and never replies. This was reproduced independently from the development network on 13 December. No alternative tick source is documented. The local BGS Tally needs no remote tick: activity is grouped by UTC day, and is never classified against an unverified tick boundary. Test: `history.TestBGSTallyWithoutRemoteTicks`.
+
+### Remaining physical checks
+
+1. Route to next stop opens the Galaxy Map, leaves it open and releases the controls; with the map already open it only copies.
+2. LandingPad: off before requesting docking shows nothing; on shows the assignment; dismiss and reopen work on each display.
+3. Share the game session once with uploads consented; the launcher shows each service as delivered after the first real upload. No per-provider test is needed.
