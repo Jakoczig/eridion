@@ -152,10 +152,9 @@ async function main () {
     await launcher.call('Runtime.enable'); await launcher.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
     const inLauncher = async expression => { const r = await launcher.call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value }
     await waitFor(() => inLauncher('!!document.body&&document.body.innerText.toUpperCase().includes("NATIVE COMPANION")&&Array.from(document.querySelectorAll(".go-launcher-actions button")).some(b=>b.textContent==="Settings")'))
-    await inLauncher('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => inLauncher('!!document.querySelector(".go-companion-settings")')); await inLauncher('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Advanced").click()')
-    await waitFor(() => inLauncher('!!document.querySelector(\'.go-data-providers\')'))
-    await inLauncher('document.querySelector(\'.go-maintenance\').open=true')
-    await inLauncher('document.querySelector(\'.go-data-providers\').open=true')
+    // 13 December (maintainer): the community EDSM lookups switch is under
+    // External Services (previously Advanced › Maintenance tools).
+    await inLauncher('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => inLauncher('!!document.querySelector(".go-companion-settings")')); await inLauncher('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="External Services").click()')
     await waitFor(() => inLauncher('document.querySelector(\'[aria-label="Optional EDSM enrichment"]\')?.textContent.includes(\'Disable EDSM lookups\')'))
     await inLauncher('Array.from(document.querySelectorAll(\'[aria-label="Optional EDSM enrichment"] button\')).find(b=>b.textContent===\'Disable EDSM lookups\').click()')
     await waitFor(() => inLauncher('Array.from(document.querySelectorAll(\'[aria-label="Optional EDSM enrichment"] button\')).some(b=>b.textContent.includes(\'Enable\'))'))

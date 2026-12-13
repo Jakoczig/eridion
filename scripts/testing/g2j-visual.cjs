@@ -13,28 +13,21 @@ async function main () {
   const navigate = async (url, text) => { await c.call('Page.navigate', { url: origin + url }); await waitFor(() => evaluate(pageTextReady(text))); await evaluate('document.fonts.ready.then(()=>true)'); await delay(200) }
   try {
     host = await fixture('G2E', '', path.join(root, 'tests/testdata/g2e')); origin = host.url
+    // 13 December (maintainer): Advanced is a diagnostics and troubleshooting
+    // page. Maintenance tools (data history, publication timing, astronomy
+    // cache, built-in modules, detailed provider controls) were removed from
+    // the launcher; the data, ledger and recovery stay. This loop previously
+    // exercised the history workspace and the Never/Live/After sale timing.
     for (const [name, width, height] of [['desktop', 1366, 768], ['launcher', 680, 580]]) {
       await c.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Advanced").click()')
-      await waitFor(() => evaluate('!!document.querySelector(".go-data-history")'))
-      await evaluate('document.querySelector(".go-maintenance").open=true')
-      await evaluate('document.querySelector(".go-data-history").open=true')
-      await waitFor(() => evaluate('document.querySelector(".go-history-health")?.innerText.includes("verified")&&!!document.querySelector(".go-history-rows details")'))
-      await waitFor(() => evaluate('document.querySelector(".go-history-workspace").textContent.includes("WAITING_FOR_GAME")&&document.querySelector(".go-history-workspace").textContent.includes("Last-known cached data")')).catch(async err => { report.failedSource = await evaluate('document.querySelector(".go-history-workspace").textContent'); throw err })
-      await evaluate('document.querySelector(".go-data-history").scrollIntoView({block:"start"})')
-      const overflow = await evaluate('document.querySelector(".go-history-workspace").scrollWidth-document.querySelector(".go-history-workspace").clientWidth')
-      if (overflow > 2) throw new Error('History workspace overflows horizontally')
-      await screenshot('history-' + name)
-      await evaluate('Array.from(document.querySelectorAll(".go-history-workspace details")).find(d=>d.querySelector("summary")?.textContent.includes("Exploration publication policy")).open=true')
-      if (!await evaluate('document.querySelector(".go-history-workspace").innerText.includes("No automatic sale-triggered uploads")&&Array.from(document.querySelectorAll("option")).some(o=>o.value==="After sale"&&o.textContent.includes("hold + manual review only"))')) throw new Error('After-sale manual-only disclosure missing')
-      await evaluate('document.querySelector(\'select[aria-label="Exploration publication timing"]\').scrollIntoView({block:"center"})')
-      await screenshot('publication-policy-' + name)
-      await evaluate('Array.from(document.querySelectorAll(".go-history-workspace details")).find(d=>d.querySelector("summary")?.textContent.includes("Historical publication")).open=true')
-      await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Preview eligibility and exact fields").click()')
-      await waitFor(() => evaluate('document.querySelector(".go-history-workspace").innerText.includes("At most 32 committed records per review")'))
-      if (await evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Authorize reviewed eligible records once"&&!b.disabled)')) throw new Error('Unconsented historical upload became available')
-      await screenshot('private-review-' + name)
-      report.pages.push({ name, width, height, overflow, historyVisible: true, cachedStatus: true, publicationDisabled: true })
+      await waitFor(() => evaluate('!!document.querySelector("[aria-label=Diagnostics]")&&Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Test all services")'))
+      const advanced = await evaluate('(()=>{const t=document.body.innerText;const b=Array.from(document.querySelectorAll("button")).map(x=>x.textContent);return {maintenance:/Maintenance tools|Detailed provider controls|Exploration publication policy|After sale|Publication timing|Built-in modules|Astronomy cache/i.test(t)||!!document.querySelector(".go-maintenance,.go-data-history,.go-history-workspace,.go-data-providers"),actions:["Test all services","Copy diagnostics","Export sanitized log"].every(x=>b.includes(x)),timing:Array.from(document.querySelectorAll("option")).some(o=>o.value==="After sale"||o.value==="Never"),overflow:document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth}})()')
+      if (advanced.maintenance || advanced.timing) throw new Error('Maintenance tools or publication timing still rendered')
+      if (!advanced.actions) throw new Error('Diagnostics actions missing')
+      if (advanced.overflow > 2) throw new Error('Advanced overflows horizontally')
+      await screenshot('advanced-' + name)
+      report.pages.push({ name, width, height, overflow: advanced.overflow, maintenanceRemoved: true, timingRemoved: true, diagnostics: true })
     }
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
     await navigate('/ship/stats', 'Witnessed final engineering')

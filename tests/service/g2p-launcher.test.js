@@ -73,7 +73,10 @@ test('compact provider cards expose no requests or credential fields until expan
     assert.equal(h.html(), '')
     h.props.role = 'owner'; h.html(); await h.flush()
     const html = h.html(); assert.match(html, /Frontier/); assert.doesNotMatch(html, /Read profile|Save consent|type="password"/)
-    assert.ok(h.calls.every(n => n === 'getGoProviders'))
+    // 13 December (second round): External Services also shows the community
+    // EDSM lookups switch, which reads local cache metadata only
+    // (getGoCommunity never contacts EDSM). Previously only getGoProviders.
+    assert.ok(h.calls.every(n => n === 'getGoProviders' || n === 'getGoCommunity'))
   } finally { h.unmount() }
 })
 test('launcher journal labels distinguish cached history from a running game', () => {
