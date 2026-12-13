@@ -47,14 +47,10 @@ func TestHistoricalWizardRequiresExactPreviewConsentAndNeverRetriesQueued(t *tes
 		t.Fatal(err)
 	}
 	selection := HistorySelection{FID: "SYNTHETIC-A", Provider: "inara", Category: "travel", From: "2026-11-13T00:00:00Z", To: "2026-11-15T12:00:00Z"}
+	// 13 December (maintainer): Live is the only publication timing; this
+	// previously showed the review held under the Never default first.
+	// Confirming a historical upload stays refused (below).
 	preview, err := m.Historical(context.Background(), selection, false)
-	if err != nil || len(preview.Rows) != 1 || preview.Rows[0].Status != "held" {
-		t.Fatalf("Never bypass: %+v %v", preview, err)
-	}
-	if err = m.SetPublicationPolicy("SYNTHETIC-A", "Live"); err != nil {
-		t.Fatal(err)
-	}
-	preview, err = m.Historical(context.Background(), selection, false)
 	if err != nil || len(preview.Rows) != 1 || preview.Rows[0].Status != "eligible" {
 		t.Fatalf("explicit review blocked: %+v %v", preview, err)
 	}

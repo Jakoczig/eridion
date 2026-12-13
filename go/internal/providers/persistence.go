@@ -166,25 +166,6 @@ func (m *Manager) SetPublicationPolicy(fid, mode string) error {
 	m.cancelPublicationLocked()
 	return m.history.SetPublicationPolicy(fid, mode)
 }
-func (m *Manager) SetLiveException(fid, provider, category string, enabled, acknowledged bool) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	s := m.states[provider]
-	if m.history == nil || s == nil {
-		return errors.New("Database/provider not ready")
-	}
-	found := false
-	for _, c := range m.cap(provider).Upload {
-		if c == category {
-			found = true
-		}
-	}
-	if !found {
-		return errors.New("Unsupported publication category")
-	}
-	m.cancelPublicationLocked()
-	return m.history.SetLiveException(fid, provider, category, enabled, acknowledged)
-}
 
 // PublicReadClient shares the existing fixed TLS transport/pool, never credentials.
 func (m *Manager) PublicReadClient() *http.Client {

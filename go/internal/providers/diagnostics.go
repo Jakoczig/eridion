@@ -118,11 +118,14 @@ type ServiceDiagnostics struct {
 	// UploadState: disabled, waiting_session or sharing. Delivery: the
 	// latest real submission's outcome in this run ("" none yet, delivered,
 	// failed, uncertain), at DeliveryAt.
-	UploadState string          `json:"uploadState"`
-	Delivery    string          `json:"delivery,omitempty"`
-	DeliveryAt  string          `json:"deliveryAt,omitempty"`
-	LastFailure *serviceOutcome `json:"lastFailure,omitempty"`
-	LastTest    *ServiceTest    `json:"lastTest,omitempty"`
+	UploadState string `json:"uploadState"`
+	Delivery    string `json:"delivery,omitempty"`
+	// Admission: how this recipient's upload decisions ended since start
+	// (13 December), reason to count; bounded.
+	Admission   map[string]uint64 `json:"admission,omitempty"`
+	DeliveryAt  string            `json:"deliveryAt,omitempty"`
+	LastFailure *serviceOutcome   `json:"lastFailure,omitempty"`
+	LastTest    *ServiceTest      `json:"lastTest,omitempty"`
 }
 
 // requestFailure keeps the original message while recording why a request
@@ -326,6 +329,12 @@ func (m *Manager) Diagnostics() []ServiceDiagnostics {
 			CredentialStored:     m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "",
 			PublicationAvailable: len(cap.Upload) == 0 || publicationAvailable(), DeliveryConfirmed: s.delivered,
 			UploadState: m.uploadStateLocked(id, s), Delivery: s.delivery, DeliveryAt: s.deliveryAt}
+		if counts := m.admission.counts[id]; len(counts) > 0 {
+			d.Admission = make(map[string]uint64, len(counts))
+			for reason, n := range counts {
+				d.Admission[reason] = n
+			}
+		}
 		if !d.PublicationAvailable {
 			d.PublicationNotice = PublicationUnavailable
 		} else if len(cap.Upload) > 0 {

@@ -4,8 +4,9 @@ import { visibleInterval } from '../lib/visible-interval'
 // Owner-attested live sessions (publication trust model, option B; 12
 // December). Shown in the launcher only when a service has upload consent.
 // Nothing is sent until the owner shares the current game session; sharing
-// ends with the game session.
-const RISK = 'Share this game session?\n\nERIDION sends the events the game writes from now on to the services you enabled for uploads. Journal history is never sent.\n\nERIDION cannot prove that the game wrote each event: while sharing, a program copying or editing journal files at the same time could be reported as your gameplay. Share only while you are playing.'
+// ends with the game session. 13 December: Live is the only publication
+// timing; sharing is the authorization.
+const RISK = 'Share this game session?\n\nFrom now on, ERIDION automatically uploads eligible live observations from this game session to the services you enabled for uploads, in the categories you selected. Journal history and earlier sessions are never sent.\n\nERIDION cannot prove that the game wrote each event: while sharing, a program copying or editing journal files at the same time could be reported as your gameplay. Share only while you are playing.'
 
 export default function PublicationSession (props) {
   const [session, setSession] = useState(null)
@@ -30,9 +31,7 @@ export default function PublicationSession (props) {
       {session.state === 'offered' && <button disabled={busy} onClick={() => { if (window.confirm(RISK)) act('shareGoPublicationSession', { id: session.id, confirm: true }) }}>Share this game session</button>}
       {session.state === 'waiting' && <span>Uploads wait for a game session to share</span>}
       {session.state !== 'sharing' && session.ended && <small role='status'> · Sharing ended: {session.ended}{session.state === 'offered' ? '. This new game session needs your confirmation before anything is sent.' : ''}</small>}
-      {/* 13 December: the commander's publication timing holds every live
-          upload unless it is Live, also while sharing. */}
-      {session.policy && session.policy !== 'Live' && <p role='alert' className='go-publication-policy'>Nothing is sent: this commander's publication timing is {session.policy}. Change it under Settings › Advanced › Maintenance tools › Exploration publication policy (it applies to every upload).</p>}
+
       {error && <small role='alert'> {error}</small>}
     </div>
   )

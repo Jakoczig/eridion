@@ -12,28 +12,7 @@ import (
 // sharing. Sharing is the owner's attestation of the current game session;
 // it is never recorded automatically.
 func (s *Server) publicationSessionRPC(ctx context.Context, name string, raw json.RawMessage) (providers.PublicationSession, error) {
-	v, err := s.publicationSession(ctx, name, raw)
-	v.Policy = s.publicationPolicyMode()
-	return v, err
-}
-
-// publicationPolicyMode is the selected commander's publication timing
-// (Never, Live, After sale), "" when it cannot be read. 13 December: it is
-// shown beside Share this game session and in diagnostics, because a
-// timing other than Live holds every live upload without another sign.
-func (s *Server) publicationPolicyMode() string {
-	if s.providers == nil || s.game == nil {
-		return ""
-	}
-	fid := s.game.FieldCommander()
-	if fid == "" {
-		return ""
-	}
-	policy, err := s.providers.PublicationPolicy(fid)
-	if err != nil {
-		return ""
-	}
-	return policy.Mode
+	return s.publicationSession(ctx, name, raw)
 }
 
 func (s *Server) publicationSession(ctx context.Context, name string, raw json.RawMessage) (providers.PublicationSession, error) {

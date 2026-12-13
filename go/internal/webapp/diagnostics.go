@@ -292,12 +292,6 @@ func (s *Server) diagnosticsSummary() string {
 	fmt.Fprintf(&b, "ERIDION diagnostics\nVersion %s (revision %s) %s/%s\nGenerated %s\n", v.Identity.Version, v.Identity.ShortRevision, v.Identity.Target.OS, v.Identity.Target.Arch, time.Now().UTC().Format(time.RFC3339))
 	if v.Publication["available"] == true {
 		fmt.Fprintf(&b, "Publication: enabled; session %v — %s\n", v.Publication["session"], v.Publication["notice"])
-		// 13 December: the commander's timing gates every live upload.
-		if mode := s.publicationPolicyMode(); mode != "" {
-			fmt.Fprintf(&b, "Publication timing (selected commander): %s\n", mode)
-		} else {
-			b.WriteString("Publication timing (selected commander): unknown\n")
-		}
 	} else {
 		fmt.Fprintf(&b, "Publication: unavailable — %s\n", v.Publication["notice"])
 	}

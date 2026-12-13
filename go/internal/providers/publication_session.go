@@ -87,9 +87,6 @@ type PublicationSession struct {
 	// Uploads: at least one service has upload consent (the launcher shows
 	// the session control only then).
 	Uploads bool `json:"uploads"`
-	// Policy: the selected commander's publication timing (13 December).
-	// Anything but Live holds every live upload, also while sharing.
-	Policy string `json:"policy,omitempty"`
 }
 
 type sessionState struct {

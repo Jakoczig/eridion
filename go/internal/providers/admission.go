@@ -30,9 +30,7 @@ const (
 	AdmitCategory           = "category_not_selected"
 	AdmitDiscarded          = "discarded_by_recipient"
 	AdmitAttribution        = "attribution_failed"
-	AdmitPolicyNever        = "commander_policy_never"
-	AdmitPolicyAfterSale    = "commander_policy_after_sale"
-	AdmitPolicyHold         = "commander_policy_hold"
+	AdmitHeld               = "held_not_eligible"
 	AdmitCredentials        = "credentials_missing_or_mismatched"
 	AdmitPayload            = "payload_invalid"
 	AdmitDuplicate          = "duplicate_suppressed"
@@ -111,15 +109,12 @@ func uitoa(n uint64) string {
 	return string(b[i:])
 }
 
-// policyReason maps a held candidate's reason to an admission reason.
+// policyReason maps a held candidate's reason to an admission reason
+// (13 December: Live is the only timing; what remains is staleness or a
+// candidate held before, which is never released).
 func policyReason(reason string) string {
-	switch {
-	case strings.HasPrefix(reason, "Never"):
-		return AdmitPolicyNever
-	case strings.HasPrefix(reason, "Historical replay"):
+	if strings.HasPrefix(reason, "Historical replay") {
 		return AdmitNotFresh
-	case strings.HasPrefix(reason, "Unsold") || strings.HasPrefix(reason, "After sale"):
-		return AdmitPolicyAfterSale
 	}
-	return AdmitPolicyHold
+	return AdmitHeld
 }

@@ -44,7 +44,14 @@ CREATE TABLE engineering_wishlist (
 		// physical profile).
 		`CREATE INDEX IF NOT EXISTS sale_links_observation ON sale_item_links(observation_event_id,confidence);`,
 		// 12 December, final round: the durable publication ledger.
-		publicationLedgerSchema)
+		publicationLedgerSchema,
+		// 13 December (maintainer): Live is the standard publication timing
+		// and there is no other. Existing Never and After sale commanders
+		// become Live; the old live exceptions lapse. Held candidates stay
+		// held, consent and categories are untouched, and nothing is sent
+		// before the owner shares a new game session (sessions are never
+		// stored, so every run starts unshared).
+		liveTimingMigration)
 }
 
 const nomadFleetRepair = `CREATE TEMP TABLE g4i_nomad_fleet AS SELECT DISTINCT commander_fid FROM fleet_ships WHERE lower(model)='lander01';
@@ -57,6 +64,9 @@ UPDATE fleet_ships SET state='known_active' WHERE state='last_known'
  AND NOT EXISTS (SELECT 1 FROM fleet_ship_events x WHERE x.commander_fid=fleet_ships.commander_fid AND x.ship_id=fleet_ships.ship_id AND x.event_type IN ('ShipyardSell','SellShipOnRebuy','ShipyardTransfer')
   AND x.observed_at>(SELECT max(y.observed_at) FROM fleet_ship_events y WHERE y.commander_fid=fleet_ships.commander_fid AND y.ship_id=fleet_ships.ship_id AND y.event_type IN ('Loadout','ShipyardSwap','ShipyardNew')));
 DROP TABLE g4i_nomad_fleet;`
+
+const liveTimingMigration = `UPDATE publication_policy SET mode='Live',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE mode<>'Live';
+UPDATE publication_exceptions SET enabled=0;`
 
 func migrate(db *sql.DB, dir string) error {
 	var count int

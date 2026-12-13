@@ -47,12 +47,13 @@ func pausedConsent(cfg json.RawMessage) (json.RawMessage, error) {
 
 // pauseRestoredConsent runs inside the staged restore transaction. It
 // requires renewed consent for every account namespace, not only the active
-// rows: publication policies become Never, exceptions are removed, pending
+// rows: the old live exceptions are removed (13 December: the timing
+// stays Live, no inaccessible Never blocker is recreated), pending
 // candidates are held, and the active provider rows plus every account in
 // the provider ledger are paused with uploads disabled. Credentials stay in
 // their OS vault namespaces; dedupe/history counters are retained.
 func pauseRestoredConsent(tx *sql.Tx) error {
-	if _, err := tx.Exec(`UPDATE publication_policy SET mode='Never'; DELETE FROM publication_exceptions; UPDATE publication_candidates SET status='held',reason='Restored backup requires renewed consent' WHERE status IN ('eligible','queued');`); err != nil {
+	if _, err := tx.Exec(`UPDATE publication_policy SET mode='Live'; DELETE FROM publication_exceptions; UPDATE publication_candidates SET status='held',reason='Restored backup requires renewed consent' WHERE status IN ('eligible','queued');`); err != nil {
 		return err
 	}
 	rows, err := tx.Query("SELECT provider,config_json FROM provider_consent")

@@ -35,19 +35,14 @@ func TestAdmissionNamesTheGateThatHeldAnEvent(t *testing.T) {
 		t.Fatalf("%v", a)
 	}
 
-	// Shared, but the commander's timing is Never: held, and said so.
-	if err := r.m.SetPublicationPolicy(attestedFID, "Never"); err != nil {
-		t.Fatal(err)
+	// 13 December (maintainer): the commander timing is always Live; no
+	// retired Never timing can hold an authorized event (this previously
+	// showed one). Shared: the event goes out.
+	if err := r.m.SetPublicationPolicy(attestedFID, "Never"); err == nil {
+		t.Fatal("a Never timing was accepted")
 	}
 	r.load("journal-1")
 	r.share()
-	r.jump("journal-1", "Fixture Never", 0)
-	if n := r.send(); n != 0 {
-		t.Fatalf("sent %d under Never", n)
-	}
-	if a := admission(t, r, "eddn"); a[AdmitPolicyNever] != "1" {
-		t.Fatalf("%v", a)
-	}
 
 	// An event no consenting recipient publishes is not counted at all.
 	before := r.m.AdmissionSummary()["eddn"]
@@ -56,17 +51,7 @@ func TestAdmissionNamesTheGateThatHeldAnEvent(t *testing.T) {
 		t.Fatal("an irrelevant event was counted")
 	}
 
-	// Live: queued, then submitted and accepted.
-	if err := r.m.SetPublicationPolicy(attestedFID, "Live"); err != nil {
-		t.Fatal(err)
-	}
-	// A policy change ends the shared session (an authorization boundary):
-	// the new session needs the owner again.
-	if v := r.m.PublicationSessionView(); v.State == "sharing" {
-		t.Fatalf("sharing survived a policy change: %+v", v)
-	}
-	r.load("journal-1")
-	r.share()
+	// Queued, then submitted and accepted.
 	r.jump("journal-1", "Fixture Live", 0)
 	if n := r.send(); n != 1 {
 		t.Fatalf("sent %d", n)
@@ -158,5 +143,40 @@ func TestNewGameSessionNeedsSharingAgain(t *testing.T) {
 	r.jump("journal-1", "Fixture After Reload", 0)
 	if a := admission(t, r, "eddn"); a[AdmitNoSharedSession] != "1" {
 		t.Fatalf("the old grant was restored: %v", a)
+	}
+}
+
+// 13 December (maintainer): Live is the standard timing with no setting of
+// its own. Upload consent and a shared session decide: without either
+// nothing is sent; with both a fresh event is sent once. History that
+// predates sharing is never sent.
+func TestLiveIsStandardWithoutAnyTimingSetting(t *testing.T) {
+	now := time.Date(2026, 12, 13, 8, 50, 0, 0, time.UTC)
+	r := newSessionRig(t, t.TempDir(), &now)
+	r.load("journal-1")
+	r.m.PinAccount(attestedFID)
+	if err := r.m.ActivateAccount(attestedFID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.m.Configure("eddn", Config{Upload: true, Categories: []string{"travel"}}); err != nil {
+		t.Fatal(err)
+	}
+	// Consent, but the session is not shared: nothing.
+	r.jump("journal-1", "Fixture Not Shared", 0)
+	if n := r.send(); n != 0 {
+		t.Fatalf("sent without a shared session: %d", n)
+	}
+	r.share()
+	r.jump("journal-1", "Fixture Shared", 0)
+	if n := r.send(); n != 1 {
+		t.Fatalf("an authorized fresh event was not sent: %d", n)
+	}
+	// Consent withdrawn: nothing more, even in the same session.
+	if err := r.m.Configure("eddn", Config{Upload: false, Categories: []string{"travel"}}); err != nil {
+		t.Fatal(err)
+	}
+	r.jump("journal-1", "Fixture Withdrawn", 0)
+	if n := r.send(); n != 1 {
+		t.Fatalf("sent after consent was withdrawn: %d", n)
 	}
 }
