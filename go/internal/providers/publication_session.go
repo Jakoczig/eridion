@@ -87,6 +87,9 @@ type PublicationSession struct {
 	// Uploads: at least one service has upload consent (the launcher shows
 	// the session control only then).
 	Uploads bool `json:"uploads"`
+	// Policy: the selected commander's publication timing (13 December).
+	// Anything but Live holds every live upload, also while sharing.
+	Policy string `json:"policy,omitempty"`
 }
 
 type sessionState struct {
@@ -123,7 +126,7 @@ func (m *Manager) endSessionLocked(reason string) {
 	if g.cancel != nil {
 		g.cancel()
 	}
-	for _, s := range m.states {
+	for id, s := range m.states {
 		kept := s.queue[:0]
 		var held []queued
 		for _, item := range s.queue {
@@ -136,6 +139,7 @@ func (m *Manager) endSessionLocked(reason string) {
 		s.queue = kept
 		if len(held) > 0 {
 			m.outcomeLocked(held, "held", "Not sent: the shared game session ended ("+reason+")")
+			m.noteAdmissionLocked(id, DispatchSessionEnded, "", len(held))
 		}
 	}
 }
@@ -432,9 +436,11 @@ func (m *Manager) dropUnsendableLocked(id string, s *providerState) {
 	s.queue = kept
 	if len(ended) > 0 {
 		m.outcomeLocked(ended, "held", "Not sent: the shared game session ended")
+		m.noteAdmissionLocked(id, DispatchSessionEnded, "", len(ended))
 	}
 	if len(expired) > 0 {
 		m.outcomeLocked(expired, "held", "Not sent: the observation was no longer fresh for this recipient")
+		m.noteAdmissionLocked(id, DispatchExpired, "", len(expired))
 	}
 }
 

@@ -26,6 +26,8 @@ import (
 )
 
 type Manager struct {
+	// admission: publication gate counters (13 December, admission.go).
+	admission                 admissionState
 	spanshPlan                *spanshPlanRun
 	gameplayReads             map[gameplayReadKey]*gameplayRead
 	gameplayWaiters           map[gameplayDisplayKey]bool
@@ -555,13 +557,54 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 			}
 		}
 	}
-	if !publicationAvailable() || m.blocked || (m.opts.RequireHistory && m.history == nil) || phase != journal.Live || (m.pinnedAccount != "" && m.pinnedAccount != m.fid) || (m.accountFID != "" && m.accountFID != m.fid) || m.identity == "" || !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz") {
+	// 13 December: every gate below names its reason for each recipient
+	// with upload consent that publishes this event type (admission.go).
+	// Replayed records and event types no consenting recipient publishes
+	// are not counted.
+	consented := func(id string) bool { s := m.states[id]; return s != nil && s.config.Upload }
+	relevant := false
+	for _, id := range ids {
+		if consented(id) && category(id, e.Type) != "" {
+			relevant = true
+		}
+	}
+	refuse := func(reason string) {
+		if !relevant || phase != journal.Live {
+			return
+		}
+		for _, id := range ids {
+			if consented(id) && category(id, e.Type) != "" {
+				m.noteAdmissionLocked(id, reason, e.Type, 1)
+			}
+		}
+	}
+	switch {
+	case !publicationAvailable():
+		refuse(AdmitUnavailable)
+		return
+	case m.blocked:
+		refuse(AdmitBlocked)
+		return
+	case m.opts.RequireHistory && m.history == nil:
+		refuse(AdmitNoHistory)
+		return
+	case phase != journal.Live:
+		return
+	case (m.pinnedAccount != "" && m.pinnedAccount != m.fid) || (m.accountFID != "" && m.accountFID != m.fid):
+		refuse(AdmitCommanderMismatch)
+		return
+	case m.identity == "":
+		refuse(AdmitNoCommander)
+		return
+	case !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz"):
+		refuse(AdmitGameVersion)
 		return
 	}
 	// Owner-attested session (option B): only records appended after the
 	// owner shared this game session.
 	session, shared := m.sessionAllowsLocked(e, phase)
 	if !shared {
+		refuse(AdmitNoSharedSession)
 		return
 	}
 	now := m.opts.Now()
@@ -570,28 +613,48 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 	}
 	age := now.Sub(e.Timestamp)
 	if e.Timestamp.IsZero() || age < -5*time.Second || age > freshness {
+		refuse(AdmitNotFresh)
 		return
 	}
 	for _, id := range ids {
 		s := m.states[id]
-		if !s.config.Upload || s.config.Paused || s.config.CommanderHash != m.identity || m.cap(id).Gate != "" {
-			continue
+		if !s.config.Upload {
+			continue // no upload consent: not a recipient
 		}
 		cat := category(id, e.Type)
-		if cat == "" || !slices.Contains(s.config.Categories, cat) {
+		note := func(reason string) { m.noteAdmissionLocked(id, reason, e.Type, 1) }
+		switch {
+		case cat == "":
+			if relevant {
+				note(AdmitUnsupported)
+			}
 			continue
-		}
-		if id == "edsm" && m.edsmDiscard[e.Type] {
-			continue // EDSM currently discards this event type
+		case s.config.Paused:
+			note(AdmitPaused)
+			continue
+		case s.config.CommanderHash != m.identity:
+			note(AdmitOtherCommander)
+			continue
+		case m.cap(id).Gate != "":
+			note(AdmitPolicyGate)
+			continue
+		case !slices.Contains(s.config.Categories, cat):
+			note(AdmitCategory)
+			continue
+		case id == "edsm" && m.edsmDiscard[e.Type]:
+			note(AdmitDiscarded) // EDSM currently discards this event type
+			continue
 		}
 		candidateID := ""
 		if m.history != nil {
 			candidate, err := m.history.Candidate(m.fid, id, cat, e, phase, false, now)
 			if err != nil {
 				s.lastError = "Database publication authorization failed"
+				note(AdmitAttribution)
 				continue
 			}
 			if candidate.Status != "eligible" {
+				note(policyReason(candidate.Reason))
 				continue
 			}
 			candidateID = candidate.ID
@@ -599,18 +662,22 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		cred := m.secrets[id]
 		if (id == "edsm" || id == "inara") && (cred.APIKey == "" || cred.Commander != m.name || m.name == "") {
 			s.lastError = "API key/account must match the active journal commander"
+			note(AdmitCredentials)
 			continue
 		}
 		body, endpoint, ct, err := m.encode(id, e, v, cred)
 		if err != nil {
 			s.lastError = "Event lacks required public fields; not queued"
+			note(AdmitPayload)
 			continue
 		}
 		key := hash(id + "/" + m.identity + "/" + string(e.Raw))
 		if _, seen := m.ledger[key]; seen {
+			note(AdmitDuplicate)
 			continue
 		}
 		if slices.ContainsFunc(s.queue, func(q queued) bool { return q.key == key }) {
+			note(AdmitDuplicate)
 			continue
 		}
 		queuedBytes := len(body)
@@ -620,6 +687,7 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		if len(s.queue) >= 64 || queuedBytes > 2<<20 {
 			s.dropped++
 			s.lastError = "Queue full (64 events / 2 MiB); newest event dropped"
+			note(AdmitQueueFull)
 			continue
 		}
 		if m.history != nil && candidateID != "" {
@@ -628,19 +696,24 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 			claimed, err := m.history.ClaimPublication(id, m.identity, logicalKey(id, m.identity, e.Raw), candidateID)
 			if err != nil {
 				s.lastError = "Cannot persist publication ledger"
+				note(AdmitLedger)
 				continue
 			}
 			if !claimed {
 				_ = m.history.CandidateOutcome(candidateID, "held", "Already submitted to this recipient for this commander; not sent again")
+				note(AdmitDuplicate)
 				continue
 			}
 			if err := m.history.CandidateOutcome(candidateID, "queued", "Fresh authorized event queued"); err != nil {
 				s.lastError = "Cannot persist publication queue"
+				note(AdmitLedger)
 				continue
 			}
 		} else if attestationRequired {
+			note(AdmitNoHistory)
 			continue
 		}
+		note(AdmitQueued)
 		s.queue = append(s.queue, queued{candidateID: candidateID, key: key, category: cat, body: body, endpoint: endpoint, contentType: ct, generation: s.generation, session: session, observed: e.Timestamp})
 		select {
 		case s.wake <- struct{}{}:
@@ -682,6 +755,9 @@ func (m *Manager) dispatch(id string) {
 	// spacing: nothing is sent before it ends, and the work is checked for
 	// freshness again then.
 	if until := m.hostCooldown[hostOf(s.queue[0].endpoint)]; m.opts.Now().Before(until) {
+		if s.next.Before(until) {
+			m.noteAdmissionLocked(id, DispatchWaiting, "", len(s.queue))
+		}
 		s.next = until
 		m.mu.Unlock()
 		return
@@ -784,6 +860,7 @@ func (m *Manager) dispatch(id string) {
 	// EDAstro's JSON status 401 means no new observations, not HTTP authentication failure.
 	if err == nil && status >= 200 && status < 300 && id == "edastro" && fmt.Sprint(object(raw)["status"]) == "401" {
 		m.outcomeLocked(batch, "no_new_observations", "Recipient reported no new observations")
+		m.noteAdmissionLocked(id, DispatchNoNew, "", len(batch))
 		m.noteDeliveryLocked(s, "delivered")
 		s.noNewObservations += uint64(len(batch))
 		s.noNewLast = true
@@ -805,6 +882,14 @@ func (m *Manager) dispatch(id string) {
 		}
 		for i, o := range outcomes {
 			m.outcomeLocked(batch[i:i+1], o.Status, o.Reason)
+			switch o.Status {
+			case "confirmed":
+				m.noteAdmissionLocked(id, DispatchAccepted, "", 1)
+			case "unknown_delivery":
+				m.noteAdmissionLocked(id, DispatchUncertain, "", 1)
+			default:
+				m.noteAdmissionLocked(id, DispatchRejected, "", 1)
+			}
 			if o.Status == "confirmed" {
 				confirmed++
 				s.sent++
@@ -833,6 +918,7 @@ func (m *Manager) dispatch(id string) {
 	}
 	if err == nil && status >= 200 && status < 300 && accepted(id, raw) {
 		m.outcomeLocked(batch, "confirmed", "Recipient acceptance contract satisfied")
+		m.noteAdmissionLocked(id, DispatchAccepted, "", len(batch))
 		for _, item := range batch {
 			s.sent++
 			s.counts[item.category]++
@@ -851,6 +937,19 @@ func (m *Manager) dispatch(id string) {
 	// worse than a missing report.
 	reason, outcome := deliveryFailure(err, status, requestCancelled)
 	m.outcomeLocked(batch, outcome, reason)
+	// The cause (no reply, a recipient server error, a refusal) and, apart,
+	// whether the submission may still have been processed.
+	switch {
+	case err != nil:
+		m.noteAdmissionLocked(id, DispatchNetwork, "", len(batch))
+	case status >= 500:
+		m.noteAdmissionLocked(id, DispatchRecipientFailed, "", len(batch))
+	case outcome != "unknown_delivery":
+		m.noteAdmissionLocked(id, DispatchRejected, "", len(batch))
+	}
+	if outcome == "unknown_delivery" {
+		m.noteAdmissionLocked(id, DispatchUncertain, "", len(batch))
+	}
 	if outcome == "unknown_delivery" {
 		m.noteDeliveryLocked(s, "uncertain")
 	} else {

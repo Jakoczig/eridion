@@ -292,12 +292,22 @@ func (s *Server) diagnosticsSummary() string {
 	fmt.Fprintf(&b, "ERIDION diagnostics\nVersion %s (revision %s) %s/%s\nGenerated %s\n", v.Identity.Version, v.Identity.ShortRevision, v.Identity.Target.OS, v.Identity.Target.Arch, time.Now().UTC().Format(time.RFC3339))
 	if v.Publication["available"] == true {
 		fmt.Fprintf(&b, "Publication: enabled; session %v — %s\n", v.Publication["session"], v.Publication["notice"])
+		// 13 December: the commander's timing gates every live upload.
+		if mode := s.publicationPolicyMode(); mode != "" {
+			fmt.Fprintf(&b, "Publication timing (selected commander): %s\n", mode)
+		} else {
+			b.WriteString("Publication timing (selected commander): unknown\n")
+		}
 	} else {
 		fmt.Fprintf(&b, "Publication: unavailable — %s\n", v.Publication["notice"])
 	}
 	fmt.Fprintf(&b, "Verbose logging: %v; log write failing: %v\n", v.Logging.Verbose, v.Logging.WriteFailing)
 	b.WriteString(s.runtimeSummary())
 	b.WriteString("\nServices\n")
+	admission := map[string]string{}
+	if s.providers != nil {
+		admission = s.providers.AdmissionSummary()
+	}
 	for _, d := range v.Services {
 		line := fmt.Sprintf("- %s: read=%v upload=%v paused=%v credential=%v", d.ID, d.ReadConsent, d.UploadConsent, d.Paused, d.CredentialStored)
 		if len(d.Upload) > 0 {
@@ -312,6 +322,9 @@ func (s *Server) diagnosticsSummary() string {
 		}
 		if d.Gate != "" {
 			line += " gate=" + d.Gate
+		}
+		if counts := admission[d.ID]; counts != "" {
+			line += " admission=[" + counts + "]"
 		}
 		if d.LastTest != nil {
 			line += fmt.Sprintf(" lastTest=%s (%s) at %s", d.LastTest.Status, d.LastTest.Message, d.LastTest.At)

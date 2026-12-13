@@ -29,7 +29,10 @@ export default function PublicationSession (props) {
       {session.state === 'sharing' && <><span role='status'>Sharing this game session{session.commander ? ' · CMDR ' + session.commander : ''}</span> <button disabled={busy} onClick={() => act('stopGoPublicationSession', {})}>Stop sharing</button></>}
       {session.state === 'offered' && <button disabled={busy} onClick={() => { if (window.confirm(RISK)) act('shareGoPublicationSession', { id: session.id, confirm: true }) }}>Share this game session</button>}
       {session.state === 'waiting' && <span>Uploads wait for a game session to share</span>}
-      {session.state !== 'sharing' && session.ended && <small role='status'> · Sharing ended: {session.ended}</small>}
+      {session.state !== 'sharing' && session.ended && <small role='status'> · Sharing ended: {session.ended}{session.state === 'offered' ? '. This new game session needs your confirmation before anything is sent.' : ''}</small>}
+      {/* 13 December: the commander's publication timing holds every live
+          upload unless it is Live, also while sharing. */}
+      {session.policy && session.policy !== 'Live' && <p role='alert' className='go-publication-policy'>Nothing is sent: this commander's publication timing is {session.policy}. Change it under Settings › Advanced › Maintenance tools › Exploration publication policy (it applies to every upload).</p>}
       {error && <small role='alert'> {error}</small>}
     </div>
   )
