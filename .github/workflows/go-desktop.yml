@@ -522,6 +522,24 @@ jobs:
         run: node scripts/testing/g4i-physical-visual.cjs
       - name: Exercise the terminal presentation round on main and paired displays
         run: node scripts/testing/g4i-presentation-visual.cjs
+      - name: Exercise the approved ERIDION emblem on the launcher, main and paired displays
+        run: node scripts/testing/g4i-branding-visual.cjs
+      - name: Extract the Windows executable icon (G4I branding)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force temp/g4i-branding-visual | Out-Null
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path go/bin/eridion-canonical.exe).Path)
+          $bitmap = $icon.ToBitmap()
+          $bitmap.Save("$PWD/temp/g4i-branding-visual/windows-exe-icon.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $orange = 0
+          for ($x = 0; $x -lt $bitmap.Width; $x++) { for ($y = 0; $y -lt $bitmap.Height; $y++) {
+            $p = $bitmap.GetPixel($x, $y)
+            if ($p.A -gt 128 -and [Math]::Abs($p.R - 250) -le 40 -and [Math]::Abs($p.G - 150) -le 40 -and $p.B -le 60) { $orange++ }
+          } }
+          "Executable icon $($bitmap.Width)x$($bitmap.Height), approved orange pixels: $orange" | Tee-Object temp/g4i-branding-visual/windows-exe-icon.txt
+          if ($orange -lt 20) { throw 'The executable does not carry the approved ERIDION icon' }
       - name: Upload canonical browser failure evidence
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -542,6 +560,9 @@ jobs:
             temp/g4i-physical-visual/*.json
             temp/g4i-presentation-visual/*.png
             temp/g4i-presentation-visual/*.json
+            temp/g4i-branding-visual/*.png
+            temp/g4i-branding-visual/*.json
+            temp/g4i-branding-visual/*.txt
           if-no-files-found: ignore
       - name: Allow the Linux compatibility executable to create WebKit sandbox namespaces
         if: runner.os == 'Linux'
@@ -572,7 +593,14 @@ jobs:
           cp docs/testing/g4g-physical-gameplay.md docs/testing/g4g-performance.md docs/integrations/g4g-provider-policy.md docs/integrations/lan-remote-displays.md docs/handoffs/g4g-audit-corrections.md docs/handoffs/g4g-reaudit-corrections.md docs/handoffs/g4g-final-blocker-corrections.md docs/handoffs/g4g-publication-safety.md docs/handoffs/g4h-physical-feedback.md docs/integrations/publication-trust-model.md docs/maintenance/migration-backups.md build/g4g-preview/
           cd build/g4g-preview
           ./eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }} --build-info > BUILD-IDENTITY.json
-          sha256sum eridion-canonical* BUILD-IDENTITY.json > SHA256SUMS
+          if [ "$RUNNER_OS" = Linux ]; then
+            # Linux application icon and desktop entry (approved emblem).
+            cp ../../resources/branding/eridion-app-icon.png eridion.png
+            cp ../../resources/branding/eridion.desktop eridion.desktop
+            sha256sum eridion-canonical BUILD-IDENTITY.json eridion.png eridion.desktop > SHA256SUMS
+          else
+            sha256sum eridion-canonical* BUILD-IDENTITY.json > SHA256SUMS
+          fi
           sha256sum -c SHA256SUMS
       - name: Upload original-frontend preview and interaction evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -600,4 +628,7 @@ jobs:
             temp/g4i-physical-visual/*.json
             temp/g4i-presentation-visual/*.png
             temp/g4i-presentation-visual/*.json
+            temp/g4i-branding-visual/*.png
+            temp/g4i-branding-visual/*.json
+            temp/g4i-branding-visual/*.txt
           if-no-files-found: error

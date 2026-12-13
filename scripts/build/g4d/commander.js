@@ -104,7 +104,7 @@ export function CommanderOverview () {
       {value?.journalMismatch && <p role='status' className='text-warning'>The game is on another commander</p>}
       <section className={styles.profile} aria-label='Commander'>
         <div className={styles.portrait}>
-          {value?.avatar ? <img src={value.avatar} alt={'Portrait of ' + (value.name || 'the commander')} /> : <i className='icon daedalus-terminal-logo text-primary' aria-hidden='true' />}
+          {value?.avatar ? <img src={value.avatar} alt={'Portrait of ' + (value.name || 'the commander')} /> : <img className={styles.emblem} src='/eridion-logo.svg' alt='' aria-hidden='true' />}
         </div>
         <div className={styles.identity}>
           <h3 className='text-info'><span className={styles.cmdr + ' text-primary'}>CMDR</span>{value?.name || '—'}</h3>

@@ -2,7 +2,8 @@
 // Windows version resource for the ERIDION executable (G4H).
 //
 // Writes a minimal COFF object (go/cmd/daedalus/rsrc_windows_amd64.syso) with
-// one .rsrc section holding an RT_VERSION resource. The Go linker merges it
+// one .rsrc section holding an RT_VERSION resource and the approved
+// application icon (RT_ICON images and an RT_GROUP_ICON). The Go linker merges it
 // into Windows/AMD64 builds only, so File Explorer, Task Manager and the
 // file's Properties show "ERIDION" and the build version. No third-party
 // tool is involved; the layout follows the PE/COFF specification.
@@ -57,8 +58,32 @@ function versionInfo ({ version, description = 'ERIDION', product = 'ERIDION', o
   return node('VS_VERSION_INFO', fixed, 0, children)
 }
 
-// Resource tree: type 16 (RT_VERSION) / name 1 / language 0x0409.
-function coffObject (resource) {
+// The approved application icon (13 December): every image of the ICO as an
+// RT_ICON, and one RT_GROUP_ICON with ID 3, which Wails loads for the window
+// and taskbar icon; Explorer shows the first icon group.
+const ICON = path.join(__dirname, '../../resources/branding/eridion-app-icon.ico')
+
+function iconResources (ico) {
+  if (ico.readUInt16LE(0) !== 0 || ico.readUInt16LE(2) !== 1) throw new Error('not an icon file')
+  const count = ico.readUInt16LE(4)
+  const group = Buffer.alloc(6 + 14 * count)
+  group.writeUInt16LE(1, 2)
+  group.writeUInt16LE(count, 4)
+  const icons = []
+  for (let i = 0; i < count; i++) {
+    const at = 6 + 16 * i
+    const size = ico.readUInt32LE(at + 8)
+    const offset = ico.readUInt32LE(at + 12)
+    if (offset + size > ico.length) throw new Error('truncated icon file')
+    ico.copy(group, 6 + 14 * i, at, at + 12) // width .. bytesInRes
+    group.writeUInt16LE(i + 1, 6 + 14 * i + 12) // RT_ICON id
+    icons.push({ type: 3, id: i + 1, data: ico.subarray(offset, offset + size) })
+  }
+  return [...icons, { type: 14, id: 3, data: group }]
+}
+
+// Resource tree: type / name / language 0x0409, IDs ascending at each level.
+function coffObject (resources) {
   const dir = entries => {
     const b = Buffer.alloc(16 + entries.length * 8)
     b.writeUInt16LE(entries.length, 14) // NumberOfIdEntries
@@ -68,21 +93,45 @@ function coffObject (resource) {
     })
     return b
   }
-  const rootSize = 24
-  const nameSize = 24
-  const langSize = 24
-  const dataEntryAt = rootSize + nameSize + langSize
-  const dataAt = dataEntryAt + 16 + 8 // 8-byte aligned resource data
-  const root = dir([[16, rootSize, true]])
-  const names = dir([[1, rootSize + nameSize, true]])
-  const langs = dir([[0x0409, dataEntryAt, false]])
-  const entry = Buffer.alloc(16)
-  entry.writeUInt32LE(dataAt, 0) // relocated to an image-relative address
-  entry.writeUInt32LE(resource.length, 4)
-  const section = Buffer.concat([root, names, langs, entry, Buffer.alloc(8), resource])
+  const sorted = [...resources].sort((a, b) => a.type - b.type || a.id - b.id)
+  const types = [...new Set(sorted.map(r => r.type))]
+  // Layout: root, one name directory per type, one language directory per
+  // resource, the data entries, then the 8-byte aligned data.
+  const rootSize = 16 + types.length * 8
+  const nameSizes = types.map(t => 16 + sorted.filter(r => r.type === t).length * 8)
+  const namesAt = rootSize
+  const langsAt = namesAt + nameSizes.reduce((a, b) => a + b, 0)
+  const entriesAt = langsAt + sorted.length * 24
+  let dataAt = entriesAt + sorted.length * 16
+  dataAt += (8 - (dataAt % 8)) % 8
+  const parts = []
+  const root = dir(types.map((t, i) => [t, namesAt + nameSizes.slice(0, i).reduce((a, b) => a + b, 0), true]))
+  parts.push(root)
+  let index = 0
+  for (const t of types) {
+    const ofType = sorted.filter(r => r.type === t)
+    parts.push(dir(ofType.map((r, k) => [r.id, langsAt + (index + k) * 24, true])))
+    index += ofType.length
+  }
+  sorted.forEach((r, i) => parts.push(dir([[0x0409, entriesAt + i * 16, false]])))
+  const datas = []
+  let cursor = dataAt
+  const relocations = []
+  sorted.forEach((r, i) => {
+    const entry = Buffer.alloc(16)
+    entry.writeUInt32LE(cursor, 0) // relocated to an image-relative address
+    entry.writeUInt32LE(r.data.length, 4)
+    parts.push(entry)
+    relocations.push(entriesAt + i * 16)
+    const padded = Buffer.concat([r.data, Buffer.alloc((8 - (r.data.length % 8)) % 8)])
+    datas.push(padded)
+    cursor += padded.length
+  })
+  const head = Buffer.concat(parts)
+  const section = Buffer.concat([head, Buffer.alloc(dataAt - head.length), ...datas])
   const header = Buffer.alloc(20)
   const sectionHeader = Buffer.alloc(40)
-  const relocation = Buffer.alloc(10)
+  const relocation = Buffer.alloc(10 * relocations.length)
   const symbol = Buffer.alloc(18)
   const rawAt = 20 + 40
   const relocAt = rawAt + section.length
@@ -95,11 +144,13 @@ function coffObject (resource) {
   sectionHeader.writeUInt32LE(section.length, 16)
   sectionHeader.writeUInt32LE(rawAt, 20)
   sectionHeader.writeUInt32LE(relocAt, 24)
-  sectionHeader.writeUInt16LE(1, 32)
+  sectionHeader.writeUInt16LE(relocations.length, 32)
   sectionHeader.writeUInt32LE(0x40000040, 36) // initialized data, readable
-  relocation.writeUInt32LE(dataEntryAt, 0)
-  relocation.writeUInt32LE(0, 4)
-  relocation.writeUInt16LE(0x0003, 8) // IMAGE_REL_AMD64_ADDR32NB
+  relocations.forEach((at, i) => {
+    relocation.writeUInt32LE(at, i * 10)
+    relocation.writeUInt32LE(0, i * 10 + 4)
+    relocation.writeUInt16LE(0x0003, i * 10 + 8) // IMAGE_REL_AMD64_ADDR32NB
+  })
   symbol.write('.rsrc', 0, 'ascii')
   symbol.writeInt16LE(1, 12)
   symbol.writeUInt8(3, 16) // IMAGE_SYM_CLASS_STATIC
@@ -108,8 +159,8 @@ function coffObject (resource) {
   return Buffer.concat([header, sectionHeader, section, relocation, symbol, strings])
 }
 
-function build (version) {
-  return coffObject(versionInfo({ version }))
+function build (version, icon = fs.readFileSync(ICON)) {
+  return coffObject([{ type: 16, id: 1, data: versionInfo({ version }) }, ...iconResources(icon)])
 }
 
 if (require.main === module) {
@@ -120,4 +171,4 @@ if (require.main === module) {
   console.log('Windows version resource written: ' + path.relative(process.cwd(), out))
 }
 
-module.exports = { build, versionInfo, numericVersion }
+module.exports = { build, versionInfo, numericVersion, iconResources }

@@ -108,3 +108,32 @@ Physical evidence: diagnostics export of 13 December (session from 07:02:05 UTC,
 1. Route to next stop opens the Galaxy Map, leaves it open and releases the controls; with the map already open it only copies.
 2. LandingPad: off before requesting docking shows nothing; on shows the assignment; dismiss and reopen work on each display.
 3. Share the game session once with uploads consented; the launcher shows each service as delivered after the first real upload. No per-provider test is needed.
+
+## ERIDION visual identity and Frontier sign-in chains, 13 December
+
+### Approved emblem
+
+The maintainer approved `eridion-branding-final.zip` ("Stellar River", variant 2) as ERIDION's visual identity. `resources/branding/eridion-logo.svg` is the vector master; its README lists every derivative, where each surface gets the emblem, and the provenance of the generated sizes.
+
+- **Launcher, main and paired terminal headers, commander portrait placeholder:** the master as an image, at the place and size of the former glyph. It is not the monochrome icon-font glyph, so nothing tints it.
+- **Startup / loading screen:** the loader draws the master's fifteen parts (six wing feathers, the river, seven stars, Achernar) in their own colours. It keeps the original `loader__arrow-blink` keyframes, 1 s period and staggered negative delays, which now flow down the river. The glow is a blur of each part in its own colour, replacing the former `--color-primary` drop shadow.
+- **Favicon and manifest:** `/favicon.ico` is the approved multi-size ICO, `/icons/*` the approved PNGs, and `/eridion-logo.svg` is also linked as an SVG favicon.
+- **Windows:** the executable now carries the approved ICO as icon group 3 next to its version resource. Before this change it had no icon resource. Wails loads this group for the window and taskbar, and Explorer shows it.
+- **Linux:** the window icon and tray icon are the approved images. Before, the tray drew an orange circle. The Linux bundle ships `eridion.png` and `eridion.desktop`, both covered by SHA256SUMS.
+- **Audit:** `resources/icons/logo.svg` feeds only the upstream icon font, built by the inactive `build-assets.js`, so replacing it would have changed nothing that ships. The canonical build's pinned frontend gets the emblem through `scripts/build/g4i-emblem-stage.cjs`, which stops the build if a pinned anchor changes. The launcher comes from the repository's own frontend.
+- **Attribution:** the DAEDALUS attribution is kept and made explicit. The launcher's Credits list DAEDALUS Terminal and ICARUS Terminal, and the README and licence are unchanged. Storage keys, event names and the icon font keep their upstream identifiers.
+
+Evidence: `tests/build/g4i-emblem.test.cjs` covers the stage, the loader geometry and colours, and the served bytes. `tests/build/g4h-windows-resource.test.cjs` checks the COFF icon group against the ICO. CI runs `scripts/testing/g4i-branding-visual.cjs`, which captures the launcher, both terminals, four loader frames and the small icons, and asserts approved colours and bytes. CI also extracts the built executable's icon on Windows.
+
+### Frontier sign-in chains (narrow)
+
+Each Frontier authorization is now a chain. A new sign-in starts a chain; a token renewal continues it. The verified commander belongs to its chain:
+
+- A renewal keeps the chain's verification.
+- A new authorization, including one for a different Frontier account, must verify its own commander through `/profile` before any other account read.
+- A renewal that was outstanding when a new sign-in completed cannot overwrite it. The caller gets the newer credential instead.
+- A verification only applies to the chain it read with.
+- A profile HTTP 500 keeps a legitimately verified chain.
+- Stored credentials from before this change count as one chain.
+
+Tests: `go/internal/providers/frontier_chain_test.go`, mocked transport only. The OAuth callback and production publication paths are unchanged.

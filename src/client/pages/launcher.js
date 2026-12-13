@@ -83,7 +83,7 @@ export default function IndexPage () {
       />
       <div style={{ padding: 'calc(.5rem + var(--window-chrome-offset, 0px)) 1rem .5rem 1rem', opacity: connected ? 1 : 0, zoom: '1.2', fontWeight: 'bold' }}>
         <h1 className='text-info' style={{ marginBottom: '.5rem', position: 'relative', paddingLeft: '4.5rem' }}>
-          <i className='icon daedalus-terminal-logo' style={{ position: 'absolute', left: '-.25rem', top: '.1rem', fontSize: '4rem', textShadow: '0 0 1px' }} />ERIDION
+          <img src='/eridion-logo.svg' alt='' aria-hidden='true' style={{ position: 'absolute', width: '4rem', height: '4rem', left: '.21rem', top: '.08rem' }} />ERIDION
         </h1>
         <span className='launcher-title'>
           <h3 className='text-primary'>ERIDION Terminal</h3>
