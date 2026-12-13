@@ -309,3 +309,20 @@ The physical test on `6a45bed` (diagnostics 20261213-144343, the journal, Status
 1. Ship Status shows **Jump range** close to the game's own value for your current fuel and cargo. It falls as you burn fuel or load cargo.
 2. Plot a route with no range typed: the planner uses the current range.
 3. Request docking: nothing appears until the grant. The pad then shows and stays until you dock.
+
+## Native built-in modules always available, 13 December (fourth round)
+
+BioScan, BGS Tally, itinerary, economy, fleet, carrier, commander operations and LandingPad are integral ERIDION features. A persisted activation record could switch each one off silently, and its only control was in the removed Maintenance tools. Those records are gone.
+
+- **Migration.** A versioned, idempotent migration (`nativeModulesMigration`) reads which modules an older profile or a restored backup had disabled, then removes the records. It derives once what ingestion skipped while they were off:
+  - BGS Tally: the field tally backfill.
+  - Fleet, carrier, economy, commander operations: the operations backfill.
+  - Ship swap, ship purchase, death and crew join and leave events that were processed for only one of their two modules get the other part.
+  - Every write is idempotent, so nothing is duplicated and no history is deleted.
+- **Nothing to rebuild.**
+  - BioScan pins are live Status correlations and cannot be recreated; everything else in BioScan is computed on demand.
+  - LandingPad derives nothing at ingest.
+  - Itinerary progress is not replayed: past arrivals are not evidence for a route's current stop, and the route view offers a manual waypoint correction.
+- **Unchanged.** External provider consent, publication session authorization, game input permission, Auto-target, the per-display LandingPad switch, exploration auto-switch and every other preference. Views are still prepared lazily, with the same limits and low-latency setting.
+- **Retained.** Module metadata, provenance and licences (`getGoBuiltinModules`, `docs/licenses/g2k/`). The Credits page now also names LandingPad, whose credit was shown only in the removed module panel. `setGoBuiltinModule` refuses every change ("no host setting").
+- **Tests.** `TestNativeModulesUpgradeBackfillsOnce` upgrades a profile with every module disabled and its skipped rows missing. It also covers a repeated migration and a restored backup. `TestNativeModulesUpgradeAddsNoRequestsOrInput` compares a fresh profile with an upgraded one: no HTTP request, key, paste or clipboard copy in either.
