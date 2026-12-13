@@ -13,7 +13,8 @@ const root = path.join(__dirname, '..', '..')
 const branding = path.join(root, 'resources', 'branding')
 const master = fs.readFileSync(path.join(branding, 'eridion-logo.svg'), 'utf8')
 const pin = '06a69635623c5bfacff51785a33fbb5f09948c9d'
-const read = file => fs.readFileSync(path.join(root, file), 'utf8')
+// Windows checkouts may use CRLF.
+const read = file => fs.readFileSync(path.join(root, file), 'utf8').replaceAll('\r\n', '\n')
 
 test('the vector master is the approved emblem in the approved colours', () => {
   const colours = [...master.matchAll(/(?:fill|stroke)="(#[0-9A-F]{6})"/g)].map(m => m[1])

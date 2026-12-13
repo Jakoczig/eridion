@@ -57,6 +57,9 @@ func (g *statusGame) Tap(_ gamecontrol.Window, _ uint16) error {
 	g.flags ^= lightsBit
 	now := time.Now().Add(g.skew)
 	full := g.status(now)
+	// Captured under the lock: the writer goroutine must not read g.flags
+	// while the next Tap changes it.
+	older := statusRecord(now.Add(-time.Hour), g.flags^lightsBit)
 	// The game writes in its own time; the host keeps going meanwhile.
 	go func() {
 		switch g.write {
@@ -72,7 +75,7 @@ func (g *statusGame) Tap(_ gamecontrol.Window, _ uint16) error {
 			// A late copy of an older record (another writer or a sync
 			// tool) after the newer one: it must change nothing.
 			time.Sleep(40 * time.Millisecond)
-			g.put(statusRecord(now.Add(-time.Hour), g.flags^lightsBit))
+			g.put(older)
 		}
 	}()
 	return nil
