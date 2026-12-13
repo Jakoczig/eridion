@@ -142,7 +142,14 @@ func (m *Manager) storeTokens(raw []byte, generation uint64, previousRefresh str
 	for k, v := range m.secrets {
 		next[k] = v
 	}
-	next["frontier"] = Credential{JournalFID: m.accountFID, AccessToken: t.Access, RefreshToken: t.Refresh, ExpiresAt: m.opts.Now().Add(time.Duration(t.Expires) * time.Second)}
+	renewed := Credential{JournalFID: m.accountFID, AccessToken: t.Access, RefreshToken: t.Refresh, ExpiresAt: m.opts.Now().Add(time.Duration(t.Expires) * time.Second)}
+	// 13 December: a refresh keeps the commander the profile verified for
+	// the same journal commander; it used to drop it, which blocked every
+	// other CAPI read until /profile answered again.
+	if previous := m.secrets["frontier"]; previous.JournalFID != "" && previous.JournalFID == m.accountFID {
+		renewed.Commander = previous.Commander
+	}
+	next["frontier"] = renewed
 	m.mu.Unlock()
 	vaultErr := m.opts.Vault.Save(next)
 	m.mu.Lock()
@@ -219,4 +226,33 @@ func (m *Manager) verifyFrontierAccount(generation uint64, name string) error {
 	}
 	m.secrets = next
 	return nil
+}
+
+// frontierAccess returns a current Frontier credential, renewing the access
+// token at most once for concurrent callers. Frontier replaces the refresh
+// token on every renewal (oAuth2 notes), so two renewals with the same
+// refresh token would invalidate the sign-in.
+func (m *Manager) frontierAccess(ctx context.Context, generation uint64) (Credential, error) {
+	m.frontierRefresh.Lock()
+	defer m.frontierRefresh.Unlock()
+	m.mu.Lock()
+	cred := m.secrets["frontier"]
+	m.mu.Unlock()
+	if cred.AccessToken == "" || cred.RefreshToken == "" {
+		return cred, errors.New("Frontier is not connected")
+	}
+	if m.opts.Now().Before(cred.ExpiresAt.Add(-30 * time.Second)) {
+		return cred, nil // current, or renewed by a concurrent caller
+	}
+	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {cred.RefreshToken}, "client_id": {m.clientID()}}
+	raw, status, err := m.request(withRequestTag(ctx, "frontier", "token", false), "POST", "https://auth.frontierstore.net/token", "application/x-www-form-urlencoded", []byte(form.Encode()), "")
+	if err != nil || status != 200 {
+		return cred, errors.New("Frontier did not renew the sign-in")
+	}
+	if err := m.storeTokens(raw, generation, cred.RefreshToken); err != nil {
+		return cred, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.secrets["frontier"], nil
 }

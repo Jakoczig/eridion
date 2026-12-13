@@ -175,6 +175,7 @@ func (m *Manager) stationPayload(kind string, v map[string]any) ([]byte, error) 
 		return fail()
 	}
 	msg := map[string]any{"systemName": v["StarSystem"], "stationName": v["StationName"], "marketId": v["MarketID"], "timestamp": v["timestamp"]}
+	m.addGameFlags(msg)
 	schema := ""
 	items, _ := v["Items"].([]any)
 	if len(items) > 2048 {

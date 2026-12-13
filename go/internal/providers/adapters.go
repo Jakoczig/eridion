@@ -22,7 +22,7 @@ func allowedEndpoint(u *url.URL) bool {
 	case "spansh.co.uk":
 		return u.RawQuery == "" && (spanshPath(u.Path) || u.Path == "/api/systems/search")
 	case "www.edsm.net":
-		return u.Path == "/api-journal-v1" || u.Path == "/api-logs-v1/get-logs" || u.Path == "/api-v1/sphere-systems" || u.Path == "/api-system-v1/stations" || u.Path == "/api-system-v1/stations/market" || u.Path == "/api-system-v1/stations/shipyard" || u.Path == "/api-system-v1/stations/outfitting"
+		return u.Path == "/api-journal-v1" || u.Path == "/api-journal-v1/discard" || u.Path == "/api-logs-v1/get-logs" || u.Path == "/api-v1/sphere-systems" || u.Path == "/api-system-v1/stations" || u.Path == "/api-system-v1/stations/market" || u.Path == "/api-system-v1/stations/shipyard" || u.Path == "/api-system-v1/stations/outfitting"
 	case "inara.cz":
 		return u.Path == "/inapi/v1/"
 	case "edastro.com":
@@ -95,7 +95,28 @@ func pick(v map[string]any, fields string) map[string]any {
 }
 func cleanedJournal(v map[string]any) map[string]any {
 	// Build from a public-field allowlist, never remove just a few private keys.
-	o := pick(v, "timestamp event StarSystem SystemName SystemAddress StarPos BodyID BodyName BodyType StarType StellarMass Radius SurfaceTemperature AbsoluteMagnitude Age_MY Luminosity Subclass PlanetClass EarthMasses Gravity SurfaceGravity Atmosphere AtmosphereType SurfacePressure Volcanism Landable TerraformState OrbitalPeriod RotationPeriod SemiMajorAxis Eccentricity OrbitalInclination Periapsis AxialTilt TidalLock DistanceFromArrivalLS ScanType WasDiscovered WasMapped BodyCount NonBodyCount Progress StationName StationType StationGovernment StationAllegiance StationEconomy StationEconomy_Localised")
+	o := pick(v, "timestamp event StarSystem SystemName SystemAddress StarPos BodyID BodyName BodyType StarType StellarMass Radius SurfaceTemperature AbsoluteMagnitude Age_MY Luminosity Subclass PlanetClass EarthMasses Gravity SurfaceGravity Atmosphere AtmosphereType SurfacePressure Volcanism Landable TerraformState OrbitalPeriod RotationPeriod SemiMajorAxis Eccentricity OrbitalInclination Periapsis AxialTilt TidalLock DistanceFromArrivalLS ScanType WasDiscovered WasMapped BodyCount NonBodyCount Progress StationName StationType StationGovernment StationAllegiance StationEconomy StationEconomy_Localised "+
+		// 13 December (production qualification): the public system facts
+		// EDDN's journal schema carries for FSDJump, Location and
+		// CarrierJump (journal-README: only the listed personal fields and
+		// _Localised keys are removed).
+		"SystemAllegiance SystemEconomy SystemSecondEconomy SystemGovernment SystemSecurity Population Body Docked MarketID Powers PowerplayState ControllingPower PowerplayConflictProgress PowerplayStateControlProgress PowerplayStateReinforcement PowerplayStateUndermining ThargoidWar")
+	if a, ok := v["Factions"].([]any); ok && len(a) <= 64 {
+		// Personal fields are removed from every faction (journal-README).
+		out := []any{}
+		for _, x := range a {
+			if f, ok := x.(map[string]any); ok {
+				out = append(out, pick(f, "Name FactionState Government Influence Allegiance Happiness PendingStates RecoveringStates ActiveStates"))
+			}
+		}
+		o["Factions"] = out
+	}
+	if sf, ok := v["SystemFaction"].(map[string]any); ok {
+		o["SystemFaction"] = pick(sf, "Name FactionState")
+	}
+	if c, ok := v["Conflicts"].([]any); ok && len(c) <= 32 {
+		o["Conflicts"] = c
+	}
 	for _, k := range []string{"StationEconomy_Localised"} {
 		delete(o, k)
 	}
@@ -146,6 +167,7 @@ func (m *Manager) encode(id string, e journal.Event, v map[string]any, cred Cred
 		if text(msg["StarSystem"]) == "" || !validPosition(msg["StarPos"]) || !validID(msg["SystemAddress"]) || (m.address != nil && msg["SystemAddress"] != m.address) {
 			return fail()
 		}
+		m.addGameFlags(msg)
 		payload = map[string]any{"$schemaRef": "https://eddn.edcd.io/schemas/journal/1", "header": map[string]any{"uploaderID": m.uploader, "softwareName": software, "softwareVersion": version, "gameversion": m.gameVersion, "gamebuild": m.gameBuild}, "message": msg}
 	case "edastro":
 		fields := ""
@@ -168,18 +190,35 @@ func (m *Manager) encode(id string, e journal.Event, v map[string]any, cred Cred
 		}
 		payload = []any{map[string]any{"appName": software, "odyssey": m.odyssey, "system": m.system}, msg}
 	case "edsm":
-		msg := cleanedJournal(v)
+		// 13 December (production qualification): EDSM's Journal API takes
+		// "one unmodified journal line" and, for events sent one by one, the
+		// transient game state (_systemAddress, _systemName,
+		// _systemCoordinates, _marketId, _stationName, _shipId). It is the
+		// commander's own logbook, under their personal key.
 		switch e.Type {
-		case "Loadout":
-			msg = pick(v, "timestamp event Ship ShipID HullHealth UnladenMass MaxJumpRange CargoCapacity FuelCapacity")
-			msg["Modules"] = publicModules(v)
-		case "Materials":
-			msg = materialJournal(v)
-		case "Rank", "Progress":
-			msg = pick(v, "timestamp event Combat Trade Explore Empire Federation CQC Soldier Exobiologist")
-		case "FSDJump", "Location", "CarrierJump", "Docked", "Scan", "SAASignalsFound", "FSSDiscoveryScan":
+		case "FSDJump", "Location", "CarrierJump", "Docked", "Scan", "SAASignalsFound", "FSSDiscoveryScan", "Loadout", "Materials", "Rank", "Progress":
 		default:
 			return fail()
+		}
+		msg := map[string]any{}
+		for k, value := range v {
+			msg[k] = value
+		}
+		if m.address != nil {
+			msg["_systemAddress"] = m.address
+		}
+		if m.system != "" {
+			msg["_systemName"] = m.system
+		}
+		if m.position != nil {
+			msg["_systemCoordinates"] = m.position
+		}
+		if m.station.Market != "" && m.station.Name != "" {
+			msg["_marketId"] = json.Number(m.station.Market)
+			msg["_stationName"] = m.station.Name
+		}
+		if m.shipID != nil {
+			msg["_shipId"] = m.shipID
 		}
 		raw, _ := json.Marshal([]any{msg})
 		form := url.Values{"commanderName": {cred.Commander}, "apiKey": {cred.APIKey}, "fromSoftware": {software}, "fromSoftwareVersion": {version}, "fromGameVersion": {m.gameVersion}, "fromGameBuild": {m.gameBuild}, "message": {string(raw)}}
@@ -378,4 +417,13 @@ func materialJournal(v map[string]any) map[string]any {
 		}
 	}
 	return out
+}
+
+// addGameFlags adds EDDN's horizons and odyssey flags from LoadGame, only
+// those the game reported ("if you cannot determine a value do not include
+// that key at all", EDDN Developers.md).
+func (m *Manager) addGameFlags(msg map[string]any) {
+	for k, b := range m.gameFlags {
+		msg[k] = b
+	}
 }

@@ -204,16 +204,11 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		if cred.AccessToken == "" || cred.RefreshToken == "" {
 			return nil, errors.New("Connect an approved Frontier application first")
 		}
-		if now.After(cred.ExpiresAt.Add(-30 * time.Second)) {
-			form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {cred.RefreshToken}, "client_id": {m.clientID()}}
-			raw, status, err := m.request(withRequestTag(requestCtx, "frontier", "token", false), "POST", "https://auth.frontierstore.net/token", "application/x-www-form-urlencoded", []byte(form.Encode()), "")
-			if err != nil || status != 200 || m.storeTokens(raw, generation, cred.RefreshToken) != nil {
-				return nil, errors.New("Frontier refresh failed; reconnect")
-			}
-			m.mu.Lock()
-			cred = m.secrets[id]
-			m.mu.Unlock()
+		renewed, err := m.frontierAccess(requestCtx, generation)
+		if err != nil {
+			return nil, errors.New("Frontier refresh failed; reconnect")
 		}
+		cred = renewed
 		endpoint += "/" + kind
 		bearer = cred.AccessToken
 	}

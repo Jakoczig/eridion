@@ -118,14 +118,18 @@ ERIDION cannot see what other applications send: running EDMC, EDDiscovery or an
 - **Clock:** a provider's `Date` header is trusted as the reference.
 - **Provider acceptance:** schemas and payload contracts are tested with fixtures and mocks; live acceptance by each service has not been observed.
 
-### Provider readiness
+### Provider readiness (13 December, production qualification)
 
-| Provider | Uploads | Validation | Notes |
+Uploads run automatically once the owner has given a service upload consent (and, for EDSM and Inara, stored the personal API key for the journal commander) and shares the game session. No per-provider acceptance test or developer switch is needed. Contracts were checked against `docs/api-reference/` and the reference clients; every automated test uses a mocked transport.
+
+| Provider | Uploads | Contract checks | Status |
 | --- | --- | --- | --- |
-| EDDN | Journal (FSDJump, Location, CarrierJump, Scan, SAASignalsFound) and commodity/outfitting/shipyard snapshots | Bundled schemas, public-field allowlist; 4.5 items not in the inventory withhold a snapshot | No account. Upload address answers the clock check. |
-| EDSM | Journal events by category | API key and account name must match the journal commander; per-event receipts | Batches of up to 16 |
-| Inara | Travel, ranks, credits, loadout, materials | Registered application `ERIDION`; per-event receipts | Historical 30-day import stays disabled (history is never published) |
-| EDAstro | ScanOrganic, CarrierStats, CarrierJumpRequest | Field allowlist; "no new observations" recorded as such | — |
+| EDDN | journal/1: FSDJump, Location, CarrierJump, Scan, SAASignalsFound; commodity/3, outfitting/2, shipyard/2 from Market, Outfitting and Shipyard snapshots | Production gateway `https://eddn.edcd.io:4430/upload/`; anonymous installation uploader ID; header `gameversion`/`gamebuild` from the journal; `horizons` and `odyssey` from LoadGame, only when reported (added 13 December); public system facts kept, personal faction fields and `_Localised` keys removed; StarSystem/StarPos augmentation with the location cross-check; every message validated against the bundled live schemas | Ready |
+| EDSM | Journal API: travel, exploration, loadout, materials, ranks | `POST https://www.edsm.net/api-journal-v1`, personal key and account name matched to the journal commander; `fromSoftware`/`fromGameVersion`/`fromGameBuild` (live game only); the unmodified journal line with `_systemAddress`, `_systemName`, `_systemCoordinates`, `_marketId`, `_stationName`, `_shipId` (added 13 December); the dynamic discard list read daily when sharing starts (added); per-event receipts; a top-level 5xx is recorded as uncertain, not "saved for later" | Ready |
+| Inara | travel (FSD jumps), ranks, credits, ship loadout, materials | `POST https://inara.cz/inapi/v1/`, registered application `ERIDION`, personal key, `commanderName`; `isBeingDeveloped: false` (13 December; it only skips global events); live game only; per-event receipts paired in order | Ready. Inara may still treat a newly registered application as in development server-side ("new applications have it set server-side by default"); that is Inara's decision, not an ERIDION blocker |
+| EDAstro | ScanOrganic (biology), CarrierStats, CarrierJumpRequest | `POST https://edastro.com/api/journal`, one `[header, event]` array per event with the reference client's fields (EDMC `edastro_core.py`); JSON `status` 200 accepted, 401 "none accepted, no error" | Ready |
+
+Exploration and biology reach EDDN (Scan, SAASignalsFound with signals and genuses), EDSM (Scan, SAASignalsFound, FSSDiscoveryScan) and EDAstro (ScanOrganic). Commander and ship information reaches Inara and EDSM where consented. EDDN's other schemas (codexentry, fssbodysignals, fssdiscoveryscan, navbeaconscan, scanbarycentre, approachsettlement, navroute, fcmaterials, dockinggranted/denied, fssallbodiesfound, fsssignaldiscovered) are not implemented; they are not claimed.
 
 ### Earlier preview boundary
 

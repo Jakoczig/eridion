@@ -39,13 +39,15 @@ type Manager struct {
 	blocked bool
 	// sessionCash/sessionLoan are the current session's witnessed LoadGame
 	// Credits and Loan (Task 8 / F10); empty when unknown.
-	sessionCash, sessionLoan                       json.Number
-	accountConfigs                                 map[string]map[string]storedConfig
-	hostCooldown                                   map[string]time.Time
-	station                                        stationSession
-	history                                        *history.Store
-	fid                                            string
-	vaultMu                                        sync.Mutex
+	sessionCash, sessionLoan json.Number
+	accountConfigs           map[string]map[string]storedConfig
+	hostCooldown             map[string]time.Time
+	station                  stationSession
+	history                  *history.Store
+	fid                      string
+	vaultMu                  sync.Mutex
+	// frontierRefresh serializes Frontier token renewals.
+	frontierRefresh                                sync.Mutex
 	sourceFile                                     string
 	sourceSequence                                 uint64
 	client                                         *http.Client
@@ -64,9 +66,18 @@ type Manager struct {
 	position                                       []any
 	address                                        any
 	odyssey                                        bool
-	layers                                         Layers
-	oauth                                          *oauthFlow
-	closed                                         bool
+	// gameFlags are LoadGame's Horizons and Odyssey values, present only
+	// when LoadGame carried them (EDDN: never send a flag that is unknown).
+	gameFlags map[string]bool
+	// shipID is the current ship's ShipID (EDSM transient state).
+	shipID any
+	// edsmDiscard is EDSM's current list of discarded journal events
+	// (GET /api-journal-v1/discard), read at most daily.
+	edsmDiscard   map[string]bool
+	edsmDiscardAt time.Time
+	layers        Layers
+	oauth         *oauthFlow
+	closed        bool
 
 	// Diagnostics (G4H): newest request success/failure per provider and the
 	// last owner-initiated connection test.
@@ -476,6 +487,7 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 	m.observeSessionLocked(e, phase, v)
 	m.stationEventLocked(e, phase, v)
 	if e.Type == "Fileheader" {
+		m.gameFlags, m.shipID = nil, nil
 		m.identity = ""
 		m.fid = ""
 		m.name = ""
@@ -503,7 +515,21 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 			}
 		}
 		m.odyssey, _ = v["Odyssey"].(bool)
+		m.gameFlags = map[string]bool{}
+		if b, ok := v["Horizons"].(bool); ok {
+			m.gameFlags["horizons"] = b
+		}
+		if b, ok := v["Odyssey"].(bool); ok {
+			m.gameFlags["odyssey"] = b
+		}
+		m.shipID = nil
+		if validID(v["ShipID"]) {
+			m.shipID = v["ShipID"]
+		}
 		return
+	}
+	if (e.Type == "Loadout" || e.Type == "ShipyardSwap") && validID(v["ShipID"]) {
+		m.shipID = v["ShipID"]
 	}
 	if e.Type == "Shutdown" {
 		m.identity = ""
@@ -524,7 +550,7 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		for _, id := range ids {
 			if st := m.states[id]; st.config.Upload && slices.Contains(st.config.Categories, category(id, e.Type)) {
 				if n, ok := suppressedOnce(id + "/" + e.Type); ok {
-					diaglog.Debug("publication.suppressed", "Event not queued: automatic publication is unavailable in this build", "provider", id, "event", e.Type, "sinceLastLog", n)
+					diaglog.Debug("publication.suppressed", "Event not queued: automatic publication is switched off", "provider", id, "event", e.Type, "sinceLastLog", n)
 				}
 			}
 		}
@@ -554,6 +580,9 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		cat := category(id, e.Type)
 		if cat == "" || !slices.Contains(s.config.Categories, cat) {
 			continue
+		}
+		if id == "edsm" && m.edsmDiscard[e.Type] {
+			continue // EDSM currently discards this event type
 		}
 		candidateID := ""
 		if m.history != nil {
@@ -755,6 +784,7 @@ func (m *Manager) dispatch(id string) {
 	// EDAstro's JSON status 401 means no new observations, not HTTP authentication failure.
 	if err == nil && status >= 200 && status < 300 && id == "edastro" && fmt.Sprint(object(raw)["status"]) == "401" {
 		m.outcomeLocked(batch, "no_new_observations", "Recipient reported no new observations")
+		m.noteDeliveryLocked(s, "delivered")
 		s.noNewObservations += uint64(len(batch))
 		s.noNewLast = true
 		s.lastError = ""
@@ -784,6 +814,15 @@ func (m *Manager) dispatch(id string) {
 		if confirmed > 0 {
 			s.lastSuccess = m.opts.Now().UTC().Format(time.RFC3339)
 			s.delivered = s.lastSuccess
+			m.noteDeliveryLocked(s, "delivered")
+		} else {
+			state := "failed"
+			for _, o := range outcomes {
+				if o.Status == "unknown_delivery" {
+					state = "uncertain"
+				}
+			}
+			m.noteDeliveryLocked(s, state)
 		}
 		if confirmed == len(batch) {
 			s.lastError = ""
@@ -800,6 +839,7 @@ func (m *Manager) dispatch(id string) {
 		}
 		s.lastSuccess = m.opts.Now().UTC().Format(time.RFC3339)
 		s.delivered = s.lastSuccess
+		m.noteDeliveryLocked(s, "delivered")
 		s.lastError = ""
 		return
 	}
@@ -811,6 +851,11 @@ func (m *Manager) dispatch(id string) {
 	// worse than a missing report.
 	reason, outcome := deliveryFailure(err, status, requestCancelled)
 	m.outcomeLocked(batch, outcome, reason)
+	if outcome == "unknown_delivery" {
+		m.noteDeliveryLocked(s, "uncertain")
+	} else {
+		m.noteDeliveryLocked(s, "failed")
+	}
 	s.lastError = "Submission not confirmed; not resent"
 }
 

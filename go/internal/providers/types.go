@@ -139,9 +139,12 @@ type providerState struct {
 	// delivered: the last submission the recipient confirmed (uploads only;
 	// reads never set it).
 	delivered string
-	counts    map[string]uint64
-	snapshot  *Snapshot
-	busy      bool
+	// delivery is the latest submission's outcome in this run: "" (none
+	// yet), delivered, failed or uncertain; deliveryAt is when.
+	delivery, deliveryAt string
+	counts               map[string]uint64
+	snapshot             *Snapshot
+	busy                 bool
 	// backoff is the end of a provider rate-limit wait seen by a route
 	// astronomy read (G4I), which does not use next's one-minute spacing.
 	backoff time.Time

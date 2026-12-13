@@ -16,7 +16,8 @@ const outcome = {
   network_unavailable: 'Network unavailable',
   rate_limited: 'Rate limited',
   provider_error: 'Provider error',
-  publication_unavailable: 'Publication unavailable in this build',
+  publication_unavailable: 'Publication switched off',
+  upload_only: 'Upload only',
   local_cooldown: 'Waiting for ERIDION request spacing'
 }
 // Reasons separate ERIDION's own spacing from limits the provider set, and
@@ -38,6 +39,8 @@ const reasons = {
   identity_mismatch: 'unexpected identity'
 }
 const budgets = { edsm: 'EDSM' }
+const uploadStates = { waiting_session: 'waiting for sharing', sharing: 'sharing' }
+const deliveries = { delivered: 'delivered', failed: 'delivery failed', uncertain: 'delivery uncertain' }
 const tone = status => status === 'success' ? 'text-success' : ['auth_rejected', 'network_unavailable', 'provider_error'].includes(status) ? 'text-danger' : 'text-muted'
 const when = at => at ? new Date(at).toLocaleString() : '—'
 const remaining = until => {
@@ -50,6 +53,9 @@ function capability (s) {
   const parts = []
   if (s.read?.length) parts.push('Read ' + (s.readConsent ? 'on' : 'off'))
   if (s.upload?.length) parts.push('Upload ' + (s.publicationAvailable ? (s.uploadConsent ? 'on' : 'off') : 'unavailable'))
+  // 13 December: the same publication and delivery state as the launcher
+  // and exports.
+  if (s.upload?.length && s.uploadState && s.uploadState !== 'disabled') parts.push(uploadStates[s.uploadState] + ' · ' + (deliveries[s.delivery] || 'no uploads yet'))
   if (s.paused) parts.push('paused')
   if (s.gate) parts.push('gated: ' + s.gate)
   if (s.credentialStored) parts.push('credentials stored')
@@ -123,7 +129,7 @@ export default function GoDiagnostics ({ sendEvent }) {
   return (
     <section className='go-diagnostics' aria-label='Diagnostics'>
       <h3>Diagnostics</h3>
-      {!view.publication?.available && <p className='go-diagnostics__notice' role='status'><strong>Uploads are off in this test build.</strong> {view.publication.notice} Inara, EDSM, EDDN and EDAstro uploads will not run even with Write enabled; reads still work.</p>}
+      {!view.publication?.available && <p className='go-diagnostics__notice' role='status'><strong>Uploads are unavailable.</strong> {view.publication.notice}</p>}
       <div className='go-diagnostics__actions'>
         <button disabled={busy} onClick={() => act('testGoServices', {})}>{busy ? 'Testing services…' : 'Test all services'}</button>
         <button onClick={copy}>Copy diagnostics</button>

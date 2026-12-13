@@ -84,10 +84,10 @@ Written from the official pages saved manually on 2026-12-05 (`manual` copies; r
 
 These are contradictions or gaps between the official pages and ERIDION's current code. They are recorded here, not changed.
 
-1. **Upload batch code 5xx.** ERIDION, following the EDMC plugin, labels a top-level 5xx as `accepted_for_later` ("saved for later processing"). The official codes are 500 "Exception: %%" and 501 "%%", with no statement that events were saved. The outcome is safe, since the events stay unconfirmed, but the label is unsupported by EDSM's documentation (`edsm_receipts.go`).
+1. **Upload batch code 5xx.** Resolved 13 December: a top-level 5xx is recorded as an uncertain delivery (EDSM documents an exception, not saving for later) and never resent.
 2. **Per-event code families.** Officially the "discarded event" code is **304** (3xx); 4xx means unknown category or item, and 451–453 are system-history conflicts. ERIDION describes every 4xx as "discarded as an ignorable error". Both are treated as rejected, so only the wording differs. ERIDION counts every 1xx as confirmed, including 104 "Crew session", whose storage the page does not state.
-3. **Dynamic discard list.** ERIDION uploads a fixed set of categories and never reads `GET /api-journal-v1/discard`, which is also not in its endpoint allowlist. Read it before uploads are enabled.
-4. **One event per request without transient state.** ERIDION sends each journal line in its own request and does not add the `_system*`, `_marketId`, `_stationName` or `_shipId` transient fields that the documentation asks for when events are sent one by one.
+3. **Dynamic discard list.** Resolved 13 December: `GET /api-journal-v1/discard` is read (at most daily) when the owner shares a session with EDSM uploads on; discarded event types are not queued.
+4. **Transient state.** Resolved 13 December: each event is the unmodified journal line with `_systemAddress`, `_systemName`, `_systemCoordinates`, `_marketId`, `_stationName` and `_shipId` when known.
 5. **Rate limit and backoff.** ERIDION's one-request-per-minute budget is far below the documented 360 per hour for `get-logs`. The 10-minute backoff after `msgnum` 429 without `Retry-After` is a local choice, since EDSM documents no reset time. Public endpoints have no documented limit, so the shared budget stays conservative.
 6. **Duplicate system names.** EDSM offers `systemId` on the System API. ERIDION queries by `systemName` and verifies the returned id64, which fails safely for duplicate names but cannot resolve them.
 
@@ -138,5 +138,5 @@ These are contradictions or gaps between the official pages and ERIDION's curren
 **Coverage**
 
 - Missing: No automated retrieval: EDSM refuses automated requests, so updates need a new manual import; The Journal API page shows no example of the per-event reply structure
-- Open questions: Top-level 5xx is officially an exception, not 'saved for later' as ERIDION labels it; ERIDION does not read the dynamic discard list or send transient-state fields; No documented reset time after msgnum 429; ERIDION's 10-minute backoff is local policy; Rate limits are documented only for get-logs (360 per hour per user)
+- Open questions: No documented reset time after msgnum 429; ERIDION's 10-minute backoff is local policy; Rate limits are documented only for get-logs (360 per hour per user)
 <!-- END GENERATED: documents -->

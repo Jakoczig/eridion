@@ -16,7 +16,7 @@ export function providerHealth (v, since) {
 // 12 December (final round): the launcher shows the process's startup
 // service checks as they answer (go/internal/webapp/service_round.go). It
 // reads their status only; it never starts a check or a provider request.
-const LABELS = { online: 'online', unavailable: 'unavailable', rate_limited: 'rate limited', authentication_required: 'authentication required', unverified: 'delivery unverified', deferred: 'deferred', checking: 'checking' }
+const LABELS = { online: 'online', unavailable: 'unavailable', rate_limited: 'rate limited', authentication_required: 'authentication required', delivery_failed: 'delivery failed', uncertain: 'delivery uncertain', waiting_session: 'waiting for sharing', unverified: 'no uploads yet', deferred: 'deferred', checking: 'checking' }
 export function roundSummary (round) {
   if (!round) return 'Checking services'
   const active = (round.services || []).filter(s => s.state !== 'disabled')
@@ -36,7 +36,7 @@ export default function LauncherServices ({ sendEvent, connected, ready }) {
       if (!active) return
       setRound(v); setError('')
       const checking = v.state !== 'done' || (v.services || []).some(s => s.state === 'checking')
-      const deferred = (v.services || []).some(s => s.state === 'deferred' || s.state === 'unverified')
+      const deferred = (v.services || []).some(s => ['deferred', 'unverified', 'waiting_session'].includes(s.state))
       timer = setTimeout(update, checking ? 1000 : deferred ? 5000 : 15000)
     }).catch(() => { if (active) { setError('Service status unavailable'); timer = setTimeout(update, 5000) } })
     update()

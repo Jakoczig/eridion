@@ -71,6 +71,9 @@ type sessionGrant struct {
 	// under it are bound to it.
 	ctx    context.Context
 	cancel context.CancelFunc
+	// expiry ends the session when the inactivity period passes, without
+	// waiting for another check.
+	expiry *time.Timer
 }
 
 // PublicationSession is the launcher's view of the current game session.
@@ -112,6 +115,9 @@ func (m *Manager) endSessionLocked(reason string) {
 	diaglog.Info("publication.session", "Shared game session ended", "reason", reason)
 	m.session.ended = reason
 	m.session.grant = nil
+	if g.expiry != nil {
+		g.expiry.Stop()
+	}
 	// Outstanding submissions are cancelled where the transport still
 	// allows; queued work under the session is held at once, never sent.
 	if g.cancel != nil {
@@ -138,6 +144,9 @@ func (m *Manager) endSessionLocked(reason string) {
 // for every record, before the record's own processing.
 func (m *Manager) observeSessionLocked(e journal.Event, phase journal.Phase, v map[string]any) {
 	p := &m.session
+	// 13 December: an expired session ends before this record can refresh
+	// its activity; the next journal event never revives it.
+	m.activeSessionLocked()
 	if g := p.grant; g != nil {
 		switch {
 		case phase != journal.Live:
@@ -276,7 +285,9 @@ func (m *Manager) AttestPublicationSession(id string) (PublicationSession, error
 	now := m.opts.Now()
 	trusted, _ := m.trustedNowLocked()
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.session.grant = &sessionGrant{sessionOffer: *o, attestedAt: now, lastLive: now, fromOffset: offset, notBefore: trusted.Truncate(time.Second).Add(time.Second), ctx: ctx, cancel: cancel}
+	g := &sessionGrant{sessionOffer: *o, attestedAt: now, lastLive: now, fromOffset: offset, notBefore: trusted.Truncate(time.Second).Add(time.Second), ctx: ctx, cancel: cancel}
+	m.session.grant = g
+	g.expiry = time.AfterFunc(sessionInactivity, func() { m.expireSession(g) })
 	m.session.offer = nil
 	m.session.ended = ""
 	diaglog.Info("publication.session", "Owner shared the current game session")
@@ -433,4 +444,70 @@ type sendProbeKey struct{}
 
 func withSendProbe(ctx context.Context, p *sendProbe) context.Context {
 	return context.WithValue(ctx, sendProbeKey{}, p)
+}
+
+// RefreshEDSMDiscard reads EDSM's current list of discarded journal events
+// (documented as dynamic; edsm README) when EDSM uploads are enabled and the
+// list is older than a day. Called when the owner shares a session; a failed
+// read keeps the previous list (EDSM itself answers 304 for a discarded
+// event, which is recorded as rejected).
+func (m *Manager) RefreshEDSMDiscard(ctx context.Context) {
+	m.mu.Lock()
+	s := m.states["edsm"]
+	due := s != nil && s.config.Upload && !s.config.Paused && m.opts.Now().Sub(m.edsmDiscardAt) > 24*time.Hour
+	m.mu.Unlock()
+	if !due {
+		return
+	}
+	raw, status, err := m.request(withRequestTag(ctx, "edsm", "discard", false), "GET", "https://www.edsm.net/api-journal-v1/discard", "", nil, "")
+	if err != nil || status != 200 {
+		return
+	}
+	var names []string
+	if json.Unmarshal(raw, &names) != nil || len(names) > 4096 {
+		return
+	}
+	list := map[string]bool{}
+	for _, n := range names {
+		if n != "" && len(n) <= 64 {
+			list[n] = true
+		}
+	}
+	m.mu.Lock()
+	m.edsmDiscard, m.edsmDiscardAt = list, m.opts.Now()
+	m.mu.Unlock()
+}
+
+func (m *Manager) noteDeliveryLocked(s *providerState, state string) {
+	s.delivery, s.deliveryAt = state, m.opts.Now().UTC().Format(time.RFC3339)
+}
+
+// uploadStateLocked is a service's publication state: disabled (no upload
+// consent or no uploads), waiting_session (consented, nothing shared yet)
+// or sharing.
+func (m *Manager) uploadStateLocked(id string, s *providerState) string {
+	if len(m.cap(id).Upload) == 0 || !s.config.Upload || s.config.Paused || m.cap(id).Gate != "" || !publicationAvailable() {
+		return "disabled"
+	}
+	if attestationRequired && m.activeSessionLocked() == nil {
+		return "waiting_session"
+	}
+	return "sharing"
+}
+
+// expireSession runs when a shared session's inactivity period may have
+// passed: it ends the session if it did, or waits for the remainder.
+func (m *Manager) expireSession(g *sessionGrant) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.session.grant != g {
+		return
+	}
+	if m.activeSessionLocked() == g {
+		if remaining := sessionInactivity - m.opts.Now().Sub(g.lastLive); remaining > 0 {
+			g.expiry.Reset(remaining)
+		} else {
+			g.expiry.Reset(time.Second)
+		}
+	}
 }

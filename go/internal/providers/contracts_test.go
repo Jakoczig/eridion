@@ -40,13 +40,19 @@ func TestG2HProviderPayloadContractsAndRedaction(t *testing.T) {
 			m, _ := testManager(t, func(r *http.Request) (*http.Response, error) {
 				calls++
 				b, _ := io.ReadAll(r.Body)
-				if strings.Contains(string(b), "PRIVATE") || strings.Contains(string(b), "Latitude") {
+				// 13 December (production qualification): EDSM's Journal API
+				// takes the unmodified journal line (with transient state)
+				// for the commander's own logbook, so only the public
+				// recipients are checked for removed fields. This previously
+				// checked EDSM too, against a cleaned copy.
+				if id != "edsm" && (strings.Contains(string(b), "PRIVATE") || strings.Contains(string(b), "Latitude")) {
 					t.Fatalf("private fields: %s", b)
 				}
 				switch id {
 				case "edsm":
 					form, _ := url.ParseQuery(string(b))
-					if form.Get("apiKey") != "fixture-key" || form.Get("commanderName") != "Fixture CMDR" || form.Get("fromGameVersion") != "4.1.0.0" || !strings.Contains(form.Get("message"), "9007199254740993") {
+					if form.Get("apiKey") != "fixture-key" || form.Get("commanderName") != "Fixture CMDR" || form.Get("fromGameVersion") != "4.1.0.0" || !strings.Contains(form.Get("message"), "9007199254740993") ||
+						!strings.Contains(form.Get("message"), `"_systemName":"Fixture"`) || !strings.Contains(form.Get("message"), `"JumpDist":12`) {
 						t.Fatal("EDSM contract", string(b))
 					}
 					return reply(`{"msgnum":100}`, 200), nil

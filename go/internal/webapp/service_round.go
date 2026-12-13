@@ -281,12 +281,22 @@ func (s *Server) serviceRoundView() ServiceRoundView {
 				// Upload only: never tested with a manufactured event.
 				// Delivery is unverified until a recipient confirms a real
 				// submission in this run.
+				// disabled; waiting_session (consented, not shared yet);
+				// unverified (sharing, no upload yet); then the latest real
+				// delivery: online (delivered), delivery_failed, uncertain.
 				it := ServiceRoundItem{ID: d.ID, Name: serviceName(d.ID), State: "disabled"}
-				if d.UploadConsent && !d.Paused && d.Gate == "" {
+				switch {
+				case d.UploadState == "disabled":
+				case d.Delivery == "delivered":
+					it.State, it.Detail = "online", d.DeliveryAt
+				case d.Delivery == "failed":
+					it.State, it.Detail = "delivery_failed", d.DeliveryAt
+				case d.Delivery == "uncertain":
+					it.State, it.Detail = "uncertain", d.DeliveryAt
+				case d.UploadState == "waiting_session":
+					it.State = "waiting_session"
+				default:
 					it.State = "unverified"
-					if d.DeliveryConfirmed != "" {
-						it.State, it.Detail = "online", d.DeliveryConfirmed
-					}
 				}
 				v.Services = append(v.Services, it)
 				continue
@@ -305,6 +315,8 @@ func roundState(status string) string {
 		return "rate_limited"
 	case providers.TestAuthRejected:
 		return "authentication_required"
+	case providers.TestUploadOnly:
+		return "unverified"
 	case providers.TestNotConfigured, providers.TestDisabled, providers.TestMissingConsent, providers.TestPublicationUnavailable:
 		return "disabled"
 	}

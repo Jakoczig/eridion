@@ -29,6 +29,7 @@ func (s *Server) publicationSessionRPC(ctx context.Context, name string, raw jso
 			return s.providers.PublicationSessionView(), errors.New("Confirm sharing this game session")
 		}
 		s.providers.CheckPublicationClock(ctx)
+		s.providers.RefreshEDSMDiscard(ctx)
 		return s.providers.AttestPublicationSession(q.ID)
 	case "stopGoPublicationSession":
 		return s.providers.EndPublicationSession(), nil

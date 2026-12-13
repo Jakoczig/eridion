@@ -109,7 +109,9 @@ func TestAuditReceiptMatrix(t *testing.T) {
 		{"extra receipts", 200, `{"msgnum":100,"msg":"OK","events":[{"msgnum":100},{"msgnum":100},{"msgnum":100}]}`, [2]string{"unknown_delivery", "unknown_delivery"}, 0},
 		{"no per-event receipts", 200, `{"msgnum":100,"msg":"OK"}`, [2]string{"unknown_delivery", "unknown_delivery"}, 0},
 		{"batch refused", 200, `{"msgnum":203,"msg":"Commander name/API Key not found"}`, [2]string{"rejected", "rejected"}, 0},
-		{"saved for later", 200, `{"msgnum":500,"msg":"Saved for later"}`, [2]string{"accepted_for_later", "accepted_for_later"}, 0},
+		// 13 December: EDSM documents a top-level 5xx as an exception, not
+		// as saved for later; this previously expected accepted_for_later.
+		{"exception", 200, `{"msgnum":500,"msg":"Exception"}`, [2]string{"unknown_delivery", "unknown_delivery"}, 0},
 		{"unreadable reply", 200, `not json`, [2]string{"unknown_delivery", "unknown_delivery"}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -122,7 +122,7 @@
         "questions": [
           "ERIDION pairs results positionally and does not use eventCustomID",
           "commanderFrontierID is optional and not sent",
-          "isBeingDeveloped is always true; a publishing release must decide when to send false"
+          "isBeingDeveloped is false in the publishing build"
         ]
       }
     },
@@ -162,8 +162,6 @@
           "The Journal API page shows no example of the per-event reply structure"
         ],
         "questions": [
-          "Top-level 5xx is officially an exception, not 'saved for later' as ERIDION labels it",
-          "ERIDION does not read the dynamic discard list or send transient-state fields",
           "No documented reset time after msgnum 429; ERIDION's 10-minute backoff is local policy",
           "Rate limits are documented only for get-logs (360 per hour per user)"
         ]

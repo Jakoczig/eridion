@@ -201,7 +201,7 @@ func (s *Server) keepTestResult(id string, result any) {
 
 func (s *Server) diagnosticsSnapshot() diagnosticsView {
 	v := diagnosticsView{Identity: buildinfo.Current(), Services: []providers.ServiceDiagnostics{},
-		Publication: map[string]any{"available": false, "notice": providers.PublicationUnavailable},
+		Publication: map[string]any{"available": false, "notice": providers.PublicationUnavailable, "session": "unavailable"},
 		Logging:     diaglog.CurrentStats(), Recent: diaglog.Recent(300),
 		Native: map[string]bool{"save": s.diagnostics.save != nil, "copy": s.diagnostics.copy != nil, "openFolder": s.diagnostics.openFolder != nil}}
 	if s.providers != nil {
@@ -211,6 +211,14 @@ func (s *Server) diagnosticsSnapshot() diagnosticsView {
 				v.Publication["available"] = d.PublicationAvailable
 				break
 			}
+		}
+		// 13 December: one source for the launcher, Advanced diagnostics
+		// and exports. With publication enabled the notice is the shared
+		// session's state, never the earlier test-build text.
+		session := s.providers.PublicationSessionView()
+		v.Publication["session"] = session.State
+		if v.Publication["available"] == true {
+			v.Publication["notice"] = map[string]string{"sharing": "Sharing this game session.", "offered": "Waiting for you to share this game session.", "waiting": "Uploads start when you share a game session."}[session.State]
 		}
 	}
 	s.diagMu.Lock()
@@ -282,12 +290,26 @@ func (s *Server) diagnosticsSummary() string {
 	v := s.diagnosticsSnapshot()
 	var b strings.Builder
 	fmt.Fprintf(&b, "ERIDION diagnostics\nVersion %s (revision %s) %s/%s\nGenerated %s\n", v.Identity.Version, v.Identity.ShortRevision, v.Identity.Target.OS, v.Identity.Target.Arch, time.Now().UTC().Format(time.RFC3339))
-	fmt.Fprintf(&b, "Automatic publication: %v — %s\n", v.Publication["available"], v.Publication["notice"])
+	if v.Publication["available"] == true {
+		fmt.Fprintf(&b, "Publication: enabled; session %v — %s\n", v.Publication["session"], v.Publication["notice"])
+	} else {
+		fmt.Fprintf(&b, "Publication: unavailable — %s\n", v.Publication["notice"])
+	}
 	fmt.Fprintf(&b, "Verbose logging: %v; log write failing: %v\n", v.Logging.Verbose, v.Logging.WriteFailing)
 	b.WriteString(s.runtimeSummary())
 	b.WriteString("\nServices\n")
 	for _, d := range v.Services {
 		line := fmt.Sprintf("- %s: read=%v upload=%v paused=%v credential=%v", d.ID, d.ReadConsent, d.UploadConsent, d.Paused, d.CredentialStored)
+		if len(d.Upload) > 0 {
+			delivery := d.Delivery
+			if delivery == "" {
+				delivery = "none yet"
+			}
+			line += fmt.Sprintf(" publication=%s delivery=%s", d.UploadState, delivery)
+			if d.DeliveryAt != "" {
+				line += " at " + d.DeliveryAt
+			}
+		}
 		if d.Gate != "" {
 			line += " gate=" + d.Gate
 		}

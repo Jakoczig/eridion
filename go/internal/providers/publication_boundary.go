@@ -28,9 +28,9 @@ const publicationApproved = true
 var publicationEnabled = publicationApproved
 
 // PublicationUnavailable is shown wherever a provider offers uploads.
-const PublicationUnavailable = "Automatic publication is temporarily unavailable in this test build. Nothing is sent. Your credentials, consent and categories are kept, and events observed now will not be sent later."
+const PublicationUnavailable = "Automatic publication is switched off. Nothing is sent. Your credentials, consent and categories are kept, and events observed now will not be sent later."
 
-const publicationHeld = "Not sent: automatic publication is unavailable in this test build"
+const publicationHeld = "Not sent: automatic publication is switched off"
 
 // HistoricalPublicationUnavailable: journal history is never published.
 const HistoricalPublicationUnavailable = "Journal history is never published. Only events the game writes during a game session you share from the launcher are sent."

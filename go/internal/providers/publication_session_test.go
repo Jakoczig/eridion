@@ -194,9 +194,13 @@ func TestNoPublicationWithoutAnAttestedSession(t *testing.T) {
 		t.Fatalf("an unshared session published %d events", n)
 	}
 	for _, d := range r.m.Diagnostics() {
-		if d.ID == "eddn" && d.DeliveryConfirmed != "" {
-			t.Fatal("delivery confirmed without a delivery")
+		if d.ID == "eddn" && (d.DeliveryConfirmed != "" || d.Delivery != "" || d.UploadState != "waiting_session") {
+			t.Fatalf("status before sharing: %+v", d)
 		}
+	}
+	// An upload-only service is reported as such, never as unavailable.
+	if test := r.m.TestService(context.Background(), "eddn", ""); test.Status != TestUploadOnly {
+		t.Fatalf("EDDN test: %+v", test)
 	}
 	if v := r.m.PublicationSessionView(); v.State != "offered" || v.Commander != "Fixture" {
 		t.Fatalf("session view: %+v", v)
@@ -419,6 +423,12 @@ func TestDeliveryOutcomesAreDurableAndNotRepeated(t *testing.T) {
 	if attempts("Fixture Ambiguous") != 1 || ledger(ambiguous) != "unknown_delivery" {
 		t.Fatalf("503: %d attempts, ledger %q", attempts("Fixture Ambiguous"), ledger(ambiguous))
 	}
+	// 13 December: the service status reports the real outcome.
+	for _, d := range r.m.Diagnostics() {
+		if d.ID == "eddn" && (d.UploadState != "sharing" || d.Delivery != "uncertain") {
+			t.Fatalf("status after a 503: %s / %s", d.UploadState, d.Delivery)
+		}
+	}
 
 	// 429 with Retry-After: refused, not retried, and the wait is respected.
 	r.fail, r.retryAfter = func(int) (int, error) { return 429, nil }, "90"
@@ -437,7 +447,7 @@ func TestDeliveryOutcomesAreDurableAndNotRepeated(t *testing.T) {
 		t.Fatalf("after the wait: %d attempts, ledger %q", attempts("Fixture Waiting"), ledger(waiting))
 	}
 	for _, d := range r.m.Diagnostics() {
-		if d.ID == "eddn" && d.DeliveryConfirmed == "" {
+		if d.ID == "eddn" && (d.DeliveryConfirmed == "" || d.Delivery != "delivered") {
 			t.Fatal("a confirmed delivery was not recorded for the service status")
 		}
 	}
@@ -573,5 +583,45 @@ func TestSessionRevocationDuringDispatch(t *testing.T) {
 				t.Fatalf("uploads %d, queue %d", n, len(r.m.states["eddn"].queue))
 			}
 		})
+	}
+}
+
+// 13 December: an expired session is never revived by the next journal
+// event (observeSessionLocked used to refresh the activity first), and the
+// expiry check ends it on its own, cancelling its outbound context.
+func TestExpiredSessionIsNotRevived(t *testing.T) {
+	now := time.Date(2026, 12, 13, 7, 0, 0, 0, time.UTC)
+	r := newSessionRig(t, t.TempDir(), &now)
+	r.load("journal-1")
+	r.consent()
+	r.share()
+	*r.now = r.now.Add(sessionInactivity + time.Second)
+	late := r.jump("journal-1", "Fixture After Idle", 0)
+	if v := r.m.PublicationSessionView(); v.State == "sharing" || !strings.Contains(v.Ended, "15 minutes") {
+		t.Fatalf("an expired session was revived: %+v", v)
+	}
+	if n := r.send(); n != 0 {
+		t.Fatalf("published after expiry: %d", n)
+	}
+	account := hash(attestedFID)
+	if status, _ := r.db.PublicationClaim("eddn", account, logicalKey("eddn", account, late.Raw)); status != "" {
+		t.Fatalf("a record after expiry was claimed: %q", status)
+	}
+
+	// The expiry check (run by the session's timer) needs no journal event.
+	r2 := newSessionRig(t, t.TempDir(), &now)
+	r2.load("journal-1")
+	r2.consent()
+	r2.share()
+	r2.m.mu.Lock()
+	g := r2.m.session.grant
+	r2.m.mu.Unlock()
+	*r2.now = r2.now.Add(sessionInactivity + time.Second)
+	r2.m.expireSession(g)
+	if g.ctx.Err() == nil {
+		t.Fatal("the expired session's context was not cancelled")
+	}
+	if v := r2.m.PublicationSessionView(); v.State == "sharing" {
+		t.Fatalf("still sharing: %+v", v)
 	}
 }

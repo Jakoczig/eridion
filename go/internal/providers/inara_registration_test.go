@@ -11,6 +11,9 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/journal"
 )
 
+// 13 December (production qualification): a publishing release sends
+// isBeingDeveloped false (it only skips Inara's global events; inara
+// README). These tests previously expected true for the preview build.
 func TestInaraRegisteredPreviewAndOrderedReceipts(t *testing.T) {
 	for _, tc := range []struct {
 		name, response string
@@ -34,7 +37,7 @@ func TestInaraRegisteredPreviewAndOrderedReceipts(t *testing.T) {
 				header, _ := payload["header"].(map[string]any)
 				events, _ := payload["events"].([]any)
 				if r.Method != "POST" || r.URL.String() != "https://inara.cz/inapi/v1/" || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Authorization") != "" ||
-					header["appName"] != "ERIDION" || header["appVersion"] != version || header["isBeingDeveloped"] != true || header["APIkey"] != "synthetic-key" || header["commanderName"] != "Fixture CMDR" || len(events) != 2 {
+					header["appName"] != "ERIDION" || header["appVersion"] != version || header["isBeingDeveloped"] != false || header["APIkey"] != "synthetic-key" || header["commanderName"] != "Fixture CMDR" || len(events) != 2 {
 					t.Fatalf("unexpected preview contract: %s %s %s", r.Method, r.URL, raw)
 				}
 				for i, name := range []string{"Fixture", "Fixture Second"} {
@@ -112,7 +115,7 @@ func TestInaraRegisteredReadOnlyPreview(t *testing.T) {
 		payload := object(raw)
 		header, _ := payload["header"].(map[string]any)
 		events, _ := payload["events"].([]any)
-		if header["appName"] != "ERIDION" || header["isBeingDeveloped"] != true || header["commanderName"] != "Fixture CMDR" || header["APIkey"] != "synthetic-key" || len(events) != 1 {
+		if header["appName"] != "ERIDION" || header["isBeingDeveloped"] != false || header["commanderName"] != "Fixture CMDR" || header["APIkey"] != "synthetic-key" || len(events) != 1 {
 			t.Fatalf("unexpected read contract: %s", raw)
 		}
 		row, _ := events[0].(map[string]any)
