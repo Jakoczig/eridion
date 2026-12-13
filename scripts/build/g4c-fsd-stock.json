@@ -448,8 +448,5 @@
       "fuelMultiplier": 0.012,
       "fuelPower": 2.75
     }
-  },
-  "supplements": {
-    "int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii": "EDCD/coriolis-data master modules/standard/frame_shift_drive.json (read 2026-12-13); identity 129038968 from the FDevIDs outfitting catalogue; validated against ten physical FSDJump records of 13 December 2026 (fuel within 0.33%) and the game's Loadout MaxJumpRange 86.3369"
   }
 }

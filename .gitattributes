@@ -7,6 +7,7 @@ go/internal/catalog/microresources.csv -text
 go/internal/catalog/modules.json -text
 go/internal/catalog/stock-stats.json -text
 scripts/build/g4c-fsd-stock.json -text
+go/internal/fsdrange/fsd-reference.json -text
 go/internal/catalog/outfitting.csv -text
 go/internal/catalog/shipyard.csv -text
 go/internal/fieldops/upstream/bioscan/LICENSE.txt -text

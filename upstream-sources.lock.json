@@ -131,7 +131,7 @@
       "status": "current",
       "license": "Frontier Developments game data. Coriolis MIT terms cover code only. The generated files select numeric gameplay facts and identifiers and do not vendor upstream JSON or descriptions.",
       "attribution": "Frontier Developments and EDCD Coriolis data contributors.",
-      "notes": "Derived outputs. Regenerate from the exact Git revision using scripts/build/generate-fsd-reference.cjs and scripts/build/generate-stock-catalogue.cjs. See go/internal/catalog/PROVENANCE.md.",
+      "notes": "Derived outputs. Regenerate from the exact Git revision using scripts/build/generate-fsd-reference.cjs and scripts/build/generate-stock-catalogue.cjs. go/internal/fsdrange/fsd-reference.json is an exact copy of g4c-fsd-stock.json. See go/internal/catalog/PROVENANCE.md.",
       "files": [
         {
           "path": "stock-stats.json (derived)",
@@ -142,9 +142,10 @@
         },
         {
           "path": "g4c-fsd-stock.json (derived)",
-          "sha256": "e892a8b73b6e608f5e0e9031ac17a81aaee0da0f3c388d7ada99d910e278c88c",
+          "sha256": "daabbcc19accd39809bfced5c3db4dda2854500659a19c732b2d7a6db93a3d1a",
           "bundled": [
-            "scripts/build/g4c-fsd-stock.json"
+            "scripts/build/g4c-fsd-stock.json",
+            "go/internal/fsdrange/fsd-reference.json"
           ]
         }
       ]

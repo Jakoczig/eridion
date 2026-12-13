@@ -67,13 +67,14 @@ test('stock forecast catalogue covers exact standard FSD and Guardian booster id
       const [id, symbol] = row.split(',')
       return [id, symbol.toLowerCase()]
     }))
-  // 65 stock modules from the pinned revision and the reviewed size 8 Mk II
-  // SCO supplement (13 December; previously 65).
+  // 65 stock modules and the size 8 Mk II SCO drive, all from the pinned
+  // revision; the Mk II has no edID there, so its identity is the pinned
+  // FDevIDs row (13 December; previously 65).
   assert.equal(Object.keys(catalogue.modules).length, 66)
-  assert.deepEqual(Object.keys(catalogue.supplements), ['int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii'])
   assert.deepEqual(catalogue.modules.int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii, { id: 129038968, optimalMass: 4670, maxFuelPerJump: 6.8, fuelMultiplier: 0.011, fuelPower: 2.5025 })
-  // The host model embeds the same reference.
-  assert.equal(fs.readFileSync('go/internal/fsdrange/fsd-reference.json', 'utf8'), fs.readFileSync('scripts/build/g4c-fsd-stock.json', 'utf8'))
+  // The host model embeds the same reference (both copies are -text and
+  // pinned in upstream-sources.lock.json; compared as data here).
+  assert.deepEqual(JSON.parse(fs.readFileSync('go/internal/fsdrange/fsd-reference.json', 'utf8')), catalogue)
   for (const [symbol, entry] of Object.entries(catalogue.modules)) {
     assert.equal(fdevRows.get(String(entry.id)), symbol)
     for (const quantity of Object.values(entry)) assert.ok(Number.isFinite(quantity) && quantity > 0)
