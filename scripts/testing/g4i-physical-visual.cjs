@@ -116,7 +116,10 @@ async function main () {
     await evaluate(owner, 'document.querySelector("[aria-label=\\"Key Controls\\"]").scrollIntoView()')
     await shot(owner, 'launcher-key-controls')
     await press(owner, 'Advanced')
-    await has(owner, 'Maintenance tools')
+    // 13 December (maintainer): Advanced is diagnostics only (this
+    // previously found Maintenance tools here).
+    await has(owner, 'Test all services')
+    assert.equal(await evaluate(owner, 'document.body.innerText.includes("Maintenance tools")'), false, 'Maintenance tools removed')
     assert.equal(await evaluate(owner, 'document.body.textContent.includes("Key Controls")'), false, 'the old location is gone')
 
     // Spansh: calculate, import and follow.

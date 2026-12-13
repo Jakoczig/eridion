@@ -333,21 +333,17 @@ func (g *gameBindings) resolve(config gamecontrol.Config, fresh bool) (gamecontr
 	return keys, notes, g.preset
 }
 
-// targetKeysLocked: the targeting keys, Ready only when the owner set up
-// the General preset the game uses now and its bindings are compatible.
+// targetKeysLocked: the targeting keys, Ready when the game's active
+// General preset (with the Ship preset's Galaxy Map key) can run the
+// sequence. 13 December (second round): compatibility alone decides; the
+// launcher setup is only a repair and its record is not required.
 func (g *gameBindings) targetKeysLocked(mapKey string) gamecontrol.TargetKeys {
 	if g.targeting == nil {
-		return gamecontrol.TargetKeys{} // no setup on this host
+		return gamecontrol.TargetKeys{} // no game bindings to follow on this host
 	}
 	keys := resolveTargetKeys(g.general, mapKey)
-	setUp := g.targeting.setUp(g.general.Name)
-	switch {
-	case !setUp && keys.Ready:
-		keys.Ready, keys.Note = false, "Set up Spansh auto-targeting in the launcher (General › Key Controls)"
-	case !setUp:
-		keys.Note = "Set up Spansh auto-targeting in the launcher (General › Key Controls). " + keys.Note
-	case !keys.Ready:
-		keys.Note = "Your game bindings changed since the setup: " + keys.Note + ". Set it up again in the launcher"
+	if !keys.Ready {
+		keys.Note = "Your game bindings are not compatible: " + keys.Note
 	}
 	return keys
 }

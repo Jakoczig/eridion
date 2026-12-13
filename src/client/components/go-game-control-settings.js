@@ -3,13 +3,14 @@ import { useEffect, useState } from 'react'
 const keyName = key => key ? key.replace(/^Key_/, '').replace(/([a-z])([A-Z])/g, '$1 $2') : ''
 
 // 13 December: the owner's explicit authorization to change the game's
-// binding files for Spansh auto-targeting.
-const SETUP = 'Set up Spansh auto-targeting?\n\n' +
-  'ERIDION moves the Galaxy Map translation (forward, backward, left, right) of your game\'s General controls to the arrow keys, ' +
-  'so the UI panel keys select the search bar instead of moving the galaxy. Every other binding stays as it is. ' +
-  'A built-in preset is never changed: ERIDION then creates a copy named ERIDION.\n\n' +
+// binding files for Spansh auto-targeting. Second round: compatible
+// bindings are ready by themselves; the button repairs incompatible ones and
+// reports when nothing is needed.
+const SETUP = 'Check and repair the bindings for Spansh auto-targeting?\n\n' +
+  'If your bindings are already compatible, nothing is changed. Otherwise, where a Galaxy Map translation (forward, backward, left, right) uses a key the targeting needs, ERIDION moves that translation to its arrow key. ' +
+  'Every other binding stays as it is, and a built-in preset is never changed (ERIDION then creates a copy named ERIDION).\n\n' +
   'Close Elite Dangerous first. A backup is kept, and Restore my bindings reverses only ERIDION\'s changes.\n\n' +
-  'Route to next stop and Auto-target then send a sequence of key presses to the game (open the map, search, plot, close). ' +
+  'Route to next stop and Auto-target send a sequence of key presses to the game (open the map, search, plot, close). ' +
   'Frontier\'s terms restrict automation; Frontier has not approved this feature. Use it at your own discretion.'
 const RESTORE = 'Restore your bindings?\n\nERIDION reverses only its own changes; bindings you changed since are kept. Close Elite Dangerous first.'
 
@@ -35,7 +36,7 @@ function TargetingSetup ({ sendEvent }) {
   if (!view) return notice ? <p role='status'>{notice}</p> : null
   return (
     <div className='go-targeting-setup' aria-label='Spansh auto-targeting' data-targeting-ready={view.ready ? 'true' : 'false'}>
-      <p className='go-setting-help'>Spansh auto-targeting: {view.ready ? 'ready' : view.note || 'not set up'}{view.preset ? ' · General preset ' + view.preset : ''}</p>
+      <p className='go-setting-help'>Spansh auto-targeting: {view.ready ? 'ready — your bindings are compatible' : view.note || 'unavailable'}{view.preset ? ' · General preset ' + view.preset : ''}</p>
       <button type='button' disabled={busy || !view.supported} onClick={() => act('setupG4FTargeting', SETUP)}>Set up Spansh auto-targeting</button>
       {view.restore && <button type='button' disabled={busy} onClick={() => act('restoreG4FTargeting', RESTORE)}>Restore my bindings</button>}
       {notice && <p role='status'>{notice}</p>}

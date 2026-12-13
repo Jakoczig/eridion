@@ -110,20 +110,20 @@ func (s *Server) setupTargetingLocked() (string, error) {
 		return "", errors.New(g.Note)
 	}
 	mapKey := s.gameControls.Bindings().Map
-	edits, changes, err := planTargeting(g.raw, g.controls)
+	stamp := t.now().UTC().Format("20060102T150405Z")
+	// 13 December (second round): compatible bindings need nothing; the
+	// files are not touched and no record is written.
+	current := resolveTargetKeys(g, mapKey)
+	if current.Ready {
+		diaglog.Info("targeting.setup", "Spansh auto-targeting: bindings already compatible")
+		return "Your bindings are already compatible. No changes are necessary.", nil
+	}
+	edits, changes, err := planTargeting(g.raw, g.controls, mapKey)
 	if err != nil {
 		return "", err
 	}
-	stamp := t.now().UTC().Format("20060102T150405Z")
 	if len(edits) == 0 {
-		if keys := resolveTargetKeys(g, mapKey); !keys.Ready {
-			return "", errors.New("The bindings cannot be made compatible automatically: " + keys.Note)
-		}
-		if err = t.upsert(targetingPreset{Preset: generalName, Changes: []slotChange{}, At: stamp}); err != nil {
-			return "", err
-		}
-		diaglog.Info("targeting.setup", "Spansh auto-targeting set up; bindings already compatible")
-		return "Your game bindings were already compatible. Nothing was changed.", nil
+		return "", errors.New("Your bindings are not compatible, and moving the Galaxy Map translation would not fix it: " + current.Note + ". Change it in the game, then check again")
 	}
 	elements := translateElements()
 	newRaw := applyEdits(g.raw, edits)
@@ -159,7 +159,7 @@ func (s *Server) setupTargetingLocked() (string, error) {
 	}
 	after.controls, _ = value.(map[string]any)["bindings"].(map[string]legacyControl)
 	if keys := resolveTargetKeys(after, mapKey); !keys.Ready {
-		return "", errors.New("The bindings would still not be compatible (" + keys.Note + "). Nothing was written")
+		return "", errors.New("Moving the Galaxy Map translation would not be enough: " + keys.Note + ". Nothing was written")
 	}
 	var startBefore, startAfter []byte
 	if derived != "" {
@@ -304,42 +304,60 @@ func (s *Server) restoreTargetingLocked() (string, error) {
 			continue // nothing was written for this preset
 		}
 		if p.DerivedFrom != "" {
-			startFile, lines, gi, _ := selectedPresets(custom)
-			if gi >= 0 && strings.TrimSpace(lines[gi]) == derivedPresetName {
-				current, err := readLegacyPreset(custom, startFile, 1024)
-				if err != nil {
-					return "", errors.New("The game's preset selection could not be read; nothing was changed")
-				}
-				eol := "\n"
-				if bytes.Contains(current, []byte("\r\n")) {
-					eol = "\r\n"
-				}
-				changed := append([]string(nil), lines...)
-				changed[gi] = p.DerivedFrom
-				raw := []byte(strings.Join(changed, eol) + eol)
-				if bytes.HasPrefix(current, []byte("\ufeff")) {
-					raw = append([]byte("\ufeff"), raw...)
-				}
-				if err := privatefs.Write(t.dir, targetingBackupFile+stamp+"-"+startFile, current); err != nil {
-					return "", errors.New("The backup could not be written; nothing was changed")
-				}
-				if err := replaceGameFile(custom, startFile, raw); err != nil {
-					return "", errors.New("The preset selection could not be written")
-				}
-				restored++
+			// 13 December (second round): a derived preset the player changed
+			// since (the game saved it) keeps those changes in effect: only
+			// ERIDION's own slots are reversed inside it and it stays
+			// selected. An unchanged copy is unselected and removed, unless
+			// another control context still uses it.
+			current, readErr := custom.ReadFile(p.File)
+			if readErr == nil && digestHex(current) != p.Written {
+				p.Preset = derivedPresetName
+				notes = append(notes, "You changed the "+derivedPresetName+" preset after the setup; it stays selected with your changes, and only ERIDION's changes in it were reversed.")
 			} else {
-				notes = append(notes, "The game's General preset was changed since; the selection was kept.")
-			}
-			if current, err := custom.ReadFile(p.File); err == nil {
-				if digestHex(current) == p.Written {
+				startFile, lines, gi, _ := selectedPresets(custom)
+				if gi >= 0 && strings.TrimSpace(lines[gi]) == derivedPresetName {
+					raw, err := readLegacyPreset(custom, startFile, 1024)
+					if err != nil {
+						return "", errors.New("The game's preset selection could not be read; nothing was changed")
+					}
+					eol := "\n"
+					if bytes.Contains(raw, []byte("\r\n")) {
+						eol = "\r\n"
+					}
+					changed := append([]string(nil), lines...)
+					changed[gi] = p.DerivedFrom
+					next := []byte(strings.Join(changed, eol) + eol)
+					if bytes.HasPrefix(raw, []byte("\ufeff")) {
+						next = append([]byte("\ufeff"), next...)
+					}
+					if err := privatefs.Write(t.dir, targetingBackupFile+stamp+"-"+startFile, raw); err != nil {
+						return "", errors.New("The backup could not be written; nothing was changed")
+					}
+					if err := replaceGameFile(custom, startFile, next); err != nil {
+						return "", errors.New("The preset selection could not be written")
+					}
+					restored++
+					lines = changed
+				} else {
+					notes = append(notes, "The game's General preset was changed since; the selection was kept.")
+				}
+				stillUsed := false
+				for _, line := range lines {
+					if strings.TrimSpace(line) == derivedPresetName {
+						stillUsed = true
+					}
+				}
+				switch {
+				case readErr != nil:
+				case stillUsed:
+					notes = append(notes, "The "+derivedPresetName+" preset is still selected for other controls; it was kept.")
+				default:
 					if err := custom.Remove(p.File); err != nil {
 						notes = append(notes, "The "+derivedPresetName+" preset could not be removed.")
 					}
-				} else {
-					notes = append(notes, "The "+derivedPresetName+" preset was changed since; it was kept.")
 				}
+				continue
 			}
-			continue
 		}
 		g := findPreset(custom, nil, p.Preset, "")
 		if g.raw == nil {

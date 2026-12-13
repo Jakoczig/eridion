@@ -404,3 +404,42 @@ func TestPlotEvidenceMustBeNew(t *testing.T) {
 		t.Fatal("a cleared route counted as a plot")
 	}
 }
+
+// 13 December (second round): Auto-target never waits for focus. A game
+// that is not in the foreground when the cooldown ends is skipped at once,
+// with nothing copied or sent; a click still waits for focus.
+func TestAutomaticTargetingSkipsWithoutForeground(t *testing.T) {
+	s, input, state, copied := fixture()
+	newFakeGame(input, state, "9007199254741000")
+	input.focus(Window{})
+	started := time.Now()
+	if _, err := s.StartAutomatic(context.Background(), func() bool { return true }, nil); err == nil || !strings.Contains(err.Error(), "not in the foreground") {
+		t.Fatalf("%v", err)
+	}
+	if time.Since(started) > 100*time.Millisecond || s.View().Busy || len(input.sent()) != 0 || len(copied) != 0 {
+		t.Fatal("waited, held the controls, sent or copied")
+	}
+	// Focus lost between the check and the first input: failed at once,
+	// not after the manual six-second wait.
+	input.focus(testGameWindow)
+	s.focusTimeout = time.Minute
+	calls := 0
+	if _, err := s.StartAutomatic(context.Background(), func() bool {
+		if calls++; calls > 1 {
+			input.focus(Window{}) // after the start check
+		}
+		return true
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for s.View().Busy && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if s.View().Busy {
+		t.Fatal("the automatic operation waited for focus")
+	}
+	if len(input.sent()) != 0 {
+		t.Fatal("input without focus")
+	}
+}

@@ -388,6 +388,10 @@ func (s *Service) StartAutomatic(ctx context.Context, authorized, verifyBinding 
 	if reason := s.unavailable(Route, v); reason != "" {
 		return Operation{}, errors.New(reason)
 	}
+	// Never waits for the player to focus the game (manual clicks do).
+	if s.input.Foreground().Handle == 0 {
+		return Operation{}, errors.New("the game was not in the foreground when the cooldown ended")
+	}
 	var id [18]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return Operation{}, err

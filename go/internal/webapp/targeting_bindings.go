@@ -96,10 +96,93 @@ func humanKey(key string) string {
 	return name
 }
 
-// resolveTargetKeys finds the keys of the targeting operation in the
-// General preset, and whether those bindings are compatible with it.
-// mapKey is the resolved Galaxy Map key (ship preset or launcher choice).
-// Ready here means compatible; the launcher setup is checked separately.
+// targetRoles are the inputs of the targeting sequence that come from the
+// game's bindings, in the order the sequence uses them.
+var targetRoles = []struct{ element, label string }{
+	{uiUp, "UI Panel Up"}, {uiSelect, "UI Panel Select"}, {uiRight, "UI Panel Right"}, {uiDown, "UI Panel Down"}, {camYawRight, "Galaxy Map camera yaw right"},
+}
+
+// mapContext are the controls the game answers in the Galaxy Map: a key
+// bound to two of them does both.
+var mapContext = append([]string{uiUp, uiDown, uiLeft, uiRight, uiSelect, "UI_Back"}, galaxyCamera...)
+
+// controlLabel names a control for the player.
+func controlLabel(element string) string {
+	for _, r := range targetRoles {
+		if r.element == element {
+			return r.label
+		}
+	}
+	for _, t := range translateArrows {
+		if t.element == element {
+			return t.label
+		}
+	}
+	cameraLabels := map[string]string{
+		"CamTranslateUp": "Galaxy Map translate up", "CamTranslateDown": "Galaxy Map translate down", "CamTranslateZHold": "Galaxy Map translate hold",
+		"CamYawLeft": "Galaxy Map camera yaw left", "CamPitchUp": "Galaxy Map camera pitch up", "CamPitchDown": "Galaxy Map camera pitch down",
+		"CamZoomIn": "Galaxy Map zoom in", "CamZoomOut": "Galaxy Map zoom out", "GalaxyMapHome": "Galaxy Map home",
+	}
+	if label := cameraLabels[element]; label != "" {
+		return label
+	}
+	switch element {
+	case uiLeft:
+		return "UI Panel Left"
+	case "UI_Back":
+		return "UI Panel Back"
+	case "GalaxyMapOpen":
+		return "Galaxy Map open"
+	}
+	return element
+}
+
+// keyboardSlots lists a control's unmodified keyboard keys with their slot.
+func keyboardSlots(c legacyControl) [][2]string {
+	var out [][2]string
+	for _, slot := range []struct {
+		name string
+		b    *legacyBinding
+	}{{"primary", c.Primary}, {"secondary", c.Secondary}, {"binding", c.Binding}} {
+		if slot.b != nil && slot.b.Device == "Keyboard" && slot.b.RawModifier == nil && slot.b.Key != "" {
+			out = append(out, [2]string{slot.b.Key, slot.name})
+		}
+	}
+	return out
+}
+
+// layoutMovedKey: a key the game names by its character that sits elsewhere
+// on this keyboard layout, so ERIDION's physical key would be another
+// character [ERIDION decision, 13 December]. QWERTZ layouts swap Y and Z
+// (Hungarian also moves 0); AZERTY moves A, Q, W, Z and M. Other known
+// QWERTY layouts move none of them; an unknown layout keeps the earlier
+// conservative set. The ship switches keep their accepted rule.
+func layoutMovedKey(layout, key string) bool {
+	tag := strings.ToLower(strings.TrimSpace(layout))
+	lang, _, _ := strings.Cut(tag, "-")
+	switch {
+	case tag == "" || lang == "en" || tag == "fr-ca":
+		return false
+	case lang == "hu":
+		return key == "Key_Y" || key == "Key_Z" || key == "Key_0"
+	case lang == "de" || lang == "cs" || lang == "sk" || lang == "sl" || lang == "hr" || lang == "bs" || lang == "sr" || lang == "lb" || lang == "rm" || tag == "fr-ch" || tag == "it-ch":
+		return key == "Key_Y" || key == "Key_Z"
+	case lang == "fr" || tag == "nl-be":
+		return layoutMoves[key]
+	case lang == "es" || lang == "it" || lang == "pt" || lang == "nl" || lang == "sv" || lang == "da" || lang == "nb" || lang == "nn" || lang == "no" || lang == "fi" || lang == "pl" || lang == "is" || lang == "et" || lang == "lv" || lang == "lt" || lang == "ro" || lang == "ga":
+		return false
+	}
+	return layoutMoves[key]
+}
+
+// resolveTargetKeys decides whether the active bindings can run the
+// targeting sequence (13 December, second round). Every keyboard key bound
+// to a control the sequence uses is a candidate, primary or secondary; a
+// key can be used only when nothing else the game answers in the Galaxy
+// Map (UI panel and Galaxy Map camera controls, the map key) uses it.
+// Combinations are tried before the bindings are declared incompatible;
+// the arrow keys are not required. When none works, Note names each
+// rejected key and what it collides with.
 func resolveTargetKeys(general shipPreset, mapKey string) gamecontrol.TargetKeys {
 	var out gamecontrol.TargetKeys
 	if general.controls == nil {
@@ -109,90 +192,106 @@ func resolveTargetKeys(general shipPreset, mapKey string) gamecontrol.TargetKeys
 		}
 		return out
 	}
-	english := general.layout == "" || strings.HasPrefix(strings.ToLower(general.layout), "en")
-	camera := map[string]string{} // key -> camera control
-	for _, element := range galaxyCamera {
-		for _, key := range keyboardKeys(general.controls[element]) {
-			if _, seen := camera[key]; !seen {
-				camera[key] = element
-			}
+	// Which controls each key triggers in the Galaxy Map.
+	uses := map[string][]string{}
+	add := func(key, element string) {
+		if !slicesContains(uses[key], element) {
+			uses[key] = append(uses[key], element)
 		}
 	}
-	for _, t := range translateArrows {
-		if !slicesContains(keyboardKeys(general.controls[t.element]), t.arrow) {
-			out.Note = strings.ToUpper(t.label[:1]) + t.label[1:] + " is not on the " + humanKey(t.arrow) + " key"
-			return out
+	for _, element := range mapContext {
+		for _, k := range keyboardSlots(general.controls[element]) {
+			add(k[0], element)
 		}
 	}
-	usable := func(key string) bool {
-		return gamecontrol.NavigationScanCode(key) != 0 && (english || !layoutMoves[key])
-	}
-	chosen := map[string]bool{}
-	pick := func(element, label string, avoid map[string]string) (string, string) {
-		keys := keyboardKeys(general.controls[element])
-		if len(keys) == 0 {
-			return "", label + " has no keyboard key"
-		}
-		for _, key := range keys {
-			if usable(key) && avoid[key] == "" && key != mapKey && !chosen[key] {
-				chosen[key] = true
-				return key, ""
-			}
-		}
-		return "", label + " has no keyboard key that the Galaxy Map camera or another sequence key does not also use"
-	}
-	var note string
-	if out.Up, note = pick(uiUp, "UI Panel Up", camera); note != "" {
-		out.Note = note
-		return out
-	}
-	if out.Select, note = pick(uiSelect, "UI Panel Select", camera); note != "" {
-		out.Note = note
-		return out
-	}
-	if out.Right, note = pick(uiRight, "UI Panel Right", camera); note != "" {
-		out.Note = note
-		return out
-	}
-	if out.Down, note = pick(uiDown, "UI Panel Down", camera); note != "" {
-		out.Note = note
-		return out
-	}
-	// The yaw key may be a camera key only for itself.
-	others := map[string]string{}
-	for key, element := range camera {
-		if element != camYawRight {
-			others[key] = element
-		}
-	}
-	for _, element := range galaxyCamera {
-		if element == camYawRight {
-			continue
-		}
-		for _, key := range keyboardKeys(general.controls[element]) {
-			others[key] = element
-		}
-	}
-	if out.YawRight, note = pick(camYawRight, "Galaxy Map camera yaw right", others); note != "" {
-		out.Note = note
-		return out
-	}
-	for _, key := range sequenceTyped {
-		if element := camera[key]; element != "" {
-			out.Note = humanKey(key) + " is bound to the Galaxy Map camera (" + element + ")"
-			return out
-		}
+	if mapKey != "" {
+		add(mapKey, "GalaxyMapOpen")
 	}
 	if gamecontrol.ScanCode(mapKey) == 0 {
 		out.Note = "No usable Galaxy Map key"
 		return out
 	}
-	if element := camera[mapKey]; element != "" {
-		out.Note = "The Galaxy Map key is also bound to the Galaxy Map camera (" + element + ")"
+	if others := without(uses[mapKey], "GalaxyMapOpen"); len(others) > 0 {
+		out.Note = "The Galaxy Map key " + humanKey(mapKey) + " is also " + labels(others) + " in the Galaxy Map"
 		return out
 	}
+	type candidate struct{ key, slot string }
+	candidates := make([][]candidate, len(targetRoles))
+	var reasons []string
+	for i, role := range targetRoles {
+		slots := keyboardSlots(general.controls[role.element])
+		var rejected []string
+		for _, k := range slots {
+			key, slot := k[0], k[1]
+			switch others := without(uses[key], role.element); {
+			case gamecontrol.NavigationScanCode(key) == 0:
+				rejected = append(rejected, humanKey(key)+" ("+slot+") is not a key ERIDION can send")
+			case layoutMovedKey(general.layout, key):
+				rejected = append(rejected, humanKey(key)+" ("+slot+") is in another place on the "+general.layout+" keyboard")
+			case len(others) > 0:
+				rejected = append(rejected, humanKey(key)+" ("+slot+") is also "+labels(others))
+			default:
+				candidates[i] = append(candidates[i], candidate{key, slot})
+			}
+		}
+		if len(candidates[i]) == 0 {
+			if len(slots) == 0 {
+				reasons = append(reasons, role.label+" has no keyboard binding")
+			} else {
+				reasons = append(reasons, role.label+": "+strings.Join(rejected, "; "))
+			}
+		}
+	}
+	if len(reasons) > 0 {
+		out.Note = strings.Join(reasons, ". ")
+		return out
+	}
+	// Distinct keys for the five inputs (a key bound to two of them would be
+	// one key for two steps).
+	chosen := make([]string, len(targetRoles))
+	used := map[string]bool{}
+	var search func(int) bool
+	search = func(i int) bool {
+		if i == len(targetRoles) {
+			return true
+		}
+		for _, c := range candidates[i] {
+			if used[c.key] {
+				continue
+			}
+			used[c.key], chosen[i] = true, c.key
+			if search(i + 1) {
+				return true
+			}
+			used[c.key] = false
+		}
+		return false
+	}
+	if !search(0) {
+		out.Note = "UI Panel Up, Select, Right, Down and the camera yaw right need five different keys"
+		return out
+	}
+	out.Up, out.Select, out.Right, out.Down, out.YawRight = chosen[0], chosen[1], chosen[2], chosen[3], chosen[4]
 	out.Ready = true
 	return out
+}
+
+func without(list []string, value string) []string {
+	var out []string
+	for _, v := range list {
+		if v != value {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func labels(elements []string) string {
+	out := make([]string, len(elements))
+	for i, e := range elements {
+		out[i] = controlLabel(e) + " (" + e + ")"
+	}
+	return strings.Join(out, " and ")
 }
 
 func slicesContains(list []string, value string) bool {
@@ -308,9 +407,13 @@ type slotChange struct {
 	AfterKey     string `json:"afterKey"`
 }
 
-// planTargeting computes the slot edits for the four translations. A
-// conflict ERIDION must not resolve by itself is an error naming it.
-func planTargeting(raw []byte, controls map[string]legacyControl) ([]spanEdit, []slotChange, error) {
+// planTargeting computes the repair: a Galaxy Map translation slot that
+// holds a key the sequence needs (a UI panel or yaw key, or the map key)
+// moves to the translation's arrow key, preferred by the maintainer; when
+// the translation already has its arrow, the slot is cleared. Other slots,
+// other controls and controller assignments are kept. A repair that would
+// need an arrow another Galaxy Map control uses is reported, naming it.
+func planTargeting(raw []byte, controls map[string]legacyControl, mapKey string) ([]spanEdit, []slotChange, error) {
 	elements := map[string]bool{}
 	for _, t := range translateArrows {
 		elements[t.element] = true
@@ -319,82 +422,66 @@ func planTargeting(raw []byte, controls map[string]legacyControl) ([]spanEdit, [
 	if err != nil {
 		return nil, nil, err
 	}
-	// Keys that must not move the map: the UI panel keys and the keys the
-	// sequence types.
-	reserved := map[string]bool{}
-	for _, element := range []string{uiUp, uiDown, uiLeft, uiRight, uiSelect} {
-		for _, key := range keyboardKeys(controls[element]) {
-			reserved[key] = true
+	needed := map[string]string{} // key -> the sequence control that needs it
+	for _, role := range targetRoles {
+		for _, k := range keyboardSlots(controls[role.element]) {
+			needed[k[0]] = role.label
 		}
 	}
-	for _, key := range sequenceTyped {
-		reserved[key] = true
+	if mapKey != "" {
+		needed[mapKey] = "Galaxy Map open"
 	}
-	// The arrows are the verified assignment, also where a UI panel control
-	// has one as its second key (the game's defaults): never a conflict.
-	arrows := map[string]string{}
+	arrows := map[string]bool{}
 	for _, t := range translateArrows {
-		arrows[t.arrow] = t.element
-		delete(reserved, t.arrow)
-	}
-	// An arrow already used by another Galaxy Map camera control would move
-	// the map two ways: reported, never changed.
-	for _, element := range galaxyCamera {
-		if elements[element] {
-			continue
-		}
-		for _, key := range keyboardKeys(controls[element]) {
-			if owner := arrows[key]; owner != "" {
-				return nil, nil, errors.New(humanKey(key) + " is already bound to " + element + " in the Galaxy Map. Change it in the game, then set up again.")
-			}
-		}
+		arrows[t.arrow] = true
 	}
 	var edits []spanEdit
 	var changes []slotChange
 	for _, t := range translateArrows {
 		var slots []slotSpan
-		for _, s := range spans {
-			if s.element == t.element {
-				slots = append(slots, s)
+		for _, sp := range spans {
+			if sp.element == t.element {
+				slots = append(slots, sp)
 			}
 		}
-		if len(slots) == 0 {
-			return nil, nil, errors.New("The preset has no " + t.label + " control")
+		conflicting := func(sp slotSpan) bool {
+			return sp.device == "Keyboard" && !sp.modified && !arrows[sp.key] && needed[sp.key] != ""
 		}
+		var conflicts []slotSpan
 		hasArrow := false
-		for _, s := range slots {
-			if s.device == "Keyboard" && s.key == t.arrow && !s.modified {
+		for _, sp := range slots {
+			if conflicting(sp) {
+				conflicts = append(conflicts, sp)
+			}
+			if sp.device == "Keyboard" && sp.key == t.arrow && !sp.modified {
 				hasArrow = true
 			}
 		}
-		set := func(s slotSpan, device, key string) {
-			edits = append(edits, spanEdit{s.start, s.end, slotText(s.slot, device, key)})
-			changes = append(changes, slotChange{Element: t.element, Slot: s.slot, BeforeRaw: string(raw[s.start:s.end]), BeforeDevice: s.device, BeforeKey: s.key, AfterDevice: device, AfterKey: key})
+		if len(conflicts) == 0 {
+			continue
 		}
-		// A key with a modifier (Shift+W) is another input than W: kept.
-		conflicting := func(s slotSpan) bool { return s.device == "Keyboard" && !s.modified && reserved[s.key] }
-		placed := hasArrow
-		// The arrow replaces a conflicting keyboard key first, else fills an
-		// empty slot. Controller and other keyboard slots are kept.
-		for _, s := range slots {
-			if !placed && conflicting(s) {
-				set(s, "Keyboard", t.arrow)
-				placed = true
-			} else if conflicting(s) {
-				set(s, "{NoDevice}", "")
-			}
+		set := func(sp slotSpan, device, key string) {
+			edits = append(edits, spanEdit{sp.start, sp.end, slotText(sp.slot, device, key)})
+			changes = append(changes, slotChange{Element: t.element, Slot: sp.slot, BeforeRaw: string(raw[sp.start:sp.end]), BeforeDevice: sp.device, BeforeKey: sp.key, AfterDevice: device, AfterKey: key})
 		}
-		if !placed {
-			for _, s := range slots {
-				if s.device == "{NoDevice}" || s.device == "" {
-					set(s, "Keyboard", t.arrow)
-					placed = true
-					break
+		if !hasArrow {
+			for _, element := range mapContext {
+				if element == t.element {
+					continue
+				}
+				for _, k := range keyboardSlots(controls[element]) {
+					if k[0] == t.arrow && !strings.HasPrefix(element, "UI_") {
+						return nil, nil, errors.New(controlLabel(t.element) + ": " + humanKey(conflicts[0].key) + " (" + strings.ToLower(conflicts[0].slot) + ") is also " + needed[conflicts[0].key] + ", and the " + humanKey(t.arrow) + " key is already " + controlLabel(element) + " (" + element + ") in the Galaxy Map. Change one of them in the game, then set up again.")
+					}
 				}
 			}
 		}
-		if !placed {
-			return nil, nil, errors.New(strings.ToUpper(t.label[:1]) + t.label[1:] + " has no free slot for the " + humanKey(t.arrow) + " key; both slots hold other bindings. Free one in the game, then set up again.")
+		for i, sp := range conflicts {
+			if i == 0 && !hasArrow {
+				set(sp, "Keyboard", t.arrow)
+			} else {
+				set(sp, "{NoDevice}", "")
+			}
 		}
 	}
 	return edits, changes, nil

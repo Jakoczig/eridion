@@ -594,7 +594,7 @@ func (s *Service) beginLocked(ctx context.Context, id, action string, v Snapshot
 		binding = "manual"
 	}
 	diaglog.Info("game.control", "Action armed", "action", op.Action, "binding", binding, "automatic", automatic)
-	go s.execute(opCtx, cancel, authorized, verifyBinding, op, v, armed, scan)
+	go s.execute(opCtx, cancel, authorized, verifyBinding, op, v, armed, scan, automatic)
 	return op
 }
 
@@ -606,7 +606,7 @@ func (s *Service) record(epoch uint64, op Operation) {
 	}{epoch, op}
 }
 
-func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, authorized, verifyBinding func() bool, op Operation, initial Snapshot, armed armedKey, scan uint16) {
+func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, authorized, verifyBinding func() bool, op Operation, initial Snapshot, armed armedKey, scan uint16, automatic bool) {
 	update := func(state, detail string) {
 		op.State, op.Detail = state, detail
 		s.mu.Lock()
@@ -667,6 +667,12 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 	}
 	var target Window
 	focusBy := s.now().Add(s.focusTimeout)
+	if automatic {
+		// 13 December (second round): Auto-target never waits for focus; a
+		// game that is not in the foreground when the cooldown ends is
+		// skipped (StartAutomatic checks it; this covers a change since).
+		focusBy = s.now()
+	}
 	// Input needs a completed Status read: while the newest read caught the
 	// game writing the file, wait (bounded) for the completed write.
 	settleBy := s.now().Add(s.statusSettle)
