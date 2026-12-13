@@ -137,3 +137,80 @@ Each Frontier authorization is now a chain. A new sign-in starts a chain; a toke
 - Stored credentials from before this change count as one chain.
 
 Tests: `go/internal/providers/frontier_chain_test.go`, mocked transport only. The OAuth callback and production publication paths are unchanged.
+
+## Spansh auto-targeting and publication admission, 13 December (later)
+
+Physical evidence: the diagnostics of 09:24 UTC and the journal of the 08:48 session, tested at `14325e4`. Accepted and frozen: Galaxy Map opening (150 ms key hold), the native clipboard copy and the five ship switches.
+
+### Route to next stop and Auto-target
+
+- **Launcher, General › Key Controls › Set up Spansh auto-targeting.** This is the owner's explicit authorization to edit the game's General preset (line 1 of `StartPreset.4.start`).
+  - It moves Galaxy Map translate forward, backward, left and right to the arrow keys, replacing or clearing only a WASD slot that is also a UI panel key.
+  - Controller slots and every other binding are kept byte for byte.
+  - A built-in preset is never written. ERIDION derives a custom preset `ERIDION` and selects it on the General line only.
+  - It refuses while Elite Dangerous runs, backs up first, writes beside the file, reads it back and renames it over the original.
+  - It verifies the resulting bindings before reporting success, and repeating it changes nothing.
+  - Conflicts are reported, never resolved silently: an arrow already used by another camera control, or a translation with no free slot.
+  - **Restore my bindings** reverses only ERIDION's slot changes. A slot the player changed since is kept.
+- **Availability.** Targeting is available only while the game's current General preset is the one set up and its bindings are compatible. A later change makes it unavailable again.
+- **Route to next stop.** Before setup it is greyed out but clickable, says "Set up in launcher first." and sends nothing. Afterwards it copies the next waypoint to the gaming PC clipboard and runs the sequence below with the game's own keys:
+
+  | Step | Input |
+  | --- | --- |
+  | 1 | Galaxy Map Open (held 150 ms), then a wait for the Status to report the map |
+  | 2 | UI Panel Up |
+  | 3 | UI Panel Select, then 1 s |
+  | 4 | Delete |
+  | 5 | Ctrl+V |
+  | 6 | Enter, then 1.5 s |
+  | 7 | Galaxy Camera Yaw Right (brief) |
+  | 8 | UI Panel Right |
+  | 9 | UI Panel Down ×7 |
+  | 10 | UI Panel Select, then 1 s |
+  | 11 | Galaxy Map Open, only after a **new NavRoute whose last system (SystemAddress) is the waypoint** |
+
+  - The timing is in one place: `gamecontrol.DefaultTargetTiming`.
+  - Before every input it rechecks focus, commander, session, ship, system, itinerary, bindings, panel, danger and the frame shift drive. On any change it stops, releases what it pressed and leaves the map open.
+  - It never retries and never forces the game to the foreground. It refuses to start with the map already open, and needs no input when the route already ends at the waypoint.
+  - Ctrl+V uses the game window's keyboard layout. Every key ERIDION pressed is released in reverse order, also on failure; keys the player holds are never touched.
+- **Auto-target** (formerly Auto copy). It is off by default, host-owned and shared by both terminals, and needs the setup. After a live FSDJump at the next planned waypoint it waits for the itinerary to record it, then at least 5 s, revalidates and runs the same operation once.
+  - Skipped: intermediate jumps, history, reconnections, duplicates, a completed itinerary, a route that already ends at the waypoint, and an unsuitable game state. It never retries later.
+  - Turning it off, a route change or a commander change cancels a pending arrival and an automatic operation.
+- **Frontier's terms.** The EULA restricts automation software. A reported moderator statement (unverified; Frontier's pages refused automated retrieval) defines automation as more than one in-game action per button press, which these features are. They are opt-in. **Review this before any public distribution**; it is not presented as approved. See `docs/api-reference/game-bindings`.
+
+### Publication: why nothing was sent
+
+- The two FSDJumps (09:12, 09:13) fell after a new LoadGame ended sharing (09:01:05), so their exclusion was correct. This was not an EDSM rejection.
+- During the shared period (08:50:01–09:01:05) the journal has publishable records: SAASignalsFound and Scan (08:53:48), FSSDiscoveryScan (08:54:44), Location, SAASignalsFound and Loadout (08:58:52). No upload was attempted, and no gate said why.
+- **Most probable cause (from the code; the attachments do not record the setting):** every commander's publication timing starts as **Never** (`publication_policy`, set during history normalization; a restored backup resets it). Under Never every live event is held as "private by default", silently, even with upload consent, categories and a shared session.
+  - The control is under Settings › Advanced › Maintenance tools, labelled "Exploration publication policy", although it gates every upload.
+  - Nothing was changed for the owner. The launcher now says "Nothing is sent: this commander's publication timing is Never…" next to Share this game session, and that section explains that it applies to every upload.
+- **New diagnostics.** The diagnostics header shows the selected commander's publication timing. Each service line shows `admission=[reason=count …]`, with one log line per change of reason. Reasons include:
+  - no shared session, policy Never or After sale, category not selected, credentials, recipient discard, unsupported event, invalid payload, duplicate, queued;
+  - waiting for the request budget, expired or session ended before dispatch;
+  - accepted, rejected, uncertain, recipient unreachable, recipient server error.
+
+  Counters are bounded per recipient, and nothing private is logged.
+- When a new LoadGame ends sharing, the launcher says the new game session needs confirmation. The old grant is never restored.
+
+### Physical acceptance checklist
+
+1. With Elite Dangerous closed: Settings › General › Key Controls › Set up Spansh auto-targeting.
+   - Check that the game's Galaxy Map translation shows the arrow keys and nothing else changed.
+   - With a built-in General preset, check that the game lists the preset `ERIDION`.
+2. Mixed presets (General and Ship different): set up, then check that the Galaxy Map still opens with the Ship preset's key and the sequence navigates.
+3. Before setup, on both terminals: Route to next stop is greyed out and says "Set up in launcher first."; no input.
+4. In flight with an imported Spansh route and the map closed, click Route to next stop.
+   - Check the 11 steps against the in-game map, and that the map closes after the route is plotted.
+   - The NavRoute's last system must be the waypoint; a multi-jump route is expected.
+5. Failure cases, each leaving the map open with a reason and no further input:
+   - alt-tab away during the sequence;
+   - a mistyped search (no route);
+   - a manual change of bindings during it.
+6. Auto-target on, then jump to the next waypoint. Check that targeting starts at least 5 s after arrival, exactly once.
+   - An intermediate jump of a longer in-game route does nothing.
+   - A route already ending at the waypoint is skipped ("game route already targets the next stop").
+7. Restore my bindings with the game closed, then check the original bindings in the game.
+8. Publication:
+   - Read the launcher's timing note. If you choose Live (your decision), share the session and play a Scan or FSDJump.
+   - Export diagnostics and check `admission=[…]` per service and the delivery state.
