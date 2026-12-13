@@ -59,6 +59,7 @@ async function main () {
     assert.equal(await evaluate('!' + overlay), true, 'request alone: no overlay')
     command('ray')
     await waitFor(() => evaluate(active('starport', 10)))
+    await waitFor(() => evaluate(`Number(getComputedStyle(${overlay}).opacity) > .99`))
     await screenshot('ray-gateway-granted')
     command('docking-computer')
     await new Promise(resolve => setTimeout(resolve, 600))
@@ -68,6 +69,7 @@ async function main () {
     command('docked')
     await waitFor(() => evaluate('!' + overlay))
     await waitFor(() => evaluate(`${headerButton}.dataset.landingPadAssigned === 'false'`))
+    report.physicalSequence = ['DockingRequested: no overlay', 'DockingGranted Ray Gateway: pad 10 at once', 'Music DockingComputer: pad 10 kept', 'DockingGranted Kolmogorov City: pad 40 replaces it', 'Docked: removed']
     // Off before the docking request: the grant is not shown on this display.
     await evaluate(`${headerButton}.click()`)
     await waitFor(() => evaluate(`${headerButton}.getAttribute('aria-pressed') === 'false'`))
