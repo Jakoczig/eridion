@@ -198,6 +198,14 @@ async function main () {
     for (const route of ['/ship/status', '/nav/map', '/eng/wishlist', '/ship/fleet', '/controls/keybinds']) {
       await c.call('Page.navigate', { url: host.url + route })
       await waitFor(() => evalValue('location.pathname === ' + JSON.stringify(route) + ' && document.readyState === "complete" && document.body.innerText.length > 40'))
+      if (route === '/ship/status') {
+        // 13 December (third round): the current jump range replaces the
+        // theoretical "Max jump dist"; unknown evidence shows "-" with a reason.
+        await waitFor(() => evalValue('!!document.querySelector("[data-current-jump-range]")'))
+        report.shipJumpRange = await evalValue('(() => { const v = document.querySelector("[data-current-jump-range]"); return { label: v.previousElementSibling?.textContent.trim(), value: v.textContent.trim(), title: v.title, old: /max jump dist/i.test(document.body.innerText) } })()')
+        if (!/^jump range$/i.test(report.shipJumpRange.label) || report.shipJumpRange.old) throw Error('Ship Status jump range label: ' + JSON.stringify(report.shipJumpRange))
+        if (!/^(\d+\.\d{2}|-) Ly$/i.test(report.shipJumpRange.value) || !report.shipJumpRange.title) throw Error('Ship Status jump range value: ' + JSON.stringify(report.shipJumpRange))
+      }
       await screenshot(route.slice(1).replace('/', '-'))
       report.pages.push({ route, evidence: 'Rendered shell', text: await evalValue('document.body.innerText.slice(0, 650)') })
     }
