@@ -58,7 +58,21 @@ type Config struct {
 	HardpointsKey  string `json:"hardpointsKey,omitempty"`
 }
 
-type Bindings struct{ Gear, Map, Lights, NightVision, CargoScoop, Hardpoints string }
+type Bindings struct {
+	Gear, Map, Lights, NightVision, CargoScoop, Hardpoints string
+	// Target: the keys of the route-targeting operation (13 December),
+	// resolved from the game's General preset after launcher setup.
+	Target TargetKeys
+}
+
+// TargetKeys are the resolved UI panel and Galaxy Map camera keys of the
+// route-targeting operation. Ready only when the launcher setup was done
+// and the game's active bindings are compatible now; Note says why not.
+type TargetKeys struct {
+	Up, Down, Right, Select, YawRight string
+	Ready                             bool
+	Note                              string
+}
 
 // keyFor returns the key an action uses.
 func (b Bindings) keyFor(action string) string {
@@ -70,7 +84,10 @@ func (b Bindings) keyFor(action string) string {
 
 // armedKey is the action and key an operation was armed with. The key sent
 // is this one, so it must still be the action's key when input is sent.
-type armedKey struct{ action, key string }
+type armedKey struct {
+	action, key string
+	target      TargetKeys // the route-targeting operation's keys
+}
 
 // conflict names two actions that resolve to the same key ("" when none).
 func (b Bindings) conflict() string {
@@ -101,6 +118,16 @@ type Input interface {
 // held across the game's input polling. The ship switches keep Tap.
 type Holder interface {
 	Hold(target Window, scan uint16, hold time.Duration) error
+}
+
+// Sequencer is an Input that can run the typed route-targeting operation:
+// it holds one key, and pastes the host clipboard into the focused game
+// window (Ctrl+V, from the window's own keyboard layout). Both always
+// release exactly the keys they pressed. There is no general chord, text
+// or macro method.
+type Sequencer interface {
+	Holder
+	Paste(target Window, hold time.Duration) error
 }
 
 // MapKeyHold is how long the Galaxy Map key is held: longer than a game
@@ -161,14 +188,19 @@ type View struct {
 	CanToggleGear   bool   `json:"canToggleGear"`
 	CanPrepareRoute bool   `json:"canPrepareRoute"`
 	// G4I: Status-confirmed toggles and their current game state.
-	CanToggleLights      bool       `json:"canToggleLights"`
-	CanToggleNightVision bool       `json:"canToggleNightVision"`
-	LightsOn             bool       `json:"lightsOn"`
-	NightVisionOn        bool       `json:"nightVisionOn"`
-	CanToggleCargoScoop  bool       `json:"canToggleCargoScoop"`
-	CanToggleHardpoints  bool       `json:"canToggleHardpoints"`
-	Ticket               string     `json:"ticket,omitempty"`
-	Operation            *Operation `json:"operation,omitempty"`
+	CanToggleLights      bool `json:"canToggleLights"`
+	CanToggleNightVision bool `json:"canToggleNightVision"`
+	LightsOn             bool `json:"lightsOn"`
+	NightVisionOn        bool `json:"nightVisionOn"`
+	CanToggleCargoScoop  bool `json:"canToggleCargoScoop"`
+	CanToggleHardpoints  bool `json:"canToggleHardpoints"`
+	// TargetingReady: Route to next stop runs the full targeting operation
+	// (launcher setup done, active bindings compatible, input available).
+	// TargetingNote says why not.
+	TargetingReady bool       `json:"targetingReady"`
+	TargetingNote  string     `json:"targetingNote,omitempty"`
+	Ticket         string     `json:"ticket,omitempty"`
+	Operation      *Operation `json:"operation,omitempty"`
 	// Busy is true while an operation still holds the host. A finished
 	// operation and the next ticket always appear together.
 	Busy bool `json:"busy,omitempty"`
@@ -249,8 +281,12 @@ type Service struct {
 	focusTimeout time.Duration
 	statusSettle time.Duration
 	gearTimeout  time.Duration
-	routeTimeout time.Duration
 	now          func() time.Time
+	// timing of the route-targeting sequence (DefaultTargetTiming).
+	timing TargetTiming
+	// automatic: the running operation was started by Auto-target, not by
+	// a click.
+	automatic bool
 }
 
 func New(input Input, copyWaypoint func(string) error, observe func() Snapshot, config Config, keys Bindings, save func(Config) error) *Service {
@@ -260,7 +296,8 @@ func New(input Input, copyWaypoint func(string) error, observe func() Snapshot, 
 			epoch     uint64
 			operation Operation
 		}),
-		poll: 75 * time.Millisecond, focusTimeout: 6 * time.Second, statusSettle: 1500 * time.Millisecond, gearTimeout: 4 * time.Second, routeTimeout: 5 * time.Second, now: time.Now,
+		poll: 75 * time.Millisecond, focusTimeout: 6 * time.Second, statusSettle: 1500 * time.Millisecond, gearTimeout: 4 * time.Second, now: time.Now,
+		timing: DefaultTargetTiming,
 	}
 }
 
@@ -319,7 +356,7 @@ func (s *Service) SetBindings(bindings Bindings, notes map[string]string) {
 		s.keys, s.ticket = bindings, ""
 		// An operation armed with a key the game no longer binds to its
 		// action never sends it.
-		if s.cancel != nil && bindings.keyFor(s.armed.action) != s.armed.key {
+		if s.cancel != nil && (bindings.keyFor(s.armed.action) != s.armed.key || s.armed.action == Route && bindings.Target != s.armed.target) {
 			s.cancel()
 			diaglog.Info("game.control", "Armed action cancelled: its key binding changed", "action", s.armed.action)
 		}
@@ -351,6 +388,14 @@ func (s *Service) usable(v Snapshot) bool {
 // unavailable says why an action cannot run now, or "". Start and the
 // checks before input use the same rules as the view.
 func (s *Service) unavailable(action string, v Snapshot) string {
+	if action == Route {
+		// 13 December: Route to next stop is the full targeting operation;
+		// until the launcher setup made the game's bindings compatible it
+		// sends nothing at all.
+		if reason := s.targetingUnavailable(); reason != "" {
+			return reason
+		}
+	}
 	if !s.usable(v) {
 		if v.Blocked != "" {
 			return v.Blocked
@@ -366,12 +411,16 @@ func (s *Service) unavailable(action string, v Snapshot) string {
 				return v.RouteNote
 			}
 			return "No next stop"
+		case !validAddress(v.NextAddress):
+			return "The next stop has no system address, so its plotted route cannot be confirmed"
 		case v.InDanger:
 			return "Not available while in danger"
-		case v.GuiFocus == 6:
-			return ""
 		case ScanCode(s.keys.Map) == 0:
 			return s.keyNote(Route, "No usable Galaxy Map key")
+		case v.GuiFocus == 6:
+			// The map's own navigation position is unknown: never navigate
+			// it blindly.
+			return "Close the Galaxy Map first"
 		case v.GuiFocus != 0:
 			return "Close the open game panel first"
 		}
@@ -434,6 +483,8 @@ func (s *Service) View() View {
 		out.Operation = &operation
 	}
 	out.Busy = s.cancel != nil
+	out.TargetingNote = s.targetingUnavailable()
+	out.TargetingReady = supported && s.config.Enabled && out.TargetingNote == ""
 	if !supported || !s.config.Enabled {
 		return out
 	}
@@ -514,24 +565,37 @@ func (s *Service) start(ctx context.Context, request Request, authorized, verify
 		return Operation{}, errors.New("The game changed since this page loaded. Try again.")
 	}
 	s.ticket = ""
-	armed := armedKey{request.Action, s.keys.keyFor(request.Action)}
-	scan := ScanCode(armed.key)
-	op := Operation{ID: request.ID, Action: request.Action, State: "waiting_focus", Detail: "Focus the Elite Dangerous game window within six seconds."}
-	opCtx, cancel := context.WithCancel(ctx)
-	s.cancel, s.armed = cancel, armed
-	s.order = append(s.order, request.ID)
+	return s.beginLocked(ctx, request.ID, request.Action, v, authorized, verifyBinding, false), nil
+}
+
+// beginLocked arms one operation (s.mu held, availability checked). A
+// route whose verified in-game plot already ends at the next stop needs no
+// input: it is recorded as done and nothing is armed.
+func (s *Service) beginLocked(ctx context.Context, id, action string, v Snapshot, authorized, verifyBinding func() bool, automatic bool) Operation {
+	s.order = append(s.order, id)
 	if len(s.order) > 64 {
 		delete(s.history, s.order[0])
 		s.order = s.order[1:]
 	}
+	if action == Route && alreadyPlotted(v) {
+		op := Operation{ID: id, Action: action, State: "confirmed", Detail: "The game route already ends at " + v.NextName + "."}
+		s.record(v.Epoch, op)
+		diaglog.Info("game.control", "Route already plotted; no input sent", "action", action, "automatic", automatic)
+		return op
+	}
+	armed := armedKey{action, s.keys.keyFor(action), s.keys.Target}
+	scan := ScanCode(armed.key)
+	op := Operation{ID: id, Action: action, State: "waiting_focus", Detail: "Focus the Elite Dangerous game window within six seconds."}
+	opCtx, cancel := context.WithCancel(ctx)
+	s.cancel, s.armed, s.automatic = cancel, armed, automatic
 	s.record(v.Epoch, op)
 	binding := "preset"
 	if (Bindings{Gear: s.config.GearKey, Map: s.config.MapKey, Lights: s.config.LightsKey, NightVision: s.config.NightVisionKey, CargoScoop: s.config.CargoScoopKey, Hardpoints: s.config.HardpointsKey}).keyFor(op.Action) != "" {
 		binding = "manual"
 	}
-	diaglog.Info("game.control", "Action armed", "action", op.Action, "binding", binding, "mapAlreadyOpen", op.Action == Route && v.GuiFocus == 6)
+	diaglog.Info("game.control", "Action armed", "action", op.Action, "binding", binding, "automatic", automatic)
 	go s.execute(opCtx, cancel, authorized, verifyBinding, op, v, armed, scan)
-	return op, nil
+	return op
 }
 
 func (s *Service) record(epoch uint64, op Operation) {
@@ -555,7 +619,7 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 		op.State, op.Detail = state, detail
 		s.mu.Lock()
 		s.record(initial.Epoch, op)
-		s.cancel, s.ticket, s.armed = nil, "", armedKey{}
+		s.cancel, s.ticket, s.armed, s.automatic = nil, "", armedKey{}, false
 		s.mu.Unlock()
 		cancel()
 		diaglog.Info("game.control", "Action finished; controls released", "action", op.Action, "state", state, "detail", detail)
@@ -629,7 +693,6 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 			return
 		}
 	}
-	checkBeforeInput := func() bool { return changedBeforeInput(s.observe()) == "" }
 	// The files are read again (verifyBinding: they still resolve to the
 	// keys in use), and the key in use is still the armed one. Together the
 	// game still binds exactly the armed key to this action.
@@ -639,7 +702,7 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.keys.keyFor(armed.action) == armed.key
+		return s.keys.keyFor(armed.action) == armed.key && (armed.action != Route || s.keys.Target == armed.target)
 	}
 	if !armedStillBound() {
 		cancelled("before input", "the key binding changed")
@@ -647,25 +710,9 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 	}
 
 	if op.Action == Route {
-		if s.input.Foreground() != target {
-			cancelled("before copying", "the game window lost focus")
-			return
-		}
-		if !checkBeforeInput() {
-			cancelled("before copying", changedBeforeInput(s.observe()))
-			return
-		}
-		if err := s.copy(initial.NextName); err != nil {
-			finish("failed", "Could not copy the verified waypoint to the host clipboard.")
-			return
-		}
-		diaglog.Info("game.control", "Next stop copied to the clipboard", "action", op.Action)
-		// 11 December: the map is left open for the player, who searches
-		// and plots there. ERIDION never closes it.
-		if initial.GuiFocus == 6 {
-			finish("confirmed", "Waypoint copied. The Galaxy Map is open.")
-			return
-		}
+		// 13 December: the typed route-targeting operation.
+		s.runTarget(ctx, targetRun{target: target, op: op, initial: initial, update: update, finish: finish, cancelled: cancelled, changed: changed, bound: armedStillBound, armed: armed})
+		return
 	}
 	if current := s.observe(); changedBeforeInput(current) != "" || current.StatusUncertain {
 		reason := changedBeforeInput(current)
@@ -684,34 +731,15 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 		return
 	}
 	sentSeq := s.observe().StatusSeq
-	send := s.input.Tap
-	if holder, ok := s.input.(Holder); ok && op.Action == Route {
-		// One press, held, then always released. Never repeated.
-		send = func(w Window, code uint16) error { return holder.Hold(w, code, MapKeyHold) }
-	}
-	if err := send(target, scan); err != nil {
+	if err := s.input.Tap(target, scan); err != nil {
 		finish("failed", "The game did not accept the requested input pair. Check the binding and focus.")
 		return
 	}
 	diaglog.Info("game.control", "Key sent", "action", op.Action)
-	timeout := s.gearTimeout
-	if op.Action == Route {
-		// 5 s (was 3 s): on 13 December the Status reported the opened map
-		// about 1.6 s after the journal's GalaxyMap music; the map's own
-		// loading needs this margin. The operation still ends promptly.
-		timeout = s.routeTimeout
-		update("checking", "Waypoint copied. Waiting for the Galaxy Map.")
-	} else {
-		update("checking", strings.ToUpper(toggles[op.Action].label[:1])+toggles[op.Action].label[1:]+" input sent. Waiting for new game status.")
-	}
-	deadline := s.now().Add(timeout)
+	update("checking", strings.ToUpper(toggles[op.Action].label[:1])+toggles[op.Action].label[1:]+" input sent. Waiting for new game status.")
+	deadline := s.now().Add(s.gearTimeout)
 	for {
 		current := s.observe()
-		if op.Action == Route && current.GuiFocus == 6 {
-			// The map opened: finished, whatever the player does next.
-			finish("confirmed", "Waypoint copied. The Galaxy Map is open.")
-			return
-		}
 		// A Status write in progress is not a context change: the last
 		// accepted Status stays current until the completed write arrives.
 		if reason := changed(current); reason != "" {
@@ -725,16 +753,12 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 		// Confirmation is a Status this host accepted after the key was
 		// sent, with the action's flag changed. A re-read of unchanged data
 		// is not a new observation (the reader deduplicates it).
-		if t, isToggle := toggles[op.Action]; isToggle && current.StatusSeq > sentSeq && t.state(current) != t.state(initial) {
+		if t := toggles[op.Action]; current.StatusSeq > sentSeq && t.state(current) != t.state(initial) {
 			finish("confirmed", "The game reported the expected "+t.label+" change.")
 			return
 		}
 		if !s.now().Before(deadline) {
-			if op.Action == Route {
-				finish("unconfirmed", "Waypoint copied. The game did not report an open Galaxy Map.")
-			} else {
-				finish("unconfirmed", "No new "+toggles[op.Action].label+" change was confirmed. Check the game directly.")
-			}
+			finish("unconfirmed", "No new "+toggles[op.Action].label+" change was confirmed. Check the game directly.")
 			return
 		}
 		if !s.wait(ctx) {

@@ -68,6 +68,7 @@ Generated from `manifest.json` (`npm run docs:api-reference -- render`).
 | [Community models and plugins](community-catalogues/README.md) | `go/internal/catalog/PROVENANCE.md`<br>`go/internal/history/modules.go`<br>`go/internal/fieldops/bioconvert/convert.go`<br>`docs/licenses/g2k` | Pinned revisions and licences already recorded in the repository | — | — |
 | [ERIDION's own services and protocols](eridion-services/README.md) | `go/internal/atlas/protocol.go`<br>`docs/protocols/eridion-frontier-website-return.md` | Repository documents (ERIDION-specific) | — | — |
 | [Integrations of the legacy reference service](legacy-service/README.md) | `src/service/lib/event-handlers/mining.js`<br>`src/service/lib/edsm.js`<br>`src/service/lib/video-manager.js` | Ardent API source and README at a pinned commit (AGPL-3.0, cache-only) | These integrations belong to the bundled reference service, not the Go canonical build | Ardent rate limits and terms |
+| [Elite Dangerous binding files](game-bindings/README.md) | `go/internal/webapp/game_bindings.go`<br>`go/internal/webapp/targeting_bindings.go`<br>`go/internal/gamecontrol/keys.go` | Community catalogue of binding element names (EDRefCard bindingsData.py, link-only); Community automation tool reading .binds key names and DirectInput codes (EDAPGui EDKeys.py and directinput.py, link-only) | Frontier publishes no binding file format or element list; Frontier's EULA refuses automated retrieval (HTTP 403) | Which StartPreset line holds the Galaxy Map camera and UI panel controls: ERIDION uses line 1 (General); physically confirm with mixed General and Ship presets; Whether the game accepts a custom preset named ERIDION as the General preset: physically confirm; Frontier's terms restrict automation, and a reported moderator statement defines it as more than one in-game action per button press: review before any public distribution |
 <!-- END GENERATED: coverage -->
 
 ## Source index
@@ -109,6 +110,10 @@ Generated from `manifest.json` (`npm run docs:api-reference -- render`).
 | [galnet-cms-endpoint](https://cms.zaonce.net/en-GB/jsonapi/node/galnet_article) | galnet | observed | observed | 2026-12-05 | Frontier Developments content | link-only | — | — |
 | [fdevids-readme-and-notes](https://github.com/EDCD/FDevIDs/tree/c7c29f7a13df543d4bc8b947eab29f88e06100fa) | fdevids | community | git:EDCD/FDevIDs@c7c29f7a13df543d4bc8b947eab29f88e06100fa | 2026-12-05 | none (no licence file) | cache-only | cache: `.cache/pinned/fdevids-readme-and-notes/` | 6 files |
 | [ardent-api-source](https://github.com/iaincollins/ardent-api/tree/8531e4cea1043c02465adc2430d980035ed8d43c) | legacy-service | community | git:iaincollins/ardent-api@8531e4cea1043c02465adc2430d980035ed8d43c | 2026-12-05 | AGPL-3.0 (cache-only by conservative project choice; the licence permits redistribution under its terms) | cache-only | cache: `.cache/pinned/ardent-api-source/` | 10 files |
+| [edrefcard-bindings-data](https://github.com/richardbuckle/EDRefCard/blob/master/www/scripts/bindingsData.py) | game-bindings | community | branch master, read 2026-12-13 | 2026-12-13 | see repository | link-only | — | — |
+| [edapgui-edkeys](https://github.com/SumZer0-git/EDAPGui/blob/main/EDKeys.py) | game-bindings | community | branch main, read 2026-12-13 | 2026-12-13 | see repository | link-only | — | — |
+| [edapgui-directinput](https://github.com/SumZer0-git/EDAPGui/blob/main/directinput.py) | game-bindings | community | branch main, read 2026-12-13 | 2026-12-13 | see repository | link-only | — | — |
+| [frontier-ed-eula](https://frontierstore.net/ed-eula) | game-bindings | official | unknown | 2026-12-13 | Frontier terms | unavailable | — | — |
 <!-- END GENERATED: sources -->
 
 ## Refresh workflow

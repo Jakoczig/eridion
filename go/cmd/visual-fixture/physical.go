@@ -28,6 +28,46 @@ type physicalGame struct {
 	away   bool // another window has focus
 	copied string
 	taps   int
+	// 13 December, the route-targeting operation: the inputs received in
+	// order (named), the text pasted, and the NavRoute the game writes on
+	// the second UI Panel Select in the open map (onPlot, set by the test).
+	keys    []string
+	pasted  string
+	selects int
+	onPlot  string
+}
+
+// inputName names a received key for the report.
+func inputName(scan uint16) string {
+	for _, name := range []string{"Key_F8", "Key_W", "Key_S", "Key_D", "Key_E", "Key_Space", "Key_Insert", "Key_N", "Key_L", "Key_Home", "Key_U"} {
+		if gamecontrol.NavigationScanCode(name) == scan {
+			return name
+		}
+	}
+	switch scan {
+	case 0xe053:
+		return "Delete"
+	case 0x1c:
+		return "Enter"
+	}
+	return fmt.Sprintf("0x%x", scan)
+}
+
+// Hold: the targeting operation's key press (the same as a tap here).
+func (g *physicalGame) Hold(w gamecontrol.Window, scan uint16, _ time.Duration) error {
+	return g.Tap(w, scan)
+}
+
+// Paste: Ctrl+V into the map's search field.
+func (g *physicalGame) Paste(_ gamecontrol.Window, _ time.Duration) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.taps++
+	g.keys = append(g.keys, "Ctrl+V")
+	if !g.silent {
+		g.pasted = g.copied
+	}
+	return nil
 }
 
 func newPhysicalGame(dir string) *physicalGame {
@@ -61,6 +101,7 @@ func (g *physicalGame) Tap(_ gamecontrol.Window, scan uint16) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.taps++
+	g.keys = append(g.keys, inputName(scan))
 	if g.silent {
 		return nil
 	}
@@ -71,9 +112,24 @@ func (g *physicalGame) Tap(_ gamecontrol.Window, scan uint16) error {
 	}
 	if gamecontrol.ScanCode("Key_F8") == scan {
 		g.gui = 6 - g.gui
+		g.selects = 0
+	}
+	if g.gui == 6 && gamecontrol.NavigationScanCode("Key_Space") == scan {
+		if g.selects++; g.selects == 2 && g.onPlot != "" && g.pasted != "" {
+			g.plot(g.onPlot)
+		}
 	}
 	g.writeStatus()
 	return nil
+}
+
+// plot writes a NavRoute as the game does (g.mu held).
+func (g *physicalGame) plot(route string) {
+	at := time.Now().UTC().Format("2006-01-02T15:04:05Z")
+	if err := os.WriteFile(filepath.Join(g.dir, "NavRoute.json"), []byte(`{"timestamp":"`+at+`","event":"NavRoute","Route":`+route+`}`), 0o600); err != nil {
+		panic(err)
+	}
+	g.journal(`{"timestamp":"` + at + `","event":"NavRoute"}`)
 }
 
 func (g *physicalGame) copy(name string) error {
@@ -105,11 +161,13 @@ func (g *physicalGame) command(line string) bool {
 	case "journal":
 		g.journal(strings.ReplaceAll(rest, "@now", at))
 	case "plot":
-		route := `{"timestamp":"` + at + `","event":"NavRoute","Route":` + rest + `}`
-		if err := os.WriteFile(filepath.Join(g.dir, "NavRoute.json"), []byte(route), 0o600); err != nil {
-			panic(err)
-		}
-		g.journal(`{"timestamp":"` + at + `","event":"NavRoute"}`)
+		g.plot(rest)
+	case "onplot":
+		// The route the game will plot when the targeting operation selects
+		// "plot route" (13 December).
+		g.onPlot = rest
+	case "keys":
+		g.keys, g.pasted = nil, ""
 	case "map":
 		// The player closes (or opens) the Galaxy Map in the game.
 		g.gui = map[bool]int{true: 6, false: 0}[rest == "open"]
@@ -122,7 +180,7 @@ func (g *physicalGame) command(line string) bool {
 		g.flags ^= 1 << 4
 		g.writeStatus()
 	case "report":
-		raw, _ := json.Marshal(map[string]any{"copied": g.copied, "taps": g.taps, "gui": g.gui, "flags": g.flags})
+		raw, _ := json.Marshal(map[string]any{"copied": g.copied, "taps": g.taps, "gui": g.gui, "flags": g.flags, "keys": g.keys, "pasted": g.pasted})
 		fmt.Println("PHYSICAL " + string(raw))
 	default:
 		return false
@@ -130,10 +188,35 @@ func (g *physicalGame) command(line string) bool {
 	return true
 }
 
-// physicalBindings serves the representative preset files.
-func physicalBindings(fixture string) func() (*os.Root, *os.Root) {
+// physicalBindings serves a copy of the representative preset files in the
+// fixture's own folder: the Spansh auto-targeting setup (13 December)
+// writes there, never into the repository.
+func physicalBindings(fixture, root string) func() (*os.Root, *os.Root) {
+	copyDir := filepath.Join(root, "bindings")
+	if err := os.MkdirAll(copyDir, 0o700); err != nil {
+		panic(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(fixture, "..", "bindings"))
+	if err != nil {
+		panic(err)
+	}
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || strings.HasSuffix(entry.Name(), ".md") {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(copyDir, entry.Name())); err == nil {
+			continue // a restart keeps what the setup wrote
+		}
+		raw, err := os.ReadFile(filepath.Join(fixture, "..", "bindings", entry.Name()))
+		if err != nil {
+			panic(err)
+		}
+		if err := os.WriteFile(filepath.Join(copyDir, entry.Name()), raw, 0o600); err != nil {
+			panic(err)
+		}
+	}
 	return func() (*os.Root, *os.Root) {
-		root, err := os.OpenRoot(filepath.Join(fixture, "..", "bindings"))
+		root, err := os.OpenRoot(copyDir)
 		if err != nil {
 			panic(err)
 		}

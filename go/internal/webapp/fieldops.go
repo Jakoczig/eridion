@@ -44,6 +44,13 @@ func (s *Server) fieldView(owner bool) map[string]any {
 	out["evidence"] = v.Evidence
 	out["plan"] = p
 	out["autoCopy"] = s.autoCopyEnabled(p.ID)
+	// 13 December: Auto-target needs the launcher setup; the terminal shows
+	// the switch unavailable with the reason until then.
+	if reason := s.autoTargetUnavailable(); reason != "" {
+		out["autoTargetNote"] = reason
+	} else {
+		out["autoTargetReady"] = true
+	}
 	return out
 }
 func safeExportCell(v string) string {

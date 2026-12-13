@@ -23,7 +23,7 @@ var allToggles = []struct {
 }
 
 func allKeys() Bindings {
-	return Bindings{Gear: "Key_L", Map: "Key_M", Lights: "Key_K", NightVision: "Key_N", CargoScoop: "Key_Home", Hardpoints: "Key_U"}
+	return Bindings{Gear: "Key_L", Map: "Key_M", Lights: "Key_K", NightVision: "Key_N", CargoScoop: "Key_Home", Hardpoints: "Key_U", Target: readyTarget}
 }
 
 // Physical finding of 11 December: a control could be switched on but not
@@ -126,29 +126,46 @@ func TestManualRetryNeedsANewClick(t *testing.T) {
 		if _, err := s.Start(context.Background(), first, func() bool { return true }, nil); err != nil {
 			t.Fatal(err)
 		}
-		waitTap(t, input, key)
-		if action == Route {
-			// 11 December: a map that does not open within a few seconds
-			// ends the operation as unconfirmed (previously "manual" after
-			// waiting for a plot).
-			<-copied
-			awaitOp(t, s, "unconfirmed")
-		} else {
-			awaitOp(t, s, "unconfirmed")
+		sentKey := func() {
+			t.Helper()
+			if action != Route {
+				waitTap(t, input, key)
+				return
+			}
+			// 13 December: Route to next stop holds the map key as the
+			// first input of the targeting operation (previously a tap).
+			deadline := time.Now().Add(time.Second)
+			for len(input.sent()) == 0 && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			if got := names(input.sent()); len(got) == 0 || got[len(got)-1] != key {
+				t.Fatalf("route input %v", got)
+			}
 		}
+		sentKey()
+		if action == Route {
+			// A map that does not open within a few seconds ends the
+			// operation as unconfirmed; nothing else is sent.
+			<-copied
+		}
+		awaitOp(t, s, "unconfirmed")
 		time.Sleep(20 * time.Millisecond)
 		assertNoTap(t, input)
+		inputs := len(input.sent())
 		stale := first
 		stale.ID = "retry-stale-ticket"
 		if _, err := s.Start(context.Background(), stale, func() bool { return true }, nil); err == nil {
 			t.Fatalf("%s: a spent ticket was accepted", action)
 		}
 		assertNoTap(t, input)
+		if len(input.sent()) != inputs {
+			t.Fatalf("%s: input repeated without a click", action)
+		}
 		again := Request{ID: "retry-second-click", Action: action, Ticket: s.View().Ticket, Acknowledge: true}
 		if _, err := s.Start(context.Background(), again, func() bool { return true }, nil); err != nil {
 			t.Fatalf("%s: a deliberate retry was refused: %v", action, err)
 		}
-		waitTap(t, input, key)
+		sentKey()
 		if action == Route {
 			if got := <-copied; got != "Fixture Beta" {
 				t.Fatalf("retry copied %q", got)
@@ -162,7 +179,7 @@ func TestManualRetryNeedsANewClick(t *testing.T) {
 // and an open game panel are different things.
 func TestUnavailableControlsSayWhy(t *testing.T) {
 	s, _, state, _ := fixture()
-	s.SetBindings(Bindings{Gear: "Key_L", Lights: "Key_K", NightVision: "Key_N", CargoScoop: "Key_Home"}, map[string]string{Hardpoints: "Bound only to a controller"})
+	s.SetBindings(Bindings{Gear: "Key_L", Lights: "Key_K", NightVision: "Key_N", CargoScoop: "Key_Home", Target: readyTarget}, map[string]string{Hardpoints: "Bound only to a controller"})
 	for _, tc := range []struct {
 		name   string
 		change func(*Snapshot)
@@ -173,7 +190,11 @@ func TestUnavailableControlsSayWhy(t *testing.T) {
 		{"landed", func(v *Snapshot) { v.Landed = true }, map[string]string{Lights: "", NightVision: "", Gear: "landed", CargoScoop: ""}},
 		{"docked", func(v *Snapshot) { v.Docked = true }, map[string]string{Lights: "", Gear: "docked", CargoScoop: "docked"}},
 		{"panel open", func(v *Snapshot) { v.GuiFocus = 2 }, map[string]string{Lights: "panel", Gear: "panel"}},
-		{"map open", func(v *Snapshot) { v.GuiFocus = 6 }, map[string]string{Lights: "panel", Route: ""}},
+		// 13 December: Route to next stop no longer works into an open map
+		// (previously available: it copied the stop). These bindings have no
+		// map key, which is reported first; with one it asks to close the
+		// map (TestTargetingRefusesAnOpenGalaxyMap).
+		{"map open", func(v *Snapshot) { v.GuiFocus = 6 }, map[string]string{Lights: "panel", Route: "Galaxy Map key"}},
 		{"no next stop", func(v *Snapshot) { v.GuiFocus, v.RouteIdentity, v.RouteNote = 6, "", "No active itinerary" }, map[string]string{Route: "No active itinerary"}},
 		{"not flying", func(v *Snapshot) { v.Ready, v.Blocked = false, "Only while you fly your ship" }, map[string]string{Lights: "fly your ship", Route: "fly your ship"}},
 	} {

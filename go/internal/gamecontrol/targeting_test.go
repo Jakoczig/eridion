@@ -1,0 +1,406 @@
+package gamecontrol
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// Route-targeting operation (maintainer's physical sequence, 13 December).
+// Synthetic game: the map opens and closes on its key, the second UI Panel
+// Select plots a route. Keys as resolved from a compatible General preset.
+var readyTarget = TargetKeys{Up: "Key_W", Down: "Key_S", Right: "Key_D", Select: "Key_Space", YawRight: "Key_E", Ready: true}
+
+// fastTiming keeps the sequence's shape with short waits; AfterSelect stays
+// clearly longer than the ordinary gap so the two pauses can be measured.
+var fastTiming = TargetTiming{Press: time.Millisecond, Gap: 2 * time.Millisecond, MapSettle: 3 * time.Millisecond,
+	AfterSelect: 40 * time.Millisecond, AfterSearch: 10 * time.Millisecond, Yaw: 4 * time.Millisecond,
+	MapOpen: 300 * time.Millisecond, Plot: 300 * time.Millisecond, MapClose: 300 * time.Millisecond}
+
+type fakeGame struct {
+	mu      sync.Mutex
+	state   *fakeActionContext
+	selects int
+	// plotTo is where the second select plots ("" plots nothing).
+	plotTo string
+	// at runs before the reaction to the n-th input (1-based).
+	at    map[int]func()
+	count int
+}
+
+func newFakeGame(input *fakeGameInput, state *fakeActionContext, plotTo string) *fakeGame {
+	g := &fakeGame{state: state, plotTo: plotTo, at: map[int]func(){}}
+	input.mu.Lock()
+	input.onInput = g.react
+	input.mu.Unlock()
+	return g
+}
+
+func (g *fakeGame) react(e inputEvent) {
+	g.mu.Lock()
+	g.count++
+	hook := g.at[g.count]
+	g.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	switch {
+	case e.kind == "hold" && e.scan == ScanCode("Key_M"):
+		g.state.change(func(v *Snapshot) {
+			if v.GuiFocus == 6 {
+				v.GuiFocus = 0
+			} else {
+				v.GuiFocus = 6
+			}
+			v.StatusAt = time.Now()
+		})
+	case e.kind == "hold" && e.scan == NavigationScanCode("Key_Space"):
+		g.mu.Lock()
+		g.selects++
+		plot := g.selects == 2 && g.plotTo != ""
+		g.mu.Unlock()
+		if plot {
+			g.state.change(func(v *Snapshot) { v.PlotDestination, v.PlotAt = g.plotTo, time.Now() })
+		}
+	}
+}
+
+func startRoute(t *testing.T, s *Service, id string) {
+	t.Helper()
+	if _, err := s.Start(context.Background(), Request{ID: id, Action: Route, Ticket: s.View().Ticket, Acknowledge: true}, func() bool { return true }, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// keyName names an input for comparisons.
+func keyName(e inputEvent) string {
+	if e.kind == "paste" {
+		return "Ctrl+V"
+	}
+	for _, name := range []string{"Key_M", "Key_W", "Key_S", "Key_D", "Key_Space", "Key_E"} {
+		if NavigationScanCode(name) == e.scan {
+			return name
+		}
+	}
+	switch e.scan {
+	case scanDelete:
+		return "Delete"
+	case scanEnter:
+		return "Enter"
+	}
+	return "?"
+}
+
+func names(events []inputEvent) []string {
+	out := []string{}
+	for _, e := range events {
+		out = append(out, keyName(e))
+	}
+	return out
+}
+
+var fullSequence = []string{"Key_M", "Key_W", "Key_Space", "Delete", "Ctrl+V", "Enter", "Key_E", "Key_D",
+	"Key_S", "Key_S", "Key_S", "Key_S", "Key_S", "Key_S", "Key_S", "Key_Space", "Key_M"}
+
+func TestTargetingSendsTheVerifiedSequenceAndConfirmsTheDestination(t *testing.T) {
+	s, input, state, copied := fixture()
+	newFakeGame(input, state, "9007199254741000")
+	input.focus(testGameWindow)
+	startRoute(t, s, "target-full-sequence")
+	op := awaitOp(t, s, "confirmed")
+	if got := <-copied; got != "Fixture Beta" {
+		t.Fatalf("clipboard %q", got)
+	}
+	events := input.sent()
+	if got := strings.Join(names(events), " "); got != strings.Join(fullSequence, " ") {
+		t.Fatalf("sequence\n got %s\nwant %s", got, strings.Join(fullSequence, " "))
+	}
+	// Seven distinct UI Panel Down presses, each its own input.
+	downs := 0
+	for _, e := range events {
+		if keyName(e) == "Key_S" {
+			downs++
+		}
+	}
+	if downs != DownPresses || DownPresses != 7 {
+		t.Fatalf("%d down presses", downs)
+	}
+	// The map key is held for the accepted 150 ms, the others briefly.
+	if events[0].hold != MapKeyHold || events[len(events)-1].hold != MapKeyHold || MapKeyHold != 150*time.Millisecond {
+		t.Fatalf("map key holds %v %v", events[0].hold, events[len(events)-1].hold)
+	}
+	for _, e := range events[1 : len(events)-1] {
+		if e.hold > 10*time.Millisecond {
+			t.Fatalf("%s held %v", keyName(e), e.hold)
+		}
+	}
+	// After each of the two UI Panel Select presses, the next input waits
+	// at least AfterSelect (a pause after the press, not a hold).
+	for i, e := range events[:len(events)-1] {
+		if keyName(e) == "Key_Space" {
+			if gap := events[i+1].at.Sub(e.at); gap < fastTiming.AfterSelect {
+				t.Fatalf("only %v after select %d", gap, i)
+			}
+			if e.hold >= fastTiming.AfterSelect {
+				t.Fatal("the select key was held instead of followed by a pause")
+			}
+		}
+	}
+	if !strings.Contains(op.Detail, "Route plotted to Fixture Beta") {
+		t.Fatalf("detail %q", op.Detail)
+	}
+	if state.read().GuiFocus != 0 {
+		t.Fatal("the map was not closed after the confirmed plot")
+	}
+	if v := s.View(); v.Busy || v.Ticket == "" {
+		t.Fatalf("not released: %+v", v)
+	}
+}
+
+// The production timing: both post-select pauses are one second; ordinary
+// inputs stay short.
+func TestDefaultTargetTiming(t *testing.T) {
+	d := DefaultTargetTiming
+	if d.AfterSelect != time.Second || d.Press > 100*time.Millisecond || d.Gap > 200*time.Millisecond || d.Yaw > 250*time.Millisecond {
+		t.Fatalf("%+v", d)
+	}
+}
+
+func TestTargetingNeedsLauncherSetup(t *testing.T) {
+	s, input, state, copied := fixture()
+	newFakeGame(input, state, "9007199254741000")
+	s.SetBindings(Bindings{Gear: "Key_L", Map: "Key_M"}, nil) // not set up
+	input.focus(testGameWindow)
+	v := s.View()
+	if v.CanPrepareRoute || v.TargetingReady || v.Unavailable[Route] != SetUpFirst || v.TargetingNote != SetUpFirst {
+		t.Fatalf("%+v", v)
+	}
+	if _, err := s.Start(context.Background(), Request{ID: "target-not-set-up", Action: Route, Ticket: v.Ticket, Acknowledge: true}, func() bool { return true }, nil); err == nil || err.Error() != SetUpFirst {
+		t.Fatalf("%v", err)
+	}
+	if _, err := s.StartAutomatic(context.Background(), func() bool { return true }, nil); err == nil {
+		t.Fatal("Auto-target ran before setup")
+	}
+	time.Sleep(20 * time.Millisecond)
+	if len(input.sent()) != 0 || len(copied) != 0 {
+		t.Fatal("input or clipboard without setup")
+	}
+	// A preset changed after setup: unavailable again.
+	s.SetBindings(Bindings{Gear: "Key_L", Map: "Key_M", Target: readyTarget}, nil)
+	if !s.View().TargetingReady {
+		t.Fatal("ready keys not offered")
+	}
+	broken := readyTarget
+	broken.Ready, broken.Note = false, "Your bindings changed"
+	s.SetBindings(Bindings{Gear: "Key_L", Map: "Key_M", Target: broken}, nil)
+	if s.View().Unavailable[Route] != SetUpFirst {
+		t.Fatal("changed bindings still offered targeting")
+	}
+}
+
+// An open map has an unknown navigation position: nothing is sent.
+func TestTargetingRefusesAnOpenGalaxyMap(t *testing.T) {
+	s, input, state, copied := fixture()
+	state.change(func(v *Snapshot) { v.GuiFocus = 6 })
+	input.focus(testGameWindow)
+	if got := s.View().Unavailable[Route]; got != "Close the Galaxy Map first" {
+		t.Fatalf("%q", got)
+	}
+	if _, err := s.Start(context.Background(), Request{ID: "target-open-map", Action: Route, Ticket: s.View().Ticket, Acknowledge: true}, func() bool { return true }, nil); err == nil {
+		t.Fatal("started with the map open")
+	}
+	if len(input.sent()) != 0 || len(copied) != 0 {
+		t.Fatal("input or clipboard with the map open")
+	}
+}
+
+func TestTargetingSkipsARouteAlreadyPlotted(t *testing.T) {
+	s, input, state, copied := fixture()
+	state.change(func(v *Snapshot) { v.PlotDestination, v.PlotAt = v.NextAddress, time.Now() })
+	input.focus(testGameWindow)
+	startRoute(t, s, "target-already-plotted")
+	op := awaitOp(t, s, "confirmed")
+	if !strings.Contains(op.Detail, "already ends at Fixture Beta") || len(input.sent()) != 0 || len(copied) != 0 {
+		t.Fatalf("%+v %v", op, names(input.sent()))
+	}
+	if v := s.View(); v.Busy {
+		t.Fatal("held the controls")
+	}
+}
+
+// A failed search or plot, or a route to another system, leaves the map
+// open for the player and is reported, never retried.
+func TestTargetingFailedPlotLeavesTheMapOpen(t *testing.T) {
+	for name, plotTo := range map[string]string{"no new route": "", "route to another system": "9007199254749999"} {
+		t.Run(name, func(t *testing.T) {
+			s, input, state, _ := fixture()
+			newFakeGame(input, state, plotTo)
+			input.focus(testGameWindow)
+			startRoute(t, s, "target-failed-"+strings.ReplaceAll(name, " ", "-"))
+			op := awaitOp(t, s, "unconfirmed")
+			events := names(input.sent())
+			if len(events) != len(fullSequence)-1 || events[len(events)-1] != "Key_Space" {
+				t.Fatalf("%v", events)
+			}
+			if state.read().GuiFocus != 6 || !strings.Contains(op.Detail, "left open") {
+				t.Fatalf("map closed or not reported: %+v", op)
+			}
+			time.Sleep(20 * time.Millisecond)
+			if len(input.sent()) != len(events) {
+				t.Fatal("input after the failure")
+			}
+		})
+	}
+}
+
+// Any change during the sequence stops it at once: no further input, the
+// map stays open, the controls are released.
+func TestTargetingAbortsOnChange(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		after int // abort after this many inputs
+		apply func(*Service, *fakeGameInput, *fakeActionContext)
+	}{
+		{"focus lost", 4, func(_ *Service, in *fakeGameInput, _ *fakeActionContext) { in.focus(Window{}) }},
+		{"cancelled", 6, func(s *Service, _ *fakeGameInput, _ *fakeActionContext) { s.Cancel() }},
+		{"itinerary changed", 5, func(_ *Service, _ *fakeGameInput, st *fakeActionContext) {
+			st.change(func(v *Snapshot) { v.RouteIdentity = "plan/2" })
+		}},
+		{"commander changed", 3, func(_ *Service, _ *fakeGameInput, st *fakeActionContext) {
+			st.change(func(v *Snapshot) { v.Commander = "other" })
+		}},
+		{"frame shift drive charging", 9, func(_ *Service, _ *fakeGameInput, st *fakeActionContext) {
+			st.change(func(v *Snapshot) {
+				v.Ready, v.Blocked = false, "Not available while the frame shift drive is charging or jumping"
+			})
+		}},
+		{"another panel", 8, func(_ *Service, _ *fakeGameInput, st *fakeActionContext) {
+			st.change(func(v *Snapshot) { v.GuiFocus = 2; v.StatusAt = time.Now() })
+		}},
+		{"in danger", 7, func(_ *Service, _ *fakeGameInput, st *fakeActionContext) {
+			st.change(func(v *Snapshot) { v.InDanger = true })
+		}},
+		{"bindings changed", 10, func(s *Service, _ *fakeGameInput, _ *fakeActionContext) {
+			changed := readyTarget
+			changed.Up = "Key_UpArrow"
+			s.SetBindings(Bindings{Gear: "Key_L", Map: "Key_M", Target: changed}, nil)
+		}},
+		{"telemetry unavailable", 12, func(_ *Service, _ *fakeGameInput, st *fakeActionContext) {
+			st.change(func(v *Snapshot) { v.Ready, v.Blocked = false, "Waiting for the game's ship status" })
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, input, state, _ := fixture()
+			g := newFakeGame(input, state, "9007199254741000")
+			g.at[tc.after] = func() { tc.apply(s, input, state) }
+			input.focus(testGameWindow)
+			startRoute(t, s, "target-abort-"+strings.ReplaceAll(tc.name, " ", "-"))
+			op := awaitOp(t, s, "cancelled")
+			sent := len(input.sent())
+			if sent != tc.after {
+				t.Fatalf("%d inputs after a change at input %d: %v", sent, tc.after, names(input.sent()))
+			}
+			if tc.after > 1 && !strings.Contains(op.Detail, "left open") {
+				t.Fatalf("detail %q", op.Detail)
+			}
+			time.Sleep(30 * time.Millisecond)
+			if len(input.sent()) != sent || s.View().Busy {
+				t.Fatal("continued or kept the controls")
+			}
+		})
+	}
+}
+
+// An input Windows refuses ends the operation; nothing is repeated.
+func TestTargetingStopsWhenAnInputFails(t *testing.T) {
+	s, input, state, _ := fixture()
+	newFakeGame(input, state, "9007199254741000")
+	input.pasteErr = errFake("a modifier is held")
+	input.focus(testGameWindow)
+	startRoute(t, s, "target-paste-refused")
+	awaitOp(t, s, "failed")
+	if got := names(input.sent()); got[len(got)-1] != "Ctrl+V" {
+		t.Fatalf("%v", got)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if names(input.sent())[len(input.sent())-1] != "Ctrl+V" {
+		t.Fatal("continued after the refused paste")
+	}
+}
+
+type errFake string
+
+func (e errFake) Error() string { return string(e) }
+
+// Manual and automatic targeting share one host lock; Auto-target's
+// cancellation stops only its own operation.
+func TestManualAndAutomaticTargetingNeverOverlap(t *testing.T) {
+	s, input, state, _ := fixture()
+	g := newFakeGame(input, state, "9007199254741000")
+	release := make(chan struct{})
+	g.at[2] = func() { <-release }
+	input.focus(testGameWindow)
+	if _, err := s.StartAutomatic(context.Background(), func() bool { return true }, nil); err != nil {
+		t.Fatal(err)
+	}
+	for len(input.sent()) < 2 {
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := s.Start(context.Background(), Request{ID: "manual-during-auto", Action: Route, Ticket: s.View().Ticket, Acknowledge: true}, func() bool { return true }, nil); err == nil {
+		t.Fatal("a click started a second operation")
+	}
+	if _, err := s.StartAutomatic(context.Background(), func() bool { return true }, nil); err == nil {
+		t.Fatal("a second automatic operation started")
+	}
+	s.CancelAutomatic()
+	close(release)
+	awaitOp(t, s, "cancelled")
+
+	// A clicked operation is not Auto-target's to cancel.
+	s2, input2, state2, _ := fixture()
+	g2 := newFakeGame(input2, state2, "9007199254741000")
+	hold := make(chan struct{})
+	g2.at[1] = func() { <-hold }
+	input2.focus(testGameWindow)
+	startRoute(t, s2, "manual-not-auto")
+	for len(input2.sent()) < 1 {
+		time.Sleep(time.Millisecond)
+	}
+	s2.CancelAutomatic()
+	close(hold)
+	awaitOp(t, s2, "confirmed")
+}
+
+// The Status reports another panel or an unknown map position: the
+// automatic run is refused at the start, without input.
+func TestAutomaticTargetingChecksTheGameFirst(t *testing.T) {
+	s, input, state, copied := fixture()
+	input.focus(testGameWindow)
+	state.change(func(v *Snapshot) {
+		v.Ready, v.Blocked = false, "Not available while the frame shift drive is charging or jumping"
+	})
+	if _, err := s.StartAutomatic(context.Background(), func() bool { return true }, nil); err == nil {
+		t.Fatal("started while the drive was charging")
+	}
+	if _, err := s.StartAutomatic(context.Background(), func() bool { return false }, nil); err == nil {
+		t.Fatal("started after Auto-target was turned off")
+	}
+	if len(input.sent()) != 0 || len(copied) != 0 {
+		t.Fatal("input or clipboard")
+	}
+}
+
+func TestPlotEvidenceMustBeNew(t *testing.T) {
+	initial := Snapshot{PlotDestination: "1", PlotAt: time.Unix(100, 0)}
+	if newPlot(initial, initial) {
+		t.Fatal("the route already plotted counted as new")
+	}
+	if !newPlot(initial, Snapshot{PlotDestination: "1", PlotAt: time.Unix(101, 0)}) || !newPlot(Snapshot{}, Snapshot{PlotDestination: "2", PlotAt: time.Unix(1, 0)}) {
+		t.Fatal("a new route was not recognised")
+	}
+	if newPlot(initial, Snapshot{}) {
+		t.Fatal("a cleared route counted as a plot")
+	}
+}

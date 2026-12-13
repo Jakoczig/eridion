@@ -22,10 +22,38 @@ var keys = map[string]uint16{
 	"Key_PageUp": 0xe049, "Key_PageDown": 0xe051,
 }
 
+// navigationKeys may be used only by the typed route-targeting operation,
+// for the UI panel and Galaxy Map camera bindings it resolves from the
+// game's General preset (13 December). Ship switches never use them. Names
+// as the game writes them in .binds files (community sources: EDRefCard
+// bindingsData.py, EDAPGui EDKeys.py/directinput.py; see
+// docs/api-reference/game-bindings). Set-1 scan codes; the 0xE0 prefix marks
+// extended keys.
+var navigationKeys = map[string]uint16{
+	"Key_UpArrow": 0xe048, "Key_DownArrow": 0xe050, "Key_LeftArrow": 0xe04b, "Key_RightArrow": 0xe04d,
+	"Key_Space": 0x39, "Key_Enter": 0x1c, "Key_Numpad_Enter": 0xe01c, "Key_Backspace": 0x0e,
+}
+
+// Fixed keys of the targeting sequence, sent as themselves: they are text
+// editing keys of the Galaxy Map search field, not game bindings.
+const (
+	scanDelete = 0xe053
+	scanEnter  = 0x1c
+)
+
 // ExtendedKey reports whether a scan code needs the extended-key flag.
 func ExtendedKey(scan uint16) bool { return scan>>8 == 0xe0 }
 
 func ScanCode(key string) uint16 { return keys[key] }
+
+// NavigationScanCode resolves a key for the route-targeting operation's UI
+// and camera inputs: any ship key, or a navigation key.
+func NavigationScanCode(key string) uint16 {
+	if code := keys[key]; code != 0 {
+		return code
+	}
+	return navigationKeys[key]
+}
 
 func Keys() []string {
 	out := make([]string, 0, len(keys))

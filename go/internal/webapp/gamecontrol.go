@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
@@ -63,7 +64,8 @@ func (s *Server) initGameControls(opts Options) {
 	if opts.GameInput != nil {
 		input = opts.GameInput(legacyGameInstallations())
 	}
-	s.bindings = &gameBindings{sources: opts.GameBindings}
+	s.targeting = &targetingSetup{dir: opts.StorageDir, running: opts.GameRunning, now: time.Now}
+	s.bindings = &gameBindings{sources: opts.GameBindings, targeting: s.targeting}
 	if s.bindings.sources == nil {
 		s.bindings.sources = installedBindingSources
 	}
@@ -228,6 +230,19 @@ func (s *Server) gameControlRPC(ctx context.Context, name string, raw json.RawMe
 			return preset.absent || current == s.gameControls.Bindings()
 		}
 		return s.gameControls.Start(ctx, request, authorized, verifyBinding)
+	case "getG4FTargetingSetup":
+		return s.targetingView(""), nil
+	case "setupG4FTargeting", "restoreG4FTargeting":
+		var r struct {
+			Acknowledge bool `json:"acknowledge"`
+		}
+		if strictDecode(raw, &r) != nil || !r.Acknowledge {
+			return nil, errors.New("Confirm the change to the game's bindings first")
+		}
+		if name == "restoreG4FTargeting" {
+			return s.restoreTargeting()
+		}
+		return s.setupTargeting()
 	default:
 		return nil, errors.New("Unknown game control request")
 	}

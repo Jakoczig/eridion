@@ -3,6 +3,7 @@ package webapp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -29,10 +30,28 @@ func TestRemoveRouteKeepsThePlanAndStopsAutoCopy(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	// 13 December (maintainer): Auto copy became Auto-target, which starts
+	// the route-targeting operation instead of writing the clipboard. The
+	// flow is unchanged; what is observed is each start (the operation
+	// itself: internal/gamecontrol/targeting_test.go).
 	var mu sync.Mutex
 	var copied []string
-	s.copyWaypoint = func(name string) error { mu.Lock(); copied = append(copied, name); mu.Unlock(); return nil }
+	var startedAt []time.Time
+	a := s.autoCopyState()
+	a.ready = func() string { return "" }
+	a.cooldown = 300 * time.Millisecond
+	a.start = func(_ context.Context, name string, authorized func() bool) error {
+		if !authorized() {
+			return errors.New("not authorized")
+		}
+		mu.Lock()
+		copied = append(copied, name)
+		startedAt = append(startedAt, time.Now())
+		mu.Unlock()
+		return nil
+	}
 	got := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), copied...) }
+	_ = startedAt
 	s.autoCopyState().wait = 3 * time.Second
 	ctx := context.Background()
 	csv, _ := json.Marshal(map[string]any{"name": "Fixture plan", "csv": "System Name\nFixture Beta\nFixture Gamma\nFixture Delta\nFixture Epsilon\n"})

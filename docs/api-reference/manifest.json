@@ -478,6 +478,40 @@
           "Ardent rate limits and terms"
         ]
       }
+    },
+    {
+      "id": "game-bindings",
+      "name": "Elite Dangerous binding files",
+      "directory": "game-bindings",
+      "integrations": [
+        {
+          "code": "go/internal/webapp/game_bindings.go",
+          "use": "Reads StartPreset and the selected presets: ship switches, Galaxy Map key, UI panel and Galaxy Map camera keys"
+        },
+        {
+          "code": "go/internal/webapp/targeting_bindings.go",
+          "use": "Spansh auto-targeting setup and restore (the only writes, owner-authorized, game closed)"
+        },
+        {
+          "code": "go/internal/gamecontrol/keys.go",
+          "use": "Key names to keyboard scan codes"
+        }
+      ],
+      "coverage": {
+        "documentation": [
+          "Community catalogue of binding element names (EDRefCard bindingsData.py, link-only)",
+          "Community automation tool reading .binds key names and DirectInput codes (EDAPGui EDKeys.py and directinput.py, link-only)"
+        ],
+        "missing": [
+          "Frontier publishes no binding file format or element list",
+          "Frontier's EULA refuses automated retrieval (HTTP 403)"
+        ],
+        "questions": [
+          "Which StartPreset line holds the Galaxy Map camera and UI panel controls: ERIDION uses line 1 (General); physically confirm with mixed General and Ship presets",
+          "Whether the game accepts a custom preset named ERIDION as the General preset: physically confirm",
+          "Frontier's terms restrict automation, and a reported moderator statement defines it as more than one in-game action per button press: review before any public distribution"
+        ]
+      }
     }
   ],
   "sources": [
@@ -3068,6 +3102,58 @@
           "bytes": 6994
         }
       ]
+    },
+    {
+      "retrieved": "2026-12-13",
+      "limitations": "Element names and descriptions (Group, Name) read from the source; the file was read in part. Not a Frontier contract.",
+      "id": "edrefcard-bindings-data",
+      "provider": "game-bindings",
+      "title": "EDRefCard bindingsData.py (binding element catalogue)",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/richardbuckle/EDRefCard/blob/master/www/scripts/bindingsData.py",
+      "version": "branch master, read 2026-12-13",
+      "license": "see repository",
+      "redistribution": "link-only",
+      "refresh": false
+    },
+    {
+      "retrieved": "2026-12-13",
+      "limitations": "An automation tool that reads the newest .binds file; its key names and DirectInput codes match the game's files as it reads them. Not a Frontier contract.",
+      "id": "edapgui-edkeys",
+      "provider": "game-bindings",
+      "title": "EDAPGui EDKeys.py (binding names read from .binds)",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/SumZer0-git/EDAPGui/blob/main/EDKeys.py",
+      "version": "branch main, read 2026-12-13",
+      "license": "see repository",
+      "redistribution": "link-only",
+      "refresh": false
+    },
+    {
+      "retrieved": "2026-12-13",
+      "limitations": "Maps the game's key names (Key_UpArrow, Key_Enter, Key_Delete, Key_LeftControl, Key_V …) to DirectInput scan codes.",
+      "id": "edapgui-directinput",
+      "provider": "game-bindings",
+      "title": "EDAPGui directinput.py (key names to scan codes)",
+      "classification": "community",
+      "canonicalUrl": "https://github.com/SumZer0-git/EDAPGui/blob/main/directinput.py",
+      "version": "branch main, read 2026-12-13",
+      "license": "see repository",
+      "redistribution": "link-only",
+      "refresh": false
+    },
+    {
+      "retrieved": "2026-12-13",
+      "limitations": "Refused automated retrieval (HTTP 403) on 2026-12-13; read it in a browser. Search results quote it as prohibiting cheats, automation software and other unauthorised software.",
+      "id": "frontier-ed-eula",
+      "provider": "game-bindings",
+      "title": "Elite Dangerous EULA and Terms of Use",
+      "classification": "official",
+      "canonicalUrl": "https://frontierstore.net/ed-eula",
+      "version": "unknown",
+      "license": "Frontier terms",
+      "redistribution": "unavailable",
+      "refresh": false
     }
   ]
 }

@@ -17,10 +17,11 @@ const CAN = {
   'route.prepareNext': 'canPrepareRoute'
 }
 // 12 December: the switches show the game's state and nothing else; how an
-// action ended is in the diagnostics. Route to next stop says when the map
-// did not open, because the player then has to open it.
+// action ended is in the diagnostics. 13 December: Route to next stop says
+// how the targeting ended when the player has to act (the host's concise
+// detail: the map left open, the route not confirmed, what stopped it).
 const ACT = {
-  'route.prepareNext': { failed: 'Not sent', unconfirmed: 'The Galaxy Map did not open' }
+  'route.prepareNext': { failed: 'detail', unconfirmed: 'detail', cancelled: 'detail' }
 }
 
 // A paired LAN display is served over plain HTTP, where crypto.randomUUID is
@@ -69,7 +70,7 @@ export function useNativeControls () {
     if (!operation || key === seen.current || !mine.current.has(operation.id)) return
     seen.current = key
     const message = ACT[operation.action]?.[operation.state]
-    if (message) setNotice(message)
+    if (message) setNotice(message === 'detail' ? operation.detail || 'Not completed' : message)
   }, [operation?.id, operation?.state])
   useEffect(() => {
     if (!notice) return

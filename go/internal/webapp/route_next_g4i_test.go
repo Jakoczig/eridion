@@ -30,11 +30,29 @@ func (r *recordedInput) Tap(_ gamecontrol.Window, scan uint16) error {
 }
 func (r *recordedInput) count() int { r.mu.Lock(); defer r.mu.Unlock(); return len(r.taps) }
 
+// 13 December: the route-targeting operation holds keys and pastes; both
+// are recorded with the taps (a paste as pasteMark).
+const pasteMark = 0xffff
+
+func (r *recordedInput) Hold(w gamecontrol.Window, scan uint16, _ time.Duration) error {
+	return r.Tap(w, scan)
+}
+func (r *recordedInput) Paste(w gamecontrol.Window, _ time.Duration) error {
+	return r.Tap(w, pasteMark)
+}
+
 // Physical finding of 11 December: Route to next stop did nothing for an
 // itinerary kept from an earlier session. The itinerary is created in one
 // host session, replaced, and imported again in the next one; the game's
 // Status is ten minutes old, because nothing changed since. Input is
 // simulated; this is not evidence from the game.
+//
+// Maintainer specification of 13 December: Route to next stop is the full
+// targeting operation after the launcher's Spansh auto-targeting setup, so
+// this test now runs that setup (synthetic presets of
+// tests/testdata/targeting, Galaxy Map on B), imports stops with system
+// addresses and expects the map key held first. It previously expected one
+// tap of F8 with no setup.
 func TestRouteToNextStopWithAnItineraryFromAnEarlierSession(t *testing.T) {
 	dir, profile := t.TempDir(), t.TempDir()
 	start := time.Now().UTC().Add(-11 * time.Minute)
@@ -53,11 +71,12 @@ func TestRouteToNextStopWithAnItineraryFromAnEarlierSession(t *testing.T) {
 	var mu sync.Mutex
 	var copied []string
 	input := &recordedInput{}
-	_, sources := bindingFolders(t, "StartPreset.4.start", "Custom.4.2.binds")
+	sources := targetingFolders(t)
 	open := func() *Server {
 		s, err := StartLocalWithOptions(context.Background(), fixtureFS(), Options{StorageDir: profile, JournalDir: dir, EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: true, EnableParity: true, LegacyTrial: true,
 			Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond, GameBindings: sources,
 			GameInput:    func([]string) gamecontrol.Input { return input },
+			GameRunning:  func() (bool, error) { return false, nil },
 			CopyWaypoint: func(name string) error { mu.Lock(); defer mu.Unlock(); copied = append(copied, name); return nil }})
 		if err != nil {
 			t.Fatal(err)
@@ -75,13 +94,13 @@ func TestRouteToNextStopWithAnItineraryFromAnEarlierSession(t *testing.T) {
 	s := open()
 	csv := func(name, systems string) {
 		t.Helper()
-		raw, _ := json.Marshal(map[string]any{"name": name, "csv": "System Name\n" + systems})
+		raw, _ := json.Marshal(map[string]any{"name": name, "csv": "System Name,SystemAddress\n" + systems})
 		if _, err := s.fieldRPC(ctx, "importGoItinerary", raw); err != nil {
 			t.Fatal(err)
 		}
 	}
-	csv("Earlier route", "Fixture Alpha\nFixture Beta\nFixture Gamma\n")
-	csv("Another route", "Fixture Delta\n")
+	csv("Earlier route", "Fixture Alpha,9007199254740993\nFixture Beta,9007199254740994\nFixture Gamma,9007199254740996\n")
+	csv("Another route", "Fixture Delta,9007199254740997\n")
 	if err := s.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +125,9 @@ func TestRouteToNextStopWithAnItineraryFromAnEarlierSession(t *testing.T) {
 		return s.gameControlRPC(ctx, name, raw, socketPrincipal{valid: func() bool { return true }}, s.account.current())
 	}
 	if _, err := rpc("setG4FGameSettings", map[string]any{"enabled": true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rpc("setupG4FTargeting", map[string]any{"acknowledge": true}); err != nil {
 		t.Fatal(err)
 	}
 	view := func() gamecontrol.View {
@@ -139,7 +161,7 @@ func TestRouteToNextStopWithAnItineraryFromAnEarlierSession(t *testing.T) {
 	mu.Lock()
 	got := strings.Join(copied, ",")
 	mu.Unlock()
-	if input.count() != 1 || input.taps[0] != gamecontrol.ScanCode("Key_F8") || got != "Fixture Beta" {
+	if input.count() != 1 || input.taps[0] != gamecontrol.ScanCode("Key_B") || got != "Fixture Beta" {
 		t.Fatalf("taps %v, copied %q", input.taps, got)
 	}
 	// While it waits for the plot, a second request sends nothing.

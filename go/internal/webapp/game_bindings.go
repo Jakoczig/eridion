@@ -92,6 +92,11 @@ type shipPreset struct {
 	absent   bool   // there are no binding folders to follow
 	controls map[string]legacyControl
 	layout   string
+	// raw is the file as read; inCustom: it is in the player's folder (a
+	// built-in preset is never written). 13 December, targeting setup.
+	raw          []byte
+	inCustom     bool
+	major, minor int
 }
 
 var startPresetFile = regexp.MustCompile(`^StartPreset(?:\.([0-9]{1,3}))?\.start$`)
@@ -136,20 +141,36 @@ type presetHeader struct {
 }
 
 func readShipPreset(custom, builtIn *os.Root, explicit string) shipPreset {
-	p := shipPreset{Name: explicit}
-	if explicit == "" {
-		if p.Name = selectedShipPreset(custom); p.Name == "" {
-			p.Note = "The game's selected preset was not found"
-			return p
-		}
+	if explicit != "" {
+		return findPreset(custom, builtIn, explicit, explicit)
 	}
+	name := selectedShipPreset(custom)
+	if name == "" {
+		return shipPreset{Note: "The game's selected preset was not found"}
+	}
+	return findPreset(custom, builtIn, name, "")
+}
+
+// readNamedPreset reads the preset the game selected by name (the General
+// line of StartPreset, 13 December).
+func readNamedPreset(custom, builtIn *os.Root, name string) shipPreset {
+	if name == "" {
+		return shipPreset{Note: "The game's selected preset was not found"}
+	}
+	return findPreset(custom, builtIn, name, "")
+}
+
+// findPreset: with explicit, the file name; otherwise the newest version
+// of the named preset.
+func findPreset(custom, builtIn *os.Root, name, explicit string) shipPreset {
+	p := shipPreset{Name: name}
 	type candidate struct {
 		file         string
 		raw          []byte
 		header       presetHeader
 		major, minor int
 	}
-	for _, root := range []*os.Root{custom, builtIn} {
+	for i, root := range []*os.Root{custom, builtIn} {
 		var found []candidate
 		unreadable := false
 		for _, entry := range bindingEntries(root, ".") {
@@ -197,6 +218,7 @@ func readShipPreset(custom, builtIn *os.Root, explicit string) shipPreset {
 		}
 		p.File, p.layout = found[0].file, strings.TrimSpace(found[0].header.Layout)
 		p.controls, _ = value.(map[string]any)["bindings"].(map[string]legacyControl)
+		p.raw, p.inCustom, p.major, p.minor = found[0].raw, i == 0, found[0].header.Major, found[0].header.Minor
 		return p
 	}
 	p.Note = "The preset " + p.Name + " was not found"
@@ -264,6 +286,10 @@ type gameBindings struct {
 	checked   time.Time
 	signature string
 	preset    shipPreset
+	// general: the General preset (UI panel and Galaxy Map camera); the
+	// targeting setup decides whether the owner set it up.
+	general   shipPreset
+	targeting *targetingSetup
 }
 
 const bindingCheckEvery = 5 * time.Second
@@ -294,6 +320,7 @@ func (g *gameBindings) resolve(config gamecontrol.Config, fresh bool) (gamecontr
 		if signature := config.Preset + "\x00" + bindingSignature(custom, builtIn); fresh || signature != g.signature {
 			g.signature, g.preset = signature, readShipPreset(custom, builtIn, config.Preset)
 			g.preset.absent = custom == nil && builtIn == nil
+			g.general = readNamedPreset(custom, builtIn, generalPresetName(custom))
 		}
 		for _, root := range []*os.Root{custom, builtIn} {
 			if root != nil {
@@ -302,5 +329,25 @@ func (g *gameBindings) resolve(config gamecontrol.Config, fresh bool) (gamecontr
 		}
 	}
 	keys, notes := resolveGameKeys(config, g.preset)
+	keys.Target = g.targetKeysLocked(keys.Map)
 	return keys, notes, g.preset
+}
+
+// targetKeysLocked: the targeting keys, Ready only when the owner set up
+// the General preset the game uses now and its bindings are compatible.
+func (g *gameBindings) targetKeysLocked(mapKey string) gamecontrol.TargetKeys {
+	if g.targeting == nil {
+		return gamecontrol.TargetKeys{} // no setup on this host
+	}
+	keys := resolveTargetKeys(g.general, mapKey)
+	setUp := g.targeting.setUp(g.general.Name)
+	switch {
+	case !setUp && keys.Ready:
+		keys.Ready, keys.Note = false, "Set up Spansh auto-targeting in the launcher (General › Key Controls)"
+	case !setUp:
+		keys.Note = "Set up Spansh auto-targeting in the launcher (General › Key Controls). " + keys.Note
+	case !keys.Ready:
+		keys.Note = "Your game bindings changed since the setup: " + keys.Note + ". Set it up again in the launcher"
+	}
+	return keys
 }

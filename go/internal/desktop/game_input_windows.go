@@ -155,27 +155,40 @@ func (input *eliteGameInput) Hold(target gamecontrol.Window, scan uint16, hold t
 	if err != nil {
 		return err
 	}
-	if hold < 0 {
-		hold = 0
+	return pressHeld(1, hold, func(_ int, up bool) bool { return sendOne(events[0], up) }, time.Sleep)
+}
+
+func sendOne(event scanInput, up bool) bool {
+	if up {
+		event.flags |= keyUp
 	}
-	if hold > 250*time.Millisecond {
-		hold = 250 * time.Millisecond
+	count, _, _ := gameSendInput.Call(1, uintptr(unsafe.Pointer(&event)), unsafe.Sizeof(event))
+	return count == 1
+}
+
+// Paste sends Ctrl+V to the verified foreground game window (13 December,
+// the route-targeting operation's search field). The keys come from the
+// game window's keyboard layout, so the paste is Ctrl and the layout's V
+// wherever V sits. It refuses while the player holds a modifier or V, and
+// releases exactly the keys it pressed, V before Ctrl, also on failure.
+func (input *eliteGameInput) Paste(target gamecontrol.Window, hold time.Duration) error {
+	if target.Handle == 0 || input.Foreground() != target {
+		return errors.New("The known game window is no longer foreground")
 	}
-	if count, _, _ := gameSendInput.Call(1, uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0])); count != 1 {
-		return errors.New("Windows did not insert the key press")
+	thread, _, _ := gameWindowThreadProcess.Call(target.Handle, 0)
+	layout, _, _ := gameKeyboardLayout.Call(thread)
+	const vkLeftControl, vkV, vkToScan = 0xa2, 0x56, 0
+	ctrl, _, _ := gameMapVirtualKey.Call(vkLeftControl, vkToScan, layout)
+	v, _, _ := gameMapVirtualKey.Call(vkV, vkToScan, layout)
+	if ctrl == 0 || v == 0 || ctrl > 0xff || v > 0xff {
+		return errors.New("The keyboard layout has no Ctrl+V")
 	}
-	released := false
-	release := func() {
-		for attempt := 0; attempt < 3 && !released; attempt++ {
-			count, _, _ := gameSendInput.Call(1, uintptr(unsafe.Pointer(&events[1])), unsafe.Sizeof(events[1]))
-			released = count == 1
-		}
+	if keyHeld(vkV) || keyHeld(0x10) || keyHeld(0x11) || keyHeld(0x12) || keyHeld(0x5B) || keyHeld(0x5C) {
+		return errors.New("A conflicting physical key is held")
 	}
-	defer release()
-	time.Sleep(hold)
-	release()
-	if !released {
-		return errors.New("Windows did not insert the key release")
+	events := [2]scanInput{
+		{kind: inputKeyboard, scan: uint16(ctrl), flags: useScanCode},
+		{kind: inputKeyboard, scan: uint16(v), flags: useScanCode},
 	}
-	return nil
+	return pressHeld(2, hold, func(i int, up bool) bool { return sendOne(events[i], up) }, time.Sleep)
 }

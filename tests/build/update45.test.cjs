@@ -41,8 +41,11 @@ test('crime records show reported amounts only', () => {
   assert.doesNotMatch(source, /notoriety/i)
 })
 
-test('Auto copy says what it does', () => {
+// 13 December (maintainer): Auto copy became Auto-target, which plots the
+// next waypoint; this test previously required the label "Auto copy".
+test('Auto-target says what it does', () => {
   const planner = read('scripts/build/g4d/native-planner.js')
-  assert.match(planner, /\/> Auto copy\n/)
-  assert.doesNotMatch(planner, /Auto plan/)
+  assert.match(planner, /\/> Auto-target\n/)
+  assert.match(planner, /'Automatically plots the next Spansh waypoint after arrival\.'/)
+  assert.doesNotMatch(planner, /Auto plan|\/> Auto copy|Sends no game input|only copies/)
 })

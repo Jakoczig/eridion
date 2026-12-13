@@ -164,29 +164,68 @@ async function main () {
     assert.equal(followed.lifecycle, 'in_progress')
     assert.equal(followed.completed, 1, 'the progress is kept')
 
-    // Route to next stop (11 December): the name is copied and the map
-    // opened; the map stays open for the player, also after a plot, and an
-    // open map is not toggled again. The button is free again at once.
+    // Route to next stop (13 December, maintainer specification; it
+    // previously copied the name and opened the map). Before the launcher
+    // setup it is greyed out, says "Set up in launcher first." on both
+    // displays and sends nothing; Auto-target cannot be switched on.
     await visit(owner, host.url, '/nav/route')
     await visit(viewer, lan, '/nav/route')
-    const tapsBefore = (await simulated()).taps
-    await press(owner, 'Route to next stop')
-    const opened = await waitFor(async () => { const g = await simulated(); return g.gui === 6 && g })
-    assert.equal(opened.copied, 'Fixture Waypoint')
-    assert.equal(opened.taps, tapsBefore + 1)
-    await wait(owner, '(' + button('Route to next stop') + ').getAttribute("aria-disabled")!=="true"', 'available again while the map is open')
-    game('plot [{"StarSystem":"Fixture Survey","SystemAddress":9007199254749001,"StarPos":[10,20,30],"StarClass":"M"},{"StarSystem":"Fixture Waypoint","SystemAddress":9007199254749002,"StarPos":[18,25,32],"StarClass":"K"}]')
-    await delay(1500)
-    assert.equal((await simulated()).gui, 6, 'a plot never closes the map')
-    assert.equal((await simulated()).taps, tapsBefore + 1, 'nothing is sent after the plot')
-    await press(viewer, 'Route to next stop')
-    await waitFor(async () => (await simulated()).copied === 'Fixture Waypoint')
+    const routeButton = button('Route to next stop')
+    const autoTarget = '(Array.from(document.querySelectorAll("label")).find(n=>n.textContent.trim()==="Auto-target"))'
+    const beforeSetup = await simulated()
+    for (const display of [owner, viewer]) {
+      await wait(display, '(' + routeButton + ')?.getAttribute("data-route-state")==="unavailable"', 'greyed out before setup')
+      assert.equal(await evaluate(display, '(' + routeButton + ').getAttribute("aria-disabled")'), 'true')
+      assert.equal(await evaluate(display, autoTarget + '.title'), 'Automatically plots the next Spansh waypoint after arrival.')
+      assert.equal(await evaluate(display, autoTarget + '.querySelector("input").disabled'), true, 'Auto-target before setup')
+      await evaluate(display, '(' + routeButton + ').click()')
+      await has(display, 'Set up in launcher first.')
+    }
+    await shot(owner, 'route-next-stop-before-setup')
+    assert.equal(await evaluate(owner, 'document.body.innerText.includes("Auto copy")'), false, 'the old label is gone')
     await delay(500)
-    assert.equal((await simulated()).gui, 6, 'an open map stays open')
-    assert.equal((await simulated()).taps, tapsBefore + 1, 'no key for an open map')
-    assert.equal(await evaluate(owner, 'document.body.innerText.includes("closes after")'), false)
+    assert.equal((await simulated()).taps, beforeSetup.taps, 'nothing sent before setup')
+    assert.equal((await simulated()).copied, beforeSetup.copied, 'nothing copied before setup')
+
+    // The owner's launcher setup (the synthetic presets of the fixture).
+    await visit(owner, host.url, '/launcher')
+    await press(owner, 'Settings')
+    await press(owner, 'General')
+    await has(owner, 'Set up Spansh auto-targeting')
+    await evaluate(owner, 'window.confirm = () => true')
+    await press(owner, 'Set up Spansh auto-targeting')
+    await wait(owner, 'document.querySelector("[aria-label=\\"Spansh auto-targeting\\"]")?.dataset.targetingReady==="true"', 'targeting set up')
+    await has(owner, 'Restore my bindings')
+    await evaluate(owner, 'document.querySelector("[aria-label=\\"Spansh auto-targeting\\"]").scrollIntoView()')
+    await shot(owner, 'launcher-targeting-setup')
+
+    // The full sequence, from the paired display; the game plots a
+    // two-system route whose last system is the waypoint.
+    game('keys reset')
+    game('onplot [{"StarSystem":"Fixture Survey","SystemAddress":9007199254749001,"StarPos":[10,20,30],"StarClass":"M"},{"StarSystem":"Fixture Waypoint","SystemAddress":9007199254749002,"StarPos":[18,25,32],"StarClass":"K"}]')
+    await visit(owner, host.url, '/nav/route')
+    await wait(viewer, '(' + routeButton + ')?.getAttribute("data-route-state")==="ready"', 'ready after setup')
+    await evaluate(viewer, '(' + routeButton + ').click()')
+    const done = await waitFor(async () => { const g = await simulated(); return g.keys?.length === 17 && g.gui === 0 && g }, 30000)
+    assert.deepEqual(done.keys, ['Key_F8', 'Key_W', 'Key_Space', 'Delete', 'Ctrl+V', 'Enter', 'Key_E', 'Key_D', 'Key_S', 'Key_S', 'Key_S', 'Key_S', 'Key_S', 'Key_S', 'Key_S', 'Key_Space', 'Key_F8'])
+    assert.equal(done.copied, 'Fixture Waypoint')
+    assert.equal(done.pasted, 'Fixture Waypoint')
+    await has(owner, 'Fixture Waypoint')
+    await shot(viewer, 'route-next-stop-targeted')
+    // The route now ends at the waypoint: another click sends nothing.
+    const taps = (await simulated()).taps
+    await wait(owner, '(' + routeButton + ')?.getAttribute("data-route-state")==="ready"', 'ready again')
+    await evaluate(owner, '(' + routeButton + ').click()')
+    await delay(1200)
+    assert.equal((await simulated()).taps, taps, 'a route already plotted gets no input')
+    // Auto-target can be switched on now, and off again.
+    await wait(owner, autoTarget + '.querySelector("input").disabled===false', 'Auto-target available after setup')
+    await evaluate(owner, autoTarget + '.querySelector("input").click()')
+    await wait(owner, autoTarget + '.querySelector("input").checked', 'Auto-target on')
+    await wait(viewer, autoTarget + '.querySelector("input").checked', 'shared with the paired display')
+    await evaluate(viewer, autoTarget + '.querySelector("input").click()')
+    await wait(owner, '!' + autoTarget + '.querySelector("input").checked', 'Auto-target off')
     await shot(owner, 'route-next-stop')
-    game('map closed')
 
     // Ship controls: no page change between clicks.
     const toggle = label => '(Array.from(document.querySelectorAll(".ship-panel__switches label")).find(n=>n.textContent.trim().toUpperCase()===' + JSON.stringify(label.toUpperCase()) + ')?.querySelector("input"))'

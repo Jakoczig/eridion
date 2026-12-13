@@ -88,24 +88,24 @@ async function main () {
     await has('Planned itinerary')
     await wait('!!document.querySelector("[data-route-leg=planned]") && !!document.querySelector("[data-route-leg=upcoming]")')
     await shot('galaxy-route-evidence')
-    // The active route: Route to next stop with Auto copy (host-owned) and
-    // the itinerary table; the suspend and copy buttons were removed.
+    // The active route: Route to next stop with Auto-target (host-owned) and
+    // the itinerary table; the suspend and copy buttons were removed. 13
+    // December: Auto-target needs the launcher's Spansh auto-targeting
+    // setup, which this fixture (no native game input) cannot have, so it
+    // is shown unavailable (this previously switched Auto copy on and off;
+    // the switch itself is exercised by the g4i physical suite).
     await visit('/nav/route')
     await has('Route to next stop')
     assert.equal(await evalValue('document.body.innerText.includes("Suspend itinerary")'), false)
-    await press('(' + byText('label', 'Auto copy') + ')?.querySelector("input")')
-    await waitFor(async () => (await rpc('getGoFieldView')).autoCopy === true)
+    assert.equal(await evalValue('(' + byText('label', 'Auto-target') + ')?.title'), 'Automatically plots the next Spansh waypoint after arrival.')
+    assert.equal(await evalValue('(' + byText('label', 'Auto-target') + ')?.querySelector("input").disabled'), true, 'Auto-target without setup')
     await wait('Number(getComputedStyle(document.getElementById("loader") || document.body).opacity) < 0.05 || !document.getElementById("loader")')
     await delay(600)
     await shot('active-itinerary-controls')
-    await press('(' + byText('label', 'Auto copy') + ')?.querySelector("input")')
-    await waitFor(async () => (await rpc('getGoFieldView')).autoCopy === false)
     // 12 December (final round): Remove route stops following the
-    // itinerary (Auto copy with it); the saved plan and the Spansh
+    // itinerary (Auto-target with it); the saved plan and the Spansh
     // calculation stay, and the plan resumes at its progress.
     const active = (await rpc('getGoFieldView')).plan
-    await press('(' + byText('label', 'Auto copy') + ')?.querySelector("input")')
-    await waitFor(async () => (await rpc('getGoFieldView')).autoCopy === true)
     await press(button('Remove route'))
     await waitFor(async () => !(await rpc('getGoFieldView')).plan)
     await wait('!document.body.innerText.includes("Route to next stop")')
@@ -120,7 +120,7 @@ async function main () {
     await rpc('setGoRouteLifecycle', { id: active.id, revision: saved.revision, action: 'activate', acknowledge: true })
     await visit('/nav/route')
     await has('Route to next stop')
-    assert.equal((await rpc('getGoFieldView')).autoCopy, false, 'a resumed route starts with Auto copy off')
+    assert.equal((await rpc('getGoFieldView')).autoCopy, false, 'a resumed route starts with Auto-target off')
     report.removeRoute = true
     report.spansh = true
 

@@ -173,8 +173,15 @@ export function NativePlanner () {
 }
 
 // G4I final refinement: the active imported route keeps its first lines
-// through Target, one Route to next stop button with the Auto copy switch,
+// through Target, one Route to next stop button with the Auto-target switch,
 // and the itinerary table. A system name copies to the gaming PC.
+//
+// 13 December: Route to next stop runs the host's route-targeting operation
+// (search, plot, confirm from the game's NavRoute) once the launcher's
+// Spansh auto-targeting setup is done. Until then it is greyed out, stays
+// clickable to say "Set up in launcher first." and sends nothing. Where
+// this PC cannot send game input at all, it copies the next stop instead
+// and says that automated targeting is unavailable.
 function ImportedRoute ({ children }) {
   const view = useRead('getGoFieldView')
   const native = useNativeControls()
@@ -198,17 +205,27 @@ function ImportedRoute ({ children }) {
   const complete = plan.lifecycle === 'completed' || (read.total > 0 && read.completed >= read.total)
   const pending = native.pending('route.prepareNext')
   const canRoute = !complete && native.can('route.prepareNext')
-  // 12 December: without native input (no current ship status, no key,
-  // input not allowed) the button still copies the next stop, and says so.
-  const copyOnly = !complete && !canRoute && !pending && !!next
-  const routeTitle = complete
+  const controls = native.controls
+  const unsupported = !!controls && !controls.supported
+  const setUp = !!controls?.enabled && !!controls?.targetingReady
+  const copyOnly = !complete && unsupported && !!next
+  const routeReason = complete
     ? 'The itinerary is complete'
-    : canRoute ? 'Copies the next stop to the gaming PC and opens the Galaxy Map' : copyOnly ? 'Copies the next stop to the gaming PC' + (native.title('route.prepareNext') ? '. Galaxy Map: ' + native.title('route.prepareNext') : '') : native.title('route.prepareNext')
+    : unsupported ? 'Automated targeting is unavailable on this PC. Copies the next stop instead.' : !setUp ? 'Set up in launcher first.' : native.title('route.prepareNext')
+  const routeTitle = canRoute ? 'Searches the Galaxy Map for the next stop and plots the route' : routeReason
   const routeToNext = async () => {
     if (canRoute) return native.run('route.prepareNext')
-    if (!copyOnly) return
-    try { await sendEvent('copyGoItineraryNext', {}) } catch (failure) { setError(failure.message) }
+    if (copyOnly) {
+      try {
+        await sendEvent('copyGoItineraryNext', {})
+        setError('Copied. Automated targeting is unavailable on this PC.')
+      } catch (failure) { setError(failure.message) }
+      return
+    }
+    if (routeReason) setError(routeReason)
   }
+  const autoTitle = 'Automatically plots the next Spansh waypoint after arrival.'
+  const autoReady = read.autoTargetReady === true
   const copy = async name => {
     try { await sendEvent('copyGoSystem', { name }) } catch (failure) { setError(failure.message) }
   }
@@ -225,14 +242,14 @@ function ImportedRoute ({ children }) {
       ]}
       />
       <div className={styles.controls}>
-        <button type='button' aria-disabled={!canRoute && !copyOnly} disabled={complete || pending} title={routeTitle} style={canRoute || copyOnly ? undefined : { opacity: 0.6 }} onClick={routeToNext}>Route to next stop</button>
-        <label className={styles.checkbox} title='After each arrival, put the next stop on the gaming PC clipboard. Sends no game input.'>
-          <input type='checkbox' checked={read.autoCopy === true} disabled={complete || action.busy} onChange={event => action.run('setGoAutoCopy', { id: plan.id, enabled: event.target.checked })} /> Auto copy
+        <button type='button' aria-disabled={!canRoute} disabled={complete || pending} title={routeTitle} data-route-state={canRoute ? 'ready' : copyOnly ? 'copy' : 'unavailable'} style={canRoute ? undefined : { opacity: 0.6 }} onClick={routeToNext}>Route to next stop</button>
+        <label className={styles.checkbox} title={autoTitle}>
+          <input type='checkbox' checked={read.autoCopy === true} disabled={complete || action.busy || (!autoReady && read.autoCopy !== true)} onChange={event => action.run('setGoAutoCopy', { id: plan.id, enabled: event.target.checked })} /> Auto-target
         </label>
         {/* 12 December (final round): Remove route stops following this
             itinerary through the revision-checked lifecycle. The saved plan,
             its observed stops and any Spansh calculation stay; Saved plans
-            › Import resumes it. Auto copy stops with it. */}
+            › Import resumes it. Auto-target stops with it. */}
         <button type='button' disabled={action.busy} title='Stops following this itinerary. It stays in Saved plans with its progress.' onClick={() => action.run('setGoRouteLifecycle', { id: plan.id, revision: plan.revision, action: 'suspend', acknowledge: true })}>Remove route</button>
         {(error || native.message || action.notice) && <small role='status'>{error || native.message || action.notice}</small>}
       </div>

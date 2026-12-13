@@ -23,17 +23,19 @@ type Server struct {
 	autoCopyOnce  sync.Once
 	autoCopyValue *autoCopy
 
-	legacyTrial               bool
-	atlas                     *atlas.Manager
-	spatial                   *atlas.SpatialManager
-	demand                    demandRegistry
-	payloads                  encodedPayloads
-	navContext                navContextMemo
-	accountMu                 sync.Mutex
-	accountConfirmed          atomic.Bool
-	copyWaypoint              func(string) error
-	gameControls              *gamecontrol.Service
-	bindings                  *gameBindings
+	legacyTrial      bool
+	atlas            *atlas.Manager
+	spatial          *atlas.SpatialManager
+	demand           demandRegistry
+	payloads         encodedPayloads
+	navContext       navContextMemo
+	accountMu        sync.Mutex
+	accountConfirmed atomic.Bool
+	copyWaypoint     func(string) error
+	gameControls     *gamecontrol.Service
+	bindings         *gameBindings
+	// targeting: the Spansh auto-targeting setup (13 December).
+	targeting                 *targetingSetup
 	routeHide                 hiddenRoutes
 	saveFieldCSV              func(string, string) error
 	diagnostics               diagnosticsHooks

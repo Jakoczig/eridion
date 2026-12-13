@@ -1149,7 +1149,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getG4FGameControls", "runG4FGameAction", "getG4FGameSettings", "setG4FGameSettings", "cancelG4FGameAction":
+		case "getG4FGameControls", "runG4FGameAction", "getG4FGameSettings", "setG4FGameSettings", "cancelG4FGameAction", "getG4FTargetingSetup", "setupG4FTargeting", "restoreG4FTargeting":
 			if value, err := s.gameControlRPC(readCtx, request.Name, request.Message, principal, epoch); err != nil {
 				response["error"] = err.Error()
 			} else {

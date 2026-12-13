@@ -64,22 +64,20 @@ func TestNavigationKeysAreExtendedScanCodes(t *testing.T) {
 	}
 }
 
-// A plot never sends input. Maintainer specification of 11 December: the
-// map stays open for the player; this test previously covered the map-close
-// tap that followed a verified plot.
+// A route the player plots in the game, outside an operation, never sends
+// input. (Maintainer specification of 13 December: a route-targeting
+// operation closes the map after its own confirmed plot, see
+// TestTargetingSendsTheVerifiedSequenceAndConfirmsTheDestination; this test
+// previously covered the 11 December operation that ended at an open map.)
 func TestPlottingNeverSendsInput(t *testing.T) {
-	s, input, state, copied := fixture()
+	_, input, state, copied := fixture()
 	input.focus(testGameWindow)
-	if _, err := s.Start(context.Background(), Request{ID: "waypoint-closed-map", Action: Route, Ticket: s.View().Ticket, Acknowledge: true}, func() bool { return true }, nil); err != nil {
-		t.Fatal(err)
-	}
-	waitTap(t, input, "Key_M")
-	<-copied
-	state.change(func(v *Snapshot) { v.GuiFocus = 6 })
-	awaitOp(t, s, "confirmed")
 	for _, gui := range []int{6, 0} {
 		state.change(func(v *Snapshot) { v.GuiFocus = gui; v.PlotDestination, v.PlotAt = v.NextAddress, time.Now() })
 		time.Sleep(20 * time.Millisecond)
 		assertNoTap(t, input)
+	}
+	if len(input.sent()) != 0 || len(copied) != 0 {
+		t.Fatal("input without an operation")
 	}
 }

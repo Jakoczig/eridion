@@ -29,6 +29,9 @@ type Options struct {
 	DesktopCloseMode  func(string)
 	DesktopWindows    func() map[string]bool
 	GameInput         func([]string) gamecontrol.Input
+	// GameRunning reports whether Elite Dangerous runs (13 December: the
+	// auto-targeting setup never writes binding files while it does).
+	GameRunning func() (bool, error)
 	// GameBindings replaces the game's binding folders in tests.
 	GameBindings func() (custom, builtIn *os.Root)
 	// CommunityClient is injectable for offline tests; no endpoint is browser-configurable.

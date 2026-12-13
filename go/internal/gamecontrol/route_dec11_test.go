@@ -38,44 +38,8 @@ func TestChangedBindingCancelsTheArmedAction(t *testing.T) {
 	}
 }
 
-// With the Galaxy Map already open, the next stop is copied and no key is
-// sent: a tap would close the map.
-func TestOpenGalaxyMapIsLeftOpen(t *testing.T) {
-	s, input, state, copied := fixture()
-	state.change(func(v *Snapshot) { v.GuiFocus = 6 })
-	input.focus(testGameWindow)
-	if _, err := s.Start(context.Background(), Request{ID: "waypoint-map-open", Action: Route, Ticket: s.View().Ticket, Acknowledge: true}, func() bool { return true }, nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := <-copied; got != "Fixture Beta" {
-		t.Fatalf("copied %q", got)
-	}
-	awaitOp(t, s, "confirmed")
-	time.Sleep(20 * time.Millisecond)
-	assertNoTap(t, input)
-	if v := s.View(); v.Busy || v.Ticket == "" {
-		t.Fatalf("the controls were not released: %+v", v)
-	}
-}
-
-// Preparing the next stop releases the controls as soon as the map opens,
-// not after the player plots.
-func TestRoutePreparationReleasesPromptly(t *testing.T) {
-	s, input, state, copied := fixture()
-	s.routeTimeout = time.Minute // the map opening ends it, not the timeout
-	input.focus(testGameWindow)
-	started := time.Now()
-	if _, err := s.Start(context.Background(), Request{ID: "waypoint-prompt", Action: Route, Ticket: s.View().Ticket, Acknowledge: true}, func() bool { return true }, nil); err != nil {
-		t.Fatal(err)
-	}
-	<-copied
-	waitTap(t, input, "Key_M")
-	state.change(func(v *Snapshot) { v.GuiFocus = 6 })
-	awaitOp(t, s, "confirmed")
-	if elapsed := time.Since(started); elapsed > time.Second {
-		t.Fatalf("released after %v", elapsed)
-	}
-	if v := s.View(); v.Busy || v.Ticket == "" {
-		t.Fatalf("the controls were not released: %+v", v)
-	}
-}
+// Maintainer specification of 13 December: with the Galaxy Map already
+// open its navigation position is unknown, so Route to next stop sends
+// nothing and copies nothing (TestTargetingRefusesAnOpenGalaxyMap). These
+// tests previously copied the stop and left the open map alone, and ended
+// the operation as soon as the map opened.

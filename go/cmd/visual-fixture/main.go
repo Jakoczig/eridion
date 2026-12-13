@@ -192,17 +192,19 @@ func main() {
 	var gameInput func([]string) gamecontrol.Input
 	var gameBindings func() (*os.Root, *os.Root)
 	var copyWaypoint func(string) error
+	var gameRunning func() (bool, error)
 	if physical {
 		providerOptions.Client = &http.Client{Transport: physicalSpansh{}}
 		game = newPhysicalGame(journalDir)
 		gameInput = func([]string) gamecontrol.Input { return game }
-		gameBindings, copyWaypoint = physicalBindings(*fixture), game.copy
+		gameBindings, copyWaypoint = physicalBindings(*fixture, root), game.copy
+		gameRunning = func() (bool, error) { return false, nil }
 	}
 	// The diagnostic log behaves as in the native app (G4H).
 	_ = diaglog.Init(filepath.Join(root, "profile"), false)
 	defer diaglog.Close()
 	diaglog.Info("app.start", "Synthetic visual fixture starting", "stage", *stage)
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{GameInput: gameInput, GameBindings: gameBindings, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
 	}
