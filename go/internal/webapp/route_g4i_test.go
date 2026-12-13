@@ -147,7 +147,6 @@ func TestRouteEveryWaypointCheckedAutomaticallyAcrossReplacementAndRestart(t *te
 		t.Fatal(err)
 	}
 	fake := &g4iEDSM{calls: map[string]int{}}
-	s := startG4IRouteServer(t, dir, profile, fake.client())
 	routeAt := time.Now()
 	setRoute := func(stops []int) {
 		t.Helper()
@@ -158,8 +157,17 @@ func TestRouteEveryWaypointCheckedAutomaticallyAcrossReplacementAndRestart(t *te
 		}
 		writeGameEvent(t, dir, line)
 	}
-	writeGameEvent(t, dir, `{"event":"Location","timestamp":"`+time.Now().UTC().Format(time.RFC3339)+`","StarSystem":"Fixture Alpha","SystemAddress":9007199254740993,"StarPos":[0,0,0]}`)
+	// 13 December: the 8-stop route is in place before the host starts.
+	// It was written after start, so the host, correctly, could first
+	// enrich the fixture's earlier Alpha-Beta route (from the copied g2e
+	// journal) whenever that write was read late: reproduced under CPU
+	// contention as a metadata request for [Alpha Beta] or a first bodies
+	// request for Alpha, then the 8-stop route's own requests. The
+	// single-request checks then failed intermittently on CI. The
+	// assertions are unchanged.
 	setRoute([]int{0, 1, 2, 3, 4, 5, 6, 7})
+	s := startG4IRouteServer(t, dir, profile, fake.client())
+	writeGameEvent(t, dir, `{"event":"Location","timestamp":"`+time.Now().UTC().Format(time.RFC3339)+`","StarSystem":"Fixture Alpha","SystemAddress":9007199254740993,"StarPos":[0,0,0]}`)
 	states := func(s *Server) (routeEnrichmentView, map[string]string) {
 		_, enabled := s.community.Revision()
 		view, st, _ := s.routeEnrichment.snapshot(enabled, s.community.ActiveAstronomy())
