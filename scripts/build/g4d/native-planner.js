@@ -197,7 +197,9 @@ function ImportedRoute ({ children }) {
   const next = view.data?.nextStop?.system || view.data?.next?.name
   // The host knows whether the next stop can be prepared; it changes with
   // the itinerary as well as with the game.
-  useEffect(() => { native.refresh() }, [next, plan?.revision])
+  // 13 December: also when the launcher setup changes targeting (the field
+  // view, read every few seconds, says so); no game Status marks it.
+  useEffect(() => { native.refresh() }, [next, plan?.revision, view.data?.autoTargetReady, view.data?.autoTargetNote])
   if (!plan || view.data?.state === 'module_disabled') return children
   const read = view.data
   const stops = detail.data?.stops || detail.data?.waypoints || []

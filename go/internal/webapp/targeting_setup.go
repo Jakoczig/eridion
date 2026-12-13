@@ -288,7 +288,10 @@ func (s *Server) restoreTargetingLocked() (string, error) {
 	if len(record.Presets) == 0 {
 		return "Nothing to restore.", nil
 	}
-	custom, _ := s.bindings.sources()
+	custom, builtIn := s.bindings.sources()
+	if builtIn != nil {
+		builtIn.Close() // restore never reads a built-in preset
+	}
 	if custom == nil {
 		return "", errors.New("The game's binding folder was not found on this PC")
 	}
