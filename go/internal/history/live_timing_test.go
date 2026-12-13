@@ -3,6 +3,8 @@ package history
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -45,8 +47,10 @@ func TestLiveTimingMigrationKeepsHeldCandidatesHeld(t *testing.T) {
 		"INSERT INTO publication_policy VALUES('SYNTHETIC-B','After sale','2026-12-01T00:00:00Z') ON CONFLICT(commander_fid) DO UPDATE SET mode='After sale'",
 		"INSERT INTO publication_exceptions VALUES('SYNTHETIC-B','eddn','travel',1)",
 		"INSERT INTO publication_candidates(source_event_id,commander_fid,provider,category,status,reason,created_at) SELECT max(event_id),'SYNTHETIC-A','edsm','travel','held','Never: publication is private by default','2026-12-13T08:53:49Z' FROM journal_events",
-		// The migration is reapplied as an upgrade does: remove its record.
-		"DELETE FROM schema_migrations WHERE version=(SELECT max(version) FROM schema_migrations)",
+		// The migration is reapplied as an upgrade does: remove its record
+		// and the later ones. (13 December: previously the newest record,
+		// which is now the native modules migration.)
+		fmt.Sprintf("DELETE FROM schema_migrations WHERE version>=%d", slices.Index(migrations, liveTimingMigration)+1),
 	} {
 		if _, err = s.writer.Exec(q); err != nil {
 			t.Fatal(q, err)

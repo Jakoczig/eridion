@@ -28,7 +28,7 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 		if len(raw) > 4096 || strictDecode(raw, &r) != nil || !r.Acknowledge || r.ID == "" || len(r.ID) > 32 {
 			return nil, errors.New("Review the current route and confirm its change")
 		}
-		if db == nil || !db.BuiltinEnabled("itinerary") {
+		if db == nil {
 			return nil, errors.New("Route history is unavailable")
 		}
 		if r.Action == "suspend" || r.Action == "end" {

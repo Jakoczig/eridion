@@ -626,9 +626,6 @@ func advanceRoute(tx *sql.Tx, fid string, eventID int64, kind, name, address, st
 	default:
 		return nil
 	}
-	if !moduleEnabled(tx, "itinerary") {
-		return nil
-	}
 	p, e := readPlan(tx, fid, "")
 	if e == sql.ErrNoRows {
 		return nil

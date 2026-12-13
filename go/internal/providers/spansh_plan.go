@@ -61,8 +61,7 @@ func (m *Manager) spanshPlanEnabledLocked(fid string) bool {
 	}
 	p := m.states["spansh"]
 	return !m.closed && !m.blocked && m.history != nil && fid != "" && fid == owner &&
-		(m.pinnedAccount == "" || fid == m.pinnedAccount) && p.config.Read && !p.config.Paused && m.cap("spansh").Gate == "" &&
-		m.history.BuiltinEnabled("itinerary")
+		(m.pinnedAccount == "" || fid == m.pinnedAccount) && p.config.Read && !p.config.Paused && m.cap("spansh").Gate == ""
 }
 
 func plannerView(j history.PlannerJob, available bool) SpanshPlanView {

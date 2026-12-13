@@ -16,6 +16,7 @@ const credits = [
   ['BioScan', 'Jeremy Rimpo', 'Licensed species rules and sampling workflow; GPL.', 'https://github.com/Silarn/EDMC-BioScan'],
   ['ExploData', 'Silarn', 'Licensed genus reference distances; GPL.', 'https://github.com/Silarn/EDMC-ExploData'],
   ['Neutron Dancer', 'dwomble', 'CSV route workflow reference; MIT.', 'https://github.com/dwomble/EDMC-NeutronDancer'],
+  ['LandingPad', 'Bernd Lohmüller and contributors', 'Docking pad numbering and layout reference; GPL-2.0.', 'https://github.com/bgol/LandingPad'],
   ['Wails', 'Wails contributors', 'Native Windows and Linux desktop shell.', 'https://wails.io/'],
   ['Go', 'The Go authors', 'Native journal, storage, cryptography and network services.', 'https://go.dev/'],
   ['Next.js', 'Vercel and contributors', 'Builds the embedded static React interface.', 'https://nextjs.org/'],

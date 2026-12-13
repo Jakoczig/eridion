@@ -31,7 +31,7 @@ func (s *Service) FieldProgress(owner bool) (FieldRouteState, error) {
 	if s.store == nil {
 		return out, nil
 	}
-	out.Enabled = s.store.BuiltinEnabled("itinerary")
+	out.Enabled = true // native: always available (13 December)
 	var e error
 	out.Progress, e = s.store.ItineraryProgress(s.displayFIDLocked())
 	if e != nil {
@@ -132,7 +132,7 @@ func (s *Service) LegacyBioSurvey(ctx context.Context, survey explorestate.Explo
 	fid, store := s.displayFIDLocked(), s.store
 	system := s.commanders[fid].systemAddress
 	s.mu.Unlock()
-	if fid == "" || system == "" || store == nil || !store.BuiltinEnabled("bioscan") {
+	if fid == "" || system == "" || store == nil {
 		return nil
 	}
 	env, scans, err := store.BioSurveyEnvironment(ctx, fid, system)
@@ -170,10 +170,6 @@ func (s *Service) fieldBio(body string, owner, legacyRadar bool) (map[string]any
 	c, found := s.bioContextLocked(body)
 	s.mu.Unlock()
 	if store == nil {
-		return out, nil
-	}
-	if !store.BuiltinEnabled("bioscan") {
-		out["notice"] = "BioScan module disabled; stored observations retained"
 		return out, nil
 	}
 	if !found {

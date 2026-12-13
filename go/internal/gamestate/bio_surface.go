@@ -164,7 +164,7 @@ func (s *Service) BioSurfaceSignal() (BioSurface, time.Time, <-chan struct{}) {
 func (s *Service) bioSurfaceLocked(time.Time) BioSurface {
 	b := &s.bioSurface
 	fid := s.displayFIDLocked()
-	if s.store == nil || !s.store.BuiltinEnabled("bioscan") || s.databaseError != "" ||
+	if s.store == nil || s.databaseError != "" ||
 		s.stopped || !s.liveTailingLocked() ||
 		fid == "" || fid != s.active || fid != b.fid || s.activeSource != b.source ||
 		s.commanders[fid].systemAddress != b.view.System {
@@ -173,10 +173,11 @@ func (s *Service) bioSurfaceLocked(time.Time) BioSurface {
 	return b.view
 }
 
-// BioModuleChanged publishes revocation immediately. Existing journal rows
-// and previously correlated pins are left in the database. Re-evaluation
-// keeps every context check: an invalidated observation stays invalid.
-func (s *Service) BioModuleChanged() {
+// reevaluateBio clears and recaptures the surface view. Re-evaluation keeps
+// every context check: an invalidated observation stays invalid. (It was
+// BioModuleChanged, called when the removed BioScan switch changed; tests
+// use it to force a re-evaluation.)
+func (s *Service) reevaluateBio() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.clearBioSurfaceLocked(false)
@@ -314,7 +315,7 @@ func (s *Service) captureBioLocked() {
 			s.setBioSurfaceLocked(BioSurface{}, fid, s.activeSource)
 		}
 	}
-	if s.store == nil || !s.store.BuiltinEnabled("bioscan") || fid == "" || fid != s.active ||
+	if s.store == nil || fid == "" || fid != s.active ||
 		s.stopped || !s.liveTailingLocked() || system == "" {
 		publishEmpty()
 		return
@@ -445,7 +446,7 @@ func (s *Service) resolveBioPendingLocked(started uint64) {
 	}
 	fid := s.displayFIDLocked()
 	system := s.commanders[fid].systemAddress
-	if s.store == nil || !s.store.BuiltinEnabled("bioscan") || fid == "" || fid != s.active ||
+	if s.store == nil || fid == "" || fid != s.active ||
 		s.stopped || !s.liveTailingLocked() || system == "" {
 		return
 	}

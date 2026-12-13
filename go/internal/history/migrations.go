@@ -51,7 +51,11 @@ CREATE TABLE engineering_wishlist (
 		// held, consent and categories are untouched, and nothing is sent
 		// before the owner shares a new game session (sessions are never
 		// stored, so every run starts unshared).
-		liveTimingMigration)
+		liveTimingMigration,
+		// 13 December (maintainer): native modules are always available.
+		// The activation records are removed; what was skipped while a
+		// module was disabled is backfilled (nativeModulesBackfill).
+		nativeModulesMigration)
 }
 
 const nomadFleetRepair = `CREATE TEMP TABLE g4i_nomad_fleet AS SELECT DISTINCT commander_fid FROM fleet_ships WHERE lower(model)='lander01';
@@ -67,6 +71,116 @@ DROP TABLE g4i_nomad_fleet;`
 
 const liveTimingMigration = `UPDATE publication_policy SET mode='Live',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE mode<>'Live';
 UPDATE publication_exceptions SET enabled=0;`
+
+// nativeModulesMigration removes the persisted activation of the native
+// modules. IF EXISTS keeps it idempotent when an upgrade re-applies it.
+const nativeModulesMigration = `DROP TABLE IF EXISTS builtin_modules;`
+
+// disabledNativeModules reads, before nativeModulesMigration runs, which
+// modules an older profile (or a restored backup) had disabled.
+func disabledNativeModules(tx *sql.Tx) (map[string]bool, error) {
+	disabled := map[string]bool{}
+	var n int
+	if err := tx.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='builtin_modules'").Scan(&n); err != nil || n == 0 {
+		return disabled, err
+	}
+	rows, err := tx.Query("SELECT id FROM builtin_modules WHERE enabled=0")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		disabled[id] = true
+	}
+	return disabled, rows.Err()
+}
+
+// nativeModulesBackfill derives, once, what ingestion skipped while a
+// module was disabled. Every write is idempotent (INSERT OR IGNORE, or a
+// newer-wins upsert), so nothing is duplicated and no history is deleted.
+//   - BGS Tally: the field tally backfill.
+//   - Fleet, carrier, economy, commander operations: the operations
+//     backfill (events never normalised), then the boundary events that
+//     were normalised for only one of their two modules get the other part:
+//     fleet or crew rows, or the mining boundary (which only withdraws
+//     attribution, never adds a claim).
+//
+// BioScan and LandingPad derive nothing at ingest (BioScan pins are live
+// Status correlations that cannot be recreated). Itinerary progress is not
+// replayed: past arrivals are not evidence for a route's current stop, and
+// the route view already offers a manual waypoint correction.
+func nativeModulesBackfill(tx *sql.Tx, disabled map[string]bool) error {
+	if disabled["bgs"] {
+		if err := backfillFieldTally(tx); err != nil {
+			return err
+		}
+	}
+	if !disabled["fleet"] && !disabled["carrier"] && !disabled["economy"] && !disabled["commander-operations"] {
+		return nil
+	}
+	if err := backfillOperations(tx); err != nil {
+		return err
+	}
+	if !disabled["fleet"] && !disabled["economy"] && !disabled["commander-operations"] {
+		return nil
+	}
+	var cursor int64
+	for {
+		rows, err := tx.Query(`SELECT o.event_id,e.commander_fid,coalesce(e.session_id,''),e.type,coalesce(e.event_utc,''),e.raw_relevant_json FROM operation_sources o JOIN journal_events e ON e.event_id=o.event_id
+			WHERE o.event_id>? AND e.type IN ('ShipyardSwap','ShipyardNew','Died','JoinACrew','QuitACrew') ORDER BY o.event_id LIMIT 256`, cursor)
+		if err != nil {
+			return err
+		}
+		type event struct {
+			id                     int64
+			fid, session, kind, at string
+			raw                    string
+		}
+		batch := []event{}
+		for rows.Next() {
+			var x event
+			if err = rows.Scan(&x.id, &x.fid, &x.session, &x.kind, &x.at, &x.raw); err != nil {
+				rows.Close()
+				return err
+			}
+			batch = append(batch, x)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
+		if len(batch) == 0 {
+			return nil
+		}
+		for _, x := range batch {
+			cursor = x.id
+			v := object([]byte(x.raw))
+			// The event's own module: fleet for ShipyardSwap, ShipyardNew and
+			// Died, commander operations for JoinACrew and QuitACrew. When it
+			// was off, the whole module part was skipped.
+			owner, category := "fleet", operationCategory(x.kind)
+			if category != "" {
+				owner = "commander-operations"
+			}
+			if disabled[owner] {
+				if err = normalizeFleet(tx, x.id, x.fid, x.kind, x.at, v); err == nil && category != "" {
+					err = normalizeCommanderOperation(tx, x.id, x.fid, category, x.kind, x.at, v)
+				}
+			}
+			if err == nil && disabled["economy"] {
+				err = normalizeMining(tx, x.id, x.fid, x.session, x.kind, x.at, v)
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+}
 
 func migrate(db *sql.DB, dir string) error {
 	var count int
@@ -119,6 +233,13 @@ func migrate(db *sql.DB, dir string) error {
 		if err != nil {
 			return err
 		}
+		var disabled map[string]bool
+		if migrations[version] == nativeModulesMigration {
+			if disabled, err = disabledNativeModules(tx); err != nil {
+				tx.Rollback()
+				return err
+			}
+		}
 		if _, err = tx.Exec(migrations[version]); err == nil {
 			if version == 4 {
 				err = backfillFieldTally(tx)
@@ -128,6 +249,9 @@ func migrate(db *sql.DB, dir string) error {
 			}
 			if version == 6 {
 				err = backfillChronology(tx)
+			}
+			if migrations[version] == nativeModulesMigration {
+				err = nativeModulesBackfill(tx, disabled)
 			}
 		}
 		if err == nil {

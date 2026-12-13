@@ -61,7 +61,7 @@ func (s *Service) GameActionSnapshot() gamecontrol.Snapshot {
 	out.CargoScoop, out.Hardpoints = flags.CargoScoopDeployed, flags.HardpointsDeployed
 	out.PlotDestination, out.PlotAt = s.views.navigation.LivePlotEvidence(fid)
 	out.RouteNote = "Import an itinerary first"
-	if s.store != nil && s.store.BuiltinEnabled("itinerary") {
+	if s.store != nil {
 		stop, err := s.store.NextControlRouteStop(fid)
 		switch {
 		case err != nil || stop.RouteID == "":

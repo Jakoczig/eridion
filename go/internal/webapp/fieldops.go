@@ -104,9 +104,6 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 		if e := db.SetBuiltinModule(r.ID, r.Enabled); e != nil {
 			return nil, e
 		}
-		if r.ID == "bioscan" {
-			s.game.BioModuleChanged()
-		}
 		return db.BuiltinModules(), nil
 	case "importGoItinerary":
 		if r.CSVBase64 != "" {
@@ -186,9 +183,6 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 		}
 		return map[string]string{"csv": b.String()}, nil
 	case "getGoBGSTally", "exportGoBGSTally":
-		if !db.BuiltinEnabled("bgs") {
-			return nil, errors.New("BGS module disabled; stored history retained")
-		}
 		rows, e := db.FieldTallyCursor(ctx, fid, r.System, r.Faction, r.Before, 100, r.Ticks, r.Context)
 		if e != nil {
 			return nil, e
