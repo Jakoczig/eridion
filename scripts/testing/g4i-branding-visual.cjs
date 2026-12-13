@@ -183,13 +183,18 @@ async function main () {
     report.served = {}
     for (const [display, origin] of [[owner, host.url], [viewer, lan]]) {
       const served = await evaluate(display, `(async () => {
-        const digest = async url => { const r = await fetch(url); if (!r.ok) throw Error(url + ' ' + r.status); return [r.headers.get('content-type'), Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await r.arrayBuffer()))).map(b => b.toString(16).padStart(2, '0')).join('')] }
+        // The bytes go back to Node: a LAN origin is not a secure context,
+        // so the browser has no crypto.subtle there.
+        const digest = async url => { const r = await fetch(url); if (!r.ok) throw Error(url + ' ' + r.status); const bytes = new Uint8Array(await r.arrayBuffer()); let bin = ''; for (const b of bytes) bin += String.fromCharCode(b); return [r.headers.get('content-type'), btoa(bin)] }
         const manifest = await (await fetch('/manifest.json')).json()
         const out = { links: Array.from(document.querySelectorAll('link[rel=icon], link[rel=manifest], link[rel=apple-touch-icon]')).map(l => l.rel + ' ' + l.getAttribute('href')), name: manifest.name, files: {} }
         for (const url of ${JSON.stringify(Object.keys(expected))}.concat(manifest.icons.map(i => i.src))) out.files[url] = await digest(url)
         return out
       })()`)
-      for (const [url, [, digest]] of Object.entries(served.files)) assert.equal(digest, expected[url], origin + url)
+      for (const [url, entry] of Object.entries(served.files)) {
+        entry[1] = crypto.createHash('sha256').update(Buffer.from(entry[1], 'base64')).digest('hex')
+        assert.equal(entry[1], expected[url], origin + url)
+      }
       assert.ok(served.links.includes('icon /favicon.ico') && served.links.includes('icon /eridion-logo.svg'), 'favicon links: ' + served.links)
       assert.equal(served.name, 'ERIDION Terminal')
       assert.match(served.files['/eridion-logo.svg'][0], /^image\/svg\+xml/)
