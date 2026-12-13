@@ -46,7 +46,11 @@ async function main () {
     await fs.writeFile(path.join(output, name + '.png'), Buffer.from(data, 'base64'))
     return data
   }
-  // Counts pixels near each approved colour in a captured PNG.
+  // Counts pixels of each approved colour in a captured PNG, by hue: the
+  // loader is drawn at the original 75% opacity and its parts blink, so a
+  // correct colour is often darker than its full value. A pixel counts for
+  // the approved colour whose direction in RGB it matches (cosine >= 0.995,
+  // which separates the river from the stars), if it is not near black.
   async function palette (display, data) {
     return evaluate(display, `(async () => {
       const img = new Image(); img.src = 'data:image/png;base64,${data}'; await img.decode()
@@ -54,10 +58,15 @@ async function main () {
       const g = c.getContext('2d'); g.drawImage(img, 0, 0)
       const px = g.getImageData(0, 0, c.width, c.height).data
       const want = ${JSON.stringify(colours)}; const out = {}
-      for (const [k, [r, gr, b]] of Object.entries(want)) {
-        let n = 0
-        for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] - r) <= 40 && Math.abs(px[i + 1] - gr) <= 40 && Math.abs(px[i + 2] - b) <= 40) n++
-        out[k] = n
+      const unit = v => { const n = Math.hypot(...v); return v.map(x => x / n) }
+      const targets = Object.entries(want).map(([k, v]) => [k, unit(v)])
+      for (const [k] of targets) out[k] = 0
+      for (let i = 0; i < px.length; i += 4) {
+        if (Math.max(px[i], px[i + 1], px[i + 2]) < 64) continue
+        const p = unit([px[i], px[i + 1], px[i + 2]])
+        let best = null; let score = 0.995
+        for (const [k, t] of targets) { const c = p[0] * t[0] + p[1] * t[1] + p[2] * t[2]; if (c >= score) { best = k; score = c } }
+        if (best) out[best]++
       }
       return out
     })()`)
@@ -74,10 +83,10 @@ async function main () {
     assert.equal(facts.mix, 'normal', name + ' is not blended')
     assert.equal(facts.glyphs, 0, name + ' still shows the DAEDALUS glyph')
     assert.ok(facts.box.width >= 24 && Math.abs(facts.box.width - facts.box.height) < 1, name + ' size ' + JSON.stringify(facts.box))
-    const pad = 8
-    const clip = { x: Math.max(0, facts.box.x - pad), y: Math.max(0, facts.box.y - pad), width: facts.box.width + 2 * pad, height: facts.box.height + 2 * pad }
+    // The image box only, so neighbouring text is not counted.
+    const clip = { x: facts.box.x, y: facts.box.y, width: facts.box.width, height: facts.box.height }
     const counts = await palette(display, await shot(display, name + '-emblem', clip, 4))
-    assert.ok(counts.wings >= 40 && counts.stars >= 2 && counts.river >= 2, name + ' approved colours rendered: ' + JSON.stringify(counts))
+    assert.ok(counts.wings >= 200 && counts.stars >= 10 && counts.river >= 10, name + ' approved colours rendered: ' + JSON.stringify(counts))
     report[name] = { ...facts, colours: counts }
   }
   const remote = (action, data = {}) => evaluate(owner, `fetch('/owner/remote', {
@@ -119,8 +128,10 @@ async function main () {
     assert.ok(new Set(loader.delays).size >= 10, 'staggered delays: ' + loader.delays)
     report.loader = loader
     await settle(owner)
-    // Frames of the running animation, shown at the loader's own place.
-    await evaluate(owner, 'document.querySelector("#loader").style.opacity = "0.75"')
+    // Frames of the running animation, at the loader's own place and
+    // opacity, on black as at startup (the page text would otherwise share
+    // the crop).
+    await evaluate(owner, '(() => { const b = document.createElement("div"); b.id = "branding-backdrop"; b.style.cssText = "position:fixed;inset:0;background:#000;z-index:2999"; document.body.append(b); document.querySelector("#loader").style.opacity = "0.75" })()')
     await delay(400)
     const box = await evaluate(owner, '(b => ({ x: b.x, y: b.y, width: b.width, height: b.height }))(document.querySelector("#loader svg").getBoundingClientRect())')
     const clip = { x: Math.max(0, box.x - 40), y: Math.max(0, box.y - 40), width: box.width + 80, height: box.height + 80 }
@@ -131,9 +142,9 @@ async function main () {
       const counts = await palette(owner, await shot(owner, 'loader-frame-' + at, clip, 2))
       report.loaderFrames.push({ at, opacities, colours: counts })
     }
-    assert.ok(report.loaderFrames.some(f => f.colours.wings >= 40), 'the loader shows the approved orange')
+    assert.ok(report.loaderFrames.some(f => f.colours.wings >= 400 && f.colours.river >= 20 && f.colours.stars >= 20), 'the loader shows the approved colours: ' + JSON.stringify(report.loaderFrames.map(f => f.colours)))
     assert.ok(new Set(report.loaderFrames.map(f => f.opacities.join())).size === 4, 'the loader animates')
-    await evaluate(owner, 'for (const a of document.getAnimations()) a.play(); document.querySelector("#loader").style.opacity = "0"')
+    await evaluate(owner, 'for (const a of document.getAnimations()) a.play(); document.querySelector("#loader").style.opacity = "0"; document.getElementById("branding-backdrop").remove()')
 
     // Launcher (owner).
     await visit(owner, host.url, '/launcher')
@@ -200,7 +211,9 @@ async function main () {
       return true
     })()`)
     await delay(300)
-    const icons = await palette(owner, await shot(owner, 'small-icons', { x: 0, y: 0, width: 900, height: 280 }))
+    await shot(owner, 'small-icons', { x: 0, y: 0, width: 900, height: 330 })
+    // Counted on the dark row only: white is too close to the stars' hue.
+    const icons = await palette(owner, await shot(owner, 'small-icons-dark-row', { x: 0, y: 0, width: 900, height: 160 }))
     assert.ok(icons.wings >= 200 && icons.stars >= 10, 'small icons keep their colours: ' + JSON.stringify(icons))
     report.smallIcons = icons
 
