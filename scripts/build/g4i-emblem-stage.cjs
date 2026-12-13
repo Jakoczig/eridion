@@ -10,11 +10,13 @@ const root = path.join(__dirname, '..', '..')
 const branding = path.join(root, 'resources', 'branding')
 const emblem = "<img src='/eridion-logo.svg' alt='' aria-hidden='true' style={{ position: 'absolute', "
 
-// Each image covers the glyph's visual extent at the same place.
+// Each image sits where the glyph was. 13 December (second round): the
+// terminal header emblem is centred on the title and stays inside the
+// header band (measured in the CI screenshot; it overlapped the line).
 const patches = [
   ['src/client/components/header.js',
     "<i className='icon daedalus-terminal-logo' style={{ position: 'absolute', fontSize: '5rem', left: '-.5rem', top: '.7rem', textShadow: '0 0 1px' }} />ERIDION <span className='hidden-small'>Terminal</span>",
-    emblem + "width: '5rem', height: '5rem', left: '.08rem', top: '.67rem' }} />ERIDION <span className='hidden-small'>Terminal</span>"],
+    emblem + "width: '4.4rem', height: '4.4rem', left: '.13rem', top: '-.53rem' }} />ERIDION <span className='hidden-small'>Terminal</span>"],
   ['src/client/pages/launcher.js',
     "<i className='icon daedalus-terminal-logo' style={{ position: 'absolute', left: '-.25rem', top: '.1rem', fontSize: '4rem', textShadow: '0 0 1px' }} />DAEDALUS",
     emblem + "width: '4rem', height: '4rem', left: '.21rem', top: '.08rem' }} />DAEDALUS"],

@@ -88,6 +88,29 @@ async function main () {
     const counts = await palette(display, await shot(display, name + '-emblem', clip, 4))
     assert.ok(counts.wings >= 200 && counts.stars >= 10 && counts.river >= 10, name + ' approved colours rendered: ' + JSON.stringify(counts))
     report[name] = { ...facts, colours: counts }
+    if (name.endsWith('-terminal')) {
+      // 13 December (second round): the emblem was placed too low and
+      // crossed the header's bottom line. Its drawing (viewBox rows 174 to
+      // 795) must be centred on the title text and stay compact.
+      const place = await evaluate(display, `(() => {
+        const h1 = document.querySelector('header h1')
+        const text = Array.from(h1.childNodes).find(n => n.nodeType === 3 && n.textContent.includes('ERIDION'))
+        const range = document.createRange(); range.selectNodeContents(text)
+        const t = range.getBoundingClientRect()
+        const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect()
+        const top = b.y + 0.174 * b.height
+        const bottom = b.y + 0.795 * b.height
+        const header = document.querySelector('header').getBoundingClientRect()
+        return { titleTop: t.top, titleBottom: t.bottom, top, bottom, headerTop: header.top, titleLeft: t.left, right: b.x + 0.93 * b.width }
+      })()`)
+      const titleCentre = (place.titleTop + place.titleBottom) / 2
+      const centre = (place.top + place.bottom) / 2
+      report[name].placement = place
+      assert.ok(Math.abs(centre - titleCentre) <= 5, name + ' emblem not centred on the title: ' + JSON.stringify(place))
+      assert.ok(place.top >= place.headerTop && place.bottom - place.top <= 2.6 * (place.titleBottom - place.titleTop), name + ' emblem outside the header band: ' + JSON.stringify(place))
+      assert.ok(place.right < place.titleLeft, name + ' emblem overlaps the title: ' + JSON.stringify(place))
+      await shot(display, name + '-header', { x: 0, y: 0, width: 420, height: 110 }, 2)
+    }
   }
   const remote = (action, data = {}) => evaluate(owner, `fetch('/owner/remote', {
     method:'POST', headers:{'Content-Type':'application/json','X-Eridion-Scope':'launcher'},

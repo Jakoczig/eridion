@@ -131,7 +131,7 @@ export default function Header () {
     <header>
       <hr className='small' />
       <h1 className='text-info' style={{ padding: '.6rem 0 .25rem 5.5rem' }}>
-        <img src='/eridion-logo.svg' alt='' aria-hidden='true' style={{ position: 'absolute', width: '5rem', height: '5rem', left: '.08rem', top: '.67rem' }} />ERIDION <span className='hidden-small'>Terminal</span>
+        <img src='/eridion-logo.svg' alt='' aria-hidden='true' style={{ position: 'absolute', width: '4.4rem', height: '4.4rem', left: '.13rem', top: '-.53rem' }} />ERIDION <span className='hidden-small'>Terminal</span>
       </h1>
       {integrationWarnings.length > 0 && (
         <p style={{
