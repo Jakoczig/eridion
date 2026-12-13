@@ -434,3 +434,17 @@ func TestRouteSurvivesTheNomadAndFollowsAnExplicitClear(t *testing.T) {
 		t.Fatalf("an explicit clear was ignored: %+v", v)
 	}
 }
+
+// 13 December (physical journal): the Mk II SCO drive reports JetConeBoost
+// 6 at neutron stars and 3 at white dwarfs; both are witnessed charges.
+func TestMkIIChargesAreRecognised(t *testing.T) {
+	for value, want := range map[string]JumpBoost{"6.000000": {"neutron", 6}, "3.000000": {"white_dwarf", 3}, "2.5": {Kind: "unknown"}} {
+		m := NewModel()
+		session(t, m, "a")
+		m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:02Z","event":"Location","StarSystem":"Fixture Alpha","SystemAddress":101}`))
+		m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:03Z","event":"JetConeBoost","BoostValue":`+value+`}`))
+		if got := m.View("a").Boost; got != want {
+			t.Errorf("BoostValue %s: %+v", value, got)
+		}
+	}
+}

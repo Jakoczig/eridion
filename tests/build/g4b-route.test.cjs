@@ -24,9 +24,13 @@ test('qualified route uses the reference fuel equation and exact module IDs', ()
   const view = { route, inSystemOnRoute: true, currentSystem: { name: 'Alpha' }, g4bFuelEvidence: evidence }
   assert.equal(estimateRoute(view).route[1].fuelRequiredFromPrevious, 0.28)
   assert.equal(estimateRoute({ ...view, g4bFuelEvidence: { ...evidence, booster: 'booster', boosterId: '2' } }).route[1].fuelRequiredFromPrevious, 0.26)
-  for (const extra of [{ moduleId: '3' }, { booster: 'booster' }, { engineered: true, optimalMass: 1200 }]) {
+  for (const extra of [{ moduleId: '3' }, { booster: 'booster' }]) {
     assert.equal(estimateRoute({ ...view, g4bFuelEvidence: { ...evidence, ...extra } }).route[1].fuelRemaining, undefined)
   }
+  // 13 December: an engineered drive whose journal reports only its optimal
+  // mass keeps the stock maximum fuel per jump (its effective value); this
+  // previously expected no estimate.
+  assert.ok(estimateRoute({ ...view, g4bFuelEvidence: { ...evidence, engineered: true, optimalMass: 1200 } }).route[1].fuelRequiredFromPrevious > 0)
   assert.equal(estimateRoute({ ...view, route: [route[0], { ...route[1], hopDistance: null }] }).route[1].fuelRemaining, undefined)
 })
 
@@ -63,7 +67,13 @@ test('stock forecast catalogue covers exact standard FSD and Guardian booster id
       const [id, symbol] = row.split(',')
       return [id, symbol.toLowerCase()]
     }))
-  assert.equal(Object.keys(catalogue.modules).length, 65)
+  // 65 stock modules from the pinned revision and the reviewed size 8 Mk II
+  // SCO supplement (13 December; previously 65).
+  assert.equal(Object.keys(catalogue.modules).length, 66)
+  assert.deepEqual(Object.keys(catalogue.supplements), ['int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii'])
+  assert.deepEqual(catalogue.modules.int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii, { id: 129038968, optimalMass: 4670, maxFuelPerJump: 6.8, fuelMultiplier: 0.011, fuelPower: 2.5025 })
+  // The host model embeds the same reference.
+  assert.equal(fs.readFileSync('go/internal/fsdrange/fsd-reference.json', 'utf8'), fs.readFileSync('scripts/build/g4c-fsd-stock.json', 'utf8'))
   for (const [symbol, entry] of Object.entries(catalogue.modules)) {
     assert.equal(fdevRows.get(String(entry.id)), symbol)
     for (const quantity of Object.values(entry)) assert.ok(Number.isFinite(quantity) && quantity > 0)
@@ -76,4 +86,20 @@ test('stock forecast catalogue covers exact standard FSD and Guardian booster id
   assert.equal(drive.id, 128064122)
   assert.equal(drive.maxFuelPerJump, 5)
   assert.equal(catalogue.modules.int_guardianfsdbooster_size5.range, 10.5)
+})
+
+// 13 December: the physical Mk II SCO case, with the real reference entry.
+// The fuel of the 16:23 jump (75.947 LY from a full tank) and of a witnessed
+// 6x neutron jump (479.029 LY) is reproduced; the host model
+// (go/internal/fsdrange) uses the same data and formula.
+test('Mk II SCO drive matches the physical journal and its 6x charge', () => {
+  const catalogue = require('../../scripts/build/g4c-fsd-stock.json').modules
+  const real = vm.runInNewContext(source.replace(/^import .*\n/gm, '').replaceAll('export function', 'function') + '\n({estimateRoute})', {
+    value: valueModule.exports, modules: catalogue
+  })
+  const evidence = { symbol: 'int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii', moduleId: '129038968', engineered: true, optimalMass: 7528.039551, booster: 'int_guardianfsdbooster_size5', boosterId: '128833979', dryMass: 1287.790039, fuelCapacity: 128, scoop: true }
+  const hop = (distance, fuel, extra = {}) => real.estimateRoute({ route: [{ system: 'A', starClass: 'N', isCurrentSystem: true }, { system: 'B', starClass: 'K', hopDistance: distance }], inSystemOnRoute: true, g4bFuelEvidence: { ...evidence, availableFuel: fuel, ...extra } }).route[1]
+  assert.ok(Math.abs(hop(75.947, 128).fuelRequiredFromPrevious - 6.0) <= 0.01)
+  assert.ok(Math.abs(hop(479.029, 43.113692, { boost: { kind: 'neutron', multiplier: 6 } }).fuelRequiredFromPrevious - 5.94) <= 0.02)
+  assert.equal(hop(479.029, 43.113692).boostScenarios.neutron.reachable, true, 'the neutron scenario is 6x for the Mk II drive')
 })

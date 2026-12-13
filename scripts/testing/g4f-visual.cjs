@@ -70,7 +70,13 @@ async function main () {
     await press(button('Use game destination'))
     assert.equal(await evalValue('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Beta")'), true)
     await input('Destination', 'Fixture Gamma')
-    await press(button('Use reported maximum'))
+    // 13 December: the planner uses the ship's current jump range, never the
+    // reported maximum (this previously pressed "Use reported maximum"). This
+    // fixture's loadout has no frame shift drive, so the current range is
+    // unavailable: Calculate waits for a deliberate manual range.
+    await wait('document.body.innerText.includes("Current range unavailable")')
+    assert.equal(await evalValue(button('Calculate') + '.disabled'), true, 'Calculate without any range')
+    await input('Jump range (LY)', '45')
     await sample('readySample')
     // G4I final refinement: Calculate alone expresses the intent to use
     // Spansh (the consent checkbox was removed by maintainer specification).

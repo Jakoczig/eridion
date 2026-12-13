@@ -60,8 +60,11 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 		if err != nil {
 			return nil, err
 		}
+		parity := s.game.Workspace().Parity
 		out := plannerView{SpanshPlanView: view}
-		out.Supercharge, out.SuperchargeDrive = superchargeAdvice(s.game.Workspace().Parity)
+		out.Supercharge, out.SuperchargeDrive = superchargeAdvice(parity)
+		current, note := currentJumpRange(parity)
+		out.CurrentRange, out.CurrentRangeNote = plannerRange(current), note
 		return out, nil
 	case "startGoSpanshPlan":
 		var r struct {
@@ -70,6 +73,20 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 		}
 		if strictDecode(raw, &r) != nil || !r.Acknowledge {
 			return nil, errors.New("Confirm the itinerary inputs to send them to Spansh")
+		}
+		// 13 December: without a manual range, the ship's current unboosted
+		// range is resolved now from fresh host evidence (never the
+		// theoretical maximum, never a value captured when the page
+		// opened). The supercharge multiplier is sent apart and never
+		// applied to the range here.
+		if r.Mode != "colonisation" && r.Range == 0 {
+			current, note := currentJumpRange(s.game.Workspace().Parity)
+			rangeLY := plannerRange(current)
+			if rangeLY == nil {
+				return nil, errors.New("The current jump range is unavailable (" + note + "). Enter a jump range")
+			}
+			r.Range = *rangeLY
+			diaglog.Info("spansh.plan", "Current jump range used", "mode", r.Mode)
 		}
 		return s.providers.StartSpanshPlan(fid, r.SpanshPlanRequest)
 	case "findGoSpanshOrigin":

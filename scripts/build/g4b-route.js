@@ -60,8 +60,12 @@ export function estimateRoute (view) {
   if (!stock || String(stock.id) !== evidence.moduleId) return route
   const booster = evidence.booster ? modules[evidence.booster] : null
   if (evidence.booster && (!booster || String(booster.id) !== evidence.boosterId || !(booster.range > 0))) return route
-  const optimalMass = evidence.engineered ? evidence.optimalMass : stock.optimalMass
-  const maxFuelPerJump = evidence.engineered ? evidence.maxFuelPerJump : stock.maxFuelPerJump
+  // 13 December: the journal's effective engineered values where it reports
+  // them, otherwise the stock value (an engineered drive whose blueprint
+  // leaves maximum fuel unchanged reports no such modifier). Same model and
+  // reference data as the host (go/internal/fsdrange).
+  const optimalMass = evidence.optimalMass ?? stock.optimalMass
+  const maxFuelPerJump = evidence.maxFuelPerJump ?? stock.maxFuelPerJump
   if (![optimalMass, maxFuelPerJump, stock.fuelMultiplier, stock.fuelPower, evidence.dryMass, evidence.fuelCapacity]
     .every(x => Number.isFinite(x) && x > 0) ||
     !Number.isFinite(evidence.availableFuel) || evidence.availableFuel < 0 || evidence.availableFuel > evidence.fuelCapacity) return route
@@ -75,24 +79,30 @@ export function estimateRoute (view) {
     const row = { ...rows[i] }
     const distance = row.hopDistance
     if (!Number.isFinite(distance) || distance <= 0) break
-    // EDSY's single-jump range and proportional fuel model. The booster adds
-    // flat uncharged range. A charge scales range and never raises the fuel cap.
+    // Single-jump range and proportional fuel model, validated against the
+    // physical journal of 13 December: the Guardian booster's range scales
+    // with the fuel used like the drive's own; the mass is unladen + cargo +
+    // main tank (no reserve). A charge scales the whole range and never
+    // raises the fuel cap.
     const cap = Math.min(fuel, maxFuelPerJump)
-    const baseRange = Math.pow(cap / stock.fuelMultiplier, 1 / stock.fuelPower) * optimalMass / (evidence.dryMass + fuel) + (booster?.range ?? 0)
+    const exponent = 1 / stock.fuelPower
+    const baseRange = Math.pow(cap / stock.fuelMultiplier, exponent) * optimalMass / (evidence.dryMass + fuel) + (booster?.range ?? 0) * Math.pow(cap / maxFuelPerJump, exponent)
     const estimate = multiplier => {
       const required = cap * Math.pow(distance / (baseRange * multiplier), stock.fuelPower)
       const reachable = cap > 0 && distance <= baseRange * multiplier && Number.isFinite(required)
       return { reachable, fuelT: reachable ? round(required) : null, required }
     }
     const scenarios = { basic: 1.25, standard: 1.5, premium: 2 }
-    if (evidence.scoop && previous.starClass === 'N') scenarios.neutron = 4
+    // 13 December: the Mk II SCO drive charges 6x at neutron stars (the
+    // planner's 6x); other drives 4x.
+    if (evidence.scoop && previous.starClass === 'N') scenarios.neutron = /overchargebooster_mkii$/.test(evidence.symbol) ? 6 : 4
     row.boostScenarios = Object.fromEntries(Object.entries(scenarios).map(([kind, multiplier]) => {
       const { reachable, fuelT } = estimate(multiplier)
       return [kind, { reachable, fuelT }]
     }))
     rows[i] = row
     const boost = i === current + 1 && evidence.boost
-    if (boost && ![1.25, 1.5, 2, 4].includes(boost.multiplier)) break
+    if (boost && ![1.25, 1.5, 2, 3, 4, 6].includes(boost.multiplier)) break
     const jump = estimate(boost ? boost.multiplier : 1)
     if (!jump.reachable) {
       return { ...route, route: rows, fuelRunOutSystem: previous.system }

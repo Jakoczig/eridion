@@ -30,7 +30,6 @@ export function NativePlanner () {
   const [range, setRange] = useState('')
   const nav = useRead('getGoNavigation')
   const context = useRead('getGoNavigationContext')
-  const ship = useRead('getGoWorkspace')
   const lookup = useRead('getGoSpanshPlan', {}, true, 3000)
   const action = useAction(lookup.refresh)
   const job = lookup.data
@@ -39,7 +38,10 @@ export function NativePlanner () {
   const current = context.data?.navigation?.current
   const target = nav.data?.destinationSystem
   const verifiedRoute = ['verified', 'verified_last_known', 'cached'].includes(nav.data?.routeState)
-  const reportedRange = ship.data?.parity?.ship?.maxJumpRangeLY
+  // 13 December: an empty range means the ship's current unboosted range,
+  // which the host resolves again when Calculate is pressed; a typed range
+  // is a deliberate override. The theoretical maximum is never used.
+  const currentRange = job?.currentRange > 0 ? job.currentRange : null
   const running = ['submitting', 'queued', 'running'].includes(job?.state)
   const discoveries = discoveryModes.includes(mode)
   const needsRange = mode === 'neutron' || mode === 'tourist' || discoveries
@@ -49,7 +51,7 @@ export function NativePlanner () {
   // via list remains only where the planner needs it (Tourist).
   const visits = mode === 'tourist' ? vias.split('\n').map(line => line.trim()).filter(Boolean) : []
   const readyToSend = !!job?.available && origin.trim() && (!destinationRequired || destination.trim()) &&
-    (!needsRange || Number(range) >= 10) && (mode !== 'tourist' || (visits.length > 0 && visits.length <= 8)) &&
+    (!needsRange || (range === '' ? currentRange >= 10 : Number(range) >= 10)) && (mode !== 'tourist' || (visits.length > 0 && visits.length <= 8)) &&
     !action.busy && !running
   // A calculation that was imported before, also in an earlier session, can
   // be followed again: the host makes the same itinerary active at its saved
@@ -80,7 +82,7 @@ export function NativePlanner () {
             mode,
             origin: origin.trim(),
             destination: destination.trim(),
-            ...(needsRange ? { range: Number(range) } : {}),
+            ...(needsRange && range !== '' ? { range: Number(range) } : {}),
             ...(mode === 'neutron' ? { superchargeMultiplier: Number(multiplier) } : {}),
             ...(mode === 'tourist' ? { vias: visits, loop } : {}),
             ...(discoveries ? { radius: Number(radius), maxResults: Number(maxResults), maxArrivalLS: Number(maxArrivalLS), loop, avoidThargoids } : {}),
@@ -101,8 +103,9 @@ export function NativePlanner () {
         <button type='button' disabled={!target || !verifiedRoute} onClick={() => edit(setDestination, target)}>Use game destination</button>
         {needsRange && (
           <>
-            <label>Jump range (LY) <input type='number' min='10' max='500' step='any' value={range} required onChange={event => edit(setRange, event.target.value)} /></label>
-            <button type='button' disabled={!(reportedRange > 0)} onClick={() => edit(setRange, String(reportedRange))}>Use reported maximum</button>
+            <label>Jump range (LY) <input type='number' min='10' max='500' step='any' value={range} placeholder={currentRange ? currentRange.toFixed(2) + ' (current)' : 'Enter a range'} onChange={event => edit(setRange, event.target.value)} /></label>
+            <button type='button' disabled={range === ''} onClick={() => edit(setRange, '')}>Use current range</button>
+            <small role='status' data-current-range={currentRange ?? ''}>{range !== '' ? 'Manual range' : currentRange ? 'Current range ' + currentRange.toFixed(2) + ' LY' : 'Current range unavailable' + (job?.currentRangeNote ? ': ' + job.currentRangeNote : '') + '. Enter a range.'}</small>
           </>
         )}
         {mode === 'neutron' && (
@@ -142,7 +145,7 @@ export function NativePlanner () {
               <span className='text-warning'>Spansh does not know {unknownOrigin}</span>
               {nearby?.name && (
                 <button type='button' disabled={origin === nearby.name} title={unknownOrigin + ' stays your current system'} onClick={() => edit(setOrigin, nearby.name)}>
-                  Start from {nearby.name} · {show(Math.round(nearby.distance * 10) / 10, 'LY')}{reportedRange > 0 && nearby.distance > reportedRange ? ' · more than one jump' : ''}
+                  Start from {nearby.name} · {show(Math.round(nearby.distance * 10) / 10, 'LY')}{currentRange && nearby.distance > currentRange ? ' · more than one jump at the current range' : ''}
                 </button>
               )}
             </div>

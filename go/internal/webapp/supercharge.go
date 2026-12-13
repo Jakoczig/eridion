@@ -46,4 +46,9 @@ type plannerView struct {
 	providers.SpanshPlanView
 	Supercharge      int    `json:"supercharge,omitempty"`
 	SuperchargeDrive string `json:"superchargeDrive,omitempty"`
+	// CurrentRange is the ship's current unboosted jump range (13
+	// December), read again on every view; nil with CurrentRangeNote when
+	// it cannot be calculated. Calculate resolves it once more on the host.
+	CurrentRange     *float64 `json:"currentRange"`
+	CurrentRangeNote string   `json:"currentRangeNote,omitempty"`
 }

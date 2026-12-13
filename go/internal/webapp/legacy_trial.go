@@ -261,55 +261,38 @@ func legacySurveyBiology(view map[string]any, survey explorestate.ExplorationVie
 }
 
 func legacyFuelEvidence(v paritystate.View) map[string]any {
-	status, ship := v.Status, v.Ship
-	if status.State != "known" || status.Flags == nil || !status.Flags.InMainShip || status.FuelMainT == nil ||
-		status.FuelReservoirT == nil || status.CargoT == nil || ship.UnladenMassT == nil || ship.FuelCapacityT == nil || v.ModulesState != "journal_last_known" {
+	// 13 December: the same verified evidence as the current jump range
+	// (jump_range.go). The mass is unladen + cargo + main tank fuel; the
+	// reserve tank is not part of it (physical validation).
+	in, scoop, note := rangeEvidence(v)
+	if note != "" {
 		return nil
 	}
-	var drive *paritystate.Module
-	var booster, boosterID string
-	scoop := false
-	for i := range v.Modules {
-		m := &v.Modules[i]
-		item := strings.ToLower(m.Item)
-		if strings.Contains(item, "guardianfsdbooster") {
-			if m.Reference == nil || m.On == nil || booster != "" {
-				return nil
-			}
-			if *m.On {
-				booster, boosterID = item, m.ModuleID
-			}
-		}
-		if strings.Contains(item, "fuelscoop") && m.On != nil && *m.On {
-			scoop = true
-		}
-		if m.Slot == "FrameShiftDrive" && m.On != nil && *m.On && m.Reference != nil {
-			if drive != nil {
-				return nil
-			}
-			drive = m
-		}
-	}
-	if drive == nil || drive.Identity == "ambiguous_variant" || drive.Identity == "unknown" || !strings.HasPrefix(strings.ToLower(drive.Item), "int_hyperdrive_") {
+	if ship := v.Ship; ship.FuelCapacityT == nil {
 		return nil
 	}
 	input := map[string]any{
-		"symbol": strings.ToLower(drive.Item), "moduleId": drive.ModuleID, "scoop": scoop, "engineered": drive.Engineering != nil,
-		"booster": booster, "boosterId": boosterID,
-		"dryMass": *ship.UnladenMassT + *status.CargoT + *status.FuelReservoirT, "fuelCapacity": ship.FuelCapacityT,
-		"availableFuel": *status.FuelMainT,
+		"symbol": in.Drive, "moduleId": in.DriveID, "scoop": scoop, "engineered": in.OptimalMass > 0 || in.MaxFuelPerJump > 0,
+		"booster": in.Booster, "boosterId": in.BoosterID,
+		"dryMass": in.UnladenMass + in.CargoMass, "fuelCapacity": v.Ship.FuelCapacityT,
+		"availableFuel": in.MainFuel,
 	}
-	if eng := drive.Engineering; eng != nil && !eng.Truncated {
-		for _, mod := range eng.Modifiers {
-			switch mod.Label {
-			case "FSDOptimalMass":
-				input["optimalMass"] = mod.Value
-			case "MaxFuelPerJump", "FSDMaxFuelPerJump":
-				input["maxFuelPerJump"] = mod.Value
-			}
-		}
+	if in.OptimalMass > 0 {
+		input["optimalMass"] = in.OptimalMass
+	}
+	if in.MaxFuelPerJump > 0 {
+		input["maxFuelPerJump"] = in.MaxFuelPerJump
 	}
 	return input
+}
+
+// rounded keeps two decimals for display; nil stays nil.
+func rounded(v *float64) *float64 {
+	if v == nil {
+		return nil
+	}
+	r := math.Round(*v*100) / 100
+	return &r
 }
 
 func legacyLocker(v paritystate.InventoryView) map[string]any {
@@ -673,6 +656,7 @@ func legacyShip(v paritystate.View) map[string]any {
 		return legacyVessel(v)
 	}
 	modules := legacyModules(v.Modules)
+	currentRange, rangeNote := currentJumpRange(v)
 	shipType := catalog.ShipDisplayName(v.Ship.ShipType)
 	if shipType == "" {
 		shipType = "Unknown"
@@ -694,6 +678,9 @@ func legacyShip(v paritystate.View) map[string]any {
 		"modules": modules, "pips": pips, "fuelLevel": v.Status.FuelMainT,
 		"fuelReservoir": v.Status.FuelReservoirT, "fuelCapacity": v.Ship.FuelCapacityT,
 		"maxJumpRange": v.Ship.MaxJumpRangeLY, "rebuy": v.Ship.RebuyCredits,
+		// 13 December: the current unboosted range (fuel, cargo, loadout);
+		// nil when it cannot be calculated, never the theoretical maximum.
+		"currentJumpRange": rounded(currentRange), "currentJumpRangeNote": rangeNote,
 		"onBoard": v.Status.Flags != nil && v.Status.Flags.InMainShip,
 		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": cargo},
 	}
