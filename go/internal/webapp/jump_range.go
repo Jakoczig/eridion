@@ -85,6 +85,9 @@ func currentJumpRange(v paritystate.View) (*float64, string) {
 	if err != nil {
 		return nil, strings.ToUpper(err.Error()[:1]) + err.Error()[1:]
 	}
+	if !(r.RangeLY > 0) {
+		return nil, "The main tank holds no fuel for a jump"
+	}
 	value := r.RangeLY
 	return &value, ""
 }

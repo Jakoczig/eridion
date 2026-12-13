@@ -63,7 +63,8 @@ func TestCurrentJumpRangeIsUnavailableWithoutEvidence(t *testing.T) {
 	noLoadout.ModulesState = "unknown"
 	unknownDrive := caspianView(128, 0)
 	unknownDrive.Modules[0].Item = "int_hyperdrive_size9_class9"
-	for name, v := range map[string]paritystate.View{"shutdown snapshot": shutdown, "no fuel": noFuel, "no loadout": noLoadout, "unknown drive": unknownDrive} {
+	empty := caspianView(0, 0)
+	for name, v := range map[string]paritystate.View{"empty main tank": empty, "shutdown snapshot": shutdown, "no fuel": noFuel, "no loadout": noLoadout, "unknown drive": unknownDrive} {
 		r, note := currentJumpRange(v)
 		if r != nil || note == "" {
 			t.Errorf("%s: %v %q", name, r, note)
