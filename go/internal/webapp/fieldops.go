@@ -8,7 +8,6 @@ import (
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/fieldexport"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
-	"github.com/Jakoczig/eridion/go/internal/history"
 	"strconv"
 	"strings"
 )
@@ -107,9 +106,6 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 		}
 		if r.ID == "bioscan" {
 			s.game.BioModuleChanged()
-		}
-		if r.ID == history.LandingPadModule && !r.Enabled {
-			s.game.ClearLandingPad()
 		}
 		return db.BuiltinModules(), nil
 	case "importGoItinerary":

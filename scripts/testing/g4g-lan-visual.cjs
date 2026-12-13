@@ -73,7 +73,9 @@ async function main () {
     await pairDisplay(viewer.client, lan, (await remoteSettings('pair')).code)
     await visit(viewer, lan, '/ship/status')
 
-    await allowed(owner, 'setGoBuiltinModule', { id: 'landing-pad', enabled: true, acknowledge: true }, 'launcher')
+    // 13 December (physical acceptance): LandingPad has no host setting;
+    // this suite formerly enabled it here. Neither display can set it.
+    assert.match((await rpc(owner, 'setGoBuiltinModule', { id: 'landing-pad', enabled: true, acknowledge: true }, 'launcher')).error, /no host setting/i)
     assert.match((await rpc(viewer, 'setGoBuiltinModule', { id: 'landing-pad', enabled: false, acknowledge: true }, 'launcher')).error, /launcher only/i)
     host.child.stdin.write('g4f-landing-starport\n')
     const dock = 'document.querySelector(\'[data-landing-pad-layout="starport"]\')?.innerText.includes(\'PAD 15\')'
@@ -91,6 +93,17 @@ async function main () {
     await wait(owner, dock)
     host.child.stdin.write('g4f-landing-cancel\n')
     const cleared = "!document.querySelector('[data-landing-pad-layout]')"
+    await Promise.all([wait(owner, cleared), wait(viewer, cleared)])
+    // The physical Kolmogorov City sequence on both displays: pad 40 through
+    // the docking computer's approach, removed on Docked.
+    host.child.stdin.write('g4f-landing-kolmogorov\n')
+    const pad40 = 'document.querySelector(\'[data-landing-pad-layout="starport"]\')?.innerText.includes(\'PAD 40\')'
+    await Promise.all([wait(owner, pad40), wait(viewer, pad40)])
+    host.child.stdin.write('g4f-landing-docking-computer\n')
+    await new Promise(resolve => setTimeout(resolve, 600))
+    assert.equal(await evaluate(viewer, pad40), true, 'the approach keeps the pad on the paired display')
+    await shot(viewer, 'kolmogorov-approach')
+    host.child.stdin.write('g4f-landing-docked\n')
     await Promise.all([wait(owner, cleared), wait(viewer, cleared)])
     report.docking = 'Both displays rendered and cleared the same live pad assignment; each display switches its own overlay'
 

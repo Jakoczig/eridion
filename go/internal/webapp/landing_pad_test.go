@@ -56,20 +56,21 @@ func TestG4FLandingPadLiveLifecycleAcrossDisplays(t *testing.T) {
 		t.Helper()
 		writeGameEvent(t, dir, fmt.Sprintf(`{"timestamp":%q,"event":%q%s}`, time.Now().UTC().Format(time.RFC3339Nano), kind, more))
 	}
-	set := func(enabled bool) {
-		t.Helper()
-		got := rpcWithMessage(t, ctx, launcher, "setGoBuiltinModule", config(enabled))
-		if len(got["error"]) != 0 {
-			t.Fatalf("module setting: %v", got)
-		}
-	}
+	// 13 December (physical acceptance mandate): LandingPad has no host
+	// setting. The former test enabled it through setGoBuiltinModule (a
+	// hidden backend switch, disabled by default, that blocked every grant
+	// in the physical test); now the RPC is refused for LandingPad, and an
+	// older profile's disabled record does not block grants.
 	if got := rpcWithMessage(t, ctx, paired, "setGoBuiltinModule", config(true)); !strings.Contains(string(got["error"]), launcherOnlyError) {
 		t.Fatalf("paired setting allowed: %v", got)
 	}
-	if first, second := read(main), read(paired); first.GrantID != "" || second.GrantID != "" {
-		t.Fatalf("old or default disabled grant displayed: %v / %v", first, second)
+	if got := rpcWithMessage(t, ctx, launcher, "setGoBuiltinModule", config(false)); !strings.Contains(string(got["error"]), "no host setting") {
+		t.Fatalf("host LandingPad switch accepted: %v", got)
 	}
-	set(true)
+	if first, second := read(main), read(paired); first.GrantID != "" || second.GrantID != "" {
+		t.Fatalf("grant displayed before any docking: %v / %v", first, second)
+	}
+	write("DockingRequested", `,"StationName":"Fixture Station","StationType":"Ocellus"`)
 	write("DockingGranted", `,"StationName":"Fixture Station","StationType":"Ocellus","LandingPad":7,"Private":"PRIVATE_TOKEN"`)
 	first, second := await(main, true), await(paired, true)
 	if first != second || first.Layout != "starport" || first.Pad != 7 {
@@ -87,10 +88,13 @@ func TestG4FLandingPadLiveLifecycleAcrossDisplays(t *testing.T) {
 		t.Fatalf("unexpected outpost evidence: %+v", got)
 	}
 	await(paired, true)
-	set(false)
+	// The approach: DockingComputer music and unrelated events keep it.
+	write("Music", `,"MusicTrack":"DockingComputer"`)
+	write("ReceiveText", `,"Channel":"npc","Message":"Fixture"`)
+	write("DockingTimeout", `,"StationName":"Fixture Outpost"`)
 	await(main, false)
 	await(paired, false)
 	if got := read(reconnected); got.GrantID != "" {
-		t.Fatalf("module disable did not clear assignment: %+v", got)
+		t.Fatalf("timeout did not clear assignment: %+v", got)
 	}
 }

@@ -30,6 +30,18 @@ func writeLandingFixture(dir, command string) bool {
 		event["event"], event["StationType"], event["StationName"], event["LandingPad"] = "DockingGranted", "OnFootSettlement", "Fixture Settlement", 2
 	case "g4f-landing-cancel":
 		event["event"] = "DockingCancelled"
+	// 13 December physical sequences (Coriolis): request, grant, the
+	// docking computer's music during the approach, then Docked.
+	case "g4f-landing-ray-requested":
+		event["event"], event["StationType"], event["StationName"] = "DockingRequested", "Coriolis", "Ray Gateway"
+	case "g4f-landing-ray":
+		event["event"], event["StationType"], event["StationName"], event["LandingPad"] = "DockingGranted", "Coriolis", "Ray Gateway", 10
+	case "g4f-landing-kolmogorov":
+		event["event"], event["StationType"], event["StationName"], event["LandingPad"] = "DockingGranted", "Coriolis", "Kolmogorov City", 40
+	case "g4f-landing-docking-computer":
+		event["event"], event["MusicTrack"] = "Music", "DockingComputer"
+	case "g4f-landing-docked":
+		event["event"], event["StationType"], event["StationName"] = "Docked", "Coriolis", "Ray Gateway"
 	default:
 		return false
 	}

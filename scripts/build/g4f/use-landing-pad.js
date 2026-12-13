@@ -6,7 +6,9 @@ import { eventListener, sendEvent, useSocket } from 'lib/socket'
 // shows its assignment at once; the overlay can be dismissed and reopened
 // with the button while the assignment lasts. Off hides it and shows no
 // assignment on this display. The host still decides which grants exist
-// (launcher module, verified commander, live journal, expiry, clearing).
+// (verified commander, live journal, clearing on Docked, cancellation,
+// denial, timeout, travel, session end). 13 December: the switch is the only
+// LandingPad control; there is no host module setting and no expiry.
 const SETTING = 'eridion-landing-pad-overlay'
 
 function readSetting () {

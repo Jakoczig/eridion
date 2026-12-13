@@ -1,10 +1,8 @@
 package gamestate
 
 import (
-	"time"
-
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/docking"
-	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 )
 
@@ -16,30 +14,41 @@ func (s *Service) landingAccountLocked() string {
 	return s.active
 }
 
+// 13 December (physical acceptance): the host keeps the verified current
+// docking assignment whenever the game session and commander are valid.
+// The former backend module switch (disabled by default, its control only
+// in the removed Maintenance tools) blocked every grant and is no longer
+// consulted, so an older profile's disabled record cannot block it; each
+// display's header switch is the only control.
 func (s *Service) observeLandingPadLocked(event journal.Event, phase journal.Phase) {
-	// Only grants consult the persisted module toggle. Routine ticks and
-	// unrelated journal events do no database work on this projection's behalf.
-	enabled := event.Type == "DockingGranted" && phase == journal.Live && s.store != nil && s.store.BuiltinEnabled(history.LandingPadModule)
-	s.landingPad.Observe(event, phase, s.landingAccountLocked(), enabled, time.Now())
+	noteLandingPad(s.landingPad.Observe(event, phase, s.landingAccountLocked()), event.Type)
+}
+
+// noteLandingPad writes one concise line when a grant is accepted or
+// rejected, or an assignment ends. Never the station name or the raw event.
+func noteLandingPad(o docking.Outcome, event string) {
+	switch o.Action {
+	case "accepted":
+		diaglog.Info("landing_pad", "Docking grant accepted", "layout", o.Layout, "pad", o.Pad)
+	case "rejected":
+		diaglog.Info("landing_pad", "Docking grant not shown", "reason", o.Reason)
+	case "cleared":
+		diaglog.Info("landing_pad", "Docking assignment cleared", "reason", o.Reason, "event", event)
+	}
 }
 
 func (s *Service) landingPadViewLocked() docking.Assignment {
 	if s.summary.Cached || !s.liveTailingLocked() {
-		s.landingPad.Clear()
+		noteLandingPad(s.landingPad.End("session_not_live"), "")
 		return docking.Assignment{}
 	}
-	return s.landingPad.View(s.landingAccountLocked(), time.Now())
+	view, outcome := s.landingPad.View(s.landingAccountLocked())
+	noteLandingPad(outcome, "")
+	return view
 }
 
 func (s *Service) LandingPad() docking.Assignment {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.landingPadViewLocked()
-}
-
-func (s *Service) ClearLandingPad() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.landingPad.Clear()
-	s.publishProjectionsLocked()
 }

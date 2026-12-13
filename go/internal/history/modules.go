@@ -29,11 +29,14 @@ func moduleEnabled(q interface{ QueryRow(string, ...any) *sql.Row }, id string) 
 	var enabled bool
 	e := q.QueryRow("SELECT enabled FROM builtin_modules WHERE id=?", id).Scan(&enabled)
 	if e == sql.ErrNoRows {
-		return id != LandingPadModule
+		return true
 	}
 	return e == nil && enabled
 }
 func (s *Store) BuiltinEnabled(id string) bool {
+	if id == LandingPadModule {
+		return true // 13 December: no host switch; see SetBuiltinModule
+	}
 	if id == "bioscan" {
 		return s.bioScanEnabled.Load()
 	}
@@ -72,7 +75,14 @@ func (s *Store) BuiltinModules() []BuiltinModule {
 	return out
 }
 func (s *Store) SetBuiltinModule(id string, enabled bool) error {
-	if id != LandingPadModule && id != "itinerary" && id != "bgs" && id != "bioscan" && id != "fleet" && id != "carrier" && id != "economy" && id != "commander-operations" {
+	if id == LandingPadModule {
+		// 13 December (physical acceptance): the hidden host switch,
+		// disabled by default, blocked every docking grant. Each display's
+		// header switch is the only LandingPad control; a stored record
+		// from an older profile is ignored.
+		return errors.New("LandingPad has no host setting; each display's header switch controls its overlay")
+	}
+	if id != "itinerary" && id != "bgs" && id != "bioscan" && id != "fleet" && id != "carrier" && id != "economy" && id != "commander-operations" {
 		return errors.New("Only compiled-in field modules may be controlled")
 	}
 	s.mu.Lock()

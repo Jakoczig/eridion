@@ -1,18 +1,22 @@
 // Package docking projects live docking assignments without game input.
+//
+// 13 December (physical acceptance): a grant stays until the docking ends
+// (Docked, cancelled, denied, timed out) or the session, commander or
+// location changes. The two-minute display lifetime is removed: the
+// physical approaches took 64 and 84 seconds, and a slow approach must not
+// lose the pad. There is no backend activation setting; each display's
+// header switch is the only control.
 package docking
 
 import (
 	"encoding/json"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/Jakoczig/eridion/go/internal/journal"
 )
-
-const grantLifetime = 2 * time.Minute
 
 // Assignment is the only client-visible docking projection.
 type Assignment struct {
@@ -25,32 +29,56 @@ type Assignment struct {
 type Model struct {
 	assignment Assignment
 	fid        string
-	expires    time.Time
 	serial     uint64
+}
+
+// Outcome reports what one observation did, for concise diagnostics:
+// Action is "accepted", "rejected" or "cleared" ("" when nothing changed).
+type Outcome struct {
+	Action, Reason, Layout string
+	Pad                    int
 }
 
 func (m *Model) Clear() {
 	m.assignment = Assignment{}
 	m.fid = ""
-	m.expires = time.Time{}
+}
+
+// End clears the assignment for a reason outside the journal (the session
+// is no longer live-tailing).
+func (m *Model) End(reason string) Outcome { return m.clear(reason) }
+
+func (m *Model) clear(reason string) Outcome {
+	if m.assignment.GrantID == "" {
+		return Outcome{}
+	}
+	m.Clear()
+	return Outcome{Action: "cleared", Reason: reason}
 }
 
 // Observe operates on the single host journal stream. The caller provides
 // the fully verified current account, or an empty account when unverified.
-func (m *Model) Observe(e journal.Event, phase journal.Phase, fid string, enabled bool, now time.Time) {
+// Only these events end an assignment; Status snapshots, DockingComputer
+// music and unrelated events leave it in place.
+func (m *Model) Observe(e journal.Event, phase journal.Phase, fid string) Outcome {
 	switch e.Type {
 	case "Fileheader", "LoadGame", "Shutdown", "Died", "Docked", "DockingCancelled", "DockingDenied", "DockingTimeout", "Undocked", "StartJump", "FSDJump", "CarrierJump", "SupercruiseEntry", "Location", "Touchdown":
-		m.Clear()
+		return m.clear(e.Type)
 	case "Music":
 		var music struct{ MusicTrack string }
 		if json.Unmarshal(e.Raw, &music) == nil && music.MusicTrack == "MainMenu" {
-			m.Clear()
+			return m.clear("MainMenu")
 		}
 	case "DockingGranted":
 		// Even a malformed replacement grant invalidates the earlier pad.
 		m.Clear()
-		if !enabled || phase != journal.Live || fid == "" || len(e.Raw) > 64<<10 || e.Timestamp.IsZero() || e.Timestamp.After(now.Add(5*time.Second)) || !now.Before(e.Timestamp.Add(grantLifetime)) {
-			return
+		switch {
+		case phase != journal.Live:
+			return Outcome{} // history replay: never shown, nothing to report
+		case fid == "":
+			return Outcome{Action: "rejected", Reason: "no_verified_commander"}
+		case len(e.Raw) > 64<<10 || e.Timestamp.IsZero():
+			return Outcome{Action: "rejected", Reason: "malformed"}
 		}
 		var grant struct {
 			StationName string
@@ -58,7 +86,7 @@ func (m *Model) Observe(e journal.Event, phase journal.Phase, fid string, enable
 			LandingPad  int
 		}
 		if json.Unmarshal(e.Raw, &grant) != nil || !validStation(grant.StationName) {
-			return
+			return Outcome{Action: "rejected", Reason: "malformed"}
 		}
 		pad := grant.LandingPad
 		if pad < 1 || pad > 128 {
@@ -69,15 +97,19 @@ func (m *Model) Observe(e journal.Event, phase journal.Phase, fid string, enable
 			GrantID: strconv.FormatUint(m.serial, 10), StationName: grant.StationName, Pad: pad,
 			Layout: layout(grant.StationType, grant.StationName, e.MarketID, pad),
 		}
-		m.fid, m.expires = fid, e.Timestamp.Add(grantLifetime)
+		m.fid = fid
+		return Outcome{Action: "accepted", Layout: m.assignment.Layout, Pad: pad}
 	}
+	return Outcome{}
 }
 
-func (m *Model) View(fid string, now time.Time) Assignment {
-	if fid == "" || m.fid != fid || !now.Before(m.expires) {
-		m.Clear()
+// View is the assignment for the verified current account; a change of
+// account (or none) ends it.
+func (m *Model) View(fid string) (Assignment, Outcome) {
+	if fid == "" || m.fid != fid {
+		return Assignment{}, m.clear("commander_changed")
 	}
-	return m.assignment
+	return m.assignment, Outcome{}
 }
 
 func validStation(name string) bool {

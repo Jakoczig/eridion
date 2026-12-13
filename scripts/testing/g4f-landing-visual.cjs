@@ -17,12 +17,6 @@ async function main () {
     if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)
     return r.result.value
   }
-  const setting = mode => evaluate(`new Promise((resolve,reject)=>{
-    const ws=new WebSocket(location.origin.replace('http:','ws:')+'/?scope=launcher')
-    const timer=setTimeout(()=>{ws.close();reject(Error('Launcher fixture RPC timeout'))},5000)
-    ws.onopen=()=>ws.send(JSON.stringify({requestId:'landing-config',name:'setGoBuiltinModule',message:{id:'landing-pad',enabled:${mode},acknowledge:true}}))
-    ws.onmessage=event=>{const r=JSON.parse(event.data);if(r.requestId==='landing-config'){clearTimeout(timer);ws.close();r.error?reject(Error(r.error)):resolve(r.message)}}
-  })`)
   const screenshot = async name => {
     const pic = await c.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
     await fs.writeFile(path.join(output, name + '.png'), Buffer.from(pic.data, 'base64'))
@@ -55,7 +49,25 @@ async function main () {
     await waitFor(() => evaluate('document.getElementById("loader") && Number(getComputedStyle(document.getElementById("loader")).opacity) < .05'))
     await waitFor(() => evaluate(`${headerButton}?.disabled === false && ${headerButton}.getAttribute('aria-pressed') === 'true'`))
     assert.equal(await evaluate('[...document.querySelectorAll("header [data-tooltip]")].filter(b => b.offsetParent).map(b => b.dataset.tooltip).some(t => /Notifications|COVAS/.test(t))'), false, 'Notifications and COVAS audio are not in the status bar')
-    await setting(true)
+    // 13 December (physical acceptance): no host setting enables LandingPad
+    // (the former setGoBuiltinModule call here hid that the default blocked
+    // every grant). The physical Ray Gateway sequence: the request alone
+    // shows nothing; the grant shows pad 10 at once and stays through the
+    // docking computer's approach; Docked removes it.
+    command('ray-requested')
+    await new Promise(resolve => setTimeout(resolve, 600))
+    assert.equal(await evaluate('!' + overlay), true, 'request alone: no overlay')
+    command('ray')
+    await waitFor(() => evaluate(active('starport', 10)))
+    await screenshot('ray-gateway-granted')
+    command('docking-computer')
+    await new Promise(resolve => setTimeout(resolve, 600))
+    assert.equal(await evaluate(active('starport', 10)), true, 'docking computer approach keeps the pad')
+    command('kolmogorov')
+    await waitFor(() => evaluate(active('starport', 40)))
+    command('docked')
+    await waitFor(() => evaluate('!' + overlay))
+    await waitFor(() => evaluate(`${headerButton}.dataset.landingPadAssigned === 'false'`))
     // Off before the docking request: the grant is not shown on this display.
     await evaluate(`${headerButton}.click()`)
     await waitFor(() => evaluate(`${headerButton}.getAttribute('aria-pressed') === 'false'`))
@@ -108,7 +120,7 @@ async function main () {
     assert.equal(await evaluate('!' + overlay), true, 'off after reload')
     await evaluate(`${headerButton}.click()`)
     await waitFor(() => evaluate(active('starport', 15)))
-    await setting(false)
+    command('docked')
     await waitFor(() => evaluate('!' + overlay))
     await waitFor(() => evaluate(`${headerButton}.dataset.landingPadAssigned === 'false' && ${headerButton}.getAttribute('aria-pressed') === 'true'`))
     assert.deepEqual(report.errors, [])
