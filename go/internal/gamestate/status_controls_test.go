@@ -26,6 +26,9 @@ type statusGame struct {
 	flags  uint32
 	taps   int
 	silent bool
+	// seen reports whether the host has taken in the given lights state
+	// (set once the service runs; nil before).
+	seen func(on bool) bool
 }
 
 const lightsBit = 1 << 8
@@ -60,6 +63,7 @@ func (g *statusGame) Tap(_ gamecontrol.Window, _ uint16) error {
 	// Captured under the lock: the writer goroutine must not read g.flags
 	// while the next Tap changes it.
 	older := statusRecord(now.Add(-time.Hour), g.flags^lightsBit)
+	on, seen := g.flags&lightsBit != 0, g.seen
 	// The game writes in its own time; the host keeps going meanwhile.
 	go func() {
 		switch g.write {
@@ -74,7 +78,16 @@ func (g *statusGame) Tap(_ gamecontrol.Window, _ uint16) error {
 		if g.write == "older-after" {
 			// A late copy of an older record (another writer or a sync
 			// tool) after the newer one: it must change nothing.
-			time.Sleep(40 * time.Millisecond)
+			// 13 December: written once the host has taken in the newer
+			// record (at most 2 s), not after a fixed 40 ms. Under load the
+			// older copy could replace the newer one before the reader
+			// (25 ms debounce) opened the file, so the change was never
+			// observable and the cycle failed as "unconfirmed" (about one
+			// run in eight locally, also at 6a45bed, and twice on CI). The
+			// assertions are unchanged.
+			for deadline := time.Now().Add(2 * time.Second); seen != nil && !seen(on) && time.Now().Before(deadline); {
+				time.Sleep(5 * time.Millisecond)
+			}
 			g.put(older)
 		}
 	}()
@@ -165,6 +178,9 @@ func TestNativeControlsThroughStatusIngestion(t *testing.T) {
 				game := &statusGame{t: t, skew: skew, write: write}
 				s, stop := liveStatusService(t, game)
 				defer stop()
+				game.mu.Lock()
+				game.seen = func(on bool) bool { return s.GameActionSnapshot().LightsOn == on }
+				game.mu.Unlock()
 				c := controls(s, game)
 				for i := range 20 {
 					if op := press(t, c, fmt.Sprintf("cycle-%02d-%s", i, write)); op.State != "confirmed" {
