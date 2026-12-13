@@ -94,6 +94,20 @@ type Input interface {
 	Tap(Window, uint16) error
 }
 
+// Holder is an Input that can keep one key down for a bounded interval.
+// 13 December: the Galaxy Map ignored a key-down and key-up inserted
+// together (two physical attempts sent B and were never followed by an
+// open map, while ten ship-switch taps were confirmed), so the map key is
+// held across the game's input polling. The ship switches keep Tap.
+type Holder interface {
+	Hold(target Window, scan uint16, hold time.Duration) error
+}
+
+// MapKeyHold is how long the Galaxy Map key is held: longer than a game
+// frame even at 10 fps, shorter than the 200 ms default of established
+// Elite Dangerous automation (EDAPGui EDKeys.key_def_hold_time).
+const MapKeyHold = 150 * time.Millisecond
+
 type Snapshot struct {
 	Epoch          uint64
 	Commander      string
@@ -246,7 +260,7 @@ func New(input Input, copyWaypoint func(string) error, observe func() Snapshot, 
 			epoch     uint64
 			operation Operation
 		}),
-		poll: 75 * time.Millisecond, focusTimeout: 6 * time.Second, statusSettle: 1500 * time.Millisecond, gearTimeout: 4 * time.Second, routeTimeout: 3 * time.Second, now: time.Now,
+		poll: 75 * time.Millisecond, focusTimeout: 6 * time.Second, statusSettle: 1500 * time.Millisecond, gearTimeout: 4 * time.Second, routeTimeout: 5 * time.Second, now: time.Now,
 	}
 }
 
@@ -670,13 +684,21 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 		return
 	}
 	sentSeq := s.observe().StatusSeq
-	if err := s.input.Tap(target, scan); err != nil {
+	send := s.input.Tap
+	if holder, ok := s.input.(Holder); ok && op.Action == Route {
+		// One press, held, then always released. Never repeated.
+		send = func(w Window, code uint16) error { return holder.Hold(w, code, MapKeyHold) }
+	}
+	if err := send(target, scan); err != nil {
 		finish("failed", "The game did not accept the requested input pair. Check the binding and focus.")
 		return
 	}
 	diaglog.Info("game.control", "Key sent", "action", op.Action)
 	timeout := s.gearTimeout
 	if op.Action == Route {
+		// 5 s (was 3 s): on 13 December the Status reported the opened map
+		// about 1.6 s after the journal's GalaxyMap music; the map's own
+		// loading needs this margin. The operation still ends promptly.
 		timeout = s.routeTimeout
 		update("checking", "Waypoint copied. Waiting for the Galaxy Map.")
 	} else {

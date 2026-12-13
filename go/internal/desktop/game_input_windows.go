@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"time"
 	"unsafe"
 
 	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
@@ -97,21 +98,23 @@ func keyHeld(vk uintptr) bool {
 	return v&0x8000 != 0
 }
 
-func (input *eliteGameInput) Tap(target gamecontrol.Window, scan uint16) error {
-	const (
-		inputKeyboard = 1
-		extendedKey   = 0x0001
-		keyUp         = 0x0002
-		useScanCode   = 0x0008
-	)
+const (
+	inputKeyboard = 1
+	extendedKey   = 0x0001
+	keyUp         = 0x0002
+	useScanCode   = 0x0008
+)
+
+// keyEvents checks the target and builds one key's down and up events.
+func (input *eliteGameInput) keyEvents(target gamecontrol.Window, scan uint16) ([2]scanInput, error) {
 	thread, _, _ := gameWindowThreadProcess.Call(target.Handle, 0)
 	layout, _, _ := gameKeyboardLayout.Call(thread)
 	vk, _, _ := gameMapVirtualKey.Call(uintptr(scan), 3, layout)
 	if vk == 0 || keyHeld(vk) || keyHeld(0x10) || keyHeld(0x11) || keyHeld(0x12) || keyHeld(0x5B) || keyHeld(0x5C) {
-		return errors.New("A conflicting physical key is held")
+		return [2]scanInput{}, errors.New("A conflicting physical key is held")
 	}
 	if target.Handle == 0 || input.Foreground() != target {
-		return errors.New("The known game window is no longer foreground")
+		return [2]scanInput{}, errors.New("The known game window is no longer foreground")
 	}
 	// Extended keys (navigation cluster, arrows) send their low byte with
 	// KEYEVENTF_EXTENDEDKEY; MapVirtualKeyEx above accepts the 0xE0 prefix.
@@ -121,9 +124,16 @@ func (input *eliteGameInput) Tap(target gamecontrol.Window, scan uint16) error {
 		flags |= extendedKey
 		code = scan & 0xff
 	}
-	events := [2]scanInput{
+	return [2]scanInput{
 		{kind: inputKeyboard, scan: code, flags: flags},
 		{kind: inputKeyboard, scan: code, flags: flags | keyUp},
+	}, nil
+}
+
+func (input *eliteGameInput) Tap(target gamecontrol.Window, scan uint16) error {
+	events, err := input.keyEvents(target, scan)
+	if err != nil {
+		return err
 	}
 	count, _, _ := gameSendInput.Call(2, uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0]))
 	if count == 1 {
@@ -133,6 +143,39 @@ func (input *eliteGameInput) Tap(target gamecontrol.Window, scan uint16) error {
 	}
 	if count != 2 {
 		return errors.New("Windows did not insert the key pair")
+	}
+	return nil
+}
+
+// Hold presses the key, keeps it down for hold (bounded to 250 ms) and
+// always releases it, even if the game window loses focus meanwhile: a
+// release without a press is harmless, a stuck key is not.
+func (input *eliteGameInput) Hold(target gamecontrol.Window, scan uint16, hold time.Duration) error {
+	events, err := input.keyEvents(target, scan)
+	if err != nil {
+		return err
+	}
+	if hold < 0 {
+		hold = 0
+	}
+	if hold > 250*time.Millisecond {
+		hold = 250 * time.Millisecond
+	}
+	if count, _, _ := gameSendInput.Call(1, uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0])); count != 1 {
+		return errors.New("Windows did not insert the key press")
+	}
+	released := false
+	release := func() {
+		for attempt := 0; attempt < 3 && !released; attempt++ {
+			count, _, _ := gameSendInput.Call(1, uintptr(unsafe.Pointer(&events[1])), unsafe.Sizeof(events[1]))
+			released = count == 1
+		}
+	}
+	defer release()
+	time.Sleep(hold)
+	release()
+	if !released {
+		return errors.New("Windows did not insert the key release")
 	}
 	return nil
 }

@@ -18,7 +18,7 @@ The Windows AMD64 driver accepts the foreground Elite executable in an existing 
 | Ship lights, night vision | Main ship, no game panel open. Also docked, landed and in supercruise. | A Status written after the input with the opposite flag. A timeout is unconfirmed. |
 | Landing gear, hardpoints | The same, but not in supercruise, docked or landed. | The same. |
 | Cargo scoop | The same, but not in supercruise or docked. | The same. |
-| Route to next stop | Copies the next unfinished stop of the active itinerary to the gaming PC clipboard. Sends the Galaxy Map key only when Status shows the map closed; an open map is left as it is. The map is never closed by ERIDION. The pilot searches and plots in the game. | Finished when Status reports the Galaxy Map open (GuiFocus 6), or unconfirmed after 3 seconds. A plot is never awaited. |
+| Route to next stop | Copies the next unfinished stop of the active itinerary to the gaming PC clipboard. Sends the Galaxy Map key only when Status shows the map closed; an open map is left as it is. The key is held for 150 ms and always released (13 December: the map ignored a key-down and key-up inserted together, while the ship switches accept that). The map is never closed by ERIDION, and the press is never repeated. The pilot searches and plots in the game. | Finished when Status reports the Galaxy Map open (GuiFocus 6), or unconfirmed after 5 seconds. A plot is never awaited. |
 
 **Ship status telemetry (12 December, final round).** Four things are kept apart:
 
