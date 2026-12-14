@@ -36,13 +36,29 @@ import (
 // restarts, repeats or continues a partial sequence, never sends a flight
 // control and never brings the game to the foreground.
 
-// TargetTiming collects the sequence's timing, kept in one place so it can
-// be adjusted after physical acceptance.
+// TargetTiming collects every hold and pause of the sequence in one place,
+// so each can be adjusted after a physical test (targetSteps applies them).
+//
+//	Input                    hold        after release
+//	Galaxy Map Open          MapHold     verified opening + MapSettle
+//	UI Panel Up              Press       Gap
+//	UI Panel Select          Press       AfterSelect
+//	Delete                   Press       Gap
+//	Ctrl+V                   Press       Gap
+//	Enter                    EnterHold   AfterSearch
+//	Galaxy Camera Yaw Right  Yaw         Gap
+//	UI Panel Right           Press       Gap
+//	UI Panel Down ×7         Press       Gap each
+//	UI Panel Select          Press       AfterSelect
+//	(destination)            —           up to Plot for the new NavRoute
+//	Galaxy Map Close         MapHold     verified closure (up to MapClose)
 type TargetTiming struct {
+	MapHold     time.Duration // hold of the Galaxy Map key, opening and closing
+	MapSettle   time.Duration // after the Status reports the open map
 	Press       time.Duration // hold of an ordinary key press
 	Gap         time.Duration // pause after an ordinary input
-	MapSettle   time.Duration // after the Status reports the open map
 	AfterSelect time.Duration // after each UI Panel Select (a pause, not a hold)
+	EnterHold   time.Duration // hold of Enter, which submits the search
 	AfterSearch time.Duration // after Enter, for the search result
 	Yaw         time.Duration // hold of the brief Camera Yaw Right
 	MapOpen     time.Duration // longest wait for the map to open
@@ -50,12 +66,44 @@ type TargetTiming struct {
 	MapClose    time.Duration // longest wait for the map to close
 }
 
-// DefaultTargetTiming: short presses and intervals, the maintainer's one
-// second after each UI Panel Select, and room for the search result.
+// DefaultTargetTiming: the maintainer's table. 14 December: Enter is held
+// 150 ms (it was the ordinary 50 ms press), like the Galaxy Map key, whose
+// 50 ms press the game had also ignored. Physically the search did not run
+// after Enter; whether the hold was the cause, or the search field was not
+// yet ready 120 ms after Ctrl+V, is not established. Every other value is
+// unchanged.
 var DefaultTargetTiming = TargetTiming{
-	Press: 50 * time.Millisecond, Gap: 120 * time.Millisecond, MapSettle: 600 * time.Millisecond,
-	AfterSelect: time.Second, AfterSearch: 1500 * time.Millisecond, Yaw: 150 * time.Millisecond,
+	MapHold: MapKeyHold, MapSettle: 600 * time.Millisecond,
+	Press: 50 * time.Millisecond, Gap: 120 * time.Millisecond, AfterSelect: time.Second,
+	EnterHold: 150 * time.Millisecond, AfterSearch: 1500 * time.Millisecond, Yaw: 150 * time.Millisecond,
 	MapOpen: 5 * time.Second, Plot: 8 * time.Second, MapClose: 5 * time.Second,
+}
+
+// targetStep is one typed input after the map has opened: its role (for
+// the diagnostics), its key or the paste, its hold and the pause after it.
+type targetStep struct {
+	role        string
+	scan        uint16
+	paste       bool
+	hold, after time.Duration
+	plot        bool // the first input of the plotting part
+}
+
+// targetSteps is the exact typed sequence (steps 2 to 10), in order.
+func targetSteps(t TargetTiming, keys TargetKeys) []targetStep {
+	steps := []targetStep{
+		{role: "UI Panel Up", scan: NavigationScanCode(keys.Up), hold: t.Press, after: t.Gap},
+		{role: "UI Panel Select", scan: NavigationScanCode(keys.Select), hold: t.Press, after: t.AfterSelect},
+		{role: "Delete", scan: scanDelete, hold: t.Press, after: t.Gap},
+		{role: "Ctrl+V", paste: true, hold: t.Press, after: t.Gap},
+		{role: "Enter", scan: scanEnter, hold: t.EnterHold, after: t.AfterSearch},
+		{role: "Galaxy Camera Yaw Right", scan: NavigationScanCode(keys.YawRight), hold: t.Yaw, after: t.Gap, plot: true},
+		{role: "UI Panel Right", scan: NavigationScanCode(keys.Right), hold: t.Press, after: t.Gap},
+	}
+	for i := 1; i <= DownPresses; i++ {
+		steps = append(steps, targetStep{role: "UI Panel Down " + strconv.Itoa(i), scan: NavigationScanCode(keys.Down), hold: t.Press, after: t.Gap})
+	}
+	return append(steps, targetStep{role: "UI Panel Select (plot)", scan: NavigationScanCode(keys.Select), hold: t.Press, after: t.AfterSelect})
 }
 
 // DownPresses is the number of UI Panel Down presses from the panel's
@@ -130,11 +178,13 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 	name := r.initial.NextName
 	mapOpen := false
 	stage := "before input"
+	focus := -1 // the GuiFocus the last check saw (diagnostics)
 	// check: everything that must still hold before the next input.
 	check := func() string {
 		settleBy := s.now().Add(s.statusSettle)
 		for {
 			current := s.observe()
+			focus = current.GuiFocus
 			if reason := r.changed(current); reason != "" {
 				return reason
 			}
@@ -165,12 +215,19 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 			return ""
 		}
 	}
-	stop := func(reason string) {
-		if mapOpen {
-			r.cancelled(stage, reason+". The Galaxy Map is left open for you")
-		} else {
-			r.cancelled(stage, reason)
+	// mapNote describes the Galaxy Map as the game reports it now: once it
+	// has opened, a stop leaves it to the player only if it is still open.
+	mapNote := func() string {
+		if !mapOpen {
+			return ""
 		}
+		if s.observe().GuiFocus == 6 {
+			return ". The Galaxy Map is left open for you"
+		}
+		return ". The Galaxy Map is no longer open"
+	}
+	stop := func(reason string) {
+		r.cancelled(stage, reason+mapNote())
 	}
 	pause := func(d time.Duration) error {
 		if d <= 0 {
@@ -185,17 +242,32 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 			return errStopped
 		}
 	}
-	// press sends one key after the checks, then pauses.
-	press := func(scan uint16, hold, after time.Duration) bool {
+	// evidence: one concise line per typed input. "inserted" means Windows
+	// accepted the input for the game window; it is not evidence that the
+	// game acted on it (the Status and NavRoute are).
+	evidence := func(role string, hold time.Duration, outcome string) {
+		diaglog.Info("game.control", "Targeting input", "action", r.op.Action, "role", role, "holdMs", hold.Milliseconds(), "outcome", outcome, "guiFocusBefore", focus)
+	}
+	// send performs one step after the checks, then pauses.
+	send := func(step targetStep) bool {
 		if reason := check(); reason != "" {
+			evidence(step.role, step.hold, "not sent: "+reason)
 			stop(reason)
 			return false
 		}
-		if err := seq.Hold(r.target, scan, hold); err != nil {
-			r.finish("failed", "The game did not accept an input ("+err.Error()+"). Stopped"+openNote(mapOpen)+".")
+		var err error
+		if step.paste {
+			err = seq.Paste(r.target, step.hold)
+		} else {
+			err = seq.Hold(r.target, step.scan, step.hold)
+		}
+		if err != nil {
+			evidence(step.role, step.hold, "not inserted")
+			r.finish("failed", "The game window did not accept "+step.role+" ("+err.Error()+"). Stopped"+mapNote()+".")
 			return false
 		}
-		if pause(after) != nil {
+		evidence(step.role, step.hold, "inserted")
+		if pause(step.after) != nil {
 			stop(r.changed(s.observe()))
 			return false
 		}
@@ -214,7 +286,7 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 
 	// 1. Open the Galaxy Map and wait for the game to report it.
 	r.update("checking", "Opening the Galaxy Map.")
-	if !press(ScanCode(r.armed.key), MapKeyHold, 0) {
+	if !send(targetStep{role: "Galaxy Map Open", scan: ScanCode(r.armed.key), hold: timing.MapHold}) {
 		return
 	}
 	stage = "while the Galaxy Map opened"
@@ -248,60 +320,15 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 		return
 	}
 
-	// 2–6. Search for the waypoint.
+	// 2–10. Search for the waypoint, then plot the route.
 	stage = "while searching"
 	r.update("checking", "Searching for "+name+".")
-	steps := []struct {
-		scan        uint16
-		hold, after time.Duration
-	}{
-		{NavigationScanCode(keys.Up), timing.Press, timing.Gap},
-		{NavigationScanCode(keys.Select), timing.Press, timing.AfterSelect},
-		{scanDelete, timing.Press, timing.Gap},
-	}
-	for _, step := range steps {
-		if !press(step.scan, step.hold, step.after) {
-			return
+	for _, step := range targetSteps(timing, keys) {
+		if step.plot {
+			stage = "while plotting"
+			r.update("checking", "Plotting the route to "+name+".")
 		}
-	}
-	if reason := check(); reason != "" {
-		stop(reason)
-		return
-	}
-	if err := seq.Paste(r.target, timing.Press); err != nil {
-		r.finish("failed", "The game did not accept the paste ("+err.Error()+"). Stopped"+openNote(mapOpen)+".")
-		return
-	}
-	if pause(timing.Gap) != nil {
-		stop(r.changed(s.observe()))
-		return
-	}
-	if !press(scanEnter, timing.Press, timing.AfterSearch) {
-		return
-	}
-
-	// 7–10. Refresh the map's interface and plot.
-	stage = "while plotting"
-	r.update("checking", "Plotting the route to "+name+".")
-	steps = []struct {
-		scan        uint16
-		hold, after time.Duration
-	}{
-		{NavigationScanCode(keys.YawRight), timing.Yaw, timing.Gap},
-		{NavigationScanCode(keys.Right), timing.Press, timing.Gap},
-	}
-	for i := 0; i < DownPresses; i++ {
-		steps = append(steps, struct {
-			scan        uint16
-			hold, after time.Duration
-		}{NavigationScanCode(keys.Down), timing.Press, timing.Gap})
-	}
-	steps = append(steps, struct {
-		scan        uint16
-		hold, after time.Duration
-	}{NavigationScanCode(keys.Select), timing.Press, timing.AfterSelect})
-	for _, step := range steps {
-		if !press(step.scan, step.hold, step.after) {
+		if !send(step) {
 			return
 		}
 	}
@@ -315,7 +342,7 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 		if newPlot(r.initial, current) {
 			if current.PlotDestination != r.initial.NextAddress {
 				diaglog.Info("game.control", "Targeting: the new route ends elsewhere", "action", r.op.Action)
-				r.finish("unconfirmed", "The game plotted a route that does not end at "+name+". The Galaxy Map is left open for you to correct it.")
+				r.finish("unconfirmed", "The game plotted a route that does not end at "+name+mapNote()+".")
 				return
 			}
 			break
@@ -325,7 +352,10 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 			return
 		}
 		if current.GuiFocus != 6 {
-			stop("the Galaxy Map closed before the route was confirmed")
+			// 14 December: the map closed after the plot selection, without
+			// a new route. It is not open, so nothing is left for the player
+			// in it; the search result may not have been selected.
+			stop("the Galaxy Map closed after the final UI Panel Select, before the game reported a route to " + name)
 			return
 		}
 		if !s.now().Before(deadline) {
@@ -343,10 +373,12 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 		r.finish("confirmed", "Route plotted to "+name+". The Galaxy Map was left open: "+reason+".")
 		return
 	}
-	if err := seq.Hold(r.target, ScanCode(r.armed.key), MapKeyHold); err != nil {
+	if err := seq.Hold(r.target, ScanCode(r.armed.key), timing.MapHold); err != nil {
+		evidence("Galaxy Map Close", timing.MapHold, "not inserted")
 		r.finish("confirmed", "Route plotted to "+name+". Close the Galaxy Map yourself.")
 		return
 	}
+	evidence("Galaxy Map Close", timing.MapHold, "inserted")
 	deadline = s.now().Add(timing.MapClose)
 	for s.observe().GuiFocus == 6 {
 		if !s.now().Before(deadline) {
@@ -359,13 +391,6 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 		}
 	}
 	r.finish("confirmed", "Route plotted to "+name+".")
-}
-
-func openNote(mapOpen bool) string {
-	if mapOpen {
-		return "; the Galaxy Map is left open for you"
-	}
-	return ""
 }
 
 // StartAutomatic runs the route-targeting operation for Auto-target: the

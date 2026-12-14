@@ -15,8 +15,9 @@ var readyTarget = TargetKeys{Up: "Key_W", Down: "Key_S", Right: "Key_D", Select:
 
 // fastTiming keeps the sequence's shape with short waits; AfterSelect stays
 // clearly longer than the ordinary gap so the two pauses can be measured.
-var fastTiming = TargetTiming{Press: time.Millisecond, Gap: 2 * time.Millisecond, MapSettle: 3 * time.Millisecond,
-	AfterSelect: 40 * time.Millisecond, AfterSearch: 10 * time.Millisecond, Yaw: 4 * time.Millisecond,
+// 14 December: Enter has its own hold (EnterHold), distinct from Press.
+var fastTiming = TargetTiming{MapHold: MapKeyHold, Press: time.Millisecond, Gap: 2 * time.Millisecond, MapSettle: 3 * time.Millisecond,
+	AfterSelect: 40 * time.Millisecond, EnterHold: 7 * time.Millisecond, AfterSearch: 10 * time.Millisecond, Yaw: 4 * time.Millisecond,
 	MapOpen: 300 * time.Millisecond, Plot: 300 * time.Millisecond, MapClose: 300 * time.Millisecond}
 
 type fakeGame struct {
@@ -159,12 +160,86 @@ func TestTargetingSendsTheVerifiedSequenceAndConfirmsTheDestination(t *testing.T
 	}
 }
 
-// The production timing: both post-select pauses are one second; ordinary
-// inputs stay short.
+// The production timing is the maintainer's table of 14 December: Enter is
+// held 150 ms; every other hold and pause is unchanged.
 func TestDefaultTargetTiming(t *testing.T) {
-	d := DefaultTargetTiming
-	if d.AfterSelect != time.Second || d.Press > 100*time.Millisecond || d.Gap > 200*time.Millisecond || d.Yaw > 250*time.Millisecond {
-		t.Fatalf("%+v", d)
+	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+	want := TargetTiming{MapHold: ms(150), MapSettle: ms(600), Press: ms(50), Gap: ms(120), AfterSelect: ms(1000),
+		EnterHold: ms(150), AfterSearch: ms(1500), Yaw: ms(150), MapOpen: ms(5000), Plot: ms(8000), MapClose: ms(5000)}
+	if DefaultTargetTiming != want || MapKeyHold != ms(150) {
+		t.Fatalf("%+v", DefaultTargetTiming)
+	}
+	type row struct {
+		role        string
+		hold, after time.Duration
+	}
+	var got []row
+	for _, step := range targetSteps(DefaultTargetTiming, readyTarget) {
+		got = append(got, row{step.role, step.hold, step.after})
+	}
+	expect := []row{{"UI Panel Up", ms(50), ms(120)}, {"UI Panel Select", ms(50), ms(1000)}, {"Delete", ms(50), ms(120)},
+		{"Ctrl+V", ms(50), ms(120)}, {"Enter", ms(150), ms(1500)}, {"Galaxy Camera Yaw Right", ms(150), ms(120)}, {"UI Panel Right", ms(50), ms(120)}}
+	for i := 1; i <= 7; i++ {
+		expect = append(expect, row{"UI Panel Down " + string(rune('0'+i)), ms(50), ms(120)})
+	}
+	expect = append(expect, row{"UI Panel Select (plot)", ms(50), ms(1000)})
+	if len(got) != len(expect) {
+		t.Fatalf("%d steps: %+v", len(got), got)
+	}
+	for i := range expect {
+		if got[i] != expect[i] {
+			t.Fatalf("step %d: %+v, want %+v", i+1, got[i], expect[i])
+		}
+	}
+}
+
+// 14 December: Enter is held EnterHold, separately from the ordinary
+// press; the order and every other input are unchanged.
+func TestTargetingHoldsEnterSeparately(t *testing.T) {
+	s, input, state, _ := fixture()
+	newFakeGame(input, state, "9007199254741000")
+	input.focus(testGameWindow)
+	startRoute(t, s, "target-enter-hold")
+	awaitOp(t, s, "confirmed")
+	events := input.sent()
+	if got := strings.Join(names(events), " "); got != strings.Join(fullSequence, " ") {
+		t.Fatalf("sequence %s", got)
+	}
+	for _, e := range events {
+		switch keyName(e) {
+		case "Enter":
+			if e.hold != fastTiming.EnterHold {
+				t.Fatalf("Enter held %v", e.hold)
+			}
+		case "Key_M", "Key_E":
+		default:
+			if e.hold != fastTiming.Press {
+				t.Fatalf("%s held %v", keyName(e), e.hold)
+			}
+		}
+	}
+}
+
+// Physical finding of 14 December: the Galaxy Map closed after the final
+// UI Panel Select, with no new route. The result says so; it never claims
+// that a map which is already closed was left open, and nothing more is
+// sent (no retry, no further Enter).
+func TestTargetingMapClosedBeforeConfirmation(t *testing.T) {
+	s, input, state, _ := fixture()
+	g := newFakeGame(input, state, "")
+	// The last typed input (the plotting select) closes the map instead.
+	g.at[len(fullSequence)-1] = func() {
+		state.change(func(v *Snapshot) { v.GuiFocus = 0; v.StatusAt = time.Now() })
+	}
+	input.focus(testGameWindow)
+	startRoute(t, s, "target-map-closed")
+	op := awaitOp(t, s, "cancelled")
+	if strings.Contains(op.Detail, "left open") || !strings.Contains(op.Detail, "no longer open") || !strings.Contains(op.Detail, "before the game reported a route to Fixture Beta") {
+		t.Fatalf("detail %q", op.Detail)
+	}
+	time.Sleep(30 * time.Millisecond)
+	if got := names(input.sent()); len(got) != len(fullSequence)-1 {
+		t.Fatalf("inputs %v", got)
 	}
 }
 
@@ -302,7 +377,14 @@ func TestTargetingAbortsOnChange(t *testing.T) {
 			if sent != tc.after {
 				t.Fatalf("%d inputs after a change at input %d: %v", sent, tc.after, names(input.sent()))
 			}
-			if tc.after > 1 && !strings.Contains(op.Detail, "left open") {
+			// 14 December: "left open" only while the game still reports the
+			// map; another panel replaced it in that case (the test expected
+			// "left open" for every abort after the map key).
+			want := "left open"
+			if tc.name == "another panel" {
+				want = "no longer open"
+			}
+			if tc.after > 1 && !strings.Contains(op.Detail, want) {
 				t.Fatalf("detail %q", op.Detail)
 			}
 			time.Sleep(30 * time.Millisecond)
