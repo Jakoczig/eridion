@@ -133,6 +133,9 @@ async function main () {
       await display.client.call('Runtime.enable')
       await display.client.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
       await display.client.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 860, deviceScaleFactor: 1, mobile: false })
+      // 14 December: the emblem follows the reduced-motion preference, which
+      // the Windows runner reports; the animation is checked without it.
+      await display.client.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
     }
 
     // Startup: the loader is the emblem, every part in its own colour.

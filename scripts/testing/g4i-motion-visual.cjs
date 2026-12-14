@@ -69,6 +69,10 @@ async function main () {
     await c.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
     await c.call('Page.addScriptToEvaluateOnNewDocument', { source: observer })
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    // The runner's own preference (the Windows runner reports reduced
+    // motion) is replaced: motion everywhere except step 9.
+    const motionPreference = value => c.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] })
+    await motionPreference('no-preference')
 
     // 1. A freshly loaded terminal document: INITIALIZING for at least 2 s
     // with the header and content hidden, then SUCCESS with the verified
@@ -185,7 +189,7 @@ async function main () {
     report.startup.unavailableHost = true
 
     // 9. Reduced motion: still emblem, no transition.
-    await c.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await motionPreference('reduce')
     await c.call('Page.reload', {})
     await wait('!!document.querySelector(".eridion-startup .eridion-loader__part")')
     assert.equal(await evaluate('getComputedStyle(document.querySelector(".eridion-startup .eridion-loader__part")).animationName'), 'none')
@@ -195,7 +199,7 @@ async function main () {
     await delay(600)
     assert.equal(await evaluate(transitions), reduced)
     assert.equal(await evaluate(overlays), 0)
-    await c.call('Emulation.setEmulatedMedia', { features: [] })
+    await motionPreference('no-preference')
     report.reducedMotion = true
 
     // 10. Display sizes, including small touch displays: the presentation
