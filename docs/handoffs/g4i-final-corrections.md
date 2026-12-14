@@ -326,3 +326,65 @@ BioScan, BGS Tally, itinerary, economy, fleet, carrier, commander operations and
 - **Unchanged.** External provider consent, publication session authorization, game input permission, Auto-target, the per-display LandingPad switch, exploration auto-switch and every other preference. Views are still prepared lazily, with the same limits and low-latency setting.
 - **Retained.** Module metadata, provenance and licences (`getGoBuiltinModules`, `docs/licenses/g2k/`). The Credits page now also names LandingPad, whose credit was shown only in the removed module panel. `setGoBuiltinModule` refuses every change ("no host setting").
 - **Tests.** `TestNativeModulesUpgradeBackfillsOnce` upgrades a profile with every module disabled and its skipped rows missing. It also covers a repeated migration and a restored backup. `TestNativeModulesUpgradeAddsNoRequestsOrInput` compares a fresh profile with an upgraded one: no HTTP request, key, paste or clipboard copy in either.
+
+## Physical acceptance of 14 December: targeting, destinations, publication and terminal motion
+
+Physically accepted and left unchanged:
+- The current jump range (about 0.01 LY from the game's value) and the Spansh planner using it.
+- Automatic binding compatibility detection.
+- Galaxy Map opening and the native clipboard.
+- The LandingPad assistant and its docking lifecycle.
+- EDSM and Inara production publication. The diagnostics also show EDDN production publication (8 accepted, one uncertain after a transport failure).
+
+EDAstro is still waiting for an eligible organic scan or carrier observation; nothing artificial is sent to demonstrate it.
+
+### Spansh targeting: Enter
+
+- **Evidence.** In six attempts, every typed input passed its checks. The Galaxy Map then closed after the final UI Panel Select, with no new route. The journal shows the map closing about 6 s after opening, so the search was most probably not submitted by Enter.
+- **Change.** Enter now has its own hold (`EnterHold`, 150 ms), like the Galaxy Map key, whose 50 ms press the game had also ignored. Every other hold and pause is unchanged. All of them are in one `TargetTiming` table, applied by one ordered step list.
+- **Not established.** Whether the hold, or the search field's readiness 120 ms after Ctrl+V, was the cause is not established; the next physical test will show it. No retry or second Enter is sent.
+- **Diagnostics.** Each typed input logs its role, configured hold, whether Windows inserted it, and the Galaxy Map state seen before it. "Inserted" is not evidence that the game acted on it.
+- **Messages.** A stop says the Galaxy Map is left open only while the game still reports it open. The map that closed before the route was confirmed is now described as no longer open.
+
+### Spansh unknown destination
+
+- **Offer.** When Spansh answers "Could not find finishing system", the planner offers `Finish at [system] · [distance] LY`. This is the known system nearest the intended destination, from the existing nearest-system read and its budget.
+- **No substitution.** Nothing is substituted. The choice keeps the original destination as plan metadata (`intendedDestination`, never sent to Spansh), shown on the plan and in the saved plan list.
+- **Coordinates.** They come only from the journal, the navigation context and the game's verified route, or EDSM under the existing community consent. Without them, the player is told the nearest system cannot be determined, and Spansh is not asked.
+- **Both endpoints unknown.** Spansh names the start first; the destination follows after the next calculation (one a minute).
+
+### Publication diagnostics
+
+- **Problem.** Docked passed the shared travel category for EDDN and Inara, whose adapters never encode it, and was counted as `payload_invalid`.
+- **Change.** One table of the event types each adapter encodes is checked before the category consent and encoding. Admission now distinguishes:
+  - an unsupported event type;
+  - a supported event outside the selected categories;
+  - a supported event with invalid data.
+- **Unchanged.** Contracts, consent, sessions, freshness and duplicate prevention.
+
+### Terminal motion (approved concept)
+
+- **One emblem.** `components/loader.js` exports `EridionEmblem`: the approved geometry, colours, glow and 1 s staggered illumination. The disconnected-host loader, the startup presentation and the page transitions all render it.
+- **Page transitions.**
+  - On each actual page change (manual, automatic exploration and Galaxy Map changes), one cycle of the emblem shows over the new page content, which is briefly dimmed. The header and navigation stay visible.
+  - Redirect stubs (the index and the section roots), the same page again, status updates and rerenders do not trigger it.
+  - It never takes input, delays data, navigation or the connection, or covers the LandingPad assistance.
+  - A newer page change replaces the running one; nothing queues.
+- **Startup presentation.**
+  - Once per freshly loaded terminal document: the animated emblem, ERIDION TERMINAL and INITIALIZING for at least 2 s.
+  - Then the illuminated emblem, SUCCESS and "Welcome back, Commander" with the host's verified commander for 1.5 s, then a fade into the terminal.
+  - SUCCESS needs an authenticated connection and the commander projection. Without a host it keeps the looping emblem and "Waiting for host"; without a verified commander it says "Connected to ERIDION".
+  - A pairing request ends it at once, so the pairing prompt is never hidden.
+  - Reconnects never replay it.
+- **Presentation.** The startup markup is in the exported pages, so no header shows before it. It follows the reduced-motion preference and fits small touch displays.
+- **Tests.**
+  - `tests/build/g4i-motion.test.cjs` covers the rules.
+  - `scripts/testing/g4i-motion-visual.cjs` covers the main display: startup, host unavailable, reconnect, transitions, LandingPad, reduced motion and five display sizes.
+  - `g4g-lan-visual` covers a freshly paired display.
+- **Automation.** The other browser suites set `window.ERIDION_AUTOMATION_NO_MOTION` before any page script, so their evidence shows the terminal itself. It is not a setting.
+
+### Physical acceptance additions
+
+1. Route to next stop: does the Galaxy Map search run after Enter now? The diagnostics list each input with its hold.
+2. Plan to a destination Spansh does not know: choose "Finish at …"; the plan shows where to continue.
+3. Open a paired terminal: the startup presentation, then one short emblem cycle on each page change.
