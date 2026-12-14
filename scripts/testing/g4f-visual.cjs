@@ -149,8 +149,14 @@ async function main () {
     await press(button('Use current system'))
     await press(button('Use game destination'))
     await input('Jump range (LY)', '45')
-    await press(button('Calculate'))
-    await has('Spansh does not know Fixture Beta')
+    // The budget counts the last Spansh read of any kind (the result poll
+    // too): a refused Calculate sends nothing, so it is pressed again until
+    // the calculation goes out.
+    await waitFor(async () => {
+      await press(button('Calculate'))
+      await delay(3000)
+      return evalValue('document.body.innerText.includes("Spansh does not know Fixture Beta")')
+    }, 180000)
     const finish = byText('button', 'Finish at Fixture Gamma')
     await wait('!!(' + finish + ')')
     assert.match(await evalValue('(' + finish + ').textContent'), /Finish at Fixture Gamma · 9\.3 LY/)

@@ -16,8 +16,9 @@ test('the approved timing: one 1 s cycle, 2 s initializing, 1.5 s welcome', () =
   assert.equal(motion.CYCLE_MS, 1000)
   assert.equal(motion.INITIALIZING_MS, 2000)
   assert.equal(motion.WELCOME_MS, 1500)
-  const loader = fs.readFileSync(path.join(root, 'src/client/css/ui/loader.css'), 'utf8')
-  const css = fs.readFileSync(path.join(root, 'scripts/build/g4i/motion.css'), 'utf8')
+  // Line endings as checked out (CRLF on Windows) are normalised.
+  const loader = fs.readFileSync(path.join(root, 'src/client/css/ui/loader.css'), 'utf8').replaceAll('\r\n', '\n')
+  const css = fs.readFileSync(path.join(root, 'scripts/build/g4i/motion.css'), 'utf8').replaceAll('\r\n', '\n')
   // The transition lasts exactly one period of the emblem's animation.
   assert.match(loader, /\.eridion-loader__part \{\n {2}animation: loader__arrow-blink 1s infinite;/)
   assert.match(css, /animation: eridion-transition 1s ease forwards;/)
