@@ -27,15 +27,18 @@ const spanshPollInterval = 3 * time.Second
 var spanshJobID = regexp.MustCompile(`^[A-Za-z0-9-]{1,96}$`)
 
 type SpanshPlanView struct {
-	Available   bool            `json:"available"`
-	Mode        string          `json:"mode,omitempty"`
-	ID          string          `json:"id,omitempty"`
-	State       string          `json:"state"`
-	Origin      string          `json:"origin,omitempty"`
-	Destination string          `json:"destination,omitempty"`
-	Error       string          `json:"error,omitempty"`
-	RouteID     string          `json:"routeId,omitempty"`
-	Stops       []fieldops.Stop `json:"stops,omitempty"`
+	Available   bool   `json:"available"`
+	Mode        string `json:"mode,omitempty"`
+	ID          string `json:"id,omitempty"`
+	State       string `json:"state"`
+	Origin      string `json:"origin,omitempty"`
+	Destination string `json:"destination,omitempty"`
+	// IntendedDestination: the destination Spansh did not know, replaced by
+	// the player with Destination (plan metadata, 14 December).
+	IntendedDestination string          `json:"intendedDestination,omitempty"`
+	Error               string          `json:"error,omitempty"`
+	RouteID             string          `json:"routeId,omitempty"`
+	Stops               []fieldops.Stop `json:"stops,omitempty"`
 }
 
 type spanshPlanRun struct {
@@ -71,7 +74,7 @@ func plannerView(j history.PlannerJob, available bool) SpanshPlanView {
 	}
 	var q SpanshPlanRequest
 	if json.Unmarshal(j.Input, &q) == nil {
-		view.Origin, view.Destination = q.Origin, q.Destination
+		view.Origin, view.Destination, view.IntendedDestination = q.Origin, q.Destination, q.IntendedDestination
 	}
 	if view.State == "completed" {
 		if json.Unmarshal(j.Result, &view.Stops) != nil || len(view.Stops) == 0 {

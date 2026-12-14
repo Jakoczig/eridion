@@ -118,6 +118,6 @@ func parseSpanshNearest(raw []byte) (NearestSystem, error) {
 	if *s.Distance < 0 {
 		return NearestSystem{}, invalid
 	}
-	diaglog.Info("spansh.plan", "Known starting system found", "distanceLY", math.Round(*s.Distance*100)/100)
+	diaglog.Info("spansh.plan", "Known system nearest the position found", "distanceLY", math.Round(*s.Distance*100)/100)
 	return NearestSystem{Name: name, Address: strconv.FormatUint(*s.ID64, 10), Distance: *s.Distance}, nil
 }

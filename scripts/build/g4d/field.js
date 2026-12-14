@@ -117,7 +117,9 @@ export function NeutronPlotter () {
               plan.id,
               plannerName(plan),
               plan.from || '—',
-              plan.to || '—',
+              // 14 December: a plan that finishes at the known system nearest
+              // a destination Spansh did not know names where to continue.
+              (plan.to || '—') + (plan.planner?.intendedDestination ? ' · then ' + plan.planner.intendedDestination : ''),
               <button key='import' type='button' disabled={busy || plan.active} onClick={() => run('setGoRouteLifecycle', { id: plan.id, revision: plan.revision, action: 'activate', acknowledge: true })}>Import</button>,
               <button key='delete' type='button' disabled={busy || plan.active} title={plan.active ? 'The active route cannot be deleted' : ''} onClick={() => run('deleteGoItinerary', { id: plan.id, hash: plan.hash, acknowledge: true })}>Delete</button>
             ])}

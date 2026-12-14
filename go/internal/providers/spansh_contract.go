@@ -32,6 +32,11 @@ type SpanshPlanRequest struct {
 	Loop                  bool     `json:"loop,omitempty"`
 	AvoidThargoids        bool     `json:"avoidThargoids,omitempty"`
 	UseMappingValue       bool     `json:"useMappingValue,omitempty"`
+	// IntendedDestination is plan metadata, never sent to Spansh (14
+	// December): Spansh did not know the player's destination, and the
+	// player chose Destination, the known system nearest it. It tells where
+	// to continue after the final known waypoint.
+	IntendedDestination string `json:"intendedDestination,omitempty"`
 }
 
 var discoveryWorldTypes = map[string][]string{
@@ -52,6 +57,9 @@ func (q SpanshPlanRequest) submission() (string, url.Values, error) {
 		if len(name) > 128 || !fieldops.SafeName(name) {
 			return "", nil, invalid
 		}
+	}
+	if q.IntendedDestination != "" && (q.Destination == "" || len(q.IntendedDestination) > 128 || !fieldops.SafeName(q.IntendedDestination) || strings.EqualFold(q.IntendedDestination, q.Destination)) {
+		return "", nil, invalid
 	}
 	values := url.Values{}
 	put := func(key string, n float64) { values.Set(key, strconv.FormatFloat(n, 'f', -1, 64)) }

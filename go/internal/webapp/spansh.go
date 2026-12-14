@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/providers"
@@ -90,21 +92,34 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 		}
 		return s.providers.StartSpanshPlan(fid, r.SpanshPlanRequest)
 	case "findGoSpanshOrigin":
-		// Spansh does not know the requested origin: the known system
-		// nearest its journal position is offered. The player chooses it;
-		// nothing is substituted and no calculation starts here.
+		// Spansh does not know the requested origin or (14 December) the
+		// requested destination: the known system nearest the intended one
+		// is offered. The player chooses it; nothing is substituted and no
+		// calculation starts here. (The RPC keeps its original name and
+		// serves both endpoints through one implementation.)
 		var r struct {
-			Origin string `json:"origin"`
+			Origin      string `json:"origin"`
+			Destination string `json:"destination"`
 		}
 		db, _ := s.game.History()
-		if strictDecode(raw, &r) != nil || len(r.Origin) > 64 || db == nil {
-			return nil, errors.New("Choose a starting system")
+		if strictDecode(raw, &r) != nil || len(r.Origin) > 64 || len(r.Destination) > 64 || db == nil || (r.Origin == "") == (r.Destination == "") {
+			return nil, errors.New("Choose a starting or finishing system")
 		}
-		at, ok := db.SystemCoordinates(fid, r.Origin)
+		name := r.Origin + r.Destination
+		at, source, ok := s.knownSystemPosition(fid, name)
 		if !ok {
-			return nil, errors.New("Its position is not in your journal")
+			return nil, errors.New("ERIDION has no trustworthy position for " + name + ", so the nearest system Spansh knows cannot be determined")
 		}
-		return s.providers.NearestSpanshSystem(context.Background(), at[0], at[1], at[2])
+		near, err := s.providers.NearestSpanshSystem(context.Background(), at[0], at[1], at[2])
+		if err != nil {
+			return nil, err
+		}
+		endpoint := "origin"
+		if r.Destination != "" {
+			endpoint = "destination"
+		}
+		diaglog.Info("spansh.plan", "Nearest known system offered", "endpoint", endpoint, "positionFrom", source)
+		return map[string]any{"name": near.Name, "address": near.Address, "distance": near.Distance, "endpoint": endpoint, "intended": name, "positionFrom": source}, nil
 	case "cancelGoSpanshPlan":
 		var r struct {
 			ID string `json:"id"`
@@ -129,4 +144,37 @@ func (s *Server) spanshRPC(method string, raw json.RawMessage, includePlanList b
 		return s.fieldView(includePlanList), nil
 	}
 	return nil, errors.New("Unknown planner operation")
+}
+
+// knownSystemPosition finds trustworthy galactic coordinates for a system
+// Spansh does not know (14 December, for the origin and the destination):
+//  1. the commander's journal (FSDJump, Location, CarrierJump StarPos);
+//  2. the navigation context and the game's verified route (NavRoute
+//     StarPos), as KnownSystem resolves them;
+//  3. EDSM system information, only with the existing community consent
+//     (its cache first, then at most one lookup within its own spacing).
+//
+// Nothing else (no unrelated or guessed system) is used.
+func (s *Server) knownSystemPosition(fid, name string) ([3]float64, string, bool) {
+	if db, _ := s.game.History(); db != nil {
+		if at, ok := db.SystemCoordinates(fid, name); ok {
+			return at, "journal", true
+		}
+	}
+	if p, _ := s.game.KnownSystem(name); p.Coordinates != nil && strings.EqualFold(p.Name, name) {
+		return *p.Coordinates, "game route", true
+	}
+	if s.community == nil {
+		return [3]float64{}, "", false
+	}
+	v := s.community.View(name, "")
+	if v.Coordinates == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		v = s.community.Lookup(ctx, name)
+	}
+	if v.Coordinates != nil && strings.EqualFold(v.SystemName, name) {
+		return *v.Coordinates, "EDSM", true
+	}
+	return [3]float64{}, "", false
 }

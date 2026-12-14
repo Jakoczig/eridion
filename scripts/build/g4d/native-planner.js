@@ -27,6 +27,9 @@ export function NativePlanner () {
   const [chosenMultiplier, setChosenMultiplier] = useState('')
   const [origin, setOrigin] = useState('')
   const [destination, setDestination] = useState('')
+  // 14 December: the destination Spansh did not know, after the player
+  // chose the known system nearest it ('' otherwise). Plan metadata only.
+  const [intended, setIntended] = useState('')
   const [range, setRange] = useState('')
   const nav = useRead('getGoNavigation')
   const context = useRead('getGoNavigationContext')
@@ -58,19 +61,25 @@ export function NativePlanner () {
   // progress and never creates a second copy.
   const readyToImport = job?.state === 'completed' && !action.busy
   // 11 December: Spansh has no record of the starting system. The known
-  // system nearest its journal position is offered once; the player picks
-  // it, and nothing is calculated until they press Calculate.
-  const unknownOrigin = job?.state === 'rejected' && /could not find starting system/i.test(job.error || '') ? job.origin : ''
+  // system nearest its position is offered once; the player picks it, and
+  // nothing is calculated until they press Calculate. 14 December: the same
+  // for the finishing system. When both are unknown Spansh names the
+  // starting system first; the destination is offered after the next
+  // calculation (one nearest-system read at a time, within its budget).
+  const rejected = job?.state === 'rejected' ? job.error || '' : ''
+  const unknownOrigin = /could not find starting system/i.test(rejected) ? job.origin : ''
+  const unknownDestination = !unknownOrigin && /could not find finishing system/i.test(rejected) ? job.destination : ''
+  const unknown = unknownOrigin || unknownDestination
   const [nearby, setNearby] = useState(null)
   useEffect(() => {
     setNearby(null)
-    if (!unknownOrigin) return
+    if (!unknown) return
     let active = true
-    sendEvent('findGoSpanshOrigin', { origin: unknownOrigin })
+    sendEvent('findGoSpanshOrigin', unknownOrigin ? { origin: unknownOrigin } : { destination: unknownDestination })
       .then(found => { if (active) setNearby(found?.name ? found : { missing: true }) })
-      .catch(() => { if (active) setNearby({ missing: true }) })
+      .catch(error => { if (active) setNearby({ missing: true, reason: error?.message }) })
     return () => { active = false }
-  }, [job?.id, unknownOrigin])
+  }, [job?.id, unknownOrigin, unknownDestination])
   function edit (setter, value) { setter(value) }
   return (
     <Card title='Calculate a Spansh itinerary'>
@@ -82,6 +91,7 @@ export function NativePlanner () {
             mode,
             origin: origin.trim(),
             destination: destination.trim(),
+            ...(intended && destination.trim() && destination.trim() !== intended ? { intendedDestination: intended } : {}),
             ...(needsRange && range !== '' ? { range: Number(range) } : {}),
             ...(mode === 'neutron' ? { superchargeMultiplier: Number(multiplier) } : {}),
             ...(mode === 'tourist' ? { vias: visits, loop } : {}),
@@ -99,8 +109,8 @@ export function NativePlanner () {
         </label>
         <label>Origin <input value={origin} maxLength={128} required onChange={event => edit(setOrigin, event.target.value)} /></label>
         <button type='button' disabled={!current?.name || !current?.address} onClick={() => edit(setOrigin, current.name)}>Use current system</button>
-        <label>Destination <input value={destination} maxLength={128} required={destinationRequired} onChange={event => edit(setDestination, event.target.value)} /></label>
-        <button type='button' disabled={!target || !verifiedRoute} onClick={() => edit(setDestination, target)}>Use game destination</button>
+        <label>Destination <input value={destination} maxLength={128} required={destinationRequired} onChange={event => { setIntended(''); edit(setDestination, event.target.value) }} /></label>
+        <button type='button' disabled={!target || !verifiedRoute} onClick={() => { setIntended(''); edit(setDestination, target) }}>Use game destination</button>
         {needsRange && (
           <>
             <label>Jump range (LY) <input type='number' min='10' max='500' step='any' value={range} placeholder={currentRange ? currentRange.toFixed(2) + ' (current)' : 'Enter a range'} onChange={event => edit(setRange, event.target.value)} /></label>
@@ -137,17 +147,23 @@ export function NativePlanner () {
       {job && !job.available && <p className='text-muted'>Enable Spansh in the launcher</p>}
       {job?.id && (
         <>
-          <Facts rows={[['Plan', [job.origin, job.destination].filter(Boolean).join(' → ')], ['Status', words(job.state)]]} />
+          <Facts rows={[['Plan', [job.origin, job.destination].filter(Boolean).join(' → ')], ...(job.intendedDestination ? [['Intended destination', job.intendedDestination + ' · continue there after ' + job.destination]] : []), ['Status', words(job.state)]]} />
           {running && <button type='button' disabled={action.busy} onClick={() => action.run('cancelGoSpanshPlan', { id: job.id })}>Cancel calculation</button>}
-          {job.error && !unknownOrigin && <p role='status'>{job.error}</p>}
-          {unknownOrigin && (
-            <div className={styles.controls} role='status'>
-              <span className='text-warning'>Spansh does not know {unknownOrigin}</span>
-              {nearby?.name && (
+          {job.error && !unknown && <p role='status'>{job.error}</p>}
+          {unknown && (
+            <div className={styles.controls} role='status' data-unknown-endpoint={unknownOrigin ? 'origin' : 'destination'}>
+              <span className='text-warning'>Spansh does not know {unknown}</span>
+              {nearby?.name && unknownOrigin && (
                 <button type='button' disabled={origin === nearby.name} title={unknownOrigin + ' stays your current system'} onClick={() => edit(setOrigin, nearby.name)}>
                   Start from {nearby.name} · {show(Math.round(nearby.distance * 10) / 10, 'LY')}{currentRange && nearby.distance > currentRange ? ' · more than one jump at the current range' : ''}
                 </button>
               )}
+              {nearby?.name && unknownDestination && (
+                <button type='button' disabled={destination === nearby.name && intended === unknownDestination} title={'The known system nearest ' + unknownDestination + '; the plan keeps ' + unknownDestination + ' as where to continue'} onClick={() => { edit(setDestination, nearby.name); setIntended(unknownDestination) }}>
+                  Finish at {nearby.name} · {show(Math.round(nearby.distance * 10) / 10, 'LY')}
+                </button>
+              )}
+              {nearby?.missing && <span className='text-muted'>{nearby.reason || 'The nearest known system cannot be determined'}</span>}
             </div>
           )}
           {job.state === 'completed' && job.stops?.length > 0 && (

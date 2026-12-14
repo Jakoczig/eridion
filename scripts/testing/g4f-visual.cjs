@@ -88,6 +88,7 @@ async function main () {
     // G4I final refinement: Calculate alone expresses the intent to use
     // Spansh (the consent checkbox was removed by maintainer specification).
     await press(button('Calculate'))
+    const calculatedAt = Date.now()
     await wait('!!document.querySelector("[aria-label=\\"Reviewed Spansh result\\"]")')
     await shot('spansh-completed')
     await press(button('Import and follow'))
@@ -136,6 +137,35 @@ async function main () {
     assert.equal((await rpc('getGoFieldView')).autoCopy, false, 'a resumed route starts with Auto-target off')
     report.removeRoute = true
     report.spansh = true
+
+    // 14 December: Spansh does not know the destination ("Could not find
+    // finishing system"). The known system nearest it is offered as
+    // "Finish at …", never substituted; choosing it keeps the original as
+    // the plan's intended destination, which is not sent to Spansh. The
+    // one-calculation-a-minute budget is respected (waited out here, and
+    // the next Calculate is refused rather than sent).
+    await delay(Math.max(0, calculatedAt + 61000 - Date.now()))
+    await visit('/nav/neutron-plotter')
+    await press(button('Use current system'))
+    await press(button('Use game destination'))
+    await input('Jump range (LY)', '45')
+    await press(button('Calculate'))
+    await has('Spansh does not know Fixture Beta')
+    const finish = byText('button', 'Finish at Fixture Gamma')
+    await wait('!!(' + finish + ')')
+    assert.match(await evalValue('(' + finish + ').textContent'), /Finish at Fixture Gamma · 9\.3 LY/)
+    assert.equal(await evalValue('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Gamma")'), false, 'nothing substituted before the choice')
+    await shot('spansh-unknown-destination')
+    await evalValue('(() => { window.g4fPlannerRequests = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (raw) { try { const q = JSON.parse(raw); if (q?.name === "startGoSpanshPlan") window.g4fPlannerRequests.push(q.message) } catch {} return send.call(this, raw) }; return true })()')
+    await press(finish)
+    await wait('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Gamma")')
+    await press(button('Calculate'))
+    await waitFor(() => evalValue('window.g4fPlannerRequests.length === 1'))
+    const replacement = await evalValue('window.g4fPlannerRequests[0]')
+    assert.equal(replacement.destination, 'Fixture Gamma')
+    assert.equal(replacement.intendedDestination, 'Fixture Beta')
+    await has('one calculation a minute')
+    report.unknownDestination = true
 
     await visit('/missions/local-activity')
     await has('Fixture Cooperative')
