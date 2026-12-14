@@ -1,109 +1,128 @@
-# ERIDION
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Jakoczig/eridion/e6f7d9cb894fa57b34ac018e81d6a45e0af168e0/resources/branding/eridion-logo.svg" alt="ERIDION stellar river emblem" width="220">
+</p>
 
-**A native companion and second-screen interface for Elite Dangerous.**
+<h1 align="center">ERIDION Terminal</h1>
+<p align="center"><strong>Your ship. Your journey. Your second screen.</strong></p>
+<p align="center">A free, open-source native companion for Elite Dangerous.</p>
 
-ERIDION (ERID) brings commander information, ship and fleet data, navigation, exploration, and field tools into one interface for desktop windows and paired displays. The native application is being developed for Windows and Linux, with a shared Go service, a React interface, and local SQLite history.
+<p align="center">
+  <a href="https://github.com/Jakoczig/eridion/pull/43"><img alt="Development preview" src="https://img.shields.io/badge/status-development%20preview-fa9600?style=flat-square"></a>
+  <img alt="Windows and Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-8ccfe9?style=flat-square">
+  <a href="LICENSE"><img alt="GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-fa9600?style=flat-square"></a>
+</p>
 
-ERIDION continues the work of [DAEDALUS Terminal](https://github.com/Varzeki/daedalus), itself a fork of [ICARUS Terminal](https://github.com/iaincollins/icarus) by Iain Collins. This repository is the home of ERIDION's development.
+<p align="center">
+  <a href="#try-eridion">Preview downloads</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#external-services">Integrations</a> ·
+  <a href="#build-from-source">Development</a> ·
+  <a href="#support-eridion">Support ERIDION</a>
+</p>
 
-[Native development branch][native-branch] · [Preview downloads and status][preview-pr] · [Build from source](#build-the-native-preview) · [Development priorities](#development-priorities) · [License](LICENSE)
+ERIDION (ERID) brings navigation, exploration, exobiology, ship and commander information, engineering, and field tools together in an immersive interface designed for use alongside Elite Dangerous. Run the native desktop application on your game computer, open additional terminal windows, or pair a laptop, tablet, or phone as a dedicated second screen.
+
+A shared Go service, React interface, and local SQLite history keep the displays synchronized without running a separate journal reader for each device. The native application continues the work of [DAEDALUS Terminal](https://github.com/Varzeki/daedalus), itself a fork of [ICARUS Terminal](https://github.com/iaincollins/icarus) by Iain Collins.
 
 ## Project status
 
-**ERIDION is an experimental developer preview.** The native work is progressing through staged development branches and draft pull requests.
+**Development preview — not a stable release.** As of 14 December 2026, the latest physically tested build described here is [`e6f7d9c`][tested-source]. Its Windows and Linux automated build and verification workflows passed; selected gameplay features have also been physically accepted on Windows.
 
-| Track | Where to find it | Status |
-| --- | --- | --- |
-| Native ERIDION | [go/g3f-galaxy-viewport-slices][native-branch] and [PR #28][preview-pr] | Current preview described by this README, as of 22 November 2026. |
-| Legacy application | [main](https://github.com/Jakoczig/eridion/tree/main) | Contains the inherited application; the native development stack has not been merged here. |
-| Planned corrections | [Development plans and Claude handoff](docs/plans/README.md) | Recorded audit, prioritized implementation tasks and performance acceptance; application changes remain pending. |
+The [active development branch][native-branch] and [draft PR #43][preview-pr] contain the ongoing G4I work. Final gameplay corrections, release qualification, and repository consolidation are still in progress. The default `main` branch retains the inherited application until the native stack is consolidated.
 
-The native preview has Windows and Linux build and automated verification workflows. Real-game behavior, physical paired devices, and live provider coverage still need acceptance for each relevant change. Preview artifacts are unsigned experimental executables, not a stable ERIDION installer.
+## Features
 
-## What the native preview includes
+| Workspace | Native ERIDION capabilities |
+| --- | --- |
+| **Ship & commander** | Live ship telemetry, current mass- and fuel-dependent jump range, ship statistics, fitted modules, commander ranks, engineers, fleet, stored modules, and supported on-foot and vehicle information. |
+| **Navigation** | Game-route tracking, system and station context, orbital and system maps, and a unified Galaxy Map with local XYZ views and cached galactic density data. |
+| **Spansh itineraries** | In-app route planning, imported and saved itineraries, progress tracking, native clipboard assistance, nearest-known-origin fallback, and current jump range with fitted FSD supercharge multipliers. |
+| **Exploration** | System and body analysis, scan progress, estimated values, exploration history, and context-sensitive page switching. |
+| **Exobiology / BioScan** | Candidate species and estimated biological value, live sampling progress, surface radar, and sample separation circles where position evidence is available. Predictions are distinguished from confirmed observations. |
+| **LandingPad** | Highlights the assigned pad on supported station layouts after docking permission is granted; remains available throughout the approach until docking or revocation. |
+| **Engineering & inventory** | Blueprint and material information, wishlists, engineer progress, inventories, and supported engineering workflows. |
+| **Field operations** | Journal-derived BGS Tally, trade and mining records, carrier information, community goals, and wing, crew, and squadron views where data is available. |
+| **Multiple displays** | Native windows and persistent browser pairing on a trusted LAN, touch-friendly layouts, and independently controlled display preferences. |
+| **Integrations** | Optional external reference services, Frontier account connection, and consent-based live journal publication. |
 
-- **Journal and game-state ingestion:** incremental journal reading, supported sidecar data, commander attribution, and persistent local history.
-- **Commander, ship, and fleet workspaces:** observed ship status, owned ships, saved loadouts, stored modules, commander information, and community-goal views.
-- **Navigation and maps:** game-route tracking, jump and FSD context, system views, galaxy density and local XYZ views, and optional cached atlas data.
-- **Exploration assistance:** system and body records, scan information, organic-scan tracking, and a partial native BioScan implementation.
-- **Field tools:** imported route itineraries and progress, journal-derived BGS activity, trade and mining records, materials and engineering workspaces, and supported ship power scenarios.
-- **Multiple displays:** native desktop windows plus HTTPS browser pairing for a second computer, tablet, or phone.
-- **Optional integrations:** provider controls, separate read and publication consent, cached reference data, and account-linked services where supported.
+The approved orange-and-blue Stellar River emblem is used throughout the native application. The terminal includes an illuminated emblem loader, and the interface retains the original Elite-inspired visual style.
 
-Coverage varies by feature. Ship and module identification, fleet completeness, data precedence, biological prediction rules, display permissions, and parts of the interface are under correction. Unknown or unsupported values should remain visible as unknown. Existing native helpers implement selected workflows; ERIDION does not run arbitrary EDMC Python plugins.
+ERIDION provides selected native equivalents of useful community plugin workflows. It is not a general-purpose EDMC Python plugin host. Data coverage varies with the game, provider and available evidence; unsupported or unavailable information is not a guarantee of zero activity.
 
-### Try a preview
+### Experimental game controls
 
-1. Open [the current preview PR][preview-pr] for its source commit, CI results, artifact links, and packaging notes.
-2. Extract the appropriate Windows x64 or Linux x64 archive into its own directory. Check the supplied `SHA256SUMS` and the PR's verification notes.
-3. Run `eridion.exe` on Windows or `eridion` from a Linux graphical session. Configure the journal location and the services you want to use.
+The Windows preview includes deliberately enabled ship-control actions and an experimental Spansh route-targeting workflow. Full automatic map search and plotting still require physical acceptance. Automated targeting is **not approved for public release** pending clarification of Frontier's automation rules. Ordinary journal, route and clipboard assistance do not require automated game input. ERIDION does not fly the ship or initiate hyperspace jumps automatically.
 
-GitHub Actions downloads may require sign-in and are retained for a limited time. Some archive milestone labels lag the source revision. Use the artifact linked from the matching workflow run and its recorded source/checkout information; archive labels alone do not identify a build. The [preview prerequisites][preview-setup] and [pairing guide][pairing-guide] provide setup details. Older milestone documents describe the behavior at that milestone.
+## Try ERIDION
 
-| Platform | Runtime requirements |
+The following are **unsigned development builds**, not installers or stable releases.
+
+| Platform | Verified preview `e6f7d9c` |
+| --- | --- |
+| Windows x64 | [Download Windows artifact][windows-preview] |
+| Linux x64 | [Download Linux artifact][linux-preview] |
+
+[Matching CI results][verified-ci] · [Latest development and acceptance report][preview-pr]
+
+1. Download and extract the archive to a separate directory.
+2. Check the included `SHA256SUMS` and `BUILD-IDENTITY.json` against the matching build revision.
+3. Run `eridion-canonical.exe` on Windows or `eridion-canonical` on Linux.
+4. Configure the Elite Dangerous journal location and only the external services you want to use.
+5. Keep an existing profile backup when upgrading between experimental builds.
+
+GitHub Actions artifacts may require sign-in and expire. If a link is no longer available, consult the delivery comments on the active preview PR for the latest verified build. Do not select an archive solely by a milestone label.
+
+### Runtime requirements
+
+| Platform | Requirements |
 | --- | --- |
 | Windows x64 | Windows 10/11 and Microsoft Edge WebView2 Runtime. |
-| Linux x64 | GTK 4, WebKitGTK 6, and a graphical session with session D-Bus. Stored provider credentials also require an unlocked Secret Service and `secret-tool`. |
+| Linux x64 | GTK 4, WebKitGTK 6, and a graphical session with session D-Bus. Stored provider credentials additionally require an unlocked Secret Service and `secret-tool`. |
 
-The native application keeps its own profile and history. Preserve an existing installation and profile when trying a new experimental build.
+Linux native packaging and automated verification are available; physical acceptance is not equally complete on every platform. The preview targets the live PC game, not console or legacy-galaxy parity.
 
-## Build the native preview
+### Connect a second screen
 
-Use the [ERIDION build guide](BUILD.md) for native Windows/Linux prerequisites, source commands, runtime setup, and troubleshooting. It explicitly selects the native development branch and keeps legacy development/packaging commands in their own section.
+Enable **Remote Displays** in the launcher on the game computer, select its private network interface, and open the displayed address on a second device on the same subnet. Use the launcher's pairing code to authorize the display. Paired devices can be renamed and revoked from the launcher and normally remain paired across restarts.
 
-The native application embeds its React interface and runs a shared Go service. Node.js is needed to build the interface, while the installed application uses the operating system's WebView. The source entry point remains named `go/cmd/daedalus` for compatibility.
+**Use direct LAN mode only on a trusted private network.** Its HTTP traffic is unencrypted; pairing is access control, not encryption. Do not expose the port to the internet or forward it through a router or public proxy. See the [LAN display and security guide][pairing-guide].
 
-## Data and external services
+## External services
 
-The native preview stores journal history, derived game state, and configuration locally. It is not a memory-only application. Provider credentials use operating-system protection: Windows DPAPI or a Linux Secret Service-backed encrypted vault.
+ERIDION's reference lookups and account integrations are optional. Read access is separate from upload consent.
 
-External access is optional. Read access and publication are separately controlled; enabling reads does not enable uploads. Depending on the selected service and publication category, requests can include game information and commander identifiers. Each provider also receives ordinary connection metadata such as the request's IP address.
+| Service | Supported integration | Current qualification |
+| --- | --- | --- |
+| [Frontier](https://www.elitedangerous.com/) | OAuth and selected Companion API reads | Account connection implemented; individual endpoint availability varies. |
+| [EDSM](https://www.edsm.net/) | System reference data and supported journal publication | Live publication and location updates confirmed. |
+| [Inara](https://inara.cz/) | Supported commander and travel synchronization | Live publication and location updates confirmed. |
+| [EDDN](https://eddn.edcd.io/) | Supported journal and station data messages | Successful live recipient responses confirmed. |
+| [EDAstro](https://edastro.com/) | Supported organic scan and carrier observations; selected reference data | Adapter implemented; eligible live upload still awaiting physical acceptance. |
+| [Spansh](https://spansh.co.uk/) | In-app route planning and astronomy lookups | Route calculation and import physically tested. |
+| [Canonn](https://canonn.science/), EliteBGS and Raven | Selected research, tick and system reference capabilities | Coverage and external availability vary. |
 
-| Service | Native integration scope |
-| --- | --- |
-| Frontier | OAuth and supported Companion API reads for the connected account. Endpoint availability and freshness vary; login success alone does not validate every field. |
-| EDSM | Reference lookups and supported account/journal workflows, subject to their respective controls. |
-| EDDN and EDAstro | Supported publication adapters with explicit consent and category controls. Their presence does not imply complete event coverage or production acceptance. |
-| Inara | An adapter exists, but application approval and API-contract corrections remain outstanding. Full working synchronization is not claimed. |
-| Spansh, Canonn, EliteBGS, and Raven | Selected reference-data capabilities. Spansh currently uses website workflows and local CSV itineraries; native in-app route generation is planned. |
+Not every event type or provider capability is implemented. An authenticated account, successful availability check or HTTP response does not establish complete synchronization. Recent Frontier profile and EliteBGS tick requests have encountered external failures; local journal-based tools continue to operate without those services.
 
-See the [provider capability definitions][provider-capabilities], [Frontier connection contract][frontier-contract], and [persistent history and integration handoff][history-handoff] for implementation details.
+### Your data and consent
 
-Paired displays use HTTPS and explicit pairing. The current preview still restricts some paired-display information and actions. Equal gameplay access on all trusted displays, with configuration confined to the launcher, is part of the correction plan below.
+Journal history, derived game state and configuration are stored locally. Provider credentials use operating-system protection (Windows DPAPI or a Linux Secret Service-backed encrypted vault).
 
-## Development priorities
+To publish supported live observations, enable uploads for the desired recipient, select the categories you want to share, supply credentials where required, and choose **Share this game session** in the launcher. Ordinary eligible uploads then proceed automatically. Sharing must be authorized again after a new game session. Historical imports and previously held publication candidates are not automatically sent. Durable duplicate prevention and conservative uncertain-delivery handling are part of the publication pipeline.
 
-These requirements guide the next corrections and feature work. They are deliberately separate from the implemented preview features above.
+Depending on the chosen service and category, a request may include game information and commander identifiers. External recipients also receive ordinary connection metadata such as an IP address. Keep credentials and private journal content out of public bug reports.
 
-| Area | Intended behavior |
-| --- | --- |
-| Data authority | **Valid live Frontier data first; journal and Status evidence second; Inara and every other provider at the same third priority.** Preserve identity, source, observation time, and freshness so stale or unrelated data cannot replace valid current facts. |
-| Commander selection | Automatically select the configured default commander when multi-commander mode is off. Keep multi-commander selection explicit and account data isolated. |
-| Trusted displays and settings | Give every paired display the same gameplay information and operational access as the main display. Keep all configuration in the launcher. A legitimate commander change should update trusted displays consistently. |
-| Exosuit and fleet accuracy | Add a separate **Commander → Exosuit** tab for the known suit, loadout, and attributable live on-foot data. Keep suits, ships, SRVs, and fighters distinct; correct missing fleet entries, ship names, and outfitted-module identification. |
-| Spansh route planning | Plan routes inside ERIDION, fill the current location with one action, and import the result directly. An active Spansh itinerary takes precedence over the game's route in the Route tab. |
-| Key controls | Add launcher-managed bindings for explicit game actions, starting with ship controls such as landing gear and later a next-waypoint action that opens the galaxy map, searches, selects, and plots. These game-input actions are not implemented in the current native preview. |
-| Native helpers | Add controllable native integrations for relevant EDMC workflows, including the **LandingPad** docking helper. Review current upstream algorithms and licenses, then verify native behavior against them. Full plugin parity is not assumed. |
-| Performance | Measure startup, replay, CPU, memory, storage, and display latency. Keep ingestion and state shared; make normal display updates follow the visible tab, with an optional low-latency mode that prepares all views. |
-| API and algorithm maintenance | Audit every service against its current documented contract, including Inara. Check upstream data and algorithm revisions during build maintenance, pin reviewed updates, and verify their behavior before adoption. |
+See the [publication trust model][publication-model] and [provider capability definitions][provider-capabilities] for the boundaries and residual risks.
 
-## Development and documentation
+## Build from source
 
-For the next native coding batch, start with the [Claude coding handoff](docs/handoffs/2026-11-22-claude-coding-handoff.md) and [development planning index](docs/plans/README.md), including the [detailed performance plan](docs/superpowers/plans/2026-11-22-native-performance.md). The handoff pins the native source separately from main and preserves the existing draft PR stack.
+The current native implementation is on the [G4I development branch][native-branch]. The default branch's legacy build commands are not instructions for building the canonical Go preview.
 
-Build and contribution guidance is in [BUILD.md](BUILD.md) and [CONTRIBUTING.md](CONTRIBUTING.md). The [native mining roadmap](docs/roadmap/mining.md) consolidates useful inherited mining and layout requirements. The [inherited-file audit](docs/maintenance/inherited-files-audit.md) records the cleanup decisions and retained provenance.
+The verified native build uses Go 1.26.10, Node.js 24.22.1, a native compiler for SQLite, and the relevant platform development libraries. Linux builds require GTK 4 and WebKitGTK 6 development packages. The [canonical desktop CI workflow][native-ci-source] records the pinned upstream interface checkout, asset staging, build identity, platform resources, native compilation, regression checks and artifact packaging.
 
-| Location on the native branch | Purpose |
-| --- | --- |
-| [go/][go-source] | Native desktop host, shared service, journal processing, history, providers, and domain logic. |
-| [src/client/][client-source] | Shared React interface and native-service presentation. |
-| [src/service/][legacy-source] | Legacy Node service retained during the transition. |
-| [docs/handoffs/][handoffs] and [docs/testing/][testing] | Milestone scope, limitations, verification notes, and acceptance checklists. |
-| [docs/licenses/g2k/][field-credits] | Pinned native field-tool sources and license notices. |
-
-For changes to the native branch, relevant checks include the following, with the build prerequisites installed:
+For contributors, select the native branch or an exact source revision and use its documented prerequisites. The relevant verification commands include:
 
 ```sh
+npm ci
 npm test
 npm run lint:security
 npm run lint:go-assets
@@ -114,9 +133,55 @@ go test ./...
 go vet ./...
 ```
 
-The CI workflow contains additional platform, race, smoke, and browser checks. Choose verification appropriate to the change; a documentation edit does not require a complete gameplay test cycle.
+The canonical asset build requires the pinned original frontend revision to be available locally; follow the workflow's checkout instructions. Use the workflow's platform-specific canonical build step rather than the inherited Windows installer workflow.
 
-For bug reports, include the build commit, operating system, affected view, expected behavior, and reproduction steps. Remove commander identifiers and other private information from shared journals or diagnostics, and never include credentials.
+| Source location | Purpose |
+| --- | --- |
+| [go/][go-source] | Native host, journal processing, persistent history, providers and domain logic. |
+| [src/client/][client-source] | React interface and gameplay presentation. |
+| [scripts/build/][build-source] | Canonical asset preparation and packaging. |
+| [docs/handoffs/][handoffs] | Development milestones and implementation notes. |
+| [docs/testing/][testing] | Regression and physical acceptance guidance. |
+
+The next milestone is release qualification: security and database-integrity review, dependency and performance checks, consolidation, final platform acceptance, and installation packaging.
+
+For bug reports, include the build revision, operating system, affected view, expected behavior, and steps to reproduce. Use the sanitized diagnostics export in the launcher's Advanced page. Remove private data and never include API keys, OAuth tokens or other credentials.
+
+## Support ERIDION
+
+ERIDION is free and open source. If you find it useful and would like to support its continued development, voluntary donations are appreciated. Donations are entirely optional and do not unlock features or confer special access.
+
+### Bitcoin (BTC on-chain)
+
+Bitcoin mainnet address (Taproot, compatible with Bitcoin Core and other Taproot-capable wallets):
+
+```text
+bc1pf2ukcljllwmscdzfml6us6lae2suy2pqvjtsvwhgezpx0wqnwccsel4wac
+```
+
+### Bitcoin Lightning Network
+
+**[Hungary]Privacyiscoolnow**
+
+[View the Lightning node on Amboss](https://amboss.space/node/0284e3ca3753632c51a7d9a156370161ce2a19af41dbf4966eecf74bf3f7ba0a79)
+
+Node public key:
+
+```text
+0284e3ca3753632c51a7d9a156370161ce2a19af41dbf4966eecf74bf3f7ba0a79
+```
+
+This is a Lightning node identifier, not a payment invoice or Lightning address. Use a compatible payment method supported by your wallet and the receiving node.
+
+### Ethereum (ETH)
+
+Ethereum mainnet address:
+
+```text
+0x08852aa729393d2996db5c7E6455e9191Ad7b017
+```
+
+Please verify the destination and network in your wallet before sending. Cryptocurrency payments may be irreversible.
 
 ## Credits
 
@@ -128,7 +193,7 @@ ERIDION builds on years of work by the Elite Dangerous tools community:
 - **[EDMC-BioScan](https://github.com/Silarn/EDMC-BioScan)** and **[EDMC-ExploData](https://github.com/Silarn/EDMC-ExploData)** — licensed reference rules and biological data used by the native field tools.
 - **[BGS-Tally](https://github.com/aussig/BGS-Tally)** and **[Neutron Dancer](https://github.com/dwomble/EDMC-NeutronDancer)** — field-activity and itinerary workflow references.
 - **[Elite Dangerous Odyssey Materials Helper](https://github.com/jixxed/ed-odyssey-materials-helper)** — inherited engineer imagery and engineering-workflow references.
-- **[LandingPad](https://github.com/bgol/LandingPad)** — inherited docking-layout references and the selected reference for the planned native docking helper.
+- **[LandingPad](https://github.com/bgol/LandingPad)** — docking-layout templates and the reference for ERIDION's native docking assistant.
 - **[Canonn Research Group](https://canonn.science/)**, **[Spansh](https://spansh.co.uk/)**, **[Inara](https://inara.cz/)**, and the historical **EDDB** project — community research, services, and reference material.
 - **[James Panter](https://codepen.io/jpanter/pen/PWWQXK)** — the inherited loading animation; **[edassets.org](https://edassets.org)** — icon references; **[Jura](https://fonts.google.com/specimen/Jura)** — the bundled font under the Open Font License; **[Serge Zaitsev](https://github.com/zserge)** — foundational WebView work.
 
@@ -140,16 +205,19 @@ ERIDION is free, open-source software under **GPL-3.0-or-later**; see [LICENSE](
 
 Elite Dangerous is copyright Frontier Developments plc. ERIDION is an independent community project and is not affiliated with or endorsed by Frontier Developments. The software is provided without warranty as described in its license.
 
-[native-branch]: https://github.com/Jakoczig/eridion/tree/go/g3f-galaxy-viewport-slices
-[preview-pr]: https://github.com/Jakoczig/eridion/pull/28
-[preview-setup]: https://github.com/Jakoczig/eridion/blob/go/g3f-galaxy-viewport-slices/docs/testing/g3e-map-refinement-preview.md
-[pairing-guide]: https://github.com/Jakoczig/eridion/blob/go/g3f-galaxy-viewport-slices/docs/testing/g1b-secure-remote-displays.md
-[provider-capabilities]: https://github.com/Jakoczig/eridion/blob/go/g3f-galaxy-viewport-slices/go/internal/providers/types.go
-[frontier-contract]: https://github.com/Jakoczig/eridion/blob/go/g3f-galaxy-viewport-slices/docs/protocols/eridion-frontier-website-return.md
-[history-handoff]: https://github.com/Jakoczig/eridion/blob/go/g3f-galaxy-viewport-slices/docs/handoffs/g2j-persistent-history-integrations.md
-[go-source]: https://github.com/Jakoczig/eridion/tree/go/g3f-galaxy-viewport-slices/go
-[client-source]: https://github.com/Jakoczig/eridion/tree/go/g3f-galaxy-viewport-slices/src/client
-[legacy-source]: https://github.com/Jakoczig/eridion/tree/go/g3f-galaxy-viewport-slices/src/service
-[handoffs]: https://github.com/Jakoczig/eridion/tree/go/g3f-galaxy-viewport-slices/docs/handoffs
-[testing]: https://github.com/Jakoczig/eridion/tree/go/g3f-galaxy-viewport-slices/docs/testing
-[field-credits]: https://github.com/Jakoczig/eridion/tree/go/g3f-galaxy-viewport-slices/docs/licenses/g2k
+[native-branch]: https://github.com/Jakoczig/eridion/tree/go/g4i-physical-corrections
+[preview-pr]: https://github.com/Jakoczig/eridion/pull/43
+[tested-source]: https://github.com/Jakoczig/eridion/tree/e6f7d9cb894fa57b34ac018e81d6a45e0af168e0
+[windows-preview]: https://github.com/Jakoczig/eridion/actions/runs/49165680472/artifacts/16702350724
+[linux-preview]: https://github.com/Jakoczig/eridion/actions/runs/49165680472/artifacts/16699724438
+[verified-ci]: https://github.com/Jakoczig/eridion/actions/runs/49165680472
+[pairing-guide]: https://github.com/Jakoczig/eridion/blob/e6f7d9cb894fa57b34ac018e81d6a45e0af168e0/docs/integrations/lan-remote-displays.md
+[publication-model]: https://github.com/Jakoczig/eridion/blob/e6f7d9cb894fa57b34ac018e81d6a45e0af168e0/docs/integrations/publication-trust-model.md
+[provider-capabilities]: https://github.com/Jakoczig/eridion/blob/e6f7d9cb894fa57b34ac018e81d6a45e0af168e0/go/internal/providers/types.go
+[native-ci-source]: https://github.com/Jakoczig/eridion/blob/e6f7d9cb894fa57b34ac018e81d6a45e0af168e0/.github/workflows/go-desktop.yml
+[go-source]: https://github.com/Jakoczig/eridion/tree/go/g4i-physical-corrections/go
+[client-source]: https://github.com/Jakoczig/eridion/tree/go/g4i-physical-corrections/src/client
+[build-source]: https://github.com/Jakoczig/eridion/tree/go/g4i-physical-corrections/scripts/build
+[handoffs]: https://github.com/Jakoczig/eridion/tree/go/g4i-physical-corrections/docs/handoffs
+[testing]: https://github.com/Jakoczig/eridion/tree/go/g4i-physical-corrections/docs/testing
+[field-credits]: https://github.com/Jakoczig/eridion/tree/e6f7d9cb894fa57b34ac018e81d6a45e0af168e0/docs/licenses/g2k
