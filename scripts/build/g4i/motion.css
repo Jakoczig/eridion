@@ -1,0 +1,194 @@
+/* ERIDION terminal motion (14 December 2026, the maintainer's approved
+   concept): the startup presentation and the page transition. Staged as
+   css/ui/g4i-motion.css after ui/loader.css. The emblem itself (shape,
+   colours, glow, animation) stays in components/loader.js and loader.css
+   and is never tinted here. */
+
+/* Startup presentation: once per freshly loaded terminal document, above
+   the header and content, below the LandingPad assistance (9999). */
+.eridion-startup {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 41%, #211608 0%, #110f0d 38%, #08090b 82%);
+  color: #ceedff;
+  font-family: 'Jura', sans-serif;
+  opacity: 1;
+  transition: opacity .25s ease;
+}
+
+.eridion-startup::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, #00000018 0 1px, transparent 1px 5px);
+}
+
+.eridion-startup--done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.eridion-startup__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  padding: 20px;
+  text-align: center;
+  transform: translateY(-15px);
+}
+
+.eridion-startup__emblem {
+  width: clamp(170px, 35vh, 290px);
+  height: clamp(170px, 35vh, 290px);
+  margin-bottom: -10px;
+}
+
+.eridion-startup__emblem .eridion-loader {
+  width: 100%;
+  height: 100%;
+}
+
+.eridion-startup__title {
+  margin: 0 0 20px;
+  color: #ceedff;
+  font-family: 'Jura', sans-serif;
+  font-size: clamp(25px, 4.1vw, 49px);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: .2em;
+  text-indent: .2em;
+  text-shadow: 0 0 18px #8ccfe91c;
+  text-transform: uppercase;
+}
+
+.eridion-startup__title span {
+  display: block;
+  margin-top: 8px;
+  color: #fa9600;
+  font-size: .39em;
+  font-weight: 600;
+  letter-spacing: .43em;
+  text-indent: .43em;
+}
+
+.eridion-startup__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 2px 0 0;
+  color: #14f5ff;
+  font-size: clamp(13px, 1.8vw, 20px);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.eridion-startup__status::before,
+.eridion-startup__status::after {
+  content: '';
+  width: 38px;
+  height: 1px;
+  background: currentColor;
+  opacity: .48;
+}
+
+.eridion-startup__status--success {
+  color: #4dffc9;
+}
+
+.eridion-startup__status--waiting {
+  color: #fa9600;
+}
+
+.eridion-startup__greeting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  height: 76px;
+  margin-top: 17px;
+}
+
+.eridion-startup__greeting span {
+  color: #a6bbc5;
+  font-size: clamp(13px, 1.7vw, 18px);
+  letter-spacing: .08em;
+}
+
+.eridion-startup__greeting strong {
+  color: #ceedff;
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 500;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+/* Page transition: one cycle of the emblem over the new page content (the
+   header and navigation stay visible), dimming it briefly. It never takes
+   input and sits below the loader, dialogs and the LandingPad assistance. */
+.eridion-transition {
+  position: fixed;
+  top: calc(9rem + var(--window-chrome-offset, 0px));
+  right: .5rem;
+  bottom: .5rem;
+  left: .5rem;
+  z-index: 500;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, #0b0a09ef 0, #0a0909df 29%, #08090a9e 72%);
+  animation: eridion-transition 1s ease forwards;
+}
+
+.eridion-transition .eridion-loader {
+  width: 168px;
+  height: 168px;
+}
+
+@keyframes eridion-transition {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 650px) {
+  .eridion-startup__emblem {
+    width: 215px;
+    height: 215px;
+  }
+
+  .eridion-startup__greeting {
+    height: 68px;
+  }
+
+  .eridion-transition .eridion-loader {
+    width: 140px;
+    height: 140px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eridion-startup {
+    transition: none;
+  }
+
+  .eridion-transition {
+    display: none;
+  }
+}

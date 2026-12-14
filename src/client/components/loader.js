@@ -16,24 +16,34 @@ const ACHERNAR = 'M 500 699 L 513 734 L 548 747 L 513 760 L 500 795 L 487 760 L 
 // A part at height y (viewBox units) peaks y/1000 of a period after the top.
 const delay = y => ({ animationDelay: (-y / 1000).toFixed(3) + 's' })
 
+// EridionEmblem is the one animated emblem of the terminal (14 December):
+// the startup presentation, the disconnected-host loader and the page
+// transitions all render it, so they cannot diverge. still shows it fully
+// illuminated (no animation); id keeps each instance's glow filter apart.
+export function EridionEmblem ({ id = 'eridion-loader-glow', still = false, className = '' }) {
+  return (
+    <svg className={'eridion-loader' + (still ? ' eridion-loader--still' : '') + (className ? ' ' + className : '')} viewBox='0 0 1000 1000' aria-hidden='true' focusable='false'>
+      <defs>
+        <filter id={id} x='-20%' y='-20%' width='140%' height='140%'>
+          <feGaussianBlur stdDeviation='36' result='glow' />
+          <feMerge><feMergeNode in='glow' /><feMergeNode in='SourceGraphic' /></feMerge>
+        </filter>
+      </defs>
+      <g filter={'url(#' + id + ')'}>
+        {WINGS.map(([d, y]) => <path key={'l' + y} className='eridion-loader__part' d={d} fill='#FA9600' style={delay(y)} />)}
+        {WINGS.map(([d, y]) => <path key={'r' + y} className='eridion-loader__part' d={d} fill='#FA9600' transform={MIRROR} style={delay(y)} />)}
+        <polyline className='eridion-loader__part' points={RIVER} fill='none' stroke='#8CCFE9' strokeWidth='19' strokeLinecap='round' strokeLinejoin='round' style={delay(245)} />
+        {STARS.map(([cx, cy, r]) => <circle key={cy} className='eridion-loader__part' cx={cx} cy={cy} r={r} fill='#D9F6FF' style={delay(cy)} />)}
+        <path className='eridion-loader__part' d={ACHERNAR} fill='#D9F6FF' style={delay(747)} />
+      </g>
+    </svg>
+  )
+}
+
 export default function Loader ({ visible = true }) {
   return (
     <div id='loader' style={{ opacity: visible ? 0.75 : 0 }}>
-      <svg className='eridion-loader' viewBox='0 0 1000 1000' aria-hidden='true' focusable='false'>
-        <defs>
-          <filter id='eridion-loader-glow' x='-20%' y='-20%' width='140%' height='140%'>
-            <feGaussianBlur stdDeviation='36' result='glow' />
-            <feMerge><feMergeNode in='glow' /><feMergeNode in='SourceGraphic' /></feMerge>
-          </filter>
-        </defs>
-        <g filter='url(#eridion-loader-glow)'>
-          {WINGS.map(([d, y]) => <path key={'l' + y} className='eridion-loader__part' d={d} fill='#FA9600' style={delay(y)} />)}
-          {WINGS.map(([d, y]) => <path key={'r' + y} className='eridion-loader__part' d={d} fill='#FA9600' transform={MIRROR} style={delay(y)} />)}
-          <polyline className='eridion-loader__part' points={RIVER} fill='none' stroke='#8CCFE9' strokeWidth='19' strokeLinecap='round' strokeLinejoin='round' style={delay(245)} />
-          {STARS.map(([cx, cy, r]) => <circle key={cy} className='eridion-loader__part' cx={cx} cy={cy} r={r} fill='#D9F6FF' style={delay(cy)} />)}
-          <path className='eridion-loader__part' d={ACHERNAR} fill='#D9F6FF' style={delay(747)} />
-        </g>
-      </svg>
+      <EridionEmblem />
     </div>
   )
 }

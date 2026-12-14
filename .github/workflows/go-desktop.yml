@@ -524,6 +524,8 @@ jobs:
         run: node scripts/testing/g4i-presentation-visual.cjs
       - name: Exercise the approved ERIDION emblem on the launcher, main and paired displays
         run: node scripts/testing/g4i-branding-visual.cjs
+      - name: Exercise the approved terminal motion on the main display
+        run: node scripts/testing/g4i-motion-visual.cjs
       - name: Extract the Windows executable icon (G4I branding)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -563,6 +565,8 @@ jobs:
             temp/g4i-branding-visual/*.png
             temp/g4i-branding-visual/*.json
             temp/g4i-branding-visual/*.txt
+            temp/g4i-motion-visual/*.png
+            temp/g4i-motion-visual/*.json
           if-no-files-found: ignore
       - name: Allow the Linux compatibility executable to create WebKit sandbox namespaces
         if: runner.os == 'Linux'
@@ -631,4 +635,6 @@ jobs:
             temp/g4i-branding-visual/*.png
             temp/g4i-branding-visual/*.json
             temp/g4i-branding-visual/*.txt
+            temp/g4i-motion-visual/*.png
+            temp/g4i-motion-visual/*.json
           if-no-files-found: error

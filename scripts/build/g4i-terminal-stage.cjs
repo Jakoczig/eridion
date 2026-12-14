@@ -75,11 +75,30 @@ async function stageWishlist (original) {
   ])
 }
 
+// 14 December: the approved terminal motion (scripts/build/g4i/motion.js):
+// the startup presentation and the page transition, both with the one
+// emblem of components/loader. A static import, so the exported pages hold
+// the startup markup and no header shows before it.
+const motionPatches = [
+  ["import { SocketProvider, eventListener } from 'lib/socket'\n", "import { SocketProvider, eventListener } from 'lib/socket'\nimport G4IMotion from 'components/g4i-motion'\n"],
+  ['      <SocketProvider>\n        <G4IPairing />\n', '      <SocketProvider>\n        <G4IPairing />\n        <G4IMotion />\n']
+]
+
+async function stageMotion (original) {
+  const client = path.join(original, 'src/client')
+  await fs.copyFile(path.join(__dirname, 'g4i/motion.js'), path.join(client, 'components/g4i-motion.js'))
+  await fs.copyFile(path.join(__dirname, 'g4i/motion-state.js'), path.join(client, 'lib/g4i-motion-state.js'))
+  await fs.copyFile(path.join(__dirname, 'g4i/motion.css'), path.join(client, 'css/ui/g4i-motion.css'))
+  await patchFile(original, 'src/client/pages/_app.js', motionPatches)
+  await patchFile(original, 'src/client/css/main.css', [['@import "ui/loader.css";\n', '@import "ui/loader.css";\n@import "ui/g4i-motion.css";\n']])
+}
+
 async function stageTerminal (original) {
   await stagePairing(original)
+  await stageMotion(original)
   await stageRoute(original)
   await stageEngineering(original)
   await stageWishlist(original)
 }
 
-module.exports = { engineeringIntros, patchFile, stageTerminal }
+module.exports = { engineeringIntros, motionPatches, patchFile, stageTerminal }

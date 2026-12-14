@@ -148,6 +148,32 @@ async function main () {
     await shot(viewer, 'active-itinerary')
     report.planning = 'LAN submitted, reviewed, and activated a mocked Spansh itinerary. Both displays rendered it beside the game route.'
 
+    // 14 December: the startup presentation on a paired display, in its
+    // own browser with the terminal motion (the other displays run
+    // without it). An unpaired display shows the pairing prompt, never
+    // hidden by the presentation; the freshly paired document shows
+    // INITIALIZING, then SUCCESS and the verified commander, once.
+    const motion = await browser(output, { motion: true })
+    try {
+      await motion.client.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 860, deviceScaleFactor: 1, mobile: false })
+      const code = (await remoteSettings('pair')).code
+      await motion.client.call('Page.navigate', { url: lan + '/ship/status' })
+      await wait(motion, '!!document.querySelector("[aria-labelledby=g4i-pairing-title] input")')
+      await wait(motion, '!document.querySelector(".eridion-startup") || document.querySelector(".eridion-startup--done") !== null')
+      const prompt = 'document.elementFromPoint(innerWidth / 2, document.querySelector("[aria-labelledby=g4i-pairing-title]").getBoundingClientRect().top + 5)?.closest("[role=dialog]") !== null'
+      await wait(motion, '!document.querySelector(".eridion-startup") && ' + prompt)
+      await pairDisplay(motion.client, lan, code)
+      await wait(motion, '["initializing", "success"].includes(document.documentElement.dataset.eridionStartup)')
+      await wait(motion, 'document.documentElement.dataset.eridionStartup === "success"')
+      assert.match(await evaluate(motion, 'document.querySelector(".eridion-startup__greeting").innerText'), /Welcome back, Commander[\s\S]*PRIVATE_SYNTHETIC/i)
+      await shot(motion, 'paired-startup-success')
+      await wait(motion, 'document.documentElement.dataset.eridionStartup === "gone" && !document.querySelector(".eridion-startup")')
+      await shot(motion, 'paired-after-startup')
+      report.pairedStartup = 'A freshly paired display showed the startup presentation and welcomed the verified commander; the pairing prompt was never hidden'
+    } finally {
+      await motion.stop()
+    }
+
     await evaluate(viewer, `new Promise((resolve,reject)=>{
       window.fixtureLANSocket=new WebSocket(location.origin.replace('http:','ws:')+'/?compat=g4a')
       window.fixtureLANSocket.onopen=resolve

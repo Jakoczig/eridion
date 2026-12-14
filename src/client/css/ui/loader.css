@@ -42,3 +42,18 @@
     opacity: 0.1;
   }
 }
+
+/* ERIDION terminal motion (14 December 2026, the maintainer's approved
+   concept). The emblem is the same component and animation as the loader
+   above; .eridion-loader--still shows it fully illuminated. */
+.eridion-loader--still .eridion-loader__part {
+  animation: none;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eridion-loader__part {
+    animation: none !important;
+    opacity: 1;
+  }
+}
