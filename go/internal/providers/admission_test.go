@@ -180,3 +180,67 @@ func TestLiveIsStandardWithoutAnyTimingSetting(t *testing.T) {
 		t.Fatalf("sent after consent was withdrawn: %d", n)
 	}
 }
+
+// 14 December (physical diagnostics): Docked passed the shared travel
+// category for EDDN and Inara, whose adapters never take it, and was then
+// reported as payload_invalid. Admission now distinguishes an event type
+// the recipient does not support, a supported event outside the selected
+// categories, and a supported event with genuinely invalid data.
+func TestAdmissionSeparatesUnsupportedCategoryAndPayload(t *testing.T) {
+	now := time.Date(2026, 12, 13, 8, 50, 0, 0, time.UTC)
+	r := newSessionRig(t, t.TempDir(), &now)
+	r.load("journal-1")
+	r.consent()
+	r.share() // the clock is compared through EDDN (EDSM has no key here)
+	// EDSM takes Docked, so Docked is relevant to this commander's uploads.
+	if err := r.m.Configure("edsm", Config{Upload: true, Categories: []string{"travel"}}); err != nil {
+		t.Fatal(err)
+	}
+	r.load("journal-1")
+	r.share()
+	r.add("journal-1", `{"event":"Docked","timestamp":"`+r.stamp(0)+`","StationName":"Fixture Port","StationType":"Coriolis","MarketID":3228,"StarSystem":"Fixture Live","SystemAddress":9007199254740993}`, journal.Live)
+	if a := admission(t, r, "eddn"); a[AdmitUnsupported] != "1" || a[AdmitPayload] != "" || a[AdmitCategory] != "" {
+		t.Fatalf("Docked for EDDN: %v", a)
+	}
+	// A supported event with an invalid position is a payload problem.
+	r.add("journal-1", `{"event":"FSDJump","timestamp":"`+r.stamp(0)+`","StarSystem":"Fixture Broken","SystemAddress":9007199254740993,"StarPos":[1,2],"JumpDist":12}`, journal.Live)
+	if a := admission(t, r, "eddn"); a[AdmitPayload] != "1" || a[AdmitUnsupported] != "1" {
+		t.Fatalf("invalid FSDJump: %v", a)
+	}
+	// A supported event outside the selected categories.
+	if err := r.m.Configure("eddn", Config{Upload: true, Categories: []string{"exploration"}}); err != nil {
+		t.Fatal(err)
+	}
+	r.load("journal-1")
+	r.share()
+	r.jump("journal-1", "Fixture Category", 0)
+	if a := admission(t, r, "eddn"); a[AdmitCategory] != "1" || a[AdmitPayload] != "1" || a[AdmitUnsupported] != "1" {
+		t.Fatalf("category: %v", a)
+	}
+	if n := r.send(); n != 0 {
+		t.Fatalf("sent %d", n)
+	}
+}
+
+// The adapters and admission use one table: every event type a recipient
+// does not publish is refused as unsupported before encoding, and every
+// type it publishes reaches its encoder (which may still find it
+// incomplete).
+func TestRecipientEventTableMatchesTheEncoders(t *testing.T) {
+	now := time.Date(2026, 12, 13, 8, 50, 0, 0, time.UTC)
+	r := newSessionRig(t, t.TempDir(), &now)
+	kinds := []string{"FSDJump", "Location", "Docked", "CarrierJump", "Scan", "SAASignalsFound", "FSSDiscoveryScan", "Loadout", "Materials", "Rank", "Progress", "Statistics", "ScanOrganic", "CarrierStats", "CarrierJumpRequest", "Music", "Undocked"}
+	for id := range recipientEvents {
+		for _, kind := range kinds {
+			_, _, _, err := r.m.encode(id, journal.Event{Type: kind}, map[string]any{}, Credential{})
+			if publishes(id, kind) == errors.Is(err, errUnsupportedEvent) {
+				t.Errorf("%s %s: publishes=%v, encode %v", id, kind, publishes(id, kind), err)
+			}
+		}
+	}
+	for _, unsupported := range [][2]string{{"eddn", "Docked"}, {"inara", "Docked"}, {"edastro", "FSDJump"}} {
+		if publishes(unsupported[0], unsupported[1]) {
+			t.Errorf("%v listed as supported", unsupported)
+		}
+	}
+}

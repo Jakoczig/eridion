@@ -6,6 +6,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -36,6 +37,30 @@ func allowedEndpoint(u *url.URL) bool {
 	}
 	return false
 }
+
+// recipientEvents lists the event types each recipient's adapter encodes
+// (14 December). Admission consults it before the category consent and
+// encoding, so an event a recipient never takes (Docked for EDDN or Inara)
+// is reported as unsupported, not as an invalid payload; encode refuses the
+// same types with errUnsupportedEvent. One table, so the two cannot differ.
+var recipientEvents = map[string][]string{
+	"eddn":    {"FSDJump", "Location", "CarrierJump", "Scan", "SAASignalsFound"},
+	"edastro": {"ScanOrganic", "CarrierStats", "CarrierJumpRequest"},
+	"edsm":    {"FSDJump", "Location", "CarrierJump", "Docked", "Scan", "SAASignalsFound", "FSSDiscoveryScan", "Loadout", "Materials", "Rank", "Progress"},
+	"inara":   {"FSDJump", "Materials", "Rank", "Progress", "Loadout", "Statistics"},
+}
+
+// publishes: the recipient's adapter encodes this event type, and it has a
+// consent category.
+func publishes(id, kind string) bool {
+	return category(id, kind) != "" && slices.Contains(recipientEvents[id], kind)
+}
+
+var (
+	errUnsupportedEvent = errors.New("event type not supported by this recipient")
+	errIncompleteEvent  = errors.New("event lacks required fields")
+)
+
 func category(id, kind string) string {
 	switch kind {
 	case "FSDJump", "Location", "Docked", "CarrierJump":
@@ -143,8 +168,11 @@ func cleanedJournal(v map[string]any) map[string]any {
 	return o
 }
 func (m *Manager) encode(id string, e journal.Event, v map[string]any, cred Credential) ([]byte, string, string, error) {
+	if !publishes(id, e.Type) {
+		return nil, "", "", errUnsupportedEvent
+	}
 	fail := func() ([]byte, string, string, error) {
-		return nil, "", "", errors.New("unsupported or incomplete event")
+		return nil, "", "", errIncompleteEvent
 	}
 	endpoint := m.cap(id).Endpoint
 	ct := "application/json"

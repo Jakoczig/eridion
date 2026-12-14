@@ -564,7 +564,7 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 	consented := func(id string) bool { s := m.states[id]; return s != nil && s.config.Upload }
 	relevant := false
 	for _, id := range ids {
-		if consented(id) && category(id, e.Type) != "" {
+		if consented(id) && publishes(id, e.Type) {
 			relevant = true
 		}
 	}
@@ -573,7 +573,7 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 			return
 		}
 		for _, id := range ids {
-			if consented(id) && category(id, e.Type) != "" {
+			if consented(id) && publishes(id, e.Type) {
 				m.noteAdmissionLocked(id, reason, e.Type, 1)
 			}
 		}
@@ -624,7 +624,10 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		cat := category(id, e.Type)
 		note := func(reason string) { m.noteAdmissionLocked(id, reason, e.Type, 1) }
 		switch {
-		case cat == "":
+		case cat == "" || !publishes(id, e.Type):
+			// 14 December: checked before the category consent, so an event
+			// this recipient never takes is not reported as a category or
+			// payload problem.
 			if relevant {
 				note(AdmitUnsupported)
 			}
@@ -667,6 +670,10 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		}
 		body, endpoint, ct, err := m.encode(id, e, v, cred)
 		if err != nil {
+			if errors.Is(err, errUnsupportedEvent) {
+				note(AdmitUnsupported)
+				continue
+			}
 			s.lastError = "Event lacks required public fields; not queued"
 			note(AdmitPayload)
 			continue
