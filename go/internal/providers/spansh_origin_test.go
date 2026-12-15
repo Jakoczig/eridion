@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
 )
@@ -53,9 +54,44 @@ func TestUnknownStartingSystemOffersANearbyKnownOne(t *testing.T) {
 	if err != nil || near.Name != "Fixture Known" || near.Address != "9007199254740995" || near.Distance != 4.6 {
 		t.Fatalf("%+v %v", near, err)
 	}
-	// Its own spacing: an immediate second lookup is refused, not sent.
-	if _, err := m.NearestSpanshSystem(context.Background(), 0, 0, 0); err == nil || calls.Load() != 2 {
-		t.Fatalf("spacing not enforced: %v, %d requests", err, calls.Load())
+	// Changed on 16 December by maintainer requirement (no hidden
+	// restriction on the recalculation of a second unknown endpoint): an
+	// immediate second lookup was refused. It now waits out its own spacing
+	// and is then sent, never earlier.
+	first := time.Now()
+	if _, err := m.NearestSpanshSystem(context.Background(), -594.5625, 405.28125, 9400.40625); err != nil || calls.Load() != 3 || time.Since(first) < SpanshNearestSpacing-100*time.Millisecond {
+		t.Fatalf("spacing not kept: %v, %d requests after %v", err, calls.Load(), time.Since(first))
+	}
+}
+
+// 16 December: an HTTP 429 from the nearest-system lookup is honoured by
+// every Spansh budget: the next lookup and the next calculation are refused
+// with Spansh's wait, and nothing is sent until it has passed.
+func TestNearestSystemHonoursSpanshBackoff(t *testing.T) {
+	var calls atomic.Int32
+	m, db := setupSpanshManager(t, func(r *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		res := spanshMock(429, `{}`)
+		res.Header.Set("Retry-After", "300")
+		return res, nil
+	})
+	if err := m.Configure("spansh", Config{Read: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.NearestSpanshSystem(context.Background(), 1, 2, 3); err == nil || !strings.Contains(err.Error(), "Spansh asked ERIDION to wait") {
+		t.Fatalf("429: %v", err)
+	}
+	if _, err := m.NearestSpanshSystem(context.Background(), 1, 2, 3); err == nil || !strings.Contains(err.Error(), "Spansh asked ERIDION to wait") {
+		t.Fatalf("during the backoff: %v", err)
+	}
+	if _, err := m.StartSpanshPlan("SYNTHETIC-A", SpanshPlanRequest{Origin: "Sol", Destination: "Beta", Range: 45}); err == nil || !strings.Contains(err.Error(), "Spansh asked ERIDION to wait") {
+		t.Fatalf("calculation during the backoff: %v", err)
+	}
+	if at, reason, err := db.ReadAvailability("spansh", time.Now()); err != nil || reason != "provider_backoff" || time.Until(at) < 290*time.Second {
+		t.Fatalf("durable backoff %v %q %v", at, reason, err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("%d requests during the backoff", calls.Load())
 	}
 }
 

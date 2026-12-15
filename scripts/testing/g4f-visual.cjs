@@ -96,6 +96,9 @@ async function main () {
     await has('Next planned stop')
     await has('Fixture Gamma')
     assert.equal(await evalValue('document.body.innerText.includes("Game NavRoute destination")'), false)
+    // 16 December: the permanent "No auto-targeting … Fuel/range safety
+    // remains unknown." notice is gone, after Import and follow too.
+    assert.equal(await evalValue('/No auto-targeting|native clipboard|Fuel\\/range safety/.test(document.body.innerText)'), false, 'obsolete itinerary notice')
     await shot('active-itinerary')
     await sample('importedSample')
     await visit('/nav/galaxy')
@@ -141,36 +144,57 @@ async function main () {
     // 14 December: Spansh does not know the destination ("Could not find
     // finishing system"). The known system nearest it is offered as
     // "Finish at …", never substituted; choosing it keeps the original as
-    // the plan's intended destination, which is not sent to Spansh. The
-    // one-calculation-a-minute budget is respected (waited out here, and
-    // the next Calculate is refused rather than sent).
-    await delay(Math.max(0, calculatedAt + 61000 - Date.now()))
+    // the plan's intended destination, which is not sent to Spansh.
+    // 16 December (maintainer request): the one-minute calculation spacing is
+    // removed, so this no longer waits 61 s after the previous calculation;
+    // one press of "Start from …" or "Finish at …" accepts the suggestion and
+    // recalculates at once with the same range, planner and multiplier (no
+    // second Calculate). Both endpoints unknown: Spansh names the start
+    // first (Fixture Alpha, nearest known Fixture Delta), then the
+    // destination; each is accepted in turn.
     await visit('/nav/neutron-plotter')
     await press(button('Use current system'))
     await press(button('Use game destination'))
     await input('Jump range (LY)', '45')
-    // The budget counts the last Spansh read of any kind (the result poll
-    // too): a refused Calculate sends nothing, so it is pressed again until
-    // the calculation goes out.
-    await waitFor(async () => {
-      await press(button('Calculate'))
-      await delay(3000)
-      return evalValue('document.body.innerText.includes("Spansh does not know Fixture Beta")')
-    }, 180000)
+    await evalValue('(() => { window.g4fPlannerRequests = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (raw) { try { const q = JSON.parse(raw); if (q?.name === "startGoSpanshPlan") window.g4fPlannerRequests.push(q.message) } catch {} return send.call(this, raw) }; return true })()')
+    await press(button('Calculate'))
+    await wait('document.body.innerText.includes("Spansh does not know Fixture Alpha")')
+    report.recalculationAfterMs = Date.now() - calculatedAt
+    const start = byText('button', 'Start from Fixture Delta')
+    await wait('!!(' + start + ')')
+    assert.match(await evalValue('(' + start + ').textContent'), /Start from Fixture Delta · 2\.1 LY/)
+    assert.equal(await evalValue('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Delta")'), false, 'nothing substituted before the choice')
+    await shot('spansh-unknown-origin')
+    await press(start)
+    await waitFor(() => evalValue('window.g4fPlannerRequests.length === 2'))
+    await wait('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Delta")')
+    const fromNearest = await evalValue('window.g4fPlannerRequests[1]')
+    assert.equal(fromNearest.origin, 'Fixture Delta')
+    assert.equal(fromNearest.destination, 'Fixture Beta')
+    assert.equal(fromNearest.intendedDestination, undefined)
+    assert.equal(fromNearest.range, 45, 'the manual range is kept')
+    await wait('document.body.innerText.includes("Spansh does not know Fixture Beta")')
     const finish = byText('button', 'Finish at Fixture Gamma')
     await wait('!!(' + finish + ')')
     assert.match(await evalValue('(' + finish + ').textContent'), /Finish at Fixture Gamma · 9\.3 LY/)
+    assert.equal(await evalValue('!!(' + start + ')'), false, 'the accepted start suggestion is discarded')
     assert.equal(await evalValue('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Gamma")'), false, 'nothing substituted before the choice')
     await shot('spansh-unknown-destination')
-    await evalValue('(() => { window.g4fPlannerRequests = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (raw) { try { const q = JSON.parse(raw); if (q?.name === "startGoSpanshPlan") window.g4fPlannerRequests.push(q.message) } catch {} return send.call(this, raw) }; return true })()')
     await press(finish)
+    await waitFor(() => evalValue('window.g4fPlannerRequests.length === 3'))
     await wait('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Gamma")')
-    await press(button('Calculate'))
-    await waitFor(() => evalValue('window.g4fPlannerRequests.length === 1'))
-    const replacement = await evalValue('window.g4fPlannerRequests[0]')
+    const replacement = await evalValue('window.g4fPlannerRequests[2]')
+    assert.equal(replacement.origin, 'Fixture Delta')
     assert.equal(replacement.destination, 'Fixture Gamma')
     assert.equal(replacement.intendedDestination, 'Fixture Beta')
-    await has('one calculation a minute')
+    assert.equal(replacement.range, 45, 'the manual range is kept')
+    assert.equal(replacement.mode, 'neutron')
+    assert.equal(replacement.superchargeMultiplier, fromNearest.superchargeMultiplier, 'the multiplier is kept')
+    await waitFor(async () => { const plan = await rpc('getGoSpanshPlan'); return plan.state === 'completed' && plan.destination === 'Fixture Gamma' && plan.intendedDestination === 'Fixture Beta' })
+    assert.equal(await evalValue('!!(' + finish + ')'), false, 'the accepted suggestion is discarded')
+    await delay(1500)
+    assert.equal(await evalValue('window.g4fPlannerRequests.length'), 3, 'one press, one calculation')
+    report.unknownOrigin = true
     report.unknownDestination = true
 
     await visit('/missions/local-activity')

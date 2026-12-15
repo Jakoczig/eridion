@@ -12,12 +12,20 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
+	"github.com/Jakoczig/eridion/go/internal/history"
 )
 
 // SpanshNearestSpacing is ERIDION's own spacing for nearest-system reads.
 // Spansh documents no rate limit; like route astronomy, these reads have
-// their own budget and share Spansh's HTTP 429 backoff.
-const SpanshNearestSpacing = 10 * time.Second
+// their own budget and share Spansh's HTTP 429 backoff. 16 December: 2 s
+// (was 10 s), and a lookup inside the spacing waits its turn instead of
+// being refused, so that the second unknown endpoint of a recalculation
+// is never held back by a hidden local restriction.
+const SpanshNearestSpacing = 2 * time.Second
+
+// spanshNearestWait bounds how long a lookup waits for its turn (the
+// spacing, or the single in-flight Spansh request of another read).
+const spanshNearestWait = SpanshNearestSpacing + 8*time.Second
 
 // NearestSystem is the known system Spansh reports nearest a point
 // (GET /api/nearest, API 3.5.0).
@@ -35,19 +43,11 @@ func (m *Manager) NearestSpanshSystem(ctx context.Context, x, y, z float64) (Nea
 			return NearestSystem{}, errors.New("invalid coordinates")
 		}
 	}
+	p, err := m.admitSpanshNearest(ctx)
+	if err != nil {
+		return NearestSystem{}, err
+	}
 	m.mu.Lock()
-	p := m.states["spansh"]
-	now := m.opts.Now()
-	if m.closed || m.blocked || m.history == nil || !p.config.Read || p.config.Paused || p.busy ||
-		now.Before(p.backoff) || now.Before(m.hostCooldown["spansh.co.uk"]) {
-		m.mu.Unlock()
-		return NearestSystem{}, errors.New("Spansh is busy. Try again shortly")
-	}
-	if err := m.history.AuthorizeReadEvery("spansh-nearest", "spansh", "nearest", now, SpanshNearestSpacing); err != nil {
-		m.mu.Unlock()
-		return NearestSystem{}, errors.New("Spansh is busy. Try again shortly")
-	}
-	p.busy = true
 	providerCtx := p.ctx
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); p.busy = false; m.mu.Unlock() }()
@@ -73,6 +73,10 @@ func (m *Manager) NearestSpanshSystem(ctx context.Context, x, y, z float64) (Nea
 	}
 	defer res.Body.Close()
 	m.logRequest(req, res.StatusCode, started, nil)
+	if res.StatusCode == http.StatusTooManyRequests || (res.StatusCode == http.StatusServiceUnavailable && res.Header.Get("Retry-After") != "") {
+		until := m.recordSpanshBackoff(res.Header.Get("Retry-After"))
+		return NearestSystem{}, errors.New("Spansh asked ERIDION to wait. Try again in " + waitText(until.Sub(m.opts.Now())))
+	}
 	if res.StatusCode != http.StatusOK {
 		return NearestSystem{}, errors.New("Spansh found no known system nearby")
 	}
@@ -81,6 +85,51 @@ func (m *Manager) NearestSpanshSystem(ctx context.Context, x, y, z float64) (Nea
 		return NearestSystem{}, err
 	}
 	return parseSpanshNearest(raw)
+}
+
+// admitSpanshNearest takes the single in-flight Spansh request slot for a
+// nearest-system read on its own budget. ERIDION's spacing and another
+// read in flight are waited out (bounded); a wait Spansh imposed (HTTP 429,
+// in memory or durable) refuses at once with its time.
+func (m *Manager) admitSpanshNearest(ctx context.Context) (*providerState, error) {
+	deadline := time.Now().Add(spanshNearestWait)
+	for {
+		m.mu.Lock()
+		p := m.states["spansh"]
+		now := m.opts.Now()
+		if m.closed || m.blocked || m.history == nil || !p.config.Read || p.config.Paused {
+			m.mu.Unlock()
+			return nil, errors.New("Spansh reads are off")
+		}
+		until := m.hostCooldown["spansh.co.uk"]
+		if p.backoff.After(until) {
+			until = p.backoff
+		}
+		at, reason, err := m.history.ReadAvailabilityEvery("spansh-nearest", "spansh", now, SpanshNearestSpacing)
+		if err == nil && reason == history.WaitProviderBackoff && at.After(until) {
+			until = at
+		}
+		if now.Before(until) {
+			m.mu.Unlock()
+			return nil, errors.New("Spansh asked ERIDION to wait. Try again in " + waitText(until.Sub(now)))
+		}
+		if err == nil && !p.busy && !at.After(now) {
+			if err = m.history.AuthorizeReadEvery("spansh-nearest", "spansh", "nearest", now, SpanshNearestSpacing); err == nil {
+				p.busy = true
+				m.mu.Unlock()
+				return p, nil
+			}
+		}
+		m.mu.Unlock()
+		if time.Now().After(deadline) {
+			return nil, errors.New("Spansh is busy. Try again shortly")
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 // parseSpanshNearest accepts only the documented shape: a system with an
@@ -120,4 +169,35 @@ func parseSpanshNearest(raw []byte) (NearestSystem, error) {
 	}
 	diaglog.Info("spansh.plan", "Known system nearest the position found", "distanceLY", math.Round(*s.Distance*100)/100)
 	return NearestSystem{Name: name, Address: strconv.FormatUint(*s.ID64, 10), Distance: *s.Distance}, nil
+}
+
+// recordSpanshBackoff keeps a wait Spansh asked for (Retry-After in seconds
+// or as a date, at least a minute, at most a day) in memory and durably, so
+// that every Spansh budget (lookups, nearest, planner, astronomy) honours it.
+func (m *Manager) recordSpanshBackoff(retryAfter string) time.Time {
+	now := m.opts.Now()
+	wait := time.Minute
+	if seconds, err := strconv.ParseUint(retryAfter, 10, 31); err == nil {
+		wait = max(wait, min(24*time.Hour, time.Duration(seconds)*time.Second))
+	} else if at, err := http.ParseTime(retryAfter); err == nil {
+		wait = max(wait, min(24*time.Hour, at.Sub(now)))
+	}
+	until := now.Add(wait)
+	m.mu.Lock()
+	p := m.states["spansh"]
+	if p.backoff.Before(until) {
+		p.backoff = until
+	}
+	if m.hostCooldown == nil {
+		m.hostCooldown = map[string]time.Time{}
+	}
+	if m.hostCooldown["spansh.co.uk"].Before(until) {
+		m.hostCooldown["spansh.co.uk"] = until
+	}
+	store := m.history
+	m.mu.Unlock()
+	if store != nil {
+		_ = store.RecordReadBackoff("spansh", until)
+	}
+	return until
 }

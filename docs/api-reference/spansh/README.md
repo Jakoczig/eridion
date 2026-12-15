@@ -12,7 +12,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 - **[Official] Planner limits ERIDION follows:** `range` from 10 LY, at most 10 `via` systems, `max_results` 1 to 1000, `max_distance` more than 0 and left out for no limit, `final_destination` and `to` left out when there is none.
 - **[Observed]** The Powerplay search `POST /api/systems/search` is not in the document. Its shape is enforced by `go/internal/providers/powerplay.go`.
 - **[Observed]** On 2026-12-10 stations listed the raw service token `UnderworldContact` beside "Interstellar Factors Contact", and systems mixed `Anarchy` with raw `$GALAXY_MAP_SECURITY_…_criminal;` tokens. ERIDION reads only the exact `UnderworldContact` as a Record Cleaner.
-- **[ERIDION]** Responses must carry the exact requested identity (`id64`/`market_id`). Lookups share one durable budget of one request per minute, and HTTP 429 `Retry-After` is honoured. Route astronomy (`/api/dump/{id64}`, G4I) has its own budget with 6 s spacing; it shares the 429 backoff.
+- **[ERIDION]** Responses must carry the exact requested identity (`id64`/`market_id`). Lookups share one durable budget of one request per minute, and HTTP 429 `Retry-After` is honoured. Route astronomy (`/api/dump/{id64}`, G4I) has its own budget with 6 s spacing; it shares the 429 backoff. Since 16 December 2026 the route planner (submission and result polls) has its own budget without local spacing: one calculation runs at a time, an identical request reuses the stored one, and a calculation is refused only while Spansh's 429 `Retry-After` wait (in memory or durable) is in force (`go/internal/providers/spansh_plan.go`).
 
 ### Neutron supercharge multiplier (12 December, final round)
 
@@ -54,7 +54,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
   4. Repeat once with an intentionally misspelled origin to see Spansh's unknown-system reply.
 
 - **[Observed]** 2026-12-11, 18:49 UTC, physical session: `POST /api/route` answered HTTP 400 with `{"error":"Could not find starting system"}` for a system the commander was in. Spansh's `/api/dump` had no record of it either (HTTP 404). This is a legitimate provider limitation, not a malformed request.
-- **[ERIDION]** For that reply ERIDION asks `GET /api/nearest?x=&y=&z=` (official, API 3.5.0) with the system's journal coordinates and offers the known system it returns as a starting point. Only the three coordinates are sent; the player chooses, and nothing is calculated until they press Calculate. These reads have their own spacing of 10 s and share Spansh's HTTP 429 backoff (`go/internal/providers/spansh_nearest.go`).
+- **[ERIDION]** For that reply ERIDION asks `GET /api/nearest?x=&y=&z=` (official, API 3.5.0) with the system's journal coordinates and offers the known system it returns as a starting point. Only the three coordinates are sent; nothing is substituted until the player chooses. Since 16 December 2026 that one click (Start from / Finish at) accepts the suggestion and submits the recalculation at once. These reads have their own spacing of 2 s (10 s until 16 December); a lookup inside it waits its turn instead of being refused. They share Spansh's HTTP 429 backoff, and a 429 on this endpoint is recorded for every Spansh budget (`go/internal/providers/spansh_nearest.go`).
 
 ## Unresolved
 

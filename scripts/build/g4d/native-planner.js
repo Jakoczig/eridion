@@ -34,6 +34,7 @@ export function NativePlanner () {
   const nav = useRead('getGoNavigation')
   const context = useRead('getGoNavigationContext')
   const lookup = useRead('getGoSpanshPlan', {}, true, 3000)
+  const epoch = useAccountEpoch()
   const action = useAction(lookup.refresh)
   const job = lookup.data
   const fitted = job?.supercharge === 6 ? '6' : job?.supercharge === 4 ? '4' : ''
@@ -60,12 +61,44 @@ export function NativePlanner () {
   // be followed again: the host makes the same itinerary active at its saved
   // progress and never creates a second copy.
   const readyToImport = job?.state === 'completed' && !action.busy
-  // 11 December: Spansh has no record of the starting system. The known
-  // system nearest its position is offered once; the player picks it, and
-  // nothing is calculated until they press Calculate. 14 December: the same
-  // for the finishing system. When both are unknown Spansh names the
-  // starting system first; the destination is offered after the next
-  // calculation (one nearest-system read at a time, within its budget).
+  // The request as the form describes it; overrides name the endpoint the
+  // player has just accepted, so a submission never relies on React state
+  // that has not been rendered yet (16 December).
+  function request (overrides = {}) {
+    const from = overrides.origin ?? origin.trim()
+    const to = overrides.destination ?? destination.trim()
+    const meant = overrides.intended ?? intended
+    return {
+      mode,
+      origin: from,
+      destination: to,
+      ...(meant && to && to !== meant ? { intendedDestination: meant } : {}),
+      ...(needsRange && range !== '' ? { range: Number(range) } : {}),
+      ...(mode === 'neutron' ? { superchargeMultiplier: Number(multiplier) } : {}),
+      ...(mode === 'tourist' ? { vias: visits, loop } : {}),
+      ...(discoveries ? { radius: Number(radius), maxResults: Number(maxResults), maxArrivalLS: Number(maxArrivalLS), loop, avoidThargoids } : {}),
+      ...(allowsValue ? { minValue: Number(minValue) } : {}),
+      ...(mode === 'riches' ? { useMappingValue: mappingValue } : {}),
+      acknowledge: true
+    }
+  }
+  // The request last sent from this page, to tell whether the form still
+  // describes the rejected calculation.
+  const [submitted, setSubmitted] = useState(null)
+  function submit (overrides) {
+    const q = request(overrides)
+    setSubmitted(JSON.stringify(q))
+    return action.run('startGoSpanshPlan', q)
+  }
+  // 11 December: Spansh has no record of the starting system, and
+  // (14 December) the finishing system: the known system nearest it is
+  // offered; nothing is substituted without the player's press. 16 December:
+  // that one press accepts the suggestion, updates the endpoint and submits
+  // the recalculation at once with every other input unchanged (range,
+  // planner, multiplier, constraints and the intended destination). When
+  // both are unknown Spansh names the starting system first; the
+  // destination is offered after that recalculation. A suggestion is
+  // discarded when the request, the endpoint or the commander changes.
   const rejected = job?.state === 'rejected' ? job.error || '' : ''
   const unknownOrigin = /could not find starting system/i.test(rejected) ? job.origin : ''
   const unknownDestination = !unknownOrigin && /could not find finishing system/i.test(rejected) ? job.destination : ''
@@ -76,10 +109,20 @@ export function NativePlanner () {
     if (!unknown) return
     let active = true
     sendEvent('findGoSpanshOrigin', unknownOrigin ? { origin: unknownOrigin } : { destination: unknownDestination })
-      .then(found => { if (active) setNearby(found?.name ? found : { missing: true }) })
+      .then(found => { if (active) setNearby(found?.name ? { ...found, job: job.id, epoch } : { missing: true }) })
       .catch(error => { if (active) setNearby({ missing: true, reason: error?.message }) })
     return () => { active = false }
-  }, [job?.id, unknownOrigin, unknownDestination])
+  }, [job?.id, unknownOrigin, unknownDestination, epoch])
+  const sameRequest = submitted
+    ? submitted === JSON.stringify(request())
+    : !!job && job.mode === mode && job.origin === origin.trim() && (job.destination || '') === destination.trim()
+  const suggestion = nearby?.name && nearby.job === job?.id && nearby.epoch === epoch && sameRequest ? nearby : null
+  function accept (overrides) {
+    setNearby(null)
+    if (overrides.origin) setOrigin(overrides.origin)
+    if (overrides.destination) { setDestination(overrides.destination); setIntended(overrides.intended) }
+    return submit(overrides)
+  }
   function edit (setter, value) { setter(value) }
   return (
     <Card title='Calculate a Spansh itinerary'>
@@ -87,19 +130,7 @@ export function NativePlanner () {
         className={styles.controls} onSubmit={async event => {
           event.preventDefault()
           if (!readyToSend) return
-          await action.run('startGoSpanshPlan', {
-            mode,
-            origin: origin.trim(),
-            destination: destination.trim(),
-            ...(intended && destination.trim() && destination.trim() !== intended ? { intendedDestination: intended } : {}),
-            ...(needsRange && range !== '' ? { range: Number(range) } : {}),
-            ...(mode === 'neutron' ? { superchargeMultiplier: Number(multiplier) } : {}),
-            ...(mode === 'tourist' ? { vias: visits, loop } : {}),
-            ...(discoveries ? { radius: Number(radius), maxResults: Number(maxResults), maxArrivalLS: Number(maxArrivalLS), loop, avoidThargoids } : {}),
-            ...(allowsValue ? { minValue: Number(minValue) } : {}),
-            ...(mode === 'riches' ? { useMappingValue: mappingValue } : {}),
-            acknowledge: true
-          })
+          await submit()
         }}
       >
         <label>Planner
@@ -153,14 +184,14 @@ export function NativePlanner () {
           {unknown && (
             <div className={styles.controls} role='status' data-unknown-endpoint={unknownOrigin ? 'origin' : 'destination'}>
               <span className='text-warning'>Spansh does not know {unknown}</span>
-              {nearby?.name && unknownOrigin && (
-                <button type='button' disabled={origin === nearby.name} title={unknownOrigin + ' stays your current system'} onClick={() => edit(setOrigin, nearby.name)}>
-                  Start from {nearby.name} · {show(Math.round(nearby.distance * 10) / 10, 'LY')}{currentRange && nearby.distance > currentRange ? ' · more than one jump at the current range' : ''}
+              {suggestion && unknownOrigin && (
+                <button type='button' disabled={!readyToSend} title={'Calculates again from ' + suggestion.name + '; ' + unknownOrigin + ' stays your current system'} onClick={() => accept({ origin: suggestion.name })}>
+                  Start from {suggestion.name} · {show(Math.round(suggestion.distance * 10) / 10, 'LY')}{currentRange && suggestion.distance > currentRange ? ' · more than one jump at the current range' : ''}
                 </button>
               )}
-              {nearby?.name && unknownDestination && (
-                <button type='button' disabled={destination === nearby.name && intended === unknownDestination} title={'The known system nearest ' + unknownDestination + '; the plan keeps ' + unknownDestination + ' as where to continue'} onClick={() => { edit(setDestination, nearby.name); setIntended(unknownDestination) }}>
-                  Finish at {nearby.name} · {show(Math.round(nearby.distance * 10) / 10, 'LY')}
+              {suggestion && unknownDestination && (
+                <button type='button' disabled={!readyToSend} title={'Calculates again to ' + suggestion.name + ', the known system nearest ' + unknownDestination + '; the plan keeps ' + unknownDestination + ' as where to continue'} onClick={() => accept({ destination: suggestion.name, intended: unknownDestination })}>
+                  Finish at {suggestion.name} · {show(Math.round(suggestion.distance * 10) / 10, 'LY')}
                 </button>
               )}
               {nearby?.missing && <span className='text-muted'>{nearby.reason || 'The nearest known system cannot be determined'}</span>}

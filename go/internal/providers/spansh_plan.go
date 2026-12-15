@@ -24,6 +24,16 @@ import (
 const spanshJobTimeout = 2 * time.Minute
 const spanshPollInterval = 3 * time.Second
 
+// SpanshPlannerBudget is the planner's own read budget (16 December): a
+// calculation is admitted at once, without ERIDION's former one-minute
+// spacing, while any wait Spansh imposed (HTTP 429 and Retry-After, recorded
+// on "spansh") still applies. Submissions and polls are counted here,
+// separately from route lookups ("spansh"), nearest-system reads
+// ("spansh-nearest") and route astronomy ("spansh-astronomy"). Repeated
+// submissions stay limited by one calculation at a time and by reuse of an
+// identical request.
+const SpanshPlannerBudget = "spansh-planner"
+
 var spanshJobID = regexp.MustCompile(`^[A-Za-z0-9-]{1,96}$`)
 
 type SpanshPlanView struct {
@@ -154,17 +164,23 @@ func (m *Manager) startSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanVi
 	if m.spanshPlan != nil {
 		return SpanshPlanView{}, errors.New("A Spansh calculation is already running")
 	}
-	if until := m.hostCooldown["spansh.co.uk"]; now.Before(until) {
-		return SpanshPlanView{}, errors.New("Spansh asked ERIDION to wait. Try again in " + waitText(until.Sub(now)))
+	until := m.hostCooldown["spansh.co.uk"]
+	if p.backoff.After(until) {
+		until = p.backoff
 	}
-	if now.Before(p.next) {
-		return SpanshPlanView{}, errors.New("ERIDION sends Spansh one calculation a minute. Try again in " + waitText(p.next.Sub(now)))
+	if now.Before(until) {
+		return SpanshPlanView{}, errors.New("Spansh asked ERIDION to wait. Try again in " + waitText(until.Sub(now)))
 	}
 	id, err := newPlannerID()
 	if err != nil {
 		return SpanshPlanView{}, err
 	}
-	if err := m.history.AuthorizeRead("spansh", "planner-"+q.Mode, now); err != nil {
+	if err := m.history.AuthorizeReadEvery(SpanshPlannerBudget, "spansh", "planner-"+q.Mode, now, 0); err != nil {
+		if errors.Is(err, history.ErrProviderCooldown) {
+			if at, _, aerr := m.history.ReadAvailabilityEvery(SpanshPlannerBudget, "spansh", now, 0); aerr == nil && at.After(now) {
+				return SpanshPlanView{}, errors.New("Spansh asked ERIDION to wait. Try again in " + waitText(at.Sub(now)))
+			}
+		}
 		return SpanshPlanView{}, err
 	}
 	j = history.PlannerJob{ID: id, Family: q.Mode, Hash: hash, Input: raw, State: "submitting"}
@@ -174,7 +190,6 @@ func (m *Manager) startSpanshPlan(fid string, q SpanshPlanRequest) (SpanshPlanVi
 	ctx, cancel := context.WithTimeout(p.ctx, spanshJobTimeout)
 	run := &spanshPlanRun{fid: fid, id: j.ID, generation: p.generation, cancel: cancel}
 	m.spanshPlan = run
-	p.next = now.Add(time.Minute)
 	diaglog.Info("spansh.plan", "Calculation requested", "mode", q.Mode)
 	m.wg.Add(1)
 	go m.runSpanshPlan(ctx, run, j, q, path, values.Encode())
@@ -352,7 +367,7 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
 		if method == http.MethodGet {
-			if err := m.history.RecordNestedRead("spansh", "planner-poll", m.opts.Now()); err != nil {
+			if err := m.history.RecordNestedReadEvery(SpanshPlannerBudget, "spansh", "planner-poll", m.opts.Now()); err != nil {
 				finish("rate_limited", "Spansh polling is in cooldown")
 				return
 			}

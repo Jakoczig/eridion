@@ -187,12 +187,22 @@ func TestSpanshNativeJobSharedConsentAndAtomicActivation(t *testing.T) {
 	if err != nil || duplicate.ID != started.ID {
 		t.Fatalf("duplicate=%+v err=%v", duplicate, err)
 	}
-	if _, err := m.Read(context.Background(), "spansh", "system", "9007199254740994", 1); err == nil {
-		t.Fatal("shared provider limits bypassed")
-	}
 	result := waitSpanshState(t, m, "completed")
 	if len(result.Stops) != 2 || result.RouteID != "" || calls.Load() != 2 {
 		t.Fatalf("%+v calls=%d", result, calls.Load())
+	}
+	// Changed on 16 December by maintainer requirement (separate lookup,
+	// polling and astronomy budgets, no hidden planner cooldown): this
+	// expected a route lookup to be refused because the calculation had
+	// used the general Spansh budget. The calculation and its polls are now
+	// counted on their own budget, so route lookups keep their spacing
+	// without inheriting the planner's; both still share Spansh's backoff
+	// and the single in-flight request slot.
+	if at, _, err := db.ReadAvailability("spansh", m.opts.Now()); err != nil || at.After(m.opts.Now()) {
+		t.Fatalf("the calculation used the route lookup budget: %v %v", at, err)
+	}
+	if at, reason, err := db.ReadAvailabilityEvery(SpanshPlannerBudget, "spansh", m.opts.Now(), 0); err != nil || reason != "" || at.After(m.opts.Now()) {
+		t.Fatalf("planner budget %v %q %v", at, reason, err)
 	}
 	if _, err := db.Itinerary("SYNTHETIC-A", ""); err == nil {
 		t.Fatal("job displaced route before review")

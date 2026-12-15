@@ -77,6 +77,12 @@ func (s *Store) ReadAvailabilityEvery(budget, parent string, now time.Time, spac
 	return at, reason, err
 }
 
+// RecordNestedReadEvery is RecordNestedRead on a separate budget that also
+// honours parent's provider backoff (16 December: Spansh planner polling).
+func (s *Store) RecordNestedReadEvery(budget, parent, kind string, now time.Time) error {
+	return s.recordReferenceRead(budget, kind, now, false, 0, parent)
+}
+
 // RecordNestedRead counts each extra HTTP request within an admitted lookup.
 // The logical lookup cooldown already reserved the group.
 func (s *Store) RecordNestedRead(provider, kind string, now time.Time) error {
