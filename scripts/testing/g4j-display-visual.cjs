@@ -110,7 +110,14 @@ async function main () {
 
     // Low fuel: the warning with real host values.
     command('g4j-fuel-2-7')
-    await a.wait(fuel, 'fuel warning')
+    await a.wait(fuel, 'fuel warning').catch(async error => {
+      report.diagnostics = {
+        marker: await a.evaluate('(() => { const m = document.querySelector("[data-fuel-warning-state]"); return m ? { state: m.dataset.fuelWarningState, reason: m.dataset.fuelWarningReason } : null })()').catch(e => e.message),
+        host: await a.evaluate('new Promise(resolve => { const w = new WebSocket(location.origin.replace("http:", "ws:") + "/?compat=g4a"); const t = setTimeout(() => resolve("timeout"), 5000); w.onopen = () => w.send(JSON.stringify({ requestId: "d", name: "getGoFuelWarning", message: {} })); w.onmessage = e => { const r = JSON.parse(e.data); if (r.requestId === "d") { clearTimeout(t); w.close(); resolve(r) } } })').catch(e => e.message)
+      }
+      await a.shot('failure-fuel-warning')
+      throw error
+    })
     const shown = await a.evaluate(`(() => { const s = ${fuel}; const r = s.getBoundingClientRect(); const header = document.querySelector('header').getBoundingClientRect(); const nav = document.querySelector('#primaryNavigation button:not([disabled])').getBoundingClientRect(); const hit = document.elementFromPoint(nav.left + nav.width / 2, nav.top + nav.height / 2); return {
       title: s.querySelector('h1').textContent, current: Number(s.querySelector('[data-fuel-current]').dataset.fuelCurrent), full: Number(s.querySelector('[data-fuel-full]').dataset.fuelFull),
       share: Number(s.querySelector('[data-fuel-share]').dataset.fuelShare), tonnes: s.querySelector('[data-fuel-tonnes]')?.textContent, hint: s.querySelector('.g4j-fuel__hint').textContent,

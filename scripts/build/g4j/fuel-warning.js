@@ -61,7 +61,8 @@ export default function FuelWarning ({ blocked = false }) {
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [visible])
-  if (!visible) return null
+  // A hidden marker of this display's evaluation (for diagnostics and tests).
+  if (!visible) return <span hidden data-fuel-warning-state={warning?.state || 'none'} data-fuel-warning-reason={!ready ? 'not-active' : !prefs.notifications.master ? 'master-off' : !prefs.notifications.fuel ? 'type-off' : blocked ? 'blocked' : 'dismissed'} />
   const current = warning.currentRangeLY
   const full = warning.fullRangeLY
   const share = Math.max(0, Math.min(100, (current / full) * 100))
