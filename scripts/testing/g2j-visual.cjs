@@ -39,6 +39,8 @@ async function main () {
     const verbose = 'Array.from(document.querySelectorAll(".go-setting-row")).find(l=>l.textContent.trim()==="Verbose logging").querySelector("input")'
     if (await evaluate(verbose + '.checked')) { await evaluate(verbose + '.click()'); await waitFor(() => evaluate('!' + verbose + '.checked')) }
     if (await evaluate('!!document.querySelector(\'' + timings + '\')')) throw new Error('Timings shown with verbose logging off')
+    await evaluate(verbose + '.scrollIntoView({ block: "start" })')
+    await screenshot('advanced-timings-hidden')
     const displayRefusal = await evaluate('new Promise(resolve=>{const w=new WebSocket(location.origin.replace("http:","ws:")+"/?compat=g4a");w.onopen=()=>w.send(JSON.stringify({requestId:"t",name:"getG4FTargetTiming",message:{}}));w.onmessage=e=>{const r=JSON.parse(e.data);if(r.requestId==="t"){w.close();resolve(r.error||"")}}})')
     if (!/Launcher only/.test(displayRefusal)) throw new Error('A gameplay display read the timings: ' + displayRefusal)
     await evaluate(verbose + '.click()')
@@ -47,13 +49,16 @@ async function main () {
     if (shown.groups.join('|') !== 'Key hold durations|Delays between inputs|Confirmation timeouts' || shown.beforeEnter !== '200' || shown.enterHold !== '50' || shown.gap !== '120' || !shown.belowVerbose) throw new Error('Timings section: ' + JSON.stringify(shown))
     const setTiming = (name, value) => evaluate(`(()=>{const e=document.querySelector('${timings} input[name=${name}]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(String(value))});e.dispatchEvent(new Event('input',{bubbles:true}))})()`)
     const timingButton = label => 'Array.from(document.querySelectorAll(\'' + timings + ' button\')).find(b=>b.textContent===' + JSON.stringify(label) + ')'
+    const reveal = () => evaluate('document.querySelector(\'' + timings + '\').scrollIntoView({ block: "start" })')
     await setTiming('enterHold', 300)
     await waitFor(() => evaluate(timingButton('Save') + '.disabled && !!document.querySelector(\'' + timings + ' [role=alert]\')'))
+    await reveal()
     await screenshot('advanced-timings-invalid')
     await setTiming('enterHold', 60)
     await waitFor(() => evaluate('!' + timingButton('Save') + '.disabled'))
     await evaluate(timingButton('Save') + '.click()')
     await waitFor(() => evaluate('document.querySelector(\'' + timings + ' [role=status]\')?.textContent.startsWith("Saved")'))
+    await reveal()
     await screenshot('advanced-timings')
     await evaluate(timingButton('Restore defaults') + '.click()')
     await waitFor(() => evaluate('document.querySelector(\'' + timings + ' input[name=enterHold]\').value==="50"'))
