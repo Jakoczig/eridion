@@ -157,6 +157,9 @@ async function main () {
     const motion = await browser(output, { motion: true })
     try {
       await motion.client.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 860, deviceScaleFactor: 1, mobile: false })
+      // The Windows runner reports reduced motion, which the terminal follows
+      // (no transition); the motion is checked without it.
+      await motion.client.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
       const code = (await remoteSettings('pair')).code
       await motion.client.call('Page.navigate', { url: lan + '/ship/status' })
       await wait(motion, '!!document.querySelector("[aria-labelledby=g4i-pairing-title] input")')

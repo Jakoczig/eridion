@@ -151,9 +151,7 @@ func TestAutomaticPublicationRequiresVerifiedAppend(t *testing.T) {
 		{"genuine rollover initial contents", "Rollover First", false, func(r *publicationRig, now time.Time) {
 			read := r.svc.Snapshot().EventsRead
 			next := filepath.Join(r.dir, "Journal."+now.Add(time.Minute).Format("2006-01-02T150405")+".01.log")
-			if err := os.WriteFile(next, []byte(journalHead(now, "SYNTHETIC-A")+jump("Rollover First", now)+"\n"), 0600); err != nil {
-				r.t.Fatal(err)
-			}
+			writeWhole(r.t, next, journalHead(now, "SYNTHETIC-A")+jump("Rollover First", now)+"\n")
 			r.waitRead(read + 3)
 		}},
 		{"verified append after rollover registration", "Rollover Append", true, func(r *publicationRig, now time.Time) {
@@ -176,17 +174,13 @@ func TestAutomaticPublicationRequiresVerifiedAppend(t *testing.T) {
 		{"copied older journal", "Copied Older", false, func(r *publicationRig, now time.Time) {
 			read := r.svc.Snapshot().EventsRead
 			old := filepath.Join(r.dir, "Journal."+now.Add(-48*time.Hour).Format("2006-01-02T150405")+".01.log")
-			if err := os.WriteFile(old, []byte(journalHead(now, "SYNTHETIC-A")+jump("Copied Older", now)+"\n"), 0600); err != nil {
-				r.t.Fatal(err)
-			}
+			writeWhole(r.t, old, journalHead(now, "SYNTHETIC-A")+jump("Copied Older", now)+"\n")
 			r.waitRead(read + 3)
 		}},
 		{"duplicate of the startup journal", "Startup", false, func(r *publicationRig, now time.Time) {
 			raw, _ := os.ReadFile(r.startup)
 			dup := filepath.Join(r.dir, "Journal."+now.Add(2*time.Hour).Format("2006-01-02T150405")+".01.log")
-			if err := os.WriteFile(dup, raw, 0600); err != nil {
-				r.t.Fatal(err)
-			}
+			writeWhole(r.t, dup, string(raw))
 			time.Sleep(300 * time.Millisecond)
 		}},
 		{"commander change in a live append", "Other Commander", true, func(r *publicationRig, now time.Time) {
