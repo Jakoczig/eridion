@@ -440,3 +440,143 @@ The unknown-destination fallback passed. The animations are accepted except for 
 
 1. Enter Engineering and Navigation from other tabs: the emblem stays in one place.
 2. Route to next stop with the new defaults. If the search still does not run, turn on verbose logging, adjust the timings under Advanced, and send the exported diagnostics.
+
+## Maintainer refinements of 16 December: targeting, Spansh, notifications and displays
+
+The previously accepted gameplay, branding and terminal animations are unchanged. Frontier's automation policy remains an unresolved public-distribution consideration. PR #43 stays a draft; nothing is merged, released or deployed.
+
+### Targeting sequence and timings
+
+- **Sequence.** Enter is no longer pressed. After Ctrl+V and the paste-to-result-selection delay, the resolved UI Panel Down highlights the first search result and the resolved UI Panel Select chooses it; the search result delay follows (it is not combined with the delay after UI Select). The rest is unchanged: camera yaw, UI Panel Right, seven UI Panel Down, UI Panel Select, verification of the plotted destination from the game's NavRoute, then Galaxy Map Close. There are no retries and no flight controls, and the 5 s Auto-target cooldown stays.
+- **Bindings.** Enter is no longer one of the keys the sequence types; UI Panel Down and UI Panel Select come from the resolved bindings, as before.
+- **Defaults and ranges** (Restore defaults and every profile without customised timings):
+
+| Setting | Default (ms) | Range (ms) |
+| --- | ---: | --- |
+| Galaxy Map key hold | 50 | 10–250 |
+| Ordinary key hold | 25 | 10–250 |
+| Camera yaw hold | 50 | 10–250 |
+| Map initialization delay | 100 | 10–5000 |
+| Ordinary input delay | 40 | 20–2000 |
+| Delay after UI Select | 100 | 10–5000 |
+| Paste-to-result-selection delay | 1000 | 20–5000 |
+| Search result delay | 100 | 10–10000 |
+| Map opening timeout | 5000 | 1000–30000 |
+| Route confirmation timeout | 8000 | 1000–30000 |
+| Map closing timeout | 5000 | 1000–30000 |
+
+- **Migration.** A stored `targeting-timings.json` without a schema version (15 December) is migrated at start-up, never refused as a whole:
+  - a customised value within its new range is kept;
+  - `beforeEnter` becomes the paste-to-result-selection delay;
+  - `enterHold` is discarded;
+  - a value still at the old default, missing or out of range takes the new default.
+
+  The file is rewritten with `"version": 2`, and the log names the kept values.
+- **Controls.** The hidden controls stay under Advanced, launcher owner only, while verbose logging is on.
+
+### Spansh
+
+- **One click.** Start from … / Finish at … accepts the nearest known system, updates the endpoint and submits at once. The request passes the new endpoint explicitly and keeps every other input: range (current or manual), planner, supercharge multiplier, constraints and the intended destination.
+- **Both endpoints unknown.** They are accepted in turn: the start first, then the destination after the next reply.
+- **No substitution.** Nothing is substituted without the press. A suggestion is discarded when the request, the endpoint or the commander changes.
+- **Cooldown removed.** The planner's one-minute spacing is gone. Its submissions and polls use their own budget (`spansh-planner`) without local spacing, so a route lookup or a poll no longer holds back the next calculation.
+- **Safeguards kept.**
+  - One calculation at a time.
+  - Reuse of an identical request.
+  - Cancellation.
+  - Spansh's HTTP 429 `Retry-After`, in memory and durable across restarts.
+- **Nearest-system lookups.**
+  - They keep their own budget. Their spacing is now 2 s (was 10 s), and a lookup within it waits its turn instead of being refused, so the second unknown endpoint is not blocked.
+  - A 429 on this endpoint is now recorded for every Spansh budget.
+  - The audit of `AuthorizeRead` found no other equivalent restriction: route lookups keep their one-minute budget, and astronomy keeps its 6 s budget.
+
+### Itinerary notice
+
+The permanent "No auto-targeting. Copies use the gaming PC native clipboard. Fuel/range safety remains unknown." notice is removed, and nothing replaces it. It had also surfaced as the status line after route actions. Temporary errors and the Auto-target tooltip remain.
+
+### Insufficient fuel for a full jump
+
+- **Condition.**
+  - The host evaluates, from live evidence only, whether the main tank holds less fuel than the fitted drive's maximum fuel per jump. It uses the same calculation as the current jump range (`rangeEvidence`, `fsdrange.Current`) with the current cargo.
+  - It is not a percentage of the tank, and not a comparison with the reported maximum range.
+  - The range with sufficient fuel is that ship and cargo with exactly the maximum fuel per jump. Neutron and synthesis supercharges are not included.
+  - Missing, stale or replayed telemetry, the SRV, fighters, on foot, taxis and multicrew make it unavailable, never zero.
+- **Lifecycle.**
+  - A host watcher evaluates it on every projection change and every two seconds, whether or not a display is open.
+  - Each occurrence has an identifier. It stays while the condition lasts, so Status updates only refresh the values.
+  - Refuelling clears it. Low fuel again starts a new occurrence.
+  - A ship, commander or session change starts afresh. A telemetry loss suppresses it without re-arming it.
+  - A display that connects later receives the current state.
+- **Overlay** (prototype `eridion-display-notifications-concept.html`, terminal colours):
+  - INSUFFICIENT FUEL, with the available jump range and the range with sufficient fuel side by side.
+  - A bar showing the ratio of the two ranges (not the tank capacity).
+  - Main tank and the fuel required for a full jump, in tonnes.
+  - "Refuel to restore full jump capability." and Dismiss.
+- **Placement.**
+  - The overlay covers only the page content; the header and its navigation stay usable.
+  - LandingPad has priority: the warning waits while the assigned pad is shown, and while Settings is open.
+  - A dismissal is kept per display for that occurrence, also across reloads. It is advisory only.
+
+### Terminal Notifications and the Notifications button
+
+- **Settings page.** Terminal Settings has a Notifications page with the only notification type, "Insufficient fuel for a full jump" (on by default, per display). Further types add a row to `NOTIFICATION_TYPES`.
+- **Status bar button.**
+  - The Notifications button is back as this display's master switch. Off shows no warning; on (or switching the type on) evaluates the current state again.
+  - COVAS audio stays out of the status bar, and there is no audio.
+- **Retired notification stream.** The original stream (arrival, departure, scans, docking, trade and mission toasts) stays retired. Its block is removed from the staged `lib/socket.js`, and its old saved setting is no longer read. The audit found no other path that raises it.
+- **Scope.** The launcher shows none of this.
+
+### Visible tabs
+
+- **Controls.** Terminal Settings › Theme, directly beneath the colour and contrast controls: one checkbox per primary tab, from the primary navigation's own registry (`NAV_BUTTONS`, now exported; no second list).
+- **Defaults and guards.** Every tab is visible by default and changes apply at once. The last visible tab cannot be hidden, and Show all restores every tab. Removed tabs (Controls) never return.
+- **Layout.** Hidden tabs take no space; the others keep their order and share the width. With four tabs or fewer, narrow touch displays show full names.
+- **Navigation rules.**
+  - The number keys and arrows count visible tabs only.
+  - Hiding the current tab opens the first visible tab.
+  - A page reached in a hidden section returns to the page shown before.
+  - Automatic exploration switching and the Galaxy Map during FSD (with its restoration) never open a hidden section; the display stays where it is.
+  - Remembered subpages and the start page respect visibility.
+- **Scope.** Hiding is presentation only; the host is unaffected.
+
+### Per-display preferences
+
+- **What is kept per display.** Theme colours and contrast, visible tabs, the notification switches and dismissals, the LandingPad switch, automatic exploration switching with the Galaxy Map during FSD and its restoration, the last page and each tab's remembered subpage.
+- **Persistence.** All of these survive refresh, browser close, host or ERIDION restarts, and reconnects.
+- **Identity.**
+  - Windows of one origin share localStorage, so each display has a stable identity and its own namespace (`lib/g4j-display-prefs.js`).
+  - An explicit `?display=<name>` gives a fixed identity. Otherwise a window takes the lowest display slot no other open window holds; it keeps the slot across reloads and announces it with a heartbeat. A closed window's slot becomes free, so reopened windows get their preferences back.
+  - Known limit: a browser's "duplicate tab" copies the slot of the original tab.
+- **Migration and recovery.**
+  - The first use of a display copies the preferences saved before (`color-settings`, `daedalus-socket-options`, the LandingPad switch, remembered subpages); the retired notification setting is not carried over.
+  - Damaged preferences recover field by field to their defaults.
+- **Start page.**
+  - A display opened at the root starts on its last page.
+  - A freshly opened desktop terminal window, which starts on Route, returns to it as well.
+- **Theme sync.** It stays an explicit action (Sync theme settings), separate from tab visibility and notifications.
+- **What stays on the host.** Credentials, publication consent, game input permission and every other security-sensitive setting.
+
+### Tests
+
+- **Go.**
+  - Exact defaults, ranges and migration, and Down and Select replacing Enter (input order, holds, delays, destination verification).
+  - Planner without local cooldown; 429 backoff (in memory, durable, and from nearest-system lookups); immediate recalculation; both endpoints unknown.
+  - No itinerary notice.
+  - Fuel condition with and without cargo; missing telemetry and other vehicles; occurrence lifecycle.
+  - A live host with main, paired and reconnecting displays, refuel, re-arm, SRV and a ship change.
+- **Node.**
+  - Display identity for two windows, reload, browser close and stale slots.
+  - Named displays, migration and recovery.
+  - Flight switching with hidden sections.
+- **Browser** (`g4j-display-visual.cjs`).
+  - The fuel warning with host values, LandingPad priority, dismiss across reloads, refuel and re-arm, SRV, the master switch and the Notifications page.
+  - Two independent displays, Visible tabs layout, keyboard navigation, hiding the active tab, the last-tab guard, Show all and narrow touch.
+  - Persistence after reopening both windows, and recovery of damaged preferences.
+- **Changed assertions.** The g4f planner suite no longer waits 61 s and accepts the suggestion with one press, also for both endpoints unknown. The LandingPad and presentation suites expect the Notifications button.
+
+### Physical acceptance additions
+
+1. **Targeting.** Route to next stop with the new defaults: after the paste, UI Panel Down and UI Panel Select pick the first result.
+2. **Spansh.** With an unknown start or destination, one press of Start from / Finish at recalculates at once.
+3. **Fuel warning.** Burn fuel below one jump's requirement: the warning shows once, can be dismissed, clears on refuel and returns when low again.
+4. **Displays.** Two displays with different visible tabs and notification settings keep them after closing and reopening ERIDION.
