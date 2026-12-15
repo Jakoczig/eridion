@@ -153,45 +153,50 @@ func (w *fuelWatch) observe(key string, r fuelReading, note string) bool {
 	return true
 }
 
-// evaluateFuelNow evaluates the live host state once.
-func (s *Server) evaluateFuelNow() {
+// evaluateFuelNow evaluates the live host state once. The parity view is
+// read only when the session or the game's Status changed since the last
+// evaluation, or after refresh has passed.
+func (s *Server) evaluateFuelNow(last *fuelInput, refresh time.Duration) {
 	snap := s.game.GameActionSnapshot()
 	key, note := "", "Waiting for a running game session"
-	var r fuelReading
 	if snap.Session != "" && snap.Commander != "" {
 		key = snap.Commander + "/" + snap.Session
+	}
+	now := time.Now()
+	if last != nil && key == last.key && snap.StatusSeq == last.status && now.Sub(last.at) < refresh {
+		return
+	}
+	var r fuelReading
+	if key != "" {
 		r, note = evaluateFuel(s.game.Workspace().Parity)
+	}
+	if last != nil {
+		*last = fuelInput{key: key, status: snap.StatusSeq, at: now}
 	}
 	s.fuel.observe(key, r, note)
 }
 
-// watchFuel keeps the fuel warning current while the game service runs: on
-// every published projection (at most four evaluations a second) and every
-// two seconds, whether or not a display is connected.
+// fuelInput is what the last evaluation read.
+type fuelInput struct {
+	key    string
+	status uint64
+	at     time.Time
+}
+
+// watchFuel keeps the fuel warning current while the game service runs,
+// whether or not a display is connected: once a second it notices a new
+// game Status or session, and it re-reads the evidence at least every ten
+// seconds (a loadout change without a new Status).
 func (s *Server) watchFuel(ctx context.Context) {
-	changes, stop := s.game.SubscribeProjections(ctx)
-	defer stop()
-	tick := time.NewTicker(2 * time.Second)
+	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	var last time.Time
+	var last fuelInput
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case _, ok := <-changes:
-			if !ok {
-				return
-			}
-			if wait := 250*time.Millisecond - time.Since(last); wait > 0 {
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(wait):
-				}
-			}
 		case <-tick.C:
 		}
-		last = time.Now()
-		s.evaluateFuelNow()
+		s.evaluateFuelNow(&last, 10*time.Second)
 	}
 }

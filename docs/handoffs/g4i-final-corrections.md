@@ -502,7 +502,7 @@ The permanent "No auto-targeting. Copies use the gaming PC native clipboard. Fue
   - The range with sufficient fuel is that ship and cargo with exactly the maximum fuel per jump. Neutron and synthesis supercharges are not included.
   - Missing, stale or replayed telemetry, the SRV, fighters, on foot, taxis and multicrew make it unavailable, never zero.
 - **Lifecycle.**
-  - A host watcher evaluates it on every projection change and every two seconds, whether or not a display is open.
+  - A host watcher evaluates it whether or not a display is open: within a second of a new game Status or session, and at least every ten seconds.
   - Each occurrence has an identifier. It stays while the condition lasts, so Status updates only refresh the values.
   - Refuelling clears it. Low fuel again starts a new occurrence.
   - A ship, commander or session change starts afresh. A telemetry loss suppresses it without re-arming it.
