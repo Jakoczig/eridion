@@ -56,7 +56,12 @@ export default function FuelWarning ({ blocked = false }) {
   // navigation stay visible and usable.
   useEffect(() => {
     if (!visible) return
-    const measure = () => setTop(Math.max(0, Math.round(document.querySelector('header')?.getBoundingClientRect().bottom || 0)))
+    // The terminal zooms the document (CSS zoom on <html>): the header's
+    // measured edge is in zoomed pixels, the layer's offset is not.
+    const measure = () => {
+      const zoom = Number(window.getComputedStyle(document.documentElement).zoom) || 1
+      setTop(Math.max(0, Math.ceil((document.querySelector('header')?.getBoundingClientRect().bottom || 0) / zoom)))
+    }
     measure()
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
