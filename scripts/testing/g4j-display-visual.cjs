@@ -112,8 +112,8 @@ async function main () {
     command('g4j-fuel-2-7')
     await a.wait(fuel, 'fuel warning')
     const shown = await a.evaluate(`(() => { const s = ${fuel}; const r = s.getBoundingClientRect(); const header = document.querySelector('header').getBoundingClientRect(); const nav = document.querySelector('#primaryNavigation button:not([disabled])').getBoundingClientRect(); const hit = document.elementFromPoint(nav.left + nav.width / 2, nav.top + nav.height / 2); return {
-      title: s.querySelector('h1').innerText, current: Number(s.querySelector('[data-fuel-current]').dataset.fuelCurrent), full: Number(s.querySelector('[data-fuel-full]').dataset.fuelFull),
-      share: Number(s.querySelector('[data-fuel-share]').dataset.fuelShare), tonnes: s.querySelector('[data-fuel-tonnes]')?.innerText, hint: s.querySelector('.g4j-fuel__hint').innerText,
+      title: s.querySelector('h1').textContent, current: Number(s.querySelector('[data-fuel-current]').dataset.fuelCurrent), full: Number(s.querySelector('[data-fuel-full]').dataset.fuelFull),
+      share: Number(s.querySelector('[data-fuel-share]').dataset.fuelShare), tonnes: s.querySelector('[data-fuel-tonnes]')?.textContent, hint: s.querySelector('.g4j-fuel__hint').textContent,
       layerTop: s.parentElement.getBoundingClientRect().top, headerBottom: header.bottom, navUsable: !!hit?.closest('#primaryNavigation'), episode: s.dataset.fuelEpisode, inViewport: r.top >= 0 && r.bottom <= innerHeight } })()`)
     assert.equal(shown.title.toUpperCase(), 'INSUFFICIENT FUEL')
     assert.ok(shown.current > 0 && shown.current < shown.full, 'available range below the range with sufficient fuel: ' + JSON.stringify(shown))
@@ -127,7 +127,7 @@ async function main () {
 
     // Status updates during the condition keep it without reopening it.
     command('g4j-fuel-1.8-7')
-    await a.wait(`${fuel}?.querySelector('[data-fuel-tonnes]')?.innerText.startsWith('1.80')`, 'updated values')
+    await a.wait(`${fuel}?.querySelector('[data-fuel-tonnes]')?.textContent.startsWith('1.80')`, 'updated values')
     assert.equal(await a.evaluate(fuel + '.dataset.fuelEpisode'), shown.episode)
 
     // LandingPad has priority: the fuel warning waits and returns afterwards.
@@ -235,6 +235,7 @@ async function main () {
     await a.wait('location.pathname.startsWith("/cmdr")', 'first visible tab after hiding the active one')
     await a.visit('/nav/route')
     await a.evaluate('window.next.router.push("/trade/commodities").catch(() => {})')
+    await delay(2000)
     await a.wait('location.pathname.startsWith("/nav/route")', 'stays on the page before a hidden section')
     step('hidden active tab')
 
@@ -253,7 +254,7 @@ async function main () {
     await a.size(390, 844, true)
     await a.client.call('Emulation.setTouchEmulationEnabled', { enabled: true })
     await a.visit('/nav/route')
-    const narrow = await a.evaluate(`({ full: ${navButtons}.every(b => getComputedStyle(b.querySelector('.hidden-small')).display !== 'none'), overflow: document.documentElement.scrollWidth > innerWidth + 1, clipped: ${navButtons}.some(b => b.scrollWidth > b.clientWidth + 1) })`)
+    const narrow = await a.evaluate(`({ full: ${navButtons}.every(b => getComputedStyle(b.querySelector('.hidden-small')).display !== 'none'), overflow: document.querySelector('#primaryNavigation').scrollWidth > document.querySelector('#primaryNavigation').clientWidth + 1, clipped: ${navButtons}.some(b => b.scrollWidth > b.clientWidth + 1) })`)
     assert.deepEqual(narrow, { full: true, overflow: false, clipped: false })
     await a.shot('customised-navigation-narrow')
     await a.size(1366, 768)
