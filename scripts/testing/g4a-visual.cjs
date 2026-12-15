@@ -30,8 +30,12 @@ async function main () {
     await c.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
     await c.call('Emulation.setFocusEmulationEnabled', { enabled: true })
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    // Changed on 16 December by maintainer requirement: terminal preferences
+    // are stored per display (lib/g4j-display-prefs.js), so the socket options
+    // are read and written under this display's key instead of the formerly
+    // shared 'daedalus-socket-options'.
     await c.call('Page.addScriptToEvaluateOnNewDocument', {
-      source: 'if (window === window.top && location.origin === ' + JSON.stringify(host.url) + ") localStorage.setItem('daedalus-socket-options', JSON.stringify({ explorationAutoSwitch: true }))"
+      source: 'if (window === window.top && location.origin === ' + JSON.stringify(host.url) + ") localStorage.setItem(('eridion:display:' + (sessionStorage.getItem('eridion:display-slot') || '1') + ':daedalus-socket-options'), JSON.stringify({ explorationAutoSwitch: true }))"
     })
     await c.call('Page.navigate', { url: host.url + '/ship/modules' })
     await waitFor(() => evalValue('!!document.querySelector("[data-module-slot=FrameShiftDrive]")'))

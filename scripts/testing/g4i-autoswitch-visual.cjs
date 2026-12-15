@@ -48,7 +48,11 @@ function privateAddress () {
 function freePort (h) {
   return new Promise((resolve, reject) => { const s = net.createServer(); s.once('error', reject); s.listen(0, h, () => { const p = s.address().port; s.close(() => resolve(p)) }) })
 }
-const preferences = options => `if (window === window.top) localStorage.setItem('daedalus-socket-options', JSON.stringify(${JSON.stringify(options)}))`
+// Changed on 16 December by maintainer requirement: terminal preferences
+// are stored per display (lib/g4j-display-prefs.js), so the socket options
+// are read and written under this display's key instead of the formerly
+// shared 'daedalus-socket-options'.
+const preferences = options => `if (window === window.top) localStorage.setItem(('eridion:display:' + (sessionStorage.getItem('eridion:display-slot') || '1') + ':daedalus-socket-options'), JSON.stringify(${JSON.stringify(options)}))`
 
 async function main () {
   fs.mkdirSync(shots, { recursive: true })
@@ -172,7 +176,7 @@ async function main () {
     // The header's own Auto-switch button is the master switch.
     const toggle = () => main.evaluate(() => document.querySelector('button[data-tooltip="Auto-switch exploration pages"]').click())
     await toggle()
-    assert.equal(await main.evaluate(() => JSON.parse(window.localStorage.getItem('daedalus-socket-options')).explorationAutoSwitch), false)
+    assert.equal(await main.evaluate(() => JSON.parse(window.localStorage.getItem('eridion:display:' + (window.sessionStorage.getItem('eridion:display-slot') || '1') + ':daedalus-socket-options')).explorationAutoSwitch), false)
     const before = await at(main)
     status(journal, HYPER)
     await stays(main, before, 'a charge navigated after the header switch was turned off')

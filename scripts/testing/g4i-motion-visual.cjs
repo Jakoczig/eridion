@@ -253,7 +253,10 @@ async function main () {
     const failures = []
     for (const [size, width, height, mobile] of [['laptop', 1366, 768, false], ['touch', 820, 1180, true], ['compact', 680, 580, true]]) {
       await c.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
-      await evaluate('Object.keys(sessionStorage).filter(k => k.startsWith("daedalus:lastPage:")).forEach(k => sessionStorage.removeItem(k))')
+      // Changed on 16 December by maintainer requirement: remembered subpages
+      // are kept per display in its preferences (formerly sessionStorage),
+      // so they are cleared there; the storage event refreshes the page's copy.
+      await evaluate('(() => { const k = "eridion:display:" + (sessionStorage.getItem("eridion:display-slot") || "1") + ":prefs"; const p = JSON.parse(localStorage.getItem(k) || "{}"); p.pages = {}; localStorage.setItem(k, JSON.stringify(p)); window.dispatchEvent(new StorageEvent("storage", { key: k })) })()')
       await push('/ship/status')
       failures.push(...(await trace(size + ' Engineering from Ship, first visit', 8)).map(f => size + ' Engineering first: ' + f))
       failures.push(...(await trace(size + ' Navigation from Engineering, first visit', 3)).map(f => size + ' Navigation first: ' + f))

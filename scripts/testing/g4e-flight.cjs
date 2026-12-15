@@ -18,11 +18,16 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
   // rules are off, and a later phase turns them on to prove they are ignored.
   const config = { ...launcher.config, mapDuringFSD: false, galaxyMap: true, localAtlas: true, owner: false, allViewers: false, restore: false }
   const setPolicy = options => rpc('setGoCompanion', { ...config, ...options })
-  const initialOptions = await evaluate('window.localStorage.getItem("daedalus-socket-options")')
+  // Changed on 16 December by maintainer requirement: terminal preferences
+  // are stored per display (lib/g4j-display-prefs.js), so the socket options
+  // are read and written under this display's key instead of the formerly
+  // shared 'daedalus-socket-options'.
+  const initialOptions = await evaluate('window.localStorage.getItem(("eridion:display:" + (sessionStorage.getItem("eridion:display-slot") || "1") + ":daedalus-socket-options"))')
   const { identifier } = await c.call('Page.addScriptToEvaluateOnNewDocument', {
     source: `if (location.origin === ${JSON.stringify(host.url)}) {
-      const options = JSON.parse(localStorage.getItem('daedalus-socket-options') || '{}')
-      localStorage.setItem('daedalus-socket-options', JSON.stringify({ ...options, explorationAutoSwitch: true, galaxyMapDuringFSD: options.galaxyMapDuringFSD ?? true, galaxyMapRestore: options.galaxyMapRestore ?? true }))
+      const optionsKey = ("eridion:display:" + (sessionStorage.getItem("eridion:display-slot") || "1") + ":daedalus-socket-options")
+      const options = JSON.parse(localStorage.getItem(optionsKey) || '{}')
+      localStorage.setItem(optionsKey, JSON.stringify({ ...options, explorationAutoSwitch: true, galaxyMapDuringFSD: options.galaxyMapDuringFSD ?? true, galaxyMapRestore: options.galaxyMapRestore ?? true }))
       window.g4eFlightUrls = []
       for (const key of ['pushState', 'replaceState']) {
         const original = history[key].bind(history)
@@ -44,7 +49,7 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
   })
   const click = text => evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(text)})?.click()`)
   const toggleMaster = () => evaluate('document.querySelector(\'button[data-tooltip="Auto-switch exploration pages"]\')?.click()')
-  const storedOptions = () => evaluate('JSON.parse(localStorage.getItem("daedalus-socket-options") || "{}")')
+  const storedOptions = () => evaluate('JSON.parse(localStorage.getItem(("eridion:display:" + (sessionStorage.getItem("eridion:display-slot") || "1") + ":daedalus-socket-options")) || "{}")')
   try {
     await setPolicy({})
     command('arrival')
@@ -131,7 +136,7 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
     await ready(explorationRoute)
 
     // Return After Jump off (a Terminal Settings preference, stored per display).
-    await evaluate('(() => { const o = JSON.parse(localStorage.getItem("daedalus-socket-options") || "{}"); o.galaxyMapRestore = false; localStorage.setItem("daedalus-socket-options", JSON.stringify(o)) })()')
+    await evaluate('(() => { const o = JSON.parse(localStorage.getItem(("eridion:display:" + (sessionStorage.getItem("eridion:display-slot") || "1") + ":daedalus-socket-options")) || "{}"); o.galaxyMapRestore = false; localStorage.setItem(("eridion:display:" + (sessionStorage.getItem("eridion:display-slot") || "1") + ":daedalus-socket-options"), JSON.stringify(o)) })()')
     await goto(route)
     command('jump')
     await phase('jump')
@@ -179,8 +184,8 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
     await c.call('Page.removeScriptToEvaluateOnNewDocument', { identifier })
     await rpc('setGoCompanion', launcher.config)
     await evaluate(initialOptions === null
-      ? 'window.localStorage.removeItem("daedalus-socket-options")'
-      : `window.localStorage.setItem("daedalus-socket-options", ${JSON.stringify(initialOptions)})`)
+      ? 'window.localStorage.removeItem(("eridion:display:" + (sessionStorage.getItem("eridion:display-slot") || "1") + ":daedalus-socket-options"))'
+      : `window.localStorage.setItem(("eridion:display:" + (sessionStorage.getItem("eridion:display-slot") || "1") + ":daedalus-socket-options"), ${JSON.stringify(initialOptions)})`)
   }
 }
 
