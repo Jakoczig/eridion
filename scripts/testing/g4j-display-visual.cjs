@@ -30,7 +30,14 @@ async function main () {
       if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)
       return r.result.value
     }
-    page.wait = (expression, what, timeout = 15000) => waitFor(() => page.evaluate(expression).catch(() => false), timeout).catch(error => { throw Error('Timed out: ' + what + ' (' + error.message + ')') })
+    page.wait = (expression, what, timeout = 15000) => waitFor(() => page.evaluate(expression).catch(() => false), timeout).catch(async error => {
+      report.timeout = {
+        what,
+        page: await page.evaluate('({ href: location.href, tabs: document.querySelectorAll("#primaryNavigation button").length, loader: document.getElementById("loader") ? getComputedStyle(document.getElementById("loader")).opacity : null, readyState: document.readyState, text: document.body?.innerText.slice(0, 300) })').catch(e => e.message)
+      }
+      await page.shot('failure-timeout').catch(() => {})
+      throw Error('Timed out: ' + what + ' (' + error.message + ')')
+    })
     page.shot = async name => {
       const pic = await client.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
       await fs.writeFile(path.join(output, name + '.png'), Buffer.from(pic.data, 'base64'))
