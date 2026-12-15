@@ -122,6 +122,62 @@ function ServiceRow ({ id, detail, test, job, onTest }) {
   )
 }
 
+// 15 December: the Spansh targeting timings, shown only while the host's
+// verbose logging is on (the host refuses both calls otherwise). Whole
+// milliseconds within the host's limits; a change applies to the next
+// targeting operation, and the saved values stay when verbose logging is
+// switched off.
+const timingGroups = [['holds', 'Key hold durations'], ['delays', 'Delays between inputs'], ['timeouts', 'Confirmation timeouts']]
+function TargetTimings ({ sendEvent }) {
+  const [state, setState] = useState(null)
+  const [draft, setDraft] = useState({})
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let active = true
+    sendEvent('getG4FTargetTiming', {}).then(v => { if (active) { setState(v); setDraft(v.values) } }).catch(e => { if (active) setNotice(e.message || 'Timings unavailable') })
+    return () => { active = false }
+  }, [sendEvent])
+  const save = async message => {
+    setBusy(true)
+    setNotice('')
+    try {
+      const v = await sendEvent('setG4FTargetTiming', message)
+      setState(v)
+      setDraft(v.values)
+      setNotice(message.restoreDefaults ? 'Defaults restored. They apply to the next targeting.' : 'Saved. The timings apply to the next targeting.')
+    } catch (e) {
+      setNotice((e.message || 'Not saved') + '. The previous timings stay in effect.')
+    } finally { setBusy(false) }
+  }
+  if (!state) return <section className='go-target-timings' aria-label='Spansh targeting timings'><h4>Spansh targeting timings</h4>{notice && <p role='status'>{notice}</p>}</section>
+  const invalid = state.limits.filter(l => { const v = Number(draft[l.name]); return !Number.isInteger(v) || v < l.min || v > l.max })
+  return (
+    <section className='go-target-timings' aria-label='Spansh targeting timings'>
+      <h4>Spansh targeting timings</h4>
+      <p className='go-setting-help'>For tuning Route to next stop. All values are milliseconds; a change applies to the next targeting operation.</p>
+      {timingGroups.map(([group, title]) => (
+        <fieldset key={group} data-timing-group={group}>
+          <legend>{title}</legend>
+          {state.limits.filter(l => l.group === group).map(l => (
+            <label key={l.name} className='go-setting-row'>
+              <span>{l.label}</span>
+              <input type='number' inputMode='numeric' step='1' min={l.min} max={l.max} name={l.name} value={draft[l.name] ?? ''} aria-invalid={invalid.includes(l)} onChange={e => setDraft({ ...draft, [l.name]: e.target.value === '' ? '' : Number(e.target.value) })} />
+              <small>{l.min}–{l.max} ms · default {state.defaults[l.name]}</small>
+            </label>
+          ))}
+        </fieldset>
+      ))}
+      <div className='go-diagnostics__actions'>
+        <button disabled={busy || invalid.length > 0} onClick={() => save({ values: Object.fromEntries(state.limits.map(l => [l.name, Number(draft[l.name])])) })}>Save</button>
+        <button disabled={busy} onClick={() => save({ restoreDefaults: true })}>Restore defaults</button>
+      </div>
+      {invalid.length > 0 && <p role='alert'>Enter whole numbers within the ranges shown: {invalid.map(l => l.label).join(', ')}.</p>}
+      {notice && <p role='status'>{notice}</p>}
+    </section>
+  )
+}
+
 export default function GoDiagnostics ({ sendEvent }) {
   const [view, setView] = useState(null)
   const [notice, setNotice] = useState('')
@@ -173,6 +229,7 @@ export default function GoDiagnostics ({ sendEvent }) {
       </div>
       <label className='go-setting-row'><input type='checkbox' checked={!!view.logging?.verbose} onChange={e => act('setGoVerboseLogging', { enabled: e.target.checked })} /> Verbose logging</label>
       <p className='go-setting-help'>Records more detail for troubleshooting. Keys, tokens and passwords are never logged; the log stays on this computer.</p>
+      {view.logging?.verbose && <TargetTimings sendEvent={sendEvent} />}
       {view.logging?.writeFailing && <p role='alert'>The log file cannot be written; recent entries are kept in memory only.</p>}
       {notice && <p role='status'>{notice}</p>}
       <div className='go-diagnostics__services' role='list' aria-label='Service connection tests'>

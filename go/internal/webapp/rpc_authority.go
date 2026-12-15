@@ -45,6 +45,7 @@ var gameplayRPC = setOf(
 
 var launcherRPC = setOf(
 	"getG4FGameSettings", "setG4FGameSettings", "cancelG4FGameAction", "getG4FTargetingSetup", "setupG4FTargeting", "restoreG4FTargeting",
+	"getG4FTargetTiming", "setG4FTargetTiming",
 	"getGoLauncher", "setGoCompanion", "desktopAction",
 	"getGoDiagnostics", "getGoServiceRound", "testGoService", "testGoServices", "setGoVerboseLogging", "exportGoDiagnostics", "copyGoDiagnostics", "openGoLogFolder",
 	"getGoAccounts", "setGoAccounts", "setGoAvatar", "chooseGoAvatar",

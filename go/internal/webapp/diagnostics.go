@@ -296,6 +296,10 @@ func (s *Server) diagnosticsSummary() string {
 		fmt.Fprintf(&b, "Publication: unavailable — %s\n", v.Publication["notice"])
 	}
 	fmt.Fprintf(&b, "Verbose logging: %v; log write failing: %v\n", v.Logging.Verbose, v.Logging.WriteFailing)
+	if s.gameControls != nil {
+		// 15 December: the timing the next Spansh targeting operation uses.
+		fmt.Fprintf(&b, "Spansh targeting timings (ms): %s\n", s.gameControls.TargetTiming().Millis())
+	}
 	b.WriteString(s.runtimeSummary())
 	b.WriteString("\nServices\n")
 	admission := map[string]string{}

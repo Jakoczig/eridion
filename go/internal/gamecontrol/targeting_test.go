@@ -15,9 +15,10 @@ var readyTarget = TargetKeys{Up: "Key_W", Down: "Key_S", Right: "Key_D", Select:
 
 // fastTiming keeps the sequence's shape with short waits; AfterSelect stays
 // clearly longer than the ordinary gap so the two pauses can be measured.
-// 14 December: Enter has its own hold (EnterHold), distinct from Press.
+// 14 December: Enter has its own hold (EnterHold), distinct from Press;
+// 15 December: and its own delay after Ctrl+V (BeforeEnter), not Gap.
 var fastTiming = TargetTiming{MapHold: MapKeyHold, Press: time.Millisecond, Gap: 2 * time.Millisecond, MapSettle: 3 * time.Millisecond,
-	AfterSelect: 40 * time.Millisecond, EnterHold: 7 * time.Millisecond, AfterSearch: 10 * time.Millisecond, Yaw: 4 * time.Millisecond,
+	AfterSelect: 40 * time.Millisecond, BeforeEnter: 25 * time.Millisecond, EnterHold: 7 * time.Millisecond, AfterSearch: 10 * time.Millisecond, Yaw: 4 * time.Millisecond,
 	MapOpen: 300 * time.Millisecond, Plot: 300 * time.Millisecond, MapClose: 300 * time.Millisecond}
 
 type fakeGame struct {
@@ -160,12 +161,13 @@ func TestTargetingSendsTheVerifiedSequenceAndConfirmsTheDestination(t *testing.T
 	}
 }
 
-// The production timing is the maintainer's table of 14 December: Enter is
-// held 150 ms; every other hold and pause is unchanged.
+// The production timing is the maintainer's table of 15 December: 200 ms
+// from releasing Ctrl+V to pressing Enter (replacing the 120 ms gap), Enter
+// held 50 ms; every other value unchanged. (14 December: Enter 150 ms.)
 func TestDefaultTargetTiming(t *testing.T) {
 	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
 	want := TargetTiming{MapHold: ms(150), MapSettle: ms(600), Press: ms(50), Gap: ms(120), AfterSelect: ms(1000),
-		EnterHold: ms(150), AfterSearch: ms(1500), Yaw: ms(150), MapOpen: ms(5000), Plot: ms(8000), MapClose: ms(5000)}
+		BeforeEnter: ms(200), EnterHold: ms(50), AfterSearch: ms(1500), Yaw: ms(150), MapOpen: ms(5000), Plot: ms(8000), MapClose: ms(5000)}
 	if DefaultTargetTiming != want || MapKeyHold != ms(150) {
 		t.Fatalf("%+v", DefaultTargetTiming)
 	}
@@ -178,7 +180,7 @@ func TestDefaultTargetTiming(t *testing.T) {
 		got = append(got, row{step.role, step.hold, step.after})
 	}
 	expect := []row{{"UI Panel Up", ms(50), ms(120)}, {"UI Panel Select", ms(50), ms(1000)}, {"Delete", ms(50), ms(120)},
-		{"Ctrl+V", ms(50), ms(120)}, {"Enter", ms(150), ms(1500)}, {"Galaxy Camera Yaw Right", ms(150), ms(120)}, {"UI Panel Right", ms(50), ms(120)}}
+		{"Ctrl+V", ms(50), ms(200)}, {"Enter", ms(50), ms(1500)}, {"Galaxy Camera Yaw Right", ms(150), ms(120)}, {"UI Panel Right", ms(50), ms(120)}}
 	for i := 1; i <= 7; i++ {
 		expect = append(expect, row{"UI Panel Down " + string(rune('0'+i)), ms(50), ms(120)})
 	}
@@ -205,11 +207,16 @@ func TestTargetingHoldsEnterSeparately(t *testing.T) {
 	if got := strings.Join(names(events), " "); got != strings.Join(fullSequence, " ") {
 		t.Fatalf("sequence %s", got)
 	}
-	for _, e := range events {
+	for i, e := range events {
 		switch keyName(e) {
 		case "Enter":
 			if e.hold != fastTiming.EnterHold {
 				t.Fatalf("Enter held %v", e.hold)
+			}
+			// 15 December: BeforeEnter (not Gap) between releasing Ctrl+V
+			// and pressing Enter.
+			if paste := events[i-1]; keyName(paste) != "Ctrl+V" || e.at.Sub(paste.at) < fastTiming.BeforeEnter {
+				t.Fatalf("only %v from Ctrl+V to Enter", e.at.Sub(paste.at))
 			}
 		case "Key_M", "Key_E":
 		default:
@@ -523,5 +530,77 @@ func TestAutomaticTargetingSkipsWithoutForeground(t *testing.T) {
 	}
 	if len(input.sent()) != 0 {
 		t.Fatal("input without focus")
+	}
+}
+
+// 15 December: the launcher's diagnostic controls in whole milliseconds.
+// Holds are refused above the input driver's 250 ms, values outside their
+// bounded ranges are refused (never clamped), and the defaults convert both
+// ways.
+func TestTimingMillisValidation(t *testing.T) {
+	d := DefaultTargetTiming.Millis()
+	if d != (TimingMillis{MapHold: 150, MapSettle: 600, Press: 50, Gap: 120, AfterSelect: 1000, BeforeEnter: 200, EnterHold: 50, AfterSearch: 1500, Yaw: 150, MapOpen: 5000, Plot: 8000, MapClose: 5000}) {
+		t.Fatalf("%+v", d)
+	}
+	if back, err := d.Timing(); err != nil || back != DefaultTargetTiming {
+		t.Fatalf("%+v %v", back, err)
+	}
+	for name, change := range map[string]func(*TimingMillis){
+		"hold above the driver": func(m *TimingMillis) { m.EnterHold = 251 },
+		"zero hold":             func(m *TimingMillis) { m.Press = 0 },
+		"negative delay":        func(m *TimingMillis) { m.BeforeEnter = -1 },
+		"excessive delay":       func(m *TimingMillis) { m.AfterSearch = 10001 },
+		"short timeout":         func(m *TimingMillis) { m.Plot = 999 },
+		"excessive timeout":     func(m *TimingMillis) { m.MapOpen = 30001 },
+		"missing value":         func(m *TimingMillis) { m.MapClose = 0 },
+	} {
+		m := d
+		change(&m)
+		if _, err := m.Timing(); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	for _, l := range TimingLimits {
+		if v := *d.field(l.Name); v < l.Min || v > l.Max {
+			t.Errorf("default %s=%d outside %d..%d", l.Name, v, l.Min, l.Max)
+		}
+	}
+	if len(TimingLimits) != 12 {
+		t.Fatalf("%d limits", len(TimingLimits))
+	}
+}
+
+// A timing change applies to the next operation only: the running one keeps
+// its snapshot to the end.
+func TestTimingChangeAppliesToTheNextOperation(t *testing.T) {
+	s, input, state, _ := fixture()
+	g := newFakeGame(input, state, "9007199254741000")
+	changed := fastTiming
+	changed.Press = 3 * time.Millisecond
+	g.at[3] = func() { s.SetTargetTiming(changed) }
+	input.focus(testGameWindow)
+	startRoute(t, s, "target-timing-first")
+	awaitOp(t, s, "confirmed")
+	first := input.sent()
+	for _, e := range first {
+		if keyName(e) == "Key_D" && e.hold != fastTiming.Press {
+			t.Fatalf("the running operation changed its timing: %v", e.hold)
+		}
+	}
+	if s.TargetTiming() != changed {
+		t.Fatal("the change was not kept for the next operation")
+	}
+	// The next operation (a new route plotted elsewhere) uses the change.
+	state.change(func(v *Snapshot) {
+		v.NextAddress, v.NextName, v.RouteIdentity = "9007199254741001", "Fixture Gamma", "plan/2/stop-2"
+	})
+	newFakeGame(input, state, "9007199254741001")
+	before := len(first)
+	startRoute(t, s, "target-timing-second")
+	awaitOp(t, s, "confirmed")
+	for _, e := range input.sent()[before:] {
+		if keyName(e) == "Key_D" && e.hold != changed.Press {
+			t.Fatalf("the next operation used %v", e.hold)
+		}
 	}
 }

@@ -105,6 +105,7 @@ func (s *Server) initGameControls(opts Options) {
 	}
 	s.gameControls = gamecontrol.New(input, opts.CopyWaypoint, observe, config, keys, persist)
 	s.gameControls.SetBindings(keys, notes)
+	s.loadTargetTiming(opts.StorageDir)
 }
 
 // logGameBindings records how each key was resolved: action names, whether
@@ -189,6 +190,8 @@ func (s *Server) gameControlRPC(ctx context.Context, name string, raw json.RawMe
 		return s.gameControls.View(), nil
 	case "getG4FGameSettings":
 		return s.gameControlSettings(), nil
+	case "getG4FTargetTiming", "setG4FTargetTiming":
+		return s.targetTimingRPC(name, raw, principal)
 	case "setG4FGameSettings":
 		var config gamecontrol.Config
 		if strictDecode(raw, &config) != nil || !validGameControls(config) {

@@ -44,7 +44,7 @@ import (
 //	UI Panel Up              Press       Gap
 //	UI Panel Select          Press       AfterSelect
 //	Delete                   Press       Gap
-//	Ctrl+V                   Press       Gap
+//	Ctrl+V                   Press       BeforeEnter
 //	Enter                    EnterHold   AfterSearch
 //	Galaxy Camera Yaw Right  Yaw         Gap
 //	UI Panel Right           Press       Gap
@@ -58,6 +58,7 @@ type TargetTiming struct {
 	Press       time.Duration // hold of an ordinary key press
 	Gap         time.Duration // pause after an ordinary input
 	AfterSelect time.Duration // after each UI Panel Select (a pause, not a hold)
+	BeforeEnter time.Duration // after Ctrl+V is released, before Enter (instead of Gap)
 	EnterHold   time.Duration // hold of Enter, which submits the search
 	AfterSearch time.Duration // after Enter, for the search result
 	Yaw         time.Duration // hold of the brief Camera Yaw Right
@@ -66,16 +67,15 @@ type TargetTiming struct {
 	MapClose    time.Duration // longest wait for the map to close
 }
 
-// DefaultTargetTiming: the maintainer's table. 14 December: Enter is held
-// 150 ms (it was the ordinary 50 ms press), like the Galaxy Map key, whose
-// 50 ms press the game had also ignored. Physically the search did not run
-// after Enter; whether the hold was the cause, or the search field was not
-// yet ready 120 ms after Ctrl+V, is not established. Every other value is
-// unchanged.
+// DefaultTargetTiming: the maintainer's table. 14 December: Enter held
+// 150 ms (the search still did not run reliably). 15 December: a dedicated
+// 200 ms between releasing Ctrl+V and pressing Enter (it replaces the
+// ordinary 120 ms gap after Ctrl+V), and Enter held 50 ms again. The owner
+// can adjust every value in the launcher (TimingMillis, verbose logging).
 var DefaultTargetTiming = TargetTiming{
 	MapHold: MapKeyHold, MapSettle: 600 * time.Millisecond,
 	Press: 50 * time.Millisecond, Gap: 120 * time.Millisecond, AfterSelect: time.Second,
-	EnterHold: 150 * time.Millisecond, AfterSearch: 1500 * time.Millisecond, Yaw: 150 * time.Millisecond,
+	BeforeEnter: 200 * time.Millisecond, EnterHold: 50 * time.Millisecond, AfterSearch: 1500 * time.Millisecond, Yaw: 150 * time.Millisecond,
 	MapOpen: 5 * time.Second, Plot: 8 * time.Second, MapClose: 5 * time.Second,
 }
 
@@ -95,7 +95,7 @@ func targetSteps(t TargetTiming, keys TargetKeys) []targetStep {
 		{role: "UI Panel Up", scan: NavigationScanCode(keys.Up), hold: t.Press, after: t.Gap},
 		{role: "UI Panel Select", scan: NavigationScanCode(keys.Select), hold: t.Press, after: t.AfterSelect},
 		{role: "Delete", scan: scanDelete, hold: t.Press, after: t.Gap},
-		{role: "Ctrl+V", paste: true, hold: t.Press, after: t.Gap},
+		{role: "Ctrl+V", paste: true, hold: t.Press, after: t.BeforeEnter},
 		{role: "Enter", scan: scanEnter, hold: t.EnterHold, after: t.AfterSearch},
 		{role: "Galaxy Camera Yaw Right", scan: NavigationScanCode(keys.YawRight), hold: t.Yaw, after: t.Gap, plot: true},
 		{role: "UI Panel Right", scan: NavigationScanCode(keys.Right), hold: t.Press, after: t.Gap},
@@ -152,6 +152,7 @@ func newPlot(initial, current Snapshot) bool {
 }
 
 type targetRun struct {
+	timing    TargetTiming // the operation's immutable snapshot
 	target    Window
 	op        Operation
 	initial   Snapshot
@@ -173,7 +174,7 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 		r.finish("failed", "Automated targeting is unavailable on this platform. No input was sent.")
 		return
 	}
-	timing := s.timing
+	timing := r.timing
 	keys := r.armed.target
 	name := r.initial.NextName
 	mapOpen := false
@@ -245,13 +246,13 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 	// evidence: one concise line per typed input. "inserted" means Windows
 	// accepted the input for the game window; it is not evidence that the
 	// game acted on it (the Status and NavRoute are).
-	evidence := func(role string, hold time.Duration, outcome string) {
-		diaglog.Info("game.control", "Targeting input", "action", r.op.Action, "role", role, "holdMs", hold.Milliseconds(), "outcome", outcome, "guiFocusBefore", focus)
+	evidence := func(role string, hold, after time.Duration, outcome string) {
+		diaglog.Info("game.control", "Targeting input", "action", r.op.Action, "role", role, "holdMs", hold.Milliseconds(), "afterMs", after.Milliseconds(), "outcome", outcome, "guiFocusBefore", focus)
 	}
 	// send performs one step after the checks, then pauses.
 	send := func(step targetStep) bool {
 		if reason := check(); reason != "" {
-			evidence(step.role, step.hold, "not sent: "+reason)
+			evidence(step.role, step.hold, step.after, "not sent: "+reason)
 			stop(reason)
 			return false
 		}
@@ -262,11 +263,11 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 			err = seq.Hold(r.target, step.scan, step.hold)
 		}
 		if err != nil {
-			evidence(step.role, step.hold, "not inserted")
+			evidence(step.role, step.hold, step.after, "not inserted")
 			r.finish("failed", "The game window did not accept "+step.role+" ("+err.Error()+"). Stopped"+mapNote()+".")
 			return false
 		}
-		evidence(step.role, step.hold, "inserted")
+		evidence(step.role, step.hold, step.after, "inserted")
 		if pause(step.after) != nil {
 			stop(r.changed(s.observe()))
 			return false
@@ -286,6 +287,7 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 
 	// 1. Open the Galaxy Map and wait for the game to report it.
 	r.update("checking", "Opening the Galaxy Map.")
+	diaglog.Info("game.control", "Targeting timings", "action", r.op.Action, "ms", timing.Millis().String())
 	if !send(targetStep{role: "Galaxy Map Open", scan: ScanCode(r.armed.key), hold: timing.MapHold}) {
 		return
 	}
@@ -374,11 +376,11 @@ func (s *Service) runTarget(ctx context.Context, r targetRun) {
 		return
 	}
 	if err := seq.Hold(r.target, ScanCode(r.armed.key), timing.MapHold); err != nil {
-		evidence("Galaxy Map Close", timing.MapHold, "not inserted")
+		evidence("Galaxy Map Close", timing.MapHold, 0, "not inserted")
 		r.finish("confirmed", "Route plotted to "+name+". Close the Galaxy Map yourself.")
 		return
 	}
-	evidence("Galaxy Map Close", timing.MapHold, "inserted")
+	evidence("Galaxy Map Close", timing.MapHold, 0, "inserted")
 	deadline = s.now().Add(timing.MapClose)
 	for s.observe().GuiFocus == 6 {
 		if !s.now().Before(deadline) {

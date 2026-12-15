@@ -29,7 +29,37 @@ async function main () {
       await screenshot('advanced-' + name)
       report.pages.push({ name, width, height, overflow: advanced.overflow, maintenanceRemoved: true, timingRemoved: true, diagnostics: true })
     }
+    // 15 December: Spansh targeting timings, below Verbose logging, only
+    // while the host's verbose logging is on; the host refuses a gameplay
+    // display and any call while verbose logging is off.
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Advanced").click()')
+    await waitFor(() => evaluate('!!document.querySelector("[aria-label=Diagnostics]")'))
+    const timings = '[aria-label="Spansh targeting timings"]'
+    const verbose = 'Array.from(document.querySelectorAll(".go-setting-row")).find(l=>l.textContent.trim()==="Verbose logging").querySelector("input")'
+    if (await evaluate(verbose + '.checked')) { await evaluate(verbose + '.click()'); await waitFor(() => evaluate('!' + verbose + '.checked')) }
+    if (await evaluate('!!document.querySelector(\'' + timings + '\')')) throw new Error('Timings shown with verbose logging off')
+    const displayRefusal = await evaluate('new Promise(resolve=>{const w=new WebSocket(location.origin.replace("http:","ws:")+"/?compat=g4a");w.onopen=()=>w.send(JSON.stringify({requestId:"t",name:"getG4FTargetTiming",message:{}}));w.onmessage=e=>{const r=JSON.parse(e.data);if(r.requestId==="t"){w.close();resolve(r.error||"")}}})')
+    if (!/Launcher only/.test(displayRefusal)) throw new Error('A gameplay display read the timings: ' + displayRefusal)
+    await evaluate(verbose + '.click()')
+    await waitFor(() => evaluate('document.querySelectorAll(\'' + timings + ' input[type=number]\').length===12'))
+    const shown = await evaluate('(()=>{const s=document.querySelector(\'' + timings + '\');const v=n=>s.querySelector("input[name="+n+"]").value;return {groups:Array.from(s.querySelectorAll("legend")).map(l=>l.textContent),beforeEnter:v("beforeEnter"),enterHold:v("enterHold"),gap:v("gap"),belowVerbose:s.previousElementSibling?.classList.contains("go-setting-help")}})()')
+    if (shown.groups.join('|') !== 'Key hold durations|Delays between inputs|Confirmation timeouts' || shown.beforeEnter !== '200' || shown.enterHold !== '50' || shown.gap !== '120' || !shown.belowVerbose) throw new Error('Timings section: ' + JSON.stringify(shown))
+    const setTiming = (name, value) => evaluate(`(()=>{const e=document.querySelector('${timings} input[name=${name}]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(String(value))});e.dispatchEvent(new Event('input',{bubbles:true}))})()`)
+    const timingButton = label => 'Array.from(document.querySelectorAll(\'' + timings + ' button\')).find(b=>b.textContent===' + JSON.stringify(label) + ')'
+    await setTiming('enterHold', 300)
+    await waitFor(() => evaluate(timingButton('Save') + '.disabled && !!document.querySelector(\'' + timings + ' [role=alert]\')'))
+    await screenshot('advanced-timings-invalid')
+    await setTiming('enterHold', 60)
+    await waitFor(() => evaluate('!' + timingButton('Save') + '.disabled'))
+    await evaluate(timingButton('Save') + '.click()')
+    await waitFor(() => evaluate('document.querySelector(\'' + timings + ' [role=status]\')?.textContent.startsWith("Saved")'))
+    await screenshot('advanced-timings')
+    await evaluate(timingButton('Restore defaults') + '.click()')
+    await waitFor(() => evaluate('document.querySelector(\'' + timings + ' input[name=enterHold]\').value==="50"'))
+    await evaluate(verbose + '.click()')
+    await waitFor(() => evaluate('!document.querySelector(\'' + timings + '\')'))
+    report.targetTimings = { groups: shown.groups, hiddenWithoutVerbose: true, displayRefused: true, invalidRefused: true, saved: true, restored: true }
     await navigate('/ship/stats', 'Witnessed final engineering')
     await waitFor(() => evaluate('document.body.textContent.includes("effective-fitted-power-sum-v2")')).catch(async err => { report.failedStatistics = await evaluate('document.body.textContent'); throw err })
     if (await evaluate('document.body.innerText.includes("NaN")')) throw new Error('Native statistics contains NaN')

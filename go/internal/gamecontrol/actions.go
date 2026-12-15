@@ -717,7 +717,12 @@ func (s *Service) execute(ctx context.Context, cancel context.CancelFunc, author
 
 	if op.Action == Route {
 		// 13 December: the typed route-targeting operation.
-		s.runTarget(ctx, targetRun{target: target, op: op, initial: initial, update: update, finish: finish, cancelled: cancelled, changed: changed, bound: armedStillBound, armed: armed})
+		// 15 December: one immutable timing snapshot for the whole
+		// operation; a change in the launcher applies to the next one.
+		s.mu.Lock()
+		timing := s.timing
+		s.mu.Unlock()
+		s.runTarget(ctx, targetRun{timing: timing, target: target, op: op, initial: initial, update: update, finish: finish, cancelled: cancelled, changed: changed, bound: armedStillBound, armed: armed})
 		return
 	}
 	if current := s.observe(); changedBeforeInput(current) != "" || current.StatusUncertain {
