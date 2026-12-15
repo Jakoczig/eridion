@@ -156,7 +156,14 @@ async function main () {
     // (the replayed Location has none), from which the nearest known
     // system is found, as in a running game.
     host.child.stdin.write('arrival\n')
-    await waitFor(async () => (await rpc('getGoNavigationContext', {}))?.navigation?.current?.name === 'Fixture Alpha')
+    await waitFor(async () => {
+      try {
+        await rpc('findGoSpanshOrigin', { origin: 'Fixture Alpha' })
+        return true
+      } catch (error) {
+        return !/trustworthy position/.test(error.message)
+      }
+    })
     await visit('/nav/neutron-plotter')
     await input('Origin', 'Fixture Alpha')
     await input('Destination', 'Fixture Beta')
