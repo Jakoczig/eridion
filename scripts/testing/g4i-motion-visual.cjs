@@ -2,13 +2,14 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { browser, delay, fixture, waitFor } = require('./g2d-visual.cjs')
+const { tracer, contentCentre, analyse } = require('./emblem-trace.cjs')
 
 // 14 December: the approved terminal motion in the canonical terminal on
 // the main display (the paired display: g4g-lan-visual). Synthetic journal;
 // the fixture commander is PRIVATE_SYNTHETIC. Only this suite opens the
 // browser with motion; the other suites see the terminal without it.
 const observer = `{
-  window.g4iMotion = { phases: [], sockets: [], requests: [] }
+  window.g4iMotion = { phases: [], sockets: [], requests: [], delayMs: 0 }
   const note = () => {
     const phase = document.documentElement?.dataset.eridionStartup
     const last = window.g4iMotion.phases[window.g4iMotion.phases.length - 1]
@@ -22,6 +23,15 @@ const observer = `{
     const target = sessionStorage.getItem('g4i-motion-hold') === '1' ? 'ws://127.0.0.1:9/' : url
     const socket = protocols === undefined ? new Real(target) : new Real(target, protocols)
     window.g4iMotion.sockets.push(socket)
+    // Deliberately delayed data preparation: incoming messages are held
+    // for delayMs (in order) while the suite sets it.
+    let handler = null
+    Object.defineProperty(socket, 'onmessage', { configurable: true, get: () => handler, set: fn => { handler = fn } })
+    socket.addEventListener('message', event => {
+      const deliver = () => handler && handler.call(socket, event)
+      const held = window.g4iMotion.delayMs || 0
+      if (held) setTimeout(deliver, held); else deliver()
+    })
     return socket
   }
   Held.prototype = Real.prototype
@@ -220,6 +230,42 @@ async function main () {
       await shot('transition-' + name)
       await wait(overlays + ' === 0', 3000)
     }
+
+    // 11. 15 December (physical finding): entering Engineering or Navigation
+    // from another tab showed the emblem higher, then lower. The emblem's
+    // rendered rectangle is measured on every frame: one emblem, at the
+    // centre of the content area, one size, at least one cycle, and no gap
+    // while a page needs more loading time. First visits pass through the
+    // section stubs (/eng, /nav); remembered subpages go directly.
+    report.positions = []
+    const settled = () => wait('!document.querySelector(".eridion-transition") && (!document.getElementById("loader") || Number(getComputedStyle(document.getElementById("loader")).opacity) < 0.05)', 15000)
+    const tab = n => 'document.querySelector(\'#primaryNavigation button[data-primary-navigation="' + n + '"]\').click()'
+    const trace = async (label, n, held = 0) => {
+      await settled()
+      await evaluate('window.g4iMotion.delayMs = ' + held)
+      const result = await evaluate('(' + tracer + ')(() => ' + tab(n) + ', ' + (held + 1800) + ')')
+      await evaluate('window.g4iMotion.delayMs = 0')
+      await settled()
+      const { summary, failures } = analyse(result, await evaluate(contentCentre))
+      report.positions.push({ label, held, path: await evaluate('location.pathname'), ...summary, failures, frames: result.frames })
+      return failures
+    }
+    const failures = []
+    for (const [size, width, height, mobile] of [['laptop', 1366, 768, false], ['touch', 820, 1180, true], ['compact', 680, 580, true]]) {
+      await c.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
+      await evaluate('Object.keys(sessionStorage).filter(k => k.startsWith("daedalus:lastPage:")).forEach(k => sessionStorage.removeItem(k))')
+      await push('/ship/status')
+      failures.push(...(await trace(size + ' Engineering from Ship, first visit', 8)).map(f => size + ' Engineering first: ' + f))
+      failures.push(...(await trace(size + ' Navigation from Engineering, first visit', 3)).map(f => size + ' Navigation first: ' + f))
+      if (size !== 'laptop') continue
+      await push('/eng/engineers')
+      failures.push(...(await trace(size + ' Navigation, remembered subpage', 3)).map(f => size + ' Navigation remembered: ' + f))
+      failures.push(...(await trace(size + ' Engineering, remembered subpage', 8)).map(f => size + ' Engineering remembered: ' + f))
+      failures.push(...(await trace(size + ' Navigation, delayed data', 3, 1500)).map(f => size + ' Navigation delayed: ' + f))
+      failures.push(...(await trace(size + ' Engineering, delayed data', 8, 1500)).map(f => size + ' Engineering delayed: ' + f))
+    }
+    report.positionFailures = failures
+    assert.deepEqual(failures, [], 'the emblem moved, doubled or resized during a page change')
 
     // The motion adds no network request: everything stays on the host.
     assert.deepEqual(report.external, [])
