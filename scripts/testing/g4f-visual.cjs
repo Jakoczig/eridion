@@ -152,9 +152,14 @@ async function main () {
     // second Calculate). Both endpoints unknown: Spansh names the start
     // first (Fixture Alpha, nearest known Fixture Delta), then the
     // destination; each is accepted in turn.
+    // The game's arrival at Fixture Alpha gives its journal coordinates
+    // (the replayed Location has none), from which the nearest known
+    // system is found, as in a running game.
+    host.child.stdin.write('arrival\n')
+    await waitFor(async () => (await rpc('getGoNavigationContext', {}))?.navigation?.current?.name === 'Fixture Alpha')
     await visit('/nav/neutron-plotter')
-    await press(button('Use current system'))
-    await press(button('Use game destination'))
+    await input('Origin', 'Fixture Alpha')
+    await input('Destination', 'Fixture Beta')
     await input('Jump range (LY)', '45')
     await evalValue('(() => { window.g4fPlannerRequests = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (raw) { try { const q = JSON.parse(raw); if (q?.name === "startGoSpanshPlan") window.g4fPlannerRequests.push(q.message) } catch {} return send.call(this, raw) }; return true })()')
     await press(button('Calculate'))
