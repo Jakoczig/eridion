@@ -162,6 +162,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	var contextRequested atomic.Bool
 	var spatialRequested atomic.Bool
 	var landingPadRequested atomic.Bool
+	var fuelRequested atomic.Bool
 	// communityBase is the consent revision (+1; 0 = never requested) this
 	// connection last observed; set when community data are served.
 	var communityBase atomic.Uint64
@@ -1255,6 +1256,35 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = err.Error()
 			} else {
 				response["message"] = value
+			}
+		case "getGoFuelWarning":
+			// 16 December: the host's insufficient-fuel warning. The first
+			// read subscribes this connection to its changes.
+			if s.game == nil || !s.g2e || s.fuel == nil {
+				response["error"] = "Fuel warning unavailable"
+				break
+			}
+			view, _ := s.fuel.current()
+			response["message"] = view
+			if fuelRequested.CompareAndSwap(false, true) {
+				epoch := connEpoch
+				go func() {
+					sent := view
+					for {
+						next, changed := s.fuel.current()
+						if !next.equal(sent) {
+							if s.account.current() != epoch || send(map[string]any{"name": "goFuelWarningChanged", "message": next}) != nil {
+								return
+							}
+							sent = next
+						}
+						select {
+						case <-readCtx.Done():
+							return
+						case <-changed:
+						}
+					}
+				}()
 			}
 		case "getGoLandingPad":
 			if s.game == nil || !s.g2e {

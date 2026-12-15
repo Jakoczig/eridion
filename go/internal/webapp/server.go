@@ -76,14 +76,16 @@ type Server struct {
 	game                      *gamestate.Service
 	gameCancel                context.CancelFunc
 	gameContext               context.Context
-	gameDone                  chan struct{}
-	gameConfigMu              sync.Mutex
-	profile                   string
-	journalReady              chan struct{}
-	journalReadyOnce          sync.Once
-	navigationReady           chan struct{}
-	navigationReadyOnce       sync.Once
-	navigationSmoke           bool
+	// fuel is the host's insufficient-fuel warning (16 December).
+	fuel                *fuelWatch
+	gameDone            chan struct{}
+	gameConfigMu        sync.Mutex
+	profile             string
+	journalReady        chan struct{}
+	journalReadyOnce    sync.Once
+	navigationReady     chan struct{}
+	navigationReadyOnce sync.Once
+	navigationSmoke     bool
 }
 
 func StartLocal(ctx context.Context, assets fs.FS) (*Server, error) {
@@ -119,6 +121,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	server.navigationReady = make(chan struct{})
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 	server.sessions = newSessionStore(port, time.Now)
+	server.fuel = newFuelWatch()
 	server.sockets = make(map[*websocket.Conn]string)
 	server.account.init()
 	server.http = &http.Server{Handler: server.handler(NewStaticHandler(assets)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
@@ -160,6 +163,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 			}
 			if server.game != nil {
 				server.startAutoCopy(server.gameContext)
+				go server.watchFuel(server.gameContext)
 			}
 		}
 		// Normal mode with no display: prepare no view-only projections.

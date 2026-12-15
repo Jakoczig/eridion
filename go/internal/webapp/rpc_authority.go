@@ -38,7 +38,7 @@ var gameplayRPC = setOf(
 	"getG4DExplorationLog", "getG4DLocalActivity", "exportG4FLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide",
 	"getGoCommanderOverview", "getGoOperations", "exportGoOperations",
 	"getGoSpanshPlan", "startGoSpanshPlan", "findGoSpanshOrigin", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle",
-	"getGoFieldView", "getGoLandingPad", "getGoBioScan", "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest",
+	"getGoFieldView", "getGoLandingPad", "getGoFuelWarning", "getGoBioScan", "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest",
 	"getGoItinerary", "importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "copyGoSystem", "clearGoPlannedRoute", "setGoAutoCopy", "exportGoItinerary",
 	"getGoBGSTally", "exportGoBGSTally",
 )
