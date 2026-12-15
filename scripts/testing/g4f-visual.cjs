@@ -165,9 +165,16 @@ async function main () {
       }
     })
     await visit('/nav/neutron-plotter')
-    await input('Origin', 'Fixture Alpha')
-    await input('Destination', 'Fixture Beta')
-    await input('Jump range (LY)', '45')
+    // A value typed while the page still settles can be reset by its first
+    // render: each field is entered until it holds.
+    const settle = async (label, value) => waitFor(async () => {
+      await input(label, value)
+      await delay(400)
+      return evalValue('(' + byText('label', label) + ')?.querySelector("input")?.value === ' + JSON.stringify(value))
+    })
+    await settle('Origin', 'Fixture Alpha')
+    await settle('Destination', 'Fixture Beta')
+    await settle('Jump range (LY)', '45')
     await evalValue('(() => { window.g4fPlannerRequests = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (raw) { try { const q = JSON.parse(raw); if (q?.name === "startGoSpanshPlan") window.g4fPlannerRequests.push(q.message) } catch {} return send.call(this, raw) }; return true })()')
     await press(button('Calculate'))
     await wait('document.body.innerText.includes("Spansh does not know Fixture Alpha")')
