@@ -388,3 +388,55 @@ EDAstro is still waiting for an eligible organic scan or carrier observation; no
 1. Route to next stop: does the Galaxy Map search run after Enter now? The diagnostics list each input with its hold.
 2. Plan to a destination Spansh does not know: choose "Finish at …"; the plan shows where to continue.
 3. Open a paired terminal: the startup presentation, then one short emblem cycle on each page change.
+
+## Physical acceptance of 15 December: animation position and targeting timings
+
+The unknown-destination fallback passed. The animations are accepted except for a vertical jump, and Enter still did not submit the Galaxy Map search reliably.
+
+### Animation position
+
+- **Measured cause.** The emblem's rendered rectangle was measured on every frame (`scripts/testing/emblem-trace.cjs`) while Engineering and Navigation were entered from other tabs: first visits through the section stubs, remembered subpages and deliberately delayed data, at three display sizes. On both platforms two emblems were visible at once.
+  - The page's own loader appeared first. It sat 35 px above the content centre, because of `top: 50 %` of the window, `zoom 1.5` and its own margin.
+  - The transition's emblem then faded in at the centre, and the loader faded out.
+  - Engineering and Navigation prepare their data asynchronously, so their loader shows at every entry.
+- **Correction.**
+  - In the terminal, the page loader now shows the emblem exactly where the transition does: centred in the content area, at the same size (168 px, or 140 px on small displays), never zoomed.
+  - Every emblem's illumination starts at the document timeline's origin, so two emblems show the same moment of the cycle.
+  - Once the transition has faded in, the loader's copy is hidden.
+  - When a page still prepares its data at the end of the one-second cycle, the transition keeps its emblem in place until the page is ready.
+  - Ordinary transitions still last one second. Header, navigation, LandingPad, the startup presentation and the disconnected-host loader are unchanged.
+- **Tests.** The motion suite (main display) and the LAN suite (paired display) require, frame by frame: one emblem, at the content centre, at one size, at least one cycle, and no gap.
+
+### Targeting timings
+
+- **New defaults.** A dedicated `BeforeEnter` of 200 ms runs from releasing Ctrl+V to pressing Enter. It replaces the ordinary 120 ms gap after Ctrl+V. Enter is held 50 ms. Every other value is unchanged:
+
+| Parameter | Default (ms) |
+| --- | ---: |
+| MapHold | 150 |
+| MapSettle | 600 |
+| Press | 50 |
+| Gap | 120 |
+| AfterSelect | 1000 |
+| BeforeEnter | 200 |
+| EnterHold | 50 |
+| AfterSearch | 1500 |
+| Yaw | 150 |
+| MapOpen | 5000 |
+| Plot | 8000 |
+| MapClose | 5000 |
+
+- **Spansh targeting timings** (Launcher, Settings, Advanced, below Verbose logging).
+  - **Visibility.** The section shows only while the host's verbose logging is on. It edits every value in whole milliseconds, grouped as key hold durations, delays between inputs and confirmation timeouts, with Save and Restore defaults.
+  - **Host checks.** The host refuses both calls unless they come from the launcher owner and verbose logging is on.
+  - **Validation.** Values are whole numbers within bounded ranges; holds are limited to the input driver's 250 ms. A refused configuration leaves the working one in effect.
+  - **Storage.** The values are stored on the host (`targeting-timings.json`), survive a restart, and stay in effect when verbose logging is off. Restore defaults removes the file. A profile without it uses the defaults.
+  - **Snapshot.** Each targeting operation takes one immutable snapshot, so a change applies to the next operation.
+- **Diagnostics.**
+  - The export shows the effective timings.
+  - Each attempt logs its snapshot, and each input logs its role, hold, the configured delay after it, and whether Windows inserted it. Insertion is not the game's recognition.
+
+### Physical acceptance additions
+
+1. Enter Engineering and Navigation from other tabs: the emblem stays in one place.
+2. Route to next stop with the new defaults. If the search still does not run, turn on verbose logging, adjust the timings under Advanced, and send the exported diagnostics.
