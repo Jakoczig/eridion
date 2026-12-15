@@ -3,6 +3,7 @@ package webapp
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
@@ -17,24 +18,54 @@ import (
 // no key, input, script or flight control can be added.
 const targetTimingFile = "targeting-timings.json"
 
-// loadTargetTiming applies a stored, valid configuration; an invalid file
-// is ignored (the defaults stay) and reported.
+// targetTimingVersion is the stored schema (16 December: afterPaste, no
+// Enter). A file without a version is the first schema and is migrated.
+const targetTimingVersion = 2
+
+type targetTimingRecord struct {
+	Version int `json:"version"`
+	gamecontrol.TimingMillis
+}
+
+// loadTargetTiming applies a stored configuration. A first-schema file is
+// migrated (gamecontrol.MigrateTiming) and rewritten; an unreadable or
+// invalid file is ignored (the defaults stay) and reported.
 func (s *Server) loadTargetTiming(dir string) {
 	raw, err := privatefs.Read(dir, targetTimingFile)
 	if err != nil {
 		return
 	}
-	var m gamecontrol.TimingMillis
-	timing, verr := gamecontrol.TargetTiming{}, errors.New("unreadable file")
-	if strictDecode(raw, &m) == nil {
-		timing, verr = m.Timing()
-	}
-	if verr != nil {
-		diaglog.Warn("game.control", "Stored targeting timings ignored; defaults used", "reason", verr.Error())
+	var record targetTimingRecord
+	if strictDecode(raw, &record) == nil && record.Version == targetTimingVersion {
+		timing, verr := record.TimingMillis.Timing()
+		if verr != nil {
+			diaglog.Warn("game.control", "Stored targeting timings ignored; defaults used", "reason", verr.Error())
+			return
+		}
+		s.gameControls.SetTargetTiming(timing)
+		diaglog.Info("game.control", "Targeting timings loaded", "ms", record.TimingMillis.String())
 		return
 	}
+	var legacy map[string]int
+	if json.Unmarshal(raw, &legacy) != nil || legacy["version"] != 0 {
+		diaglog.Warn("game.control", "Stored targeting timings ignored; defaults used", "reason", "unreadable file")
+		return
+	}
+	migrated, kept := gamecontrol.MigrateTiming(legacy)
+	timing, verr := migrated.Timing()
+	if verr != nil {
+		return
+	}
+	if err := writeTargetTiming(dir, migrated); err != nil {
+		diaglog.Warn("game.control", "Migrated targeting timings not stored", "reason", err.Error())
+	}
 	s.gameControls.SetTargetTiming(timing)
-	diaglog.Info("game.control", "Targeting timings loaded", "ms", m.String())
+	diaglog.Info("game.control", "Targeting timings migrated", "kept", strings.Join(kept, " "), "ms", migrated.String())
+}
+
+func writeTargetTiming(dir string, m gamecontrol.TimingMillis) error {
+	encoded, _ := json.Marshal(targetTimingRecord{Version: targetTimingVersion, TimingMillis: m})
+	return privatefs.Write(dir, targetTimingFile, encoded)
 }
 
 func targetTimingView(current gamecontrol.TargetTiming) map[string]any {
@@ -79,8 +110,7 @@ func (s *Server) targetTimingRPC(name string, raw json.RawMessage, principal soc
 			return nil, err
 		}
 	} else {
-		encoded, _ := json.Marshal(m)
-		if err := privatefs.Write(s.profile, targetTimingFile, encoded); err != nil {
+		if err := writeTargetTiming(s.profile, m); err != nil {
 			return nil, err
 		}
 	}

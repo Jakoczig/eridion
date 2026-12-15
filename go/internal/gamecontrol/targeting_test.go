@@ -10,22 +10,23 @@ import (
 
 // Route-targeting operation (maintainer's physical sequence, 13 December).
 // Synthetic game: the map opens and closes on its key, the second UI Panel
-// Select plots a route. Keys as resolved from a compatible General preset.
+// Select plots a route (16 December: the third, after the search-bar and
+// result selections). Keys as resolved from a compatible General preset.
 var readyTarget = TargetKeys{Up: "Key_W", Down: "Key_S", Right: "Key_D", Select: "Key_Space", YawRight: "Key_E", Ready: true}
 
 // fastTiming keeps the sequence's shape with short waits; AfterSelect stays
 // clearly longer than the ordinary gap so the two pauses can be measured.
-// 14 December: Enter has its own hold (EnterHold), distinct from Press;
-// 15 December: and its own delay after Ctrl+V (BeforeEnter), not Gap.
+// 16 December: the delay after Ctrl+V (AfterPaste) and the delay after the
+// result selection (AfterSearch) are distinct from Gap and AfterSelect.
 var fastTiming = TargetTiming{MapHold: MapKeyHold, Press: time.Millisecond, Gap: 2 * time.Millisecond, MapSettle: 3 * time.Millisecond,
-	AfterSelect: 40 * time.Millisecond, BeforeEnter: 25 * time.Millisecond, EnterHold: 7 * time.Millisecond, AfterSearch: 10 * time.Millisecond, Yaw: 4 * time.Millisecond,
+	AfterSelect: 40 * time.Millisecond, AfterPaste: 25 * time.Millisecond, AfterSearch: 10 * time.Millisecond, Yaw: 4 * time.Millisecond,
 	MapOpen: 300 * time.Millisecond, Plot: 300 * time.Millisecond, MapClose: 300 * time.Millisecond}
 
 type fakeGame struct {
 	mu      sync.Mutex
 	state   *fakeActionContext
 	selects int
-	// plotTo is where the second select plots ("" plots nothing).
+	// plotTo is where the third select plots ("" plots nothing).
 	plotTo string
 	// at runs before the reaction to the n-th input (1-based).
 	at    map[int]func()
@@ -61,7 +62,7 @@ func (g *fakeGame) react(e inputEvent) {
 	case e.kind == "hold" && e.scan == NavigationScanCode("Key_Space"):
 		g.mu.Lock()
 		g.selects++
-		plot := g.selects == 2 && g.plotTo != ""
+		plot := g.selects == 3 && g.plotTo != ""
 		g.mu.Unlock()
 		if plot {
 			g.state.change(func(v *Snapshot) { v.PlotDestination, v.PlotAt = g.plotTo, time.Now() })
@@ -86,11 +87,8 @@ func keyName(e inputEvent) string {
 			return name
 		}
 	}
-	switch e.scan {
-	case scanDelete:
+	if e.scan == scanDelete {
 		return "Delete"
-	case scanEnter:
-		return "Enter"
 	}
 	return "?"
 }
@@ -103,7 +101,7 @@ func names(events []inputEvent) []string {
 	return out
 }
 
-var fullSequence = []string{"Key_M", "Key_W", "Key_Space", "Delete", "Ctrl+V", "Enter", "Key_E", "Key_D",
+var fullSequence = []string{"Key_M", "Key_W", "Key_Space", "Delete", "Ctrl+V", "Key_S", "Key_Space", "Key_E", "Key_D",
 	"Key_S", "Key_S", "Key_S", "Key_S", "Key_S", "Key_S", "Key_S", "Key_Space", "Key_M"}
 
 func TestTargetingSendsTheVerifiedSequenceAndConfirmsTheDestination(t *testing.T) {
@@ -119,18 +117,19 @@ func TestTargetingSendsTheVerifiedSequenceAndConfirmsTheDestination(t *testing.T
 	if got := strings.Join(names(events), " "); got != strings.Join(fullSequence, " ") {
 		t.Fatalf("sequence\n got %s\nwant %s", got, strings.Join(fullSequence, " "))
 	}
-	// Seven distinct UI Panel Down presses, each its own input.
+	// Seven distinct UI Panel Down presses in the navigation panel, each its
+	// own input, plus (16 December) the one highlighting the first result.
 	downs := 0
 	for _, e := range events {
 		if keyName(e) == "Key_S" {
 			downs++
 		}
 	}
-	if downs != DownPresses || DownPresses != 7 {
+	if downs != DownPresses+1 || DownPresses != 7 {
 		t.Fatalf("%d down presses", downs)
 	}
-	// The map key is held for the accepted 150 ms, the others briefly.
-	if events[0].hold != MapKeyHold || events[len(events)-1].hold != MapKeyHold || MapKeyHold != 150*time.Millisecond {
+	// The map key is held for the accepted 50 ms (16 December), the others briefly.
+	if events[0].hold != MapKeyHold || events[len(events)-1].hold != MapKeyHold || MapKeyHold != 50*time.Millisecond {
 		t.Fatalf("map key holds %v %v", events[0].hold, events[len(events)-1].hold)
 	}
 	for _, e := range events[1 : len(events)-1] {
@@ -138,12 +137,19 @@ func TestTargetingSendsTheVerifiedSequenceAndConfirmsTheDestination(t *testing.T
 			t.Fatalf("%s held %v", keyName(e), e.hold)
 		}
 	}
-	// After each of the two UI Panel Select presses, the next input waits
-	// at least AfterSelect (a pause after the press, not a hold).
+	// After the search-bar and plot UI Panel Select presses, the next input
+	// waits at least AfterSelect (a pause after the press, not a hold); after
+	// the result selection (16 December) it waits AfterSearch instead.
+	selectNo := 0
 	for i, e := range events[:len(events)-1] {
 		if keyName(e) == "Key_Space" {
-			if gap := events[i+1].at.Sub(e.at); gap < fastTiming.AfterSelect {
-				t.Fatalf("only %v after select %d", gap, i)
+			selectNo++
+			want := fastTiming.AfterSelect
+			if selectNo == 2 {
+				want = fastTiming.AfterSearch
+			}
+			if gap := events[i+1].at.Sub(e.at); gap < want {
+				t.Fatalf("only %v after select %d", gap, selectNo)
 			}
 			if e.hold >= fastTiming.AfterSelect {
 				t.Fatal("the select key was held instead of followed by a pause")
@@ -161,14 +167,15 @@ func TestTargetingSendsTheVerifiedSequenceAndConfirmsTheDestination(t *testing.T
 	}
 }
 
-// The production timing is the maintainer's table of 15 December: 200 ms
-// from releasing Ctrl+V to pressing Enter (replacing the 120 ms gap), Enter
-// held 50 ms; every other value unchanged. (14 December: Enter 150 ms.)
+// The production timing is the maintainer's table of 16 December: the
+// values physically confirmed on 15 December become the defaults, the Enter
+// hold is retired, and Ctrl+V is followed by AfterPaste before UI Panel Down
+// and UI Panel Select pick the first search result (then AfterSearch).
 func TestDefaultTargetTiming(t *testing.T) {
 	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
-	want := TargetTiming{MapHold: ms(150), MapSettle: ms(600), Press: ms(50), Gap: ms(120), AfterSelect: ms(1000),
-		BeforeEnter: ms(200), EnterHold: ms(50), AfterSearch: ms(1500), Yaw: ms(150), MapOpen: ms(5000), Plot: ms(8000), MapClose: ms(5000)}
-	if DefaultTargetTiming != want || MapKeyHold != ms(150) {
+	want := TargetTiming{MapHold: ms(50), MapSettle: ms(100), Press: ms(25), Gap: ms(40), AfterSelect: ms(100),
+		AfterPaste: ms(1000), AfterSearch: ms(100), Yaw: ms(50), MapOpen: ms(5000), Plot: ms(8000), MapClose: ms(5000)}
+	if DefaultTargetTiming != want || MapKeyHold != ms(50) {
 		t.Fatalf("%+v", DefaultTargetTiming)
 	}
 	type row struct {
@@ -179,12 +186,13 @@ func TestDefaultTargetTiming(t *testing.T) {
 	for _, step := range targetSteps(DefaultTargetTiming, readyTarget) {
 		got = append(got, row{step.role, step.hold, step.after})
 	}
-	expect := []row{{"UI Panel Up", ms(50), ms(120)}, {"UI Panel Select", ms(50), ms(1000)}, {"Delete", ms(50), ms(120)},
-		{"Ctrl+V", ms(50), ms(200)}, {"Enter", ms(50), ms(1500)}, {"Galaxy Camera Yaw Right", ms(150), ms(120)}, {"UI Panel Right", ms(50), ms(120)}}
+	expect := []row{{"UI Panel Up", ms(25), ms(40)}, {"UI Panel Select", ms(25), ms(100)}, {"Delete", ms(25), ms(40)},
+		{"Ctrl+V", ms(25), ms(1000)}, {"UI Panel Down (first result)", ms(25), ms(40)}, {"UI Panel Select (result)", ms(25), ms(100)},
+		{"Galaxy Camera Yaw Right", ms(50), ms(40)}, {"UI Panel Right", ms(25), ms(40)}}
 	for i := 1; i <= 7; i++ {
-		expect = append(expect, row{"UI Panel Down " + string(rune('0'+i)), ms(50), ms(120)})
+		expect = append(expect, row{"UI Panel Down " + string(rune('0'+i)), ms(25), ms(40)})
 	}
-	expect = append(expect, row{"UI Panel Select (plot)", ms(50), ms(1000)})
+	expect = append(expect, row{"UI Panel Select (plot)", ms(25), ms(100)})
 	if len(got) != len(expect) {
 		t.Fatalf("%d steps: %+v", len(got), got)
 	}
@@ -195,35 +203,48 @@ func TestDefaultTargetTiming(t *testing.T) {
 	}
 }
 
-// 14 December: Enter is held EnterHold, separately from the ordinary
-// press; the order and every other input are unchanged.
-func TestTargetingHoldsEnterSeparately(t *testing.T) {
+// 16 December: Enter is no longer sent. After Ctrl+V and AfterPaste, the
+// resolved UI Panel Down highlights the first result and the resolved UI
+// Panel Select chooses it; AfterSearch (not AfterSelect) follows, then the
+// camera yaw. Every press uses the ordinary hold.
+func TestTargetingSelectsTheFirstResultWithoutEnter(t *testing.T) {
 	s, input, state, _ := fixture()
 	newFakeGame(input, state, "9007199254741000")
 	input.focus(testGameWindow)
-	startRoute(t, s, "target-enter-hold")
+	startRoute(t, s, "target-first-result")
 	awaitOp(t, s, "confirmed")
 	events := input.sent()
 	if got := strings.Join(names(events), " "); got != strings.Join(fullSequence, " ") {
 		t.Fatalf("sequence %s", got)
 	}
+	paste := -1
 	for i, e := range events {
+		if keyName(e) == "?" {
+			t.Fatalf("unexpected input %d (scan %#x): Enter or another unresolved key", i, e.scan)
+		}
+		if keyName(e) == "Ctrl+V" {
+			paste = i
+		}
 		switch keyName(e) {
-		case "Enter":
-			if e.hold != fastTiming.EnterHold {
-				t.Fatalf("Enter held %v", e.hold)
-			}
-			// 15 December: BeforeEnter (not Gap) between releasing Ctrl+V
-			// and pressing Enter.
-			if paste := events[i-1]; keyName(paste) != "Ctrl+V" || e.at.Sub(paste.at) < fastTiming.BeforeEnter {
-				t.Fatalf("only %v from Ctrl+V to Enter", e.at.Sub(paste.at))
-			}
-		case "Key_M", "Key_E":
+		case "Key_M", "Key_E", "Ctrl+V":
 		default:
 			if e.hold != fastTiming.Press {
 				t.Fatalf("%s held %v", keyName(e), e.hold)
 			}
 		}
+	}
+	down, sel, yaw := events[paste+1], events[paste+2], events[paste+3]
+	if keyName(down) != "Key_S" || keyName(sel) != "Key_Space" || keyName(yaw) != "Key_E" {
+		t.Fatalf("after Ctrl+V: %s %s %s", keyName(down), keyName(sel), keyName(yaw))
+	}
+	if gap := down.at.Sub(events[paste].at); gap < fastTiming.AfterPaste {
+		t.Fatalf("only %v from Ctrl+V to UI Panel Down", gap)
+	}
+	if gap := sel.at.Sub(down.at); gap < fastTiming.Gap {
+		t.Fatalf("only %v from UI Panel Down to UI Panel Select", gap)
+	}
+	if gap := yaw.at.Sub(sel.at); gap < fastTiming.AfterSearch || gap >= fastTiming.AfterSelect {
+		t.Fatalf("%v after the result selection, want AfterSearch %v (not AfterSelect %v)", gap, fastTiming.AfterSearch, fastTiming.AfterSelect)
 	}
 }
 
@@ -539,16 +560,16 @@ func TestAutomaticTargetingSkipsWithoutForeground(t *testing.T) {
 // ways.
 func TestTimingMillisValidation(t *testing.T) {
 	d := DefaultTargetTiming.Millis()
-	if d != (TimingMillis{MapHold: 150, MapSettle: 600, Press: 50, Gap: 120, AfterSelect: 1000, BeforeEnter: 200, EnterHold: 50, AfterSearch: 1500, Yaw: 150, MapOpen: 5000, Plot: 8000, MapClose: 5000}) {
+	if d != (TimingMillis{MapHold: 50, MapSettle: 100, Press: 25, Gap: 40, AfterSelect: 100, AfterPaste: 1000, AfterSearch: 100, Yaw: 50, MapOpen: 5000, Plot: 8000, MapClose: 5000}) {
 		t.Fatalf("%+v", d)
 	}
 	if back, err := d.Timing(); err != nil || back != DefaultTargetTiming {
 		t.Fatalf("%+v %v", back, err)
 	}
 	for name, change := range map[string]func(*TimingMillis){
-		"hold above the driver": func(m *TimingMillis) { m.EnterHold = 251 },
+		"hold above the driver": func(m *TimingMillis) { m.Yaw = 251 },
 		"zero hold":             func(m *TimingMillis) { m.Press = 0 },
-		"negative delay":        func(m *TimingMillis) { m.BeforeEnter = -1 },
+		"negative delay":        func(m *TimingMillis) { m.AfterPaste = -1 },
 		"excessive delay":       func(m *TimingMillis) { m.AfterSearch = 10001 },
 		"short timeout":         func(m *TimingMillis) { m.Plot = 999 },
 		"excessive timeout":     func(m *TimingMillis) { m.MapOpen = 30001 },
@@ -565,7 +586,7 @@ func TestTimingMillisValidation(t *testing.T) {
 			t.Errorf("default %s=%d outside %d..%d", l.Name, v, l.Min, l.Max)
 		}
 	}
-	if len(TimingLimits) != 12 {
+	if len(TimingLimits) != 11 {
 		t.Fatalf("%d limits", len(TimingLimits))
 	}
 }
@@ -602,5 +623,82 @@ func TestTimingChangeAppliesToTheNextOperation(t *testing.T) {
 		if keyName(e) == "Key_D" && e.hold != changed.Press {
 			t.Fatalf("the next operation used %v", e.hold)
 		}
+	}
+}
+
+// 16 December: the exact ranges of the maintainer's table, in its order of
+// holds, delays and timeouts; Enter's hold is gone.
+func TestTimingLimitsMatchTheMaintainerTable(t *testing.T) {
+	want := []TimingLimit{
+		{"mapHold", "holds", "Galaxy Map key hold", 10, 250},
+		{"press", "holds", "Ordinary key hold", 10, 250},
+		{"yaw", "holds", "Camera yaw hold", 10, 250},
+		{"mapSettle", "delays", "Map initialization delay", 10, 5000},
+		{"gap", "delays", "Ordinary input delay", 20, 2000},
+		{"afterSelect", "delays", "Delay after UI Select", 10, 5000},
+		{"afterPaste", "delays", "Paste-to-result-selection delay", 20, 5000},
+		{"afterSearch", "delays", "Search result delay", 10, 10000},
+		{"mapOpen", "timeouts", "Map opening timeout", 1000, 30000},
+		{"plot", "timeouts", "Route confirmation timeout", 1000, 30000},
+		{"mapClose", "timeouts", "Map closing timeout", 1000, 30000},
+	}
+	if len(TimingLimits) != len(want) {
+		t.Fatalf("%d limits", len(TimingLimits))
+	}
+	for i := range want {
+		if TimingLimits[i] != want[i] {
+			t.Errorf("limit %d: %+v, want %+v", i, TimingLimits[i], want[i])
+		}
+		if strings.Contains(strings.ToLower(TimingLimits[i].Label), "enter") {
+			t.Errorf("Enter still configurable: %+v", TimingLimits[i])
+		}
+	}
+	// Each range accepts its bounds and refuses one beyond them.
+	for _, l := range TimingLimits {
+		for v, ok := range map[int]bool{l.Min: true, l.Max: true, l.Min - 1: false, l.Max + 1: false} {
+			m := DefaultTargetTiming.Millis()
+			*m.field(l.Name) = v
+			if _, err := m.Timing(); (err == nil) != ok {
+				t.Errorf("%s=%d accepted=%v", l.Name, v, err == nil)
+			}
+		}
+	}
+}
+
+// 16 December: a configuration of the first schema is migrated, never
+// refused as a whole. Customised in-range values whose meaning is unchanged
+// are kept, beforeEnter becomes afterPaste, enterHold is discarded, and
+// values left at the old defaults (or now out of range) take the new
+// defaults.
+func TestMigrateTiming(t *testing.T) {
+	// Untouched old defaults: the new defaults throughout.
+	old := map[string]int{"mapHold": 150, "mapSettle": 600, "press": 50, "gap": 120, "afterSelect": 1000,
+		"beforeEnter": 200, "enterHold": 50, "afterSearch": 1500, "yaw": 150, "mapOpen": 5000, "plot": 8000, "mapClose": 5000}
+	if m, kept := MigrateTiming(old); m != DefaultTargetTiming.Millis() || len(kept) != 0 {
+		t.Fatalf("defaults: %+v kept %v", m, kept)
+	}
+	// The maintainer's tuned values of 15 December, plus customised
+	// timeouts, an Enter hold and one value now out of range.
+	tuned := map[string]int{"mapHold": 60, "mapSettle": 120, "press": 30, "gap": 45, "afterSelect": 110,
+		"beforeEnter": 1200, "enterHold": 80, "afterSearch": 150, "yaw": 55, "mapOpen": 6000, "plot": 9000, "mapClose": 7000}
+	m, kept := MigrateTiming(tuned)
+	want := TimingMillis{MapHold: 60, MapSettle: 120, Press: 30, Gap: 45, AfterSelect: 110, AfterPaste: 1200,
+		AfterSearch: 150, Yaw: 55, MapOpen: 6000, Plot: 9000, MapClose: 7000}
+	if m != want || len(kept) != 11 {
+		t.Fatalf("tuned: %+v kept %v", m, kept)
+	}
+	if _, err := m.Timing(); err != nil {
+		t.Fatal(err)
+	}
+	// Partial, out-of-range and unknown values: only the valid customised
+	// one survives; the rest take the new defaults.
+	m, kept = MigrateTiming(map[string]int{"beforeEnter": 15, "gap": 300, "press": 400, "enterHold": 90, "mystery": 7})
+	want = DefaultTargetTiming.Millis()
+	want.Gap = 300
+	if m != want || strings.Join(kept, ",") != "gap" {
+		t.Fatalf("partial: %+v kept %v", m, kept)
+	}
+	if _, err := m.Timing(); err != nil {
+		t.Fatal(err)
 	}
 }

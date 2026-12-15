@@ -130,10 +130,12 @@ type Sequencer interface {
 	Paste(target Window, hold time.Duration) error
 }
 
-// MapKeyHold is how long the Galaxy Map key is held: longer than a game
-// frame even at 10 fps, shorter than the 200 ms default of established
-// Elite Dangerous automation (EDAPGui EDKeys.key_def_hold_time).
-const MapKeyHold = 150 * time.Millisecond
+// MapKeyHold is the default Galaxy Map key hold (DefaultTargetTiming.MapHold):
+// longer than a game frame at 20 fps, shorter than the 200 ms default of
+// established Elite Dangerous automation (EDAPGui EDKeys.key_def_hold_time).
+// 16 December: 50 ms, the maintainer's physically confirmed value
+// (previously 150 ms).
+const MapKeyHold = 50 * time.Millisecond
 
 type Snapshot struct {
 	Epoch          uint64

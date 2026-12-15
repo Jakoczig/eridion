@@ -30,7 +30,8 @@ type physicalGame struct {
 	taps   int
 	// 13 December, the route-targeting operation: the inputs received in
 	// order (named), the text pasted, and the NavRoute the game writes on
-	// the second UI Panel Select in the open map (onPlot, set by the test).
+	// the third UI Panel Select in the open map (onPlot, set by the test;
+	// 16 December: the second now selects the first search result).
 	keys    []string
 	pasted  string
 	selects int
@@ -115,7 +116,7 @@ func (g *physicalGame) Tap(_ gamecontrol.Window, scan uint16) error {
 		g.selects = 0
 	}
 	if g.gui == 6 && gamecontrol.NavigationScanCode("Key_Space") == scan {
-		if g.selects++; g.selects == 2 && g.onPlot != "" && g.pasted != "" {
+		if g.selects++; g.selects == 3 && g.onPlot != "" && g.pasted != "" {
 			g.plot(g.onPlot)
 		}
 	}

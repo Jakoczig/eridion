@@ -34,12 +34,10 @@ var navigationKeys = map[string]uint16{
 	"Key_Space": 0x39, "Key_Enter": 0x1c, "Key_Numpad_Enter": 0xe01c, "Key_Backspace": 0x0e,
 }
 
-// Fixed keys of the targeting sequence, sent as themselves: they are text
-// editing keys of the Galaxy Map search field, not game bindings.
-const (
-	scanDelete = 0xe053
-	scanEnter  = 0x1c
-)
+// The fixed key of the targeting sequence, sent as itself: a text editing
+// key of the Galaxy Map search field, not a game binding. (Enter was one
+// until 16 December.)
+const scanDelete = 0xe053
 
 // ExtendedKey reports whether a scan code needs the extended-key flag.
 func ExtendedKey(scan uint16) bool { return scan>>8 == 0xe0 }

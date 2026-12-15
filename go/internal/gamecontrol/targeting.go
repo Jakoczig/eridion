@@ -16,13 +16,16 @@ import (
 // waypoint to the gaming PC clipboard, then, in the verified foreground game
 // window and with the keys of the game's own bindings:
 //
-//	 1. Galaxy Map Open (held MapKeyHold), then waits for the game's Status
+//	 1. Galaxy Map Open (held MapHold), then waits for the game's Status
 //	    to report the Galaxy Map
 //	 2. UI Panel Up        highlight the search bar
 //	 3. UI Panel Select    activate it (then AfterSelect)
 //	 4. Delete             remove earlier search text
-//	 5. Ctrl+V             paste the waypoint (the window's keyboard layout)
-//	 6. Enter              search and select the system (then AfterSearch)
+//	 5. Ctrl+V             paste the waypoint (the window's keyboard layout),
+//	                       then AfterPaste while the search results appear
+//	 6. UI Panel Down      highlight the first search result
+//	    UI Panel Select    select it (then AfterSearch). 16 December: these
+//	                       two replace Enter, at the maintainer's request
 //	 7. Camera Yaw Right   briefly, so the map's interface updates
 //	 8. UI Panel Right
 //	 9. UI Panel Down ×7   seven separate presses
@@ -44,8 +47,9 @@ import (
 //	UI Panel Up              Press       Gap
 //	UI Panel Select          Press       AfterSelect
 //	Delete                   Press       Gap
-//	Ctrl+V                   Press       BeforeEnter
-//	Enter                    EnterHold   AfterSearch
+//	Ctrl+V                   Press       AfterPaste
+//	UI Panel Down            Press       Gap          (first search result)
+//	UI Panel Select          Press       AfterSearch  (select it)
 //	Galaxy Camera Yaw Right  Yaw         Gap
 //	UI Panel Right           Press       Gap
 //	UI Panel Down ×7         Press       Gap each
@@ -57,25 +61,23 @@ type TargetTiming struct {
 	MapSettle   time.Duration // after the Status reports the open map
 	Press       time.Duration // hold of an ordinary key press
 	Gap         time.Duration // pause after an ordinary input
-	AfterSelect time.Duration // after each UI Panel Select (a pause, not a hold)
-	BeforeEnter time.Duration // after Ctrl+V is released, before Enter (instead of Gap)
-	EnterHold   time.Duration // hold of Enter, which submits the search
-	AfterSearch time.Duration // after Enter, for the search result
+	AfterSelect time.Duration // after the search bar and plotting UI Panel Selects
+	AfterPaste  time.Duration // after Ctrl+V, while the search results appear
+	AfterSearch time.Duration // after the search result is selected
 	Yaw         time.Duration // hold of the brief Camera Yaw Right
 	MapOpen     time.Duration // longest wait for the map to open
 	Plot        time.Duration // longest wait for the new NavRoute
 	MapClose    time.Duration // longest wait for the map to close
 }
 
-// DefaultTargetTiming: the maintainer's table. 14 December: Enter held
-// 150 ms (the search still did not run reliably). 15 December: a dedicated
-// 200 ms between releasing Ctrl+V and pressing Enter (it replaces the
-// ordinary 120 ms gap after Ctrl+V), and Enter held 50 ms again. The owner
-// can adjust every value in the launcher (TimingMillis, verbose logging).
+// DefaultTargetTiming: the maintainer's table of 16 December, tuned
+// physically (the diagnostics of 15 December show these values plotting
+// the route). 14-15 December: Enter held 150 and then 50 ms, 200 ms before
+// it; Enter is no longer part of the sequence.
 var DefaultTargetTiming = TargetTiming{
-	MapHold: MapKeyHold, MapSettle: 600 * time.Millisecond,
-	Press: 50 * time.Millisecond, Gap: 120 * time.Millisecond, AfterSelect: time.Second,
-	BeforeEnter: 200 * time.Millisecond, EnterHold: 50 * time.Millisecond, AfterSearch: 1500 * time.Millisecond, Yaw: 150 * time.Millisecond,
+	MapHold: MapKeyHold, MapSettle: 100 * time.Millisecond,
+	Press: 25 * time.Millisecond, Gap: 40 * time.Millisecond, AfterSelect: 100 * time.Millisecond,
+	AfterPaste: time.Second, AfterSearch: 100 * time.Millisecond, Yaw: 50 * time.Millisecond,
 	MapOpen: 5 * time.Second, Plot: 8 * time.Second, MapClose: 5 * time.Second,
 }
 
@@ -95,8 +97,9 @@ func targetSteps(t TargetTiming, keys TargetKeys) []targetStep {
 		{role: "UI Panel Up", scan: NavigationScanCode(keys.Up), hold: t.Press, after: t.Gap},
 		{role: "UI Panel Select", scan: NavigationScanCode(keys.Select), hold: t.Press, after: t.AfterSelect},
 		{role: "Delete", scan: scanDelete, hold: t.Press, after: t.Gap},
-		{role: "Ctrl+V", paste: true, hold: t.Press, after: t.BeforeEnter},
-		{role: "Enter", scan: scanEnter, hold: t.EnterHold, after: t.AfterSearch},
+		{role: "Ctrl+V", paste: true, hold: t.Press, after: t.AfterPaste},
+		{role: "UI Panel Down (first result)", scan: NavigationScanCode(keys.Down), hold: t.Press, after: t.Gap},
+		{role: "UI Panel Select (result)", scan: NavigationScanCode(keys.Select), hold: t.Press, after: t.AfterSearch},
 		{role: "Galaxy Camera Yaw Right", scan: NavigationScanCode(keys.YawRight), hold: t.Yaw, after: t.Gap, plot: true},
 		{role: "UI Panel Right", scan: NavigationScanCode(keys.Right), hold: t.Press, after: t.Gap},
 	}

@@ -67,20 +67,21 @@ func TestTargetTimingSettings(t *testing.T) {
 		t.Fatal("a non-owner principal was served")
 	}
 	v, e := call(nil, "getG4FTargetTiming", map[string]any{})
-	if e != "" || v.Values != defaults || v.Defaults != defaults || !v.Verbose || len(v.Limits) != 12 {
+	if e != "" || v.Values != defaults || v.Defaults != defaults || !v.Verbose || len(v.Limits) != 11 {
 		t.Fatalf("defaults: %+v %q", v, e)
 	}
 
 	// Invalid values are refused and the working configuration stays.
 	changed := defaults
-	changed.BeforeEnter, changed.EnterHold, changed.AfterSearch = 350, 80, 2500
+	changed.AfterPaste, changed.Press, changed.AfterSearch = 1350, 30, 2500
 	for name, message := range map[string]any{
-		"hold above the driver": map[string]any{"values": func() gamecontrol.TimingMillis { m := changed; m.EnterHold = 300; return m }()},
+		"hold above the driver": map[string]any{"values": func() gamecontrol.TimingMillis { m := changed; m.Yaw = 300; return m }()},
 		"negative":              map[string]any{"values": func() gamecontrol.TimingMillis { m := changed; m.Gap = -5; return m }()},
 		"excessive":             map[string]any{"values": func() gamecontrol.TimingMillis { m := changed; m.Plot = 120000; return m }()},
-		"fractional":            json.RawMessage(`{"values":{"mapHold":150.5,"mapSettle":600,"press":50,"gap":120,"afterSelect":1000,"beforeEnter":200,"enterHold":50,"afterSearch":1500,"yaw":150,"mapOpen":5000,"plot":8000,"mapClose":5000}}`),
-		"missing value":         json.RawMessage(`{"values":{"mapHold":150}}`),
-		"unknown field":         json.RawMessage(`{"values":{"mapHold":150,"mapSettle":600,"press":50,"gap":120,"afterSelect":1000,"beforeEnter":200,"enterHold":50,"afterSearch":1500,"yaw":150,"mapOpen":5000,"plot":8000,"mapClose":5000,"extraKey":1}}`),
+		"fractional":            json.RawMessage(`{"values":{"mapHold":50.5,"mapSettle":100,"press":25,"gap":40,"afterSelect":100,"afterPaste":1000,"afterSearch":100,"yaw":50,"mapOpen":5000,"plot":8000,"mapClose":5000}}`),
+		"missing value":         json.RawMessage(`{"values":{"mapHold":50}}`),
+		"unknown field":         json.RawMessage(`{"values":{"mapHold":50,"mapSettle":100,"press":25,"gap":40,"afterSelect":100,"afterPaste":1000,"afterSearch":100,"yaw":50,"mapOpen":5000,"plot":8000,"mapClose":5000,"extraKey":1}}`),
+		"retired Enter hold":    json.RawMessage(`{"values":{"mapHold":50,"mapSettle":100,"press":25,"gap":40,"afterSelect":100,"afterPaste":1000,"afterSearch":100,"yaw":50,"mapOpen":5000,"plot":8000,"mapClose":5000,"enterHold":50}}`),
 		"both actions":          map[string]any{"values": changed, "restoreDefaults": true},
 	} {
 		if _, e := call(nil, "setG4FTargetTiming", message); e == "" {
@@ -147,4 +148,58 @@ type gamecontrolView struct {
 	Values   gamecontrol.TimingMillis  `json:"values"`
 	Defaults gamecontrol.TimingMillis  `json:"defaults"`
 	Limits   []gamecontrol.TimingLimit `json:"limits"`
+}
+
+// 16 December: a targeting-timings.json of the first schema (with
+// beforeEnter and enterHold) is migrated at start-up, not refused:
+// customised values are kept, beforeEnter becomes afterPaste, enterHold is
+// discarded, old defaults take the new ones, and the file is rewritten in
+// the current schema. A profile without the file uses the new defaults.
+func TestTargetTimingMigratesTheFirstSchema(t *testing.T) {
+	if err := diaglog.Init(t.TempDir(), false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(diaglog.Close)
+	start := func(profile string) *Server {
+		s, err := StartLocalWithOptions(context.Background(), fixtureFS(), Options{StorageDir: profile, JournalDir: t.TempDir(), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: true, EnableParity: true, LegacyTrial: true,
+			Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = s.Close(context.Background()) })
+		return s
+	}
+	if s := start(t.TempDir()); s.gameControls.TargetTiming() != gamecontrol.DefaultTargetTiming {
+		t.Fatalf("no file: %+v", s.gameControls.TargetTiming().Millis())
+	}
+	for name, c := range map[string]struct {
+		file string
+		want gamecontrol.TimingMillis
+	}{
+		"old defaults": {`{"mapHold":150,"mapSettle":600,"press":50,"gap":120,"afterSelect":1000,"beforeEnter":200,"enterHold":50,"afterSearch":1500,"yaw":150,"mapOpen":5000,"plot":8000,"mapClose":5000}`,
+			gamecontrol.DefaultTargetTiming.Millis()},
+		"tuned 15 December": {`{"mapHold":50,"mapSettle":100,"press":25,"gap":40,"afterSelect":100,"beforeEnter":1000,"enterHold":50,"afterSearch":100,"yaw":50,"mapOpen":5000,"plot":8000,"mapClose":5000}`,
+			gamecontrol.TimingMillis{MapHold: 50, MapSettle: 100, Press: 25, Gap: 40, AfterSelect: 100, AfterPaste: 1000, AfterSearch: 100, Yaw: 50, MapOpen: 5000, Plot: 8000, MapClose: 5000}},
+		"customised": {`{"mapHold":70,"mapSettle":600,"press":35,"gap":120,"afterSelect":1000,"beforeEnter":1400,"enterHold":90,"afterSearch":1500,"yaw":150,"mapOpen":5000,"plot":12000,"mapClose":5000}`,
+			gamecontrol.TimingMillis{MapHold: 70, MapSettle: 100, Press: 35, Gap: 40, AfterSelect: 100, AfterPaste: 1400, AfterSearch: 100, Yaw: 50, MapOpen: 5000, Plot: 12000, MapClose: 5000}},
+	} {
+		profile := t.TempDir()
+		if err := os.WriteFile(filepath.Join(profile, targetTimingFile), []byte(c.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s := start(profile)
+		if got := s.gameControls.TargetTiming().Millis(); got != c.want {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(profile, targetTimingFile))
+		if err != nil || strings.Contains(string(raw), "enter") || !strings.Contains(string(raw), `"version":2`) {
+			t.Errorf("%s: rewritten as %s %v", name, raw, err)
+		}
+		// The rewritten file loads unchanged on the next start.
+		_ = s.Close(context.Background())
+		if again := start(profile); again.gameControls.TargetTiming().Millis() != c.want {
+			t.Errorf("%s: after a restart %+v", name, again.gameControls.TargetTiming().Millis())
+		}
+	}
 }

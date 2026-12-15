@@ -74,8 +74,9 @@ var translateArrows = []struct{ element, arrow, label string }{
 	{"CamTranslateBackward", "Key_DownArrow", "Galaxy Map translate backward"},
 }
 
-// sequenceTyped are the keys the sequence types into the search field.
-var sequenceTyped = []string{"Key_Delete", "Key_Enter", "Key_V", "Key_LeftControl", "Key_RightControl"}
+// sequenceTyped are the keys the sequence types into the search field
+// (16 December: Enter is no longer one of them).
+var sequenceTyped = []string{"Key_Delete", "Key_V", "Key_LeftControl", "Key_RightControl"}
 
 // keyboardKeys lists a control's unmodified keyboard keys, primary first.
 func keyboardKeys(c legacyControl) []string {
