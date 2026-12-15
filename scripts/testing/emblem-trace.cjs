@@ -26,7 +26,7 @@ const tracer = `(async (click, ms) => {
       const o = opacity(e)
       if (o > 0.02 && r.width > 0) items.push({ cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height, o: Math.round(o * 100) / 100, where: e.closest('#loader') ? 'loader' : e.closest('.eridion-transition') ? 'transition' : 'other' })
     }
-    frames.push({ t: Math.round(performance.now()), path: location.pathname, items })
+    frames.push({ t: Math.round(performance.now()), path: location.pathname, transition: !!document.querySelector('.eridion-transition'), items })
   }
   let running = true
   const loop = () => { if (!running) return; sample(); requestAnimationFrame(loop) }
@@ -49,7 +49,8 @@ function analyse (trace, centre) {
   const all = visible.flatMap(f => f.items)
   const distinct = items => items.reduce((groups, i) => groups.some(g => Math.abs(g.cx - i.cx) <= 2 && Math.abs(g.cy - i.cy) <= 2 && Math.abs(g.w - i.w) <= 2) ? groups : [...groups, i], []).length
   const span = list => list.length ? list[list.length - 1].t - list[0].t : 0
-  const transition = visible.filter(f => f.items.some(i => i.where === 'transition'))
+  // The overlay's lifetime (its fade-in and fade-out included).
+  const transition = trace.frames.filter(f => f.transition)
   let gap = 0
   for (let i = 1; i < visible.length; i++) gap = Math.max(gap, visible[i].t - visible[i - 1].t)
   const summary = {
@@ -70,7 +71,7 @@ function analyse (trace, centre) {
   if (summary.maxDistinct > 1) failures.push('two emblems visible at once')
   if (summary.dx > 2 || summary.dy > 2) failures.push('emblem off the content centre by ' + summary.dx?.toFixed(1) + ', ' + summary.dy?.toFixed(1) + ' px')
   if (summary.widths && summary.widths[1] - summary.widths[0] > 2) failures.push('emblem size changed ' + summary.widths.join(' to '))
-  if (summary.transitionMs < 900) failures.push('transition shorter than one cycle: ' + summary.transitionMs + ' ms')
+  if (summary.transitionMs < 950) failures.push('transition shorter than one cycle: ' + summary.transitionMs + ' ms')
   if (summary.largestGapMs > 120) failures.push('presentation interrupted for ' + summary.largestGapMs + ' ms')
   return { summary, failures }
 }

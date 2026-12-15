@@ -1,3 +1,5 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
+
 // Startup and loading indicator: the approved ERIDION emblem (13 December
 // 2026, resources/branding/eridion-logo.svg). Its parts keep their own
 // colours; the original loader's blink keyframes, 1 s period and staggered
@@ -16,13 +18,31 @@ const ACHERNAR = 'M 500 699 L 513 734 L 548 747 L 513 760 L 500 795 L 487 760 L 
 // A part at height y (viewBox units) peaks y/1000 of a period after the top.
 const delay = y => ({ animationDelay: (-y / 1000).toFixed(3) + 's' })
 
+// Every emblem shares one illumination phase (15 December): its parts'
+// animations start at the document timeline's origin, so the page loader
+// and the page transition, when one hands over to the other, show the same
+// moment of the same 1 s cycle (the keyframes, period and stagger are
+// unchanged).
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+function useSharedPhase (ref) {
+  useBeforePaint(() => {
+    try {
+      for (const part of ref.current?.querySelectorAll('.eridion-loader__part') || []) {
+        for (const animation of part.getAnimations?.() || []) animation.startTime = 0
+      }
+    } catch {}
+  }, [])
+}
+
 // EridionEmblem is the one animated emblem of the terminal (14 December):
 // the startup presentation, the disconnected-host loader and the page
 // transitions all render it, so they cannot diverge. still shows it fully
 // illuminated (no animation); id keeps each instance's glow filter apart.
 export function EridionEmblem ({ id = 'eridion-loader-glow', still = false, className = '' }) {
+  const ref = useRef(null)
+  useSharedPhase(ref)
   return (
-    <svg className={'eridion-loader' + (still ? ' eridion-loader--still' : '') + (className ? ' ' + className : '')} viewBox='0 0 1000 1000' aria-hidden='true' focusable='false'>
+    <svg ref={ref} className={'eridion-loader' + (still ? ' eridion-loader--still' : '') + (className ? ' ' + className : '')} viewBox='0 0 1000 1000' aria-hidden='true' focusable='false'>
       <defs>
         <filter id={id} x='-20%' y='-20%' width='140%' height='140%'>
           <feGaussianBlur stdDeviation='36' result='glow' />

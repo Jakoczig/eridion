@@ -17,6 +17,46 @@
   text-align: center;
 }
 
+/* 15 December: in the terminal the page loader shows the emblem exactly
+   where the page transition does: centred in the content area below the
+   header and navigation, at one size, never zoomed. A page that prepares
+   its data while the transition runs therefore keeps the emblem in place.
+   (Before, the loader sat at 50 % of the window with zoom 1.5 and its own
+   margin, above the transition's centre.) The launcher keeps the rule above. */
+:root {
+  --eridion-emblem-size: 168px;
+}
+
+.layout > #loader {
+  position: fixed;
+  top: calc(9rem + var(--window-chrome-offset, 0px));
+  right: .5rem;
+  bottom: .5rem;
+  left: .5rem;
+  width: auto;
+  display: grid;
+  place-items: center;
+  margin-top: 0;
+  zoom: 1;
+}
+
+.layout > #loader .eridion-loader {
+  width: var(--eridion-emblem-size);
+  height: var(--eridion-emblem-size);
+}
+
+/* While a page transition shows the emblem, the loader's copy is hidden:
+   one emblem at a time. */
+html[data-eridion-transition='on'] .layout > #loader .eridion-loader {
+  visibility: hidden;
+}
+
+@media (max-width: 650px) {
+  :root {
+    --eridion-emblem-size: 140px;
+  }
+}
+
 /* The ERIDION emblem (13 December 2026). Each part keeps its approved
    colour and blinks with the original keyframes and period; the delays are
    set per part in components/loader.js. */

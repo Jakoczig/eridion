@@ -21,7 +21,12 @@ test('the approved timing: one 1 s cycle, 2 s initializing, 1.5 s welcome', () =
   const css = fs.readFileSync(path.join(root, 'scripts/build/g4i/motion.css'), 'utf8').replaceAll('\r\n', '\n')
   // The transition lasts exactly one period of the emblem's animation.
   assert.match(loader, /\.eridion-loader__part \{\n {2}animation: loader__arrow-blink 1s infinite;/)
-  assert.match(css, /animation: eridion-transition 1s ease forwards;/)
+  // 15 December: the fade-in is CSS, the hold and fade-out follow the 1 s
+  // cycle in the component (and wait for a page still preparing its data);
+  // previously one 1 s CSS animation.
+  assert.match(css, /animation: eridion-transition-in \.2s ease backwards;/)
+  assert.match(css, /\.eridion-transition--out \{\n {2}opacity: 0;/)
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build/g4i/motion.js'), 'utf8'), /later\(finish, CYCLE_MS - FADE_OUT_MS\)/)
   assert.match(loader, /prefers-reduced-motion: reduce/)
   assert.match(css, /prefers-reduced-motion: reduce/)
   // The presentation never restyles the emblem itself.

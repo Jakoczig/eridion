@@ -4,6 +4,7 @@ const os = require('node:os')
 const net = require('node:net')
 const path = require('node:path')
 const { browser, fixture, pairDisplay, waitFor } = require('./g2d-visual.cjs')
+const { tracer, contentCentre, analyse } = require('./emblem-trace.cjs')
 
 async function freePort (address) {
   const listener = net.createServer()
@@ -169,6 +170,20 @@ async function main () {
       await shot(motion, 'paired-startup-success')
       await wait(motion, 'document.documentElement.dataset.eridionStartup === "gone" && !document.querySelector(".eridion-startup")')
       await shot(motion, 'paired-after-startup')
+      // 15 December: the emblem stays in one place, at one size, while the
+      // paired display enters Engineering and Navigation (frame by frame).
+      report.pairedPositions = []
+      for (const [size, width, height, mobile] of [['laptop', 1366, 860, false], ['compact', 680, 580, true]]) {
+        await motion.client.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
+        for (const [label, tab] of [['Engineering', 8], ['Navigation', 3]]) {
+          await wait(motion, '!document.querySelector(".eridion-transition") && (!document.getElementById("loader") || Number(getComputedStyle(document.getElementById("loader")).opacity) < 0.05)')
+          const trace = await evaluate(motion, '(' + tracer + ')(() => document.querySelector(\'#primaryNavigation button[data-primary-navigation="' + tab + '"]\').click(), 1800)')
+          await wait(motion, '!document.querySelector(".eridion-transition")')
+          const { summary, failures } = analyse(trace, await evaluate(motion, contentCentre))
+          report.pairedPositions.push({ size, label, ...summary, failures })
+          assert.deepEqual(failures, [], 'paired ' + size + ' ' + label + ': ' + failures.join('; '))
+        }
+      }
       report.pairedStartup = 'A freshly paired display showed the startup presentation and welcomed the verified commander; the pairing prompt was never hidden'
     } finally {
       await motion.stop()

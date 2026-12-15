@@ -144,25 +144,25 @@
   place-items: center;
   pointer-events: none;
   background: radial-gradient(ellipse at center, #0b0a09ef 0, #0a0909df 29%, #08090a9e 72%);
-  animation: eridion-transition 1s ease forwards;
+  opacity: 1;
+  transition: opacity .2s ease;
+  animation: eridion-transition-in .2s ease backwards;
 }
 
+/* 15 December: the same size as the page loader (loader.css). The fade-in
+   is 0.2 s; the fade-out (--out) starts 0.2 s before the cycle ends, or,
+   when the page still prepares its data, once it is ready. */
 .eridion-transition .eridion-loader {
-  width: 168px;
-  height: 168px;
+  width: var(--eridion-emblem-size, 168px);
+  height: var(--eridion-emblem-size, 168px);
 }
 
-@keyframes eridion-transition {
-  0% {
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
+.eridion-transition--out {
+  opacity: 0;
+}
+
+@keyframes eridion-transition-in {
+  from {
     opacity: 0;
   }
 }
@@ -175,11 +175,6 @@
 
   .eridion-startup__greeting {
     height: 68px;
-  }
-
-  .eridion-transition .eridion-loader {
-    width: 140px;
-    height: 140px;
   }
 }
 

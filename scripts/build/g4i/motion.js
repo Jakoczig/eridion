@@ -110,38 +110,63 @@ function StartupPresentation () {
   )
 }
 
+// 15 December: one emblem, one place. The transition's emblem sits where
+// the page loader's does (the content area); once faded in, the loader's
+// copy is hidden (html[data-eridion-transition=on]). When the page still
+// prepares its data at the end of the cycle, the transition keeps its
+// emblem until the page is ready, so the emblem never moves, doubles or
+// restarts. A newer page change restarts the timing on the same element.
+const FADE_IN_MS = 200
+const FADE_OUT_MS = 200
+function pageLoading () {
+  const loader = document.getElementById('loader')
+  return !!loader && loader.closest('.layout') !== null && loader.style.opacity !== '' && Number(loader.style.opacity) > 0
+}
+
 function PageTransition () {
   const router = useRouter()
-  const [run, setRun] = useState(0)
+  const [run, setRun] = useState(null) // { id, out }
   const previous = useRef(null)
   const count = useRef(0)
+  const timers = useRef([])
 
   useEffect(() => {
     previous.current = router.asPath
+    const clear = () => { timers.current.forEach(t => window.clearTimeout(t)); timers.current = [] }
+    const later = (fn, ms) => timers.current.push(window.setTimeout(fn, ms))
     const changed = url => {
       const from = previous.current
       if (!redirectStub(url)) previous.current = url
       if (automation() || !shouldTransition(from, url, { startup: !startupFinished, reducedMotion: reducedMotion() })) return
       count.current++
       mark('eridionTransitions', count.current)
-      // A newer page change replaces the running transition (its key
-      // restarts the cycle); nothing queues.
-      setRun(count.current)
+      const id = count.current
+      const running = !!document.querySelector('.eridion-transition')
+      clear()
+      setRun({ id, out: false })
+      if (running) mark('eridionTransition', 'on')
+      else {
+        mark('eridionTransition', 'in')
+        later(() => mark('eridionTransition', 'on'), FADE_IN_MS)
+      }
+      const finish = () => {
+        if (pageLoading()) { later(finish, 100); return }
+        setRun(r => (r && r.id === id ? { ...r, out: true } : r))
+        later(() => {
+          setRun(r => (r && r.id === id ? null : r))
+          try { delete document.documentElement.dataset.eridionTransition } catch {}
+        }, FADE_OUT_MS)
+      }
+      later(finish, CYCLE_MS - FADE_OUT_MS)
     }
     router.events.on('routeChangeComplete', changed)
-    return () => router.events.off('routeChangeComplete', changed)
+    return () => { clear(); router.events.off('routeChangeComplete', changed) }
   }, [])
-
-  useEffect(() => {
-    if (!run) return
-    const end = window.setTimeout(() => setRun(current => (current === run ? 0 : current)), CYCLE_MS)
-    return () => window.clearTimeout(end)
-  }, [run])
 
   if (!run) return null
   return (
-    <div key={run} className='eridion-transition' data-eridion-transition={run} aria-hidden='true'>
-      <EridionEmblem id={'eridion-transition-glow-' + run} />
+    <div className={'eridion-transition' + (run.out ? ' eridion-transition--out' : '')} data-eridion-transition={run.id} aria-hidden='true'>
+      <EridionEmblem id='eridion-transition-glow' />
     </div>
   )
 }
