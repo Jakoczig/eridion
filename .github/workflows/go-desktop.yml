@@ -512,6 +512,8 @@ jobs:
         run: node scripts/testing/g4f-visual.cjs
       - name: Exercise witnessed docking guidance
         run: node scripts/testing/g4f-landing-visual.cjs
+      - name: Exercise per-display notifications, the fuel warning and visible tabs
+        run: node scripts/testing/g4j-display-visual.cjs
       - name: Exercise whole-route fixtures, pre-landing biology and LAN displays
         run: node scripts/testing/g4f-exploration-visual.cjs
       - name: Exercise G4G LAN gameplay and authority
@@ -552,6 +554,8 @@ jobs:
             temp/g4f-visual/*.json
             temp/g4f-landing-visual/*.png
             temp/g4f-landing-visual/*.json
+            temp/g4j-display-visual/*.png
+            temp/g4j-display-visual/*.json
             temp/g4f-exploration-visual/*.png
             temp/g4f-exploration-visual/*.json
             temp/g4g-lan-visual/*.png
@@ -622,6 +626,8 @@ jobs:
             temp/g4f-visual/*.json
             temp/g4f-landing-visual/*.png
             temp/g4f-landing-visual/*.json
+            temp/g4j-display-visual/*.png
+            temp/g4j-display-visual/*.json
             temp/g4f-exploration-visual/*.png
             temp/g4f-exploration-visual/*.json
             temp/g4g-lan-visual/*.png

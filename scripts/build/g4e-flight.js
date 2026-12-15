@@ -47,6 +47,9 @@ export function createFlightSwitch (router, publish, resetLegacy, now = Date.now
 
   function go (path) {
     if (!dashboard(currentPath()) || pathname(currentPath()) === pathname(path)) return false
+    // 16 December: a section this display hides is never opened
+    // automatically; the display stays on its current page.
+    if (options.visible && !options.visible(pathname(path))) return false
     const intent = { path }
     pending = intent
     const settled = () => { if (pending === intent) pending = null }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { eventListener, sendEvent, useSocket } from 'lib/socket'
+import { displayStorage } from 'lib/g4j-display-prefs'
 
 // 12 December (final round): the header button is this display's LandingPad
 // switch, independent of any grant. On (the default), a live DockingGranted
@@ -9,10 +10,11 @@ import { eventListener, sendEvent, useSocket } from 'lib/socket'
 // (verified commander, live journal, clearing on Docked, cancellation,
 // denial, timeout, travel, session end). 13 December: the switch is the only
 // LandingPad control; there is no host module setting and no expiry.
+// 16 December: the switch is stored per display (lib/g4j-display-prefs).
 const SETTING = 'eridion-landing-pad-overlay'
 
 function readSetting () {
-  try { return window.localStorage.getItem(SETTING) !== 'off' } catch { return true }
+  return displayStorage.getItem(SETTING) !== 'off'
 }
 
 export default function useLandingPad () {
@@ -53,7 +55,7 @@ export default function useLandingPad () {
   const dismissLandingPad = () => setDismissed(grant?.grantId || '')
   const setSwitch = next => {
     setEnabled(next)
-    try { window.localStorage.setItem(SETTING, next ? 'on' : 'off') } catch {}
+    displayStorage.setItem(SETTING, next ? 'on' : 'off')
   }
   // A dismissed current assignment reopens; otherwise the switch changes.
   const toggleLandingPad = () => {

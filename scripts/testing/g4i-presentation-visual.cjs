@@ -152,8 +152,10 @@ async function main () {
 
     // 12 December (final round): Engineering › Engineers shows the
     // journal's roster (restored from before LoadGame, rank progress in
-    // percent), and the status bar keeps LandingPad but not Notifications or
-    // COVAS audio. Both displays.
+    // percent), and the status bar keeps LandingPad but not COVAS audio.
+    // Both displays. Changed on 16 December by maintainer requirement: the
+    // Notifications button returns as each display's notification master
+    // switch (this expected it to be absent).
     for (const [display, origin, name] of [[owner, host.url, 'main'], [viewer, lan, 'paired']]) {
       await visit(display, origin, 'eng/engineers')
       await wait(display, 'document.body.innerText.toUpperCase().includes("ELVIRA MARTUUK")', 'engineers listed')
@@ -175,7 +177,7 @@ async function main () {
         const pad = document.querySelector('header [aria-label="Landing pad overlay"]')
         return { tips, pad: pad && !pad.disabled && pad.offsetParent !== null }
       })()`)
-      assert.ok(!bar.tips.some(t => /Notifications|COVAS/.test(t)), name + ' status bar: ' + bar.tips)
+      assert.ok(!bar.tips.some(t => /COVAS/.test(t)) && bar.tips.includes('Notifications'), name + ' status bar: ' + bar.tips)
       assert.ok(bar.pad, name + ' LandingPad button is shown and enabled')
     }
 

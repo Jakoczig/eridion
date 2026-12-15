@@ -48,7 +48,10 @@ async function main () {
     await c.call('Page.navigate', { url: host.url + '/ship/status' })
     await waitFor(() => evaluate('document.getElementById("loader") && Number(getComputedStyle(document.getElementById("loader")).opacity) < .05'))
     await waitFor(() => evaluate(`${headerButton}?.disabled === false && ${headerButton}.getAttribute('aria-pressed') === 'true'`))
-    assert.equal(await evaluate('[...document.querySelectorAll("header [data-tooltip]")].filter(b => b.offsetParent).map(b => b.dataset.tooltip).some(t => /Notifications|COVAS/.test(t))'), false, 'Notifications and COVAS audio are not in the status bar')
+    // Changed on 16 December by maintainer requirement: Notifications returns
+    // to the status bar as this display's master switch; COVAS audio stays out.
+    assert.equal(await evaluate('[...document.querySelectorAll("header [data-tooltip]")].filter(b => b.offsetParent).map(b => b.dataset.tooltip).some(t => /COVAS/.test(t))'), false, 'COVAS audio is not in the status bar')
+    assert.equal(await evaluate('[...document.querySelectorAll("header [data-tooltip]")].filter(b => b.offsetParent).some(b => b.dataset.tooltip === "Notifications" && b.getAttribute("aria-pressed") === "true")'), true, 'the Notifications master switch is in the status bar')
     // 13 December (physical acceptance): no host setting enables LandingPad
     // (the former setGoBuiltinModule call here hid that the default blocked
     // every grant). The physical Ray Gateway sequence: the request alone

@@ -38,7 +38,7 @@ const IDLE = [16777216, 0]
 const log = (event, more = {}) => ({ event, ...more })
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
-function fixture (initial = '/ship/status', preferences = on(), lookupBio) {
+function fixture (initial = '/ship/status', preferences = on(), lookupBio, visible) {
   const pushed = []
   const clock = { now: 50000 }
   const router = {
@@ -55,7 +55,7 @@ function fixture (initial = '/ship/status', preferences = on(), lookupBio) {
     }
   }
   const prefs = { ...preferences }
-  const sw = createFlightSwitch(router, () => {}, () => {}, () => clock.now, () => prefs, { lookupBio })
+  const sw = createFlightSwitch(router, () => {}, () => {}, () => clock.now, () => prefs, { lookupBio, visible })
   sw.open()
   sw.event('gameStateChange', status(...IDLE))
   return { sw, router, pushed, clock, prefs }
@@ -168,6 +168,28 @@ test('Show Map During FSD: the map replaces Route; Return After Jump decides the
   const disabled = fixture('/ship/status', on({ mapDuringFSD: true }))
   disabled.sw.accept({ ...frame('charge'), policy: { galaxyMap: false, localAtlas: false } })
   assert.equal(disabled.router.asPath, route, 'without map renderers the Route page is used')
+})
+
+// 16 December: a section this display hides is never opened automatically;
+// the display stays on its current page. Visible sections still switch.
+test('hidden sections: automatic switching stays on the current page', () => {
+  const hiddenSections = ['/exploration', '/nav']
+  const visible = path => !hiddenSections.includes('/' + path.split('/')[1])
+  const { sw, router, pushed } = fixture('/ship/status', on({ mapDuringFSD: true }), undefined, visible)
+  sw.event('gameStateChange', status(...HYPER))
+  sw.accept(frame('charge'))
+  sw.event('newLogEntry', log('StartJump', { JumpType: 'Hyperspace' }))
+  sw.event('newLogEntry', log('FSDJump', { systemAddress: '7' }))
+  sw.event('newLogEntry', log('Scan', { systemAddress: '7', scanType: 'AutoScan', bodyId: '0' }))
+  assert.deepEqual(pushed, [], 'neither the map, Route nor System is opened while hidden')
+  assert.equal(router.asPath, '/ship/status')
+  // Exploration visible again, Navigation still hidden: Route instead of the map.
+  hiddenSections.splice(0, 1)
+  sw.accept(frame('charge', 'e2'))
+  assert.equal(router.asPath, '/ship/status', 'the map stays closed while Navigation is hidden')
+  const second = fixture('/ship/status', on({ mapDuringFSD: false }), undefined, path => !path.startsWith('/nav'))
+  second.sw.event('gameStateChange', status(...HYPER))
+  assert.deepEqual(second.pushed, [route], 'a visible section still switches')
 })
 
 test('Auto Switch off: no event navigates; turning it off mid-flight ends the episode', async () => {

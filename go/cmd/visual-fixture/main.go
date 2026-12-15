@@ -226,6 +226,9 @@ func main() {
 			if (g4gLAN || legacyTrial && os.Getenv("ERIDION_VISUAL_G4F_LANDING") == "1" && filepath.Base(*fixture) == "g2e") && writeLandingFixture(journalDir, kind) {
 				continue
 			}
+			if legacyTrial && os.Getenv("ERIDION_VISUAL_G4J") == "1" && filepath.Base(*fixture) == "g2e" && writeDisplayFixture(journalDir, kind) {
+				continue
+			}
 			if g4e && strings.HasPrefix(kind, "g4e-") && writeG4EJournal(journalDir, kind) {
 				continue
 			}
