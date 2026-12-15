@@ -110,7 +110,7 @@ async function main () {
 
     // Low fuel: the warning with real host values.
     command('g4j-fuel-2-7')
-    await a.wait(fuel, 'fuel warning').catch(async error => {
+    await a.wait('!!' + fuel, 'fuel warning').catch(async error => {
       report.diagnostics = {
         marker: await a.evaluate('(() => { const m = document.querySelector("[data-fuel-warning-state]"); return m ? { state: m.dataset.fuelWarningState, reason: m.dataset.fuelWarningReason } : null })()').catch(e => e.message),
         host: await a.evaluate('new Promise(resolve => { const w = new WebSocket(location.origin.replace("http:", "ws:") + "/?compat=g4a"); const t = setTimeout(() => resolve("timeout"), 5000); w.onopen = () => w.send(JSON.stringify({ requestId: "d", name: "getGoFuelWarning", message: {} })); w.onmessage = e => { const r = JSON.parse(e.data); if (r.requestId === "d") { clearTimeout(t); w.close(); resolve(r) } } })').catch(e => e.message)
@@ -162,7 +162,7 @@ async function main () {
     command('g4j-fuel-32-7')
     await delay(2500)
     command('g4j-fuel-2.5-7')
-    await a.wait(fuel, 're-armed warning')
+    await a.wait('!!' + fuel, 're-armed warning')
     assert.notEqual(await a.evaluate(fuel + '.dataset.fuelEpisode'), shown.episode)
     step('refuel and re-arm')
 
@@ -170,7 +170,7 @@ async function main () {
     command('g4j-srv')
     await a.wait('!' + fuel, 'SRV suppresses')
     command('g4j-fuel-2.5-7')
-    await a.wait(fuel, 'back in the ship')
+    await a.wait('!!' + fuel, 'back in the ship')
     step('SRV suppression')
 
     // The Notifications button is the master switch: off hides, on shows.
@@ -178,7 +178,7 @@ async function main () {
     await a.wait(`!${fuel} && ${notificationsButton}.getAttribute('aria-pressed') === 'false'`, 'master off')
     await a.shot('notifications-off-header')
     await a.evaluate(notificationsButton + '.click()')
-    await a.wait(fuel, 'master on re-evaluates')
+    await a.wait('!!' + fuel, 'master on re-evaluates')
     step('master switch')
 
     // Terminal Settings › Notifications: the per-display fuel checkbox.
@@ -199,7 +199,7 @@ async function main () {
     await c.size(1366, 768)
     await c.visit('/ship/status')
     assert.equal(await c.evaluate('sessionStorage.getItem("eridion:display-slot")'), '2')
-    await c.wait(fuel, 'the second display shows the warning (its own preferences)')
+    await c.wait('!!' + fuel, 'the second display shows the warning (its own preferences)')
     assert.equal(await c.evaluate(navButtons + '.length'), 9)
     step('second display independent')
 
