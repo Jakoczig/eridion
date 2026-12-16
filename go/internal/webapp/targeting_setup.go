@@ -51,9 +51,13 @@ func (s *Server) targetingView(message string) TargetingSetupView {
 	keys := s.refreshGameBindingsNow().Target
 	v.Ready, v.Note = keys.Ready, keys.Note
 	t.mu.Lock()
+	camera := translateElements()
 	for _, p := range t.load().Presets {
 		if p.Preset == v.Preset {
 			v.SetUp, v.Derived = true, p.DerivedFrom != ""
+			for _, c := range p.Changes {
+				v.Migrate = v.Migrate || camera[c.Element]
+			}
 		}
 		v.Changes += len(p.Changes)
 		if p.File != "" {
@@ -111,22 +115,43 @@ func (s *Server) setupTargetingLocked() (string, error) {
 	}
 	mapKey := s.gameControls.Bindings().Map
 	stamp := t.now().UTC().Format("20060102T150405Z")
+	// 17 December: camera translations an earlier setup moved to the arrows
+	// in this preset file (the record says which, and what they were).
+	legacy := t.cameraChanges(g.File + ".binds")
 	// 13 December (second round): compatible bindings need nothing; the
-	// files are not touched and no record is written.
+	// files are not touched and no record is written. An earlier camera
+	// repair is undone only here, when the owner asks for the setup.
 	current := resolveTargetKeys(g, mapKey)
-	if current.Ready {
+	if current.Ready && len(legacy) == 0 {
 		diaglog.Info("targeting.setup", "Spansh auto-targeting: bindings already compatible")
 		return "Your bindings are already compatible. No changes are necessary.", nil
 	}
-	edits, changes, err := planTargeting(g.raw, g.controls, mapKey)
+	base, reversed, kept, err := reverseChanges(g.raw, legacy)
 	if err != nil {
 		return "", err
 	}
-	if len(edits) == 0 {
-		return "", errors.New("Your bindings are not compatible, and moving the Galaxy Map translation would not fix it: " + current.Note + ". Change it in the game, then check again")
+	baseValue, err := parseLegacyBindings(base)
+	if err != nil {
+		return "", errors.New("The preset is not valid; nothing was written")
 	}
-	elements := translateElements()
-	newRaw := applyEdits(g.raw, edits)
+	baseControls, _ := baseValue.(map[string]any)["bindings"].(map[string]legacyControl)
+	hypothetical := g
+	hypothetical.controls = baseControls
+	if would := arrowsWouldFix(hypothetical, mapKey); !would.Ready {
+		return "", errors.New("Your bindings are not compatible, and the arrow keys for UI navigation would not fix it: " + would.Note + ". Change it in the game, then check again")
+	}
+	edits, changes, err := planTargeting(base, baseControls, mapKey)
+	if err != nil {
+		return "", err
+	}
+	if len(edits) == 0 && len(reversed) == 0 {
+		return "", errors.New("Your bindings are not compatible, and the arrow keys for UI navigation would not fix it: " + current.Note + ". Change it in the game, then check again")
+	}
+	elements := uiArrowElements()
+	for element := range translateElements() {
+		elements[element] = true
+	}
+	newRaw := applyEdits(base, edits)
 	name, derived, presetNow := g.File+".binds", "", generalName
 	if !g.inCustom {
 		// A built-in preset is never written: a dedicated custom preset.
@@ -159,7 +184,7 @@ func (s *Server) setupTargetingLocked() (string, error) {
 	}
 	after.controls, _ = value.(map[string]any)["bindings"].(map[string]legacyControl)
 	if keys := resolveTargetKeys(after, mapKey); !keys.Ready {
-		return "", errors.New("Moving the Galaxy Map translation would not be enough: " + keys.Note + ". Nothing was written")
+		return "", errors.New("The arrow keys for UI navigation would not be enough: " + keys.Note + ". Nothing was written")
 	}
 	var startBefore, startAfter []byte
 	if derived != "" {
@@ -197,14 +222,41 @@ func (s *Server) setupTargetingLocked() (string, error) {
 			return "", errors.New("The preset selection could not be written; the game's files are unchanged")
 		}
 	}
-	if err = t.upsert(targetingPreset{Preset: presetNow, File: name, DerivedFrom: derived, StartFile: startFileIf(derived, startFile), StartBefore: string(startBefore), Written: digestHex(newRaw), Changes: changes, At: stamp}); err != nil {
+	if err = t.upsert(targetingPreset{Preset: presetNow, File: name, DerivedFrom: derived, StartFile: startFileIf(derived, startFile), StartBefore: string(startBefore), Written: digestHex(newRaw), Changes: changes, At: stamp}, reversed); err != nil {
 		return "", errors.New("The bindings were changed, but the setup record could not be saved")
 	}
-	diaglog.Info("targeting.setup", "Spansh auto-targeting set up", "derivedPreset", derived != "", "slots", len(changes))
+	diaglog.Info("targeting.setup", "Spansh auto-targeting set up", "derivedPreset", derived != "", "slots", len(changes), "cameraRestored", len(reversed), "cameraKept", len(kept))
+	message := "Set up. UI navigation (up, down, left, right) is on the arrow keys in " + generalName + "."
 	if derived != "" {
-		return "Set up. The game's General controls now use the preset " + derivedPresetName + ", a copy of " + derived + " with the Galaxy Map translation on the arrow keys. The game loads it when it starts.", nil
+		message = "Set up. The game's General controls now use the preset " + derivedPresetName + ", a copy of " + derived + " with UI navigation on the arrow keys."
 	}
-	return "Set up. The Galaxy Map translation is on the arrow keys in " + generalName + ". The game loads it when it starts.", nil
+	if len(reversed) > 0 {
+		message += " The Galaxy Map translation keys an earlier ERIDION setup had moved are back on your previous keys."
+	}
+	if len(kept) > 0 {
+		message += " " + strings.Join(kept, " ")
+	}
+	return message + " The game loads it when it starts.", nil
+}
+
+// cameraChanges lists the Galaxy Map translation slots an earlier setup
+// changed in this preset file.
+func (t *targetingSetup) cameraChanges(file string) []slotChange {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	camera := translateElements()
+	var out []slotChange
+	for _, p := range t.load().Presets {
+		if p.File != file {
+			continue
+		}
+		for _, c := range p.Changes {
+			if camera[c.Element] {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
 }
 
 func startFileIf(derived, file string) string {
@@ -215,8 +267,9 @@ func startFileIf(derived, file string) string {
 }
 
 // upsert stores a preset's setup. A slot ERIDION changed before keeps its
-// original value, so restore always returns to the player's own binding.
-func (t *targetingSetup) upsert(p targetingPreset) error {
+// original value, so restore always returns to the player's own binding;
+// changes undone in this setup (dropped, "element/slot") leave the record.
+func (t *targetingSetup) upsert(p targetingPreset, dropped map[string]bool) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	r := t.load()
@@ -240,6 +293,9 @@ func (t *targetingSetup) upsert(p targetingPreset) error {
 				p.DerivedFrom, p.StartFile, p.StartBefore = old.DerivedFrom, old.StartFile, old.StartBefore
 			}
 			for _, c := range old.Changes {
+				if dropped[c.Element+"/"+c.Slot] {
+					continue
+				}
 				replaced := false
 				for i := range p.Changes {
 					if p.Changes[i].Element == c.Element && p.Changes[i].Slot == c.Slot {

@@ -7,7 +7,8 @@ const keyName = key => key ? key.replace(/^Key_/, '').replace(/([a-z])([A-Z])/g,
 // bindings are ready by themselves; the button repairs incompatible ones and
 // reports when nothing is needed.
 const SETUP = 'Check and repair the bindings for Spansh auto-targeting?\n\n' +
-  'If your bindings are already compatible, nothing is changed. Otherwise, where a Galaxy Map translation (forward, backward, left, right) uses a key the targeting needs, ERIDION moves that translation to its arrow key. ' +
+  'If your bindings are already compatible, nothing is changed. Otherwise ERIDION puts UI navigation (UI Panel Up, Down, Left and Right) on the arrow keys, using an empty slot where there is one. Your Galaxy Map camera keys stay as they are. ' +
+  'If an earlier ERIDION setup moved the Galaxy Map translation to the arrow keys, it is moved back to your previous keys where you have not changed it since. ' +
   'Every other binding stays as it is, and a built-in preset is never changed (ERIDION then creates a copy named ERIDION).\n\n' +
   'Close Elite Dangerous first. A backup is kept, and Restore my bindings reverses only ERIDION\'s changes.\n\n' +
   'Route to next stop and Auto-target send a sequence of key presses to the game (open the map, search, plot, close). ' +
@@ -37,6 +38,7 @@ function TargetingSetup ({ sendEvent }) {
   return (
     <div className='go-targeting-setup' aria-label='Spansh auto-targeting' data-targeting-ready={view.ready ? 'true' : 'false'}>
       <p className='go-setting-help'>Spansh auto-targeting: {view.ready ? 'ready — your bindings are compatible' : view.note || 'unavailable'}{view.preset ? ' · General preset ' + view.preset : ''}</p>
+      {view.migrate && <p className='go-setting-help' data-targeting-migrate>An earlier setup moved the Galaxy Map translation to the arrow keys. Set up again to restore it and use the arrow keys for UI navigation instead.</p>}
       <button type='button' disabled={busy || !view.supported} onClick={() => act('setupG4FTargeting', SETUP)}>Set up Spansh auto-targeting</button>
       {view.restore && <button type='button' disabled={busy} onClick={() => act('restoreG4FTargeting', RESTORE)}>Restore my bindings</button>}
       {notice && <p role='status'>{notice}</p>}
@@ -65,9 +67,6 @@ export default function GameControlSettings ({ sendEvent }) {
     setNotice('')
     try { setSettings(await sendEvent('setG4FGameSettings', { ...settings.config, [key]: value })) } catch (error) { setNotice(error.message) } finally { setBusy(false) }
   }
-  async function cancel () {
-    try { await sendEvent('cancelG4FGameAction', {}); setNotice('Cancellation requested.') } catch (error) { setNotice(error.message) }
-  }
 
   const config = settings?.config
   return (
@@ -92,7 +91,6 @@ export default function GameControlSettings ({ sendEvent }) {
             </label>
           ))}
           <TargetingSetup sendEvent={sendEvent} />
-          <button type='button' onClick={cancel}>Cancel active game action</button>
         </>
       )}
       {notice && <p role='status'>{notice}</p>}

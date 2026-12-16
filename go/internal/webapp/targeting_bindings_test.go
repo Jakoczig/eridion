@@ -139,11 +139,14 @@ func files(t *testing.T, dir string) map[string]string {
 }
 
 // The UI panel on WASD only (Custom.4.2): the WASD translation genuinely
-// conflicts. The repair moves only the translations whose key the sequence
-// needs to their arrows; translate left (A is UI Panel Left, which the
-// sequence does not use) and the controller slot stay. A backup comes first;
-// repeating changes nothing; restore returns the original bytes.
-func TestTargetingRepairMovesOnlyConflictingTranslation(t *testing.T) {
+// conflicts. Changed on 17 December by maintainer requirement: the repair
+// puts UI navigation on the arrow keys instead of moving the Galaxy Map
+// translations there (this test previously expected the translations on the
+// arrows). The arrows go into the empty secondary slots, so the WASD
+// primaries, the camera keys and the controller slot all stay. A backup
+// comes first; repeating changes nothing; restore returns the original
+// bytes.
+func TestTargetingRepairPutsUINavigationOnTheArrows(t *testing.T) {
 	r := newTargetingRig(t, "custom", "Custom.4.2.binds")
 	if k := r.target(); k.Ready || !strings.Contains(k.Note, "UI Panel Up: W (primary) is also Galaxy Map translate forward (CamTranslateForward)") {
 		t.Fatalf("before repair: %+v", k)
@@ -153,23 +156,31 @@ func TestTargetingRepairMovesOnlyConflictingTranslation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !view.Ready || !view.SetUp || view.Changes != 3 || !view.Restore || !strings.HasPrefix(view.Message, "Set up.") {
+	if !view.Ready || !view.SetUp || view.Changes != 4 || !view.Restore || view.Migrate || !strings.HasPrefix(view.Message, "Set up. UI navigation (up, down, left, right) is on the arrow keys in Custom.") {
 		t.Fatalf("%+v", view)
 	}
 	after := r.read(r.custom, "Custom.4.2.binds")
 	b, a := controlsOf(t, before), controlsOf(t, after)
 	for name, want := range map[string][2]string{
-		"CamTranslateForward":  {"Keyboard:Key_UpArrow", ""},
-		"CamTranslateBackward": {"Keyboard:Key_DownArrow", ""},
+		"UI_Up":                {"Keyboard:Key_W", "Keyboard:Key_UpArrow"},
+		"UI_Down":              {"Keyboard:Key_S", "Keyboard:Key_DownArrow"},
+		"UI_Left":              {"Keyboard:Key_A", "Keyboard:Key_LeftArrow"},
+		"UI_Right":             {"Keyboard:Key_D", "Keyboard:Key_RightArrow"},
+		"UI_Select":            {"Keyboard:Key_Space", ""},
+		"CamTranslateForward":  {"Keyboard:Key_W", ""},
+		"CamTranslateBackward": {"Keyboard:Key_S", ""},
 		"CamTranslateLeft":     {"Keyboard:Key_A", "GamePad:Pad_LThumbLeft"},
-		"CamTranslateRight":    {"Keyboard:Key_RightArrow", ""},
+		"CamTranslateRight":    {"Keyboard:Key_D", ""},
 	} {
 		if p, s := slotKey(a[name]); p != want[0] || s != want[1] {
 			t.Errorf("%s = %s / %s", name, p, s)
 		}
 	}
+	if err := unchangedExcept(before, after, uiArrowElements()); err != nil {
+		t.Fatal(err)
+	}
 	for name, control := range b {
-		if name == "CamTranslateForward" || name == "CamTranslateBackward" || name == "CamTranslateRight" {
+		if uiArrowElements()[name] {
 			continue
 		}
 		bp, bs := slotKey(control)
@@ -178,10 +189,7 @@ func TestTargetingRepairMovesOnlyConflictingTranslation(t *testing.T) {
 			t.Errorf("unrelated %s changed", name)
 		}
 	}
-	if !bytes.HasPrefix(after, before[:bytes.Index(before, []byte("<CamTranslateForward>"))]) || !bytes.HasSuffix(after, before[bytes.Index(before, []byte("<CamTranslateUp>")):]) {
-		t.Fatal("bytes outside the translation controls changed")
-	}
-	want := gamecontrol.TargetKeys{Up: "Key_W", Down: "Key_S", Right: "Key_D", Select: "Key_Space", YawRight: "Key_E", Ready: true}
+	want := gamecontrol.TargetKeys{Up: "Key_UpArrow", Down: "Key_DownArrow", Right: "Key_RightArrow", Select: "Key_Space", YawRight: "Key_E", Ready: true}
 	if k := r.target(); k != want {
 		t.Fatalf("target keys %+v", k)
 	}
@@ -194,7 +202,7 @@ func TestTargetingRepairMovesOnlyConflictingTranslation(t *testing.T) {
 	}
 	// Repeating: compatible now, nothing written, the record kept.
 	view, err = r.s.setupTargeting()
-	if err != nil || view.Message != "Your bindings are already compatible. No changes are necessary." || !bytes.Equal(r.read(r.custom, "Custom.4.2.binds"), after) || !view.Restore || view.Changes != 3 {
+	if err != nil || view.Message != "Your bindings are already compatible. No changes are necessary." || !bytes.Equal(r.read(r.custom, "Custom.4.2.binds"), after) || !view.Restore || view.Changes != 4 {
 		t.Fatalf("repeat: %+v %v", view, err)
 	}
 	view, err = r.s.restoreTargeting()
@@ -203,6 +211,150 @@ func TestTargetingRepairMovesOnlyConflictingTranslation(t *testing.T) {
 	}
 	if view, _ = r.s.restoreTargeting(); view.Message != "Nothing to restore." {
 		t.Fatalf("second restore: %q", view.Message)
+	}
+}
+
+// 17 December: without an empty slot, the arrow replaces only a keyboard
+// slot whose key another Galaxy Map control answers; a controller slot
+// stays. With no slot that may change, the setup names the control and its
+// slots and writes nothing.
+func TestTargetingRepairKeepsControllerSlots(t *testing.T) {
+	r := newTargetingRig(t, "custom", "Custom.4.2.binds")
+	r.editFile(r.custom, "Custom.4.2.binds", func(raw []byte) []byte {
+		return setControl(t, raw, "UI_Up", "Keyboard:Key_W", "GamePad:Pad_DPadUp")
+	})
+	if _, err := r.s.setupTargeting(); err != nil {
+		t.Fatal(err)
+	}
+	c := controlsOf(t, r.read(r.custom, "Custom.4.2.binds"))
+	if p, s := slotKey(c["UI_Up"]); p != "Keyboard:Key_UpArrow" || s != "GamePad:Pad_DPadUp" {
+		t.Fatalf("UI_Up = %s / %s", p, s)
+	}
+	if p, _ := slotKey(c["CamTranslateForward"]); p != "Keyboard:Key_W" {
+		t.Fatalf("camera changed: %s", p)
+	}
+
+	r = newTargetingRig(t, "custom", "Custom.4.2.binds")
+	r.editFile(r.custom, "Custom.4.2.binds", func(raw []byte) []byte {
+		return setControl(t, raw, "UI_Up", "GamePad:Pad_DPadUp", "Joystick:Joy_POV1Up")
+	})
+	before := files(t, r.custom)
+	if _, err := r.s.setupTargeting(); err == nil || !strings.Contains(err.Error(), "UI Panel Up cannot take the up arrow key: both slots are in use (primary GamePad, secondary Joystick)") {
+		t.Fatalf("%v", err)
+	}
+	if !reflect.DeepEqual(files(t, r.custom), before) {
+		t.Fatal("written despite the conflict")
+	}
+}
+
+// oldCameraSetup is what the 13 December setup wrote in Custom.4.2: the
+// three conflicting translations on their arrows, and its record.
+func oldCameraSetup(t *testing.T, r *targetingRig) []byte {
+	t.Helper()
+	original := r.read(r.custom, "Custom.4.2.binds")
+	spans, err := scanSlots(original, translateElements())
+	if err != nil {
+		t.Fatal(err)
+	}
+	arrow := map[string]string{"CamTranslateForward": "Key_UpArrow", "CamTranslateBackward": "Key_DownArrow", "CamTranslateRight": "Key_RightArrow"}
+	var edits []spanEdit
+	var changes []slotChange
+	for _, sp := range spans {
+		if a := arrow[sp.element]; a != "" && sp.slot == "Primary" {
+			edits = append(edits, spanEdit{sp.start, sp.end, slotText("Primary", "Keyboard", a)})
+			changes = append(changes, slotChange{Element: sp.element, Slot: "Primary", BeforeRaw: string(original[sp.start:sp.end]), BeforeDevice: sp.device, BeforeKey: sp.key, AfterDevice: "Keyboard", AfterKey: a})
+		}
+	}
+	written := applyEdits(original, edits)
+	r.write(r.custom, "Custom.4.2.binds", written)
+	r.s.targeting.loaded = false
+	if err := r.s.targeting.save(targetingRecord{Presets: []targetingPreset{{Preset: "Custom", File: "Custom.4.2.binds", Written: digestHex(written), Changes: changes, At: "20261213T120000Z"}}}); err != nil {
+		t.Fatal(err)
+	}
+	return original
+}
+
+// 17 December: a configuration an earlier ERIDION set up (translations on
+// the arrows) is not touched merely because ERIDION was updated; it stays
+// ready. The next explicit setup moves the translations back where they
+// still hold what ERIDION wrote, puts UI navigation on the arrows, and
+// keeps the player's original values in the record, so restore returns the
+// file as it was before ERIDION ever changed it.
+func TestTargetingSetupMigratesTheCameraRepair(t *testing.T) {
+	r := newTargetingRig(t, "custom", "Custom.4.2.binds")
+	original := oldCameraSetup(t, r)
+	migrated := r.read(r.custom, "Custom.4.2.binds")
+	if k := r.target(); !k.Ready {
+		t.Fatalf("the earlier setup is still usable: %+v", k)
+	}
+	if view := r.s.targetingView(""); !view.Migrate || !view.SetUp {
+		t.Fatalf("migration not offered: %+v", view)
+	}
+	if !bytes.Equal(r.read(r.custom, "Custom.4.2.binds"), migrated) {
+		t.Fatal("the bindings were changed without a setup")
+	}
+	view, err := r.s.setupTargeting()
+	if err != nil || !view.Ready || view.Migrate || !strings.Contains(view.Message, "back on your previous keys") {
+		t.Fatalf("%+v %v", view, err)
+	}
+	c := controlsOf(t, r.read(r.custom, "Custom.4.2.binds"))
+	for name, want := range map[string][2]string{
+		"CamTranslateForward":  {"Keyboard:Key_W", ""},
+		"CamTranslateBackward": {"Keyboard:Key_S", ""},
+		"CamTranslateRight":    {"Keyboard:Key_D", ""},
+		"UI_Up":                {"Keyboard:Key_W", "Keyboard:Key_UpArrow"},
+		"UI_Right":             {"Keyboard:Key_D", "Keyboard:Key_RightArrow"},
+	} {
+		if p, s := slotKey(c[name]); p != want[0] || s != want[1] {
+			t.Errorf("%s = %s / %s", name, p, s)
+		}
+	}
+	for _, p := range r.s.targeting.load().Presets {
+		for _, ch := range p.Changes {
+			if translateElements()[ch.Element] {
+				t.Fatalf("a restored camera change stayed in the record: %+v", ch)
+			}
+		}
+	}
+	// A second setup after the player took an arrow away again: the record
+	// keeps the original (pre-ERIDION) value of that slot.
+	r.editFile(r.custom, "Custom.4.2.binds", func(raw []byte) []byte { return setControl(t, raw, "UI_Up", "Keyboard:Key_W", "") })
+	if _, err := r.s.setupTargeting(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.s.restoreTargeting(); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.read(r.custom, "Custom.4.2.binds"); !bytes.Equal(got, original) {
+		t.Fatal("restore did not return the bindings as they were before ERIDION")
+	}
+}
+
+// 17 December: a translation the player changed after the earlier setup is
+// never overwritten; it stays in the record and the setup says so.
+func TestTargetingMigrationKeepsLaterPlayerChanges(t *testing.T) {
+	r := newTargetingRig(t, "custom", "Custom.4.2.binds")
+	oldCameraSetup(t, r)
+	r.editFile(r.custom, "Custom.4.2.binds", func(raw []byte) []byte { return setControl(t, raw, "CamTranslateRight", "Keyboard:Key_J", "") })
+	view, err := r.s.setupTargeting()
+	if err != nil || !strings.Contains(view.Message, "CamTranslateRight Primary was changed since; it was kept.") {
+		t.Fatalf("%+v %v", view, err)
+	}
+	c := controlsOf(t, r.read(r.custom, "Custom.4.2.binds"))
+	if p, _ := slotKey(c["CamTranslateRight"]); p != "Keyboard:Key_J" {
+		t.Fatalf("the player's change was overwritten: %s", p)
+	}
+	if p, _ := slotKey(c["CamTranslateForward"]); p != "Keyboard:Key_W" {
+		t.Fatalf("not restored: %s", p)
+	}
+	kept := false
+	for _, p := range r.s.targeting.load().Presets {
+		for _, ch := range p.Changes {
+			kept = kept || ch.Element == "CamTranslateRight"
+		}
+	}
+	if !kept {
+		t.Fatal("the unrestored camera change left the record")
 	}
 }
 
@@ -359,7 +511,7 @@ func TestTargetingRepairDerivesFromABuiltInPreset(t *testing.T) {
 	if got := string(r.read(r.custom, "StartPreset.4.start")); got != "ERIDION\r\nKeyboardMouseOnly\r\nKeyboardMouseOnly\r\nKeyboardMouseOnly\r\n" {
 		t.Fatalf("selection %q", got)
 	}
-	if err := unchangedExcept(builtIn, derived, translateElements()); err != nil {
+	if err := unchangedExcept(builtIn, derived, uiArrowElements()); err != nil {
 		t.Fatal(err)
 	}
 	if view, err = r.s.restoreTargeting(); err != nil || view.SetUp {
@@ -398,8 +550,9 @@ func TestDerivedRestoreKeepsLaterChanges(t *testing.T) {
 		if p, _ := slotKey(c["LandingGearToggle"]); p != "Keyboard:Key_G" {
 			t.Fatalf("the player's change was lost: %s", p)
 		}
-		if p, _ := slotKey(c["CamTranslateForward"]); p != "Keyboard:Key_W" {
-			t.Fatalf("ERIDION's change was not reversed: %s", p)
+		// Changed on 17 December: ERIDION's change is now the UI arrow.
+		if _, s := slotKey(c["UI_Up"]); s != "" {
+			t.Fatalf("ERIDION's change was not reversed: %s", s)
 		}
 	})
 	t.Run("derived preset used by another context", func(t *testing.T) {
@@ -434,7 +587,8 @@ func TestTargetingUsesTheGeneralAndShipPresets(t *testing.T) {
 	if view, err := r.s.setupTargeting(); err != nil || !view.Ready || !view.Derived {
 		t.Fatalf("%+v %v", view, err)
 	}
-	if b := r.s.gameControls.Bindings(); b.Map != "Key_F8" || b.Target.Up != "Key_W" || !b.Target.Ready {
+	// Changed on 17 December: UI Panel Up is now the up arrow (was W).
+	if b := r.s.gameControls.Bindings(); b.Map != "Key_F8" || b.Target.Up != "Key_UpArrow" || !b.Target.Ready {
 		t.Fatalf("%+v", b)
 	}
 	if got := string(r.read(r.custom, "StartPreset.4.start")); got != "ERIDION\r\nShipOnly\r\nKeyboardMouseOnly\r\nKeyboardMouseOnly\r\n" {
@@ -467,24 +621,26 @@ func TestTargetingRepairNeedsTheGameClosed(t *testing.T) {
 }
 
 // Restore reverses only ERIDION's changes: a slot the player changed
-// afterwards, and every other later edit, are kept.
+// afterwards, and every other later edit, are kept. (17 December: ERIDION's
+// changes are the UI arrows; this previously edited a translation.)
 func TestTargetingRestoreKeepsLaterEdits(t *testing.T) {
 	r := newTargetingRig(t, "custom", "Custom.4.2.binds")
 	if _, err := r.s.setupTargeting(); err != nil {
 		t.Fatal(err)
 	}
 	raw := r.read(r.custom, "Custom.4.2.binds")
-	raw = setControl(t, raw, "CamTranslateRight", "Keyboard:Key_J", "")
+	raw = setControl(t, raw, "UI_Right", "Keyboard:Key_D", "Keyboard:Key_J")
 	raw = bytes.Replace(raw, []byte(`<Primary Device="Keyboard" Key="Key_L" />`), []byte(`<Primary Device="Keyboard" Key="Key_K" />`), 1)
 	r.write(r.custom, "Custom.4.2.binds", raw)
 	view, err := r.s.restoreTargeting()
-	if err != nil || !strings.Contains(view.Message, "CamTranslateRight Primary was changed since; it was kept.") {
+	if err != nil || !strings.Contains(view.Message, "UI_Right Secondary was changed since; it was kept.") {
 		t.Fatalf("%+v %v", view, err)
 	}
 	c := controlsOf(t, r.read(r.custom, "Custom.4.2.binds"))
-	for name, want := range map[string]string{"CamTranslateRight": "Keyboard:Key_J", "CamTranslateForward": "Keyboard:Key_W", "CamTranslateBackward": "Keyboard:Key_S", "CamTranslateLeft": "Keyboard:Key_A", "LandingGearToggle": "Keyboard:Key_K"} {
-		if p, _ := slotKey(c[name]); p != want {
-			t.Errorf("%s = %s, want %s", name, p, want)
+	for name, want := range map[string][2]string{"UI_Right": {"Keyboard:Key_D", "Keyboard:Key_J"}, "UI_Up": {"Keyboard:Key_W", ""}, "UI_Down": {"Keyboard:Key_S", ""}, "CamTranslateForward": {"Keyboard:Key_W", ""}, "LandingGearToggle": {"Keyboard:Key_K", ""}} {
+		p, s := slotKey(c[name])
+		if p != want[0] || (want[1] != "" && s != want[1]) {
+			t.Errorf("%s = %s / %s, want %v", name, p, s, want)
 		}
 	}
 }
@@ -497,7 +653,7 @@ func TestTargetingFollowsLaterBindingChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := r.read(r.custom, "Custom.4.2.binds")
-	r.write(r.custom, "Custom.4.2.binds", setControl(t, set, "CamTranslateForward", "Keyboard:Key_W", ""))
+	r.write(r.custom, "Custom.4.2.binds", setControl(t, set, "UI_Up", "Keyboard:Key_W", ""))
 	if k := r.target(); k.Ready || !strings.Contains(k.Note, "not compatible") {
 		t.Fatalf("%+v", k)
 	}

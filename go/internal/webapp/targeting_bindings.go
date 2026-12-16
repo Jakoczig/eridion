@@ -32,9 +32,11 @@ import (
 //     StartPreset.4.start names their preset (line 2 the ship's, which has
 //     the Galaxy Map key). The older StartPreset.start names one preset for
 //     everything.
-//   - Only the four translation controls change. A keyboard slot whose key
-//     is also a UI panel key (or a key the sequence types) is the conflict:
-//     it becomes the arrow, or is cleared when the arrow is already there.
+//   - 17 December (maintainer correction): only the four UI navigation
+//     controls change, to the arrow keys (planTargeting); the Galaxy Map
+//     translations stay the player's. An earlier setup that moved the
+//     translations to the arrows is undone during the next explicit setup,
+//     slot by slot, only where a slot still holds what ERIDION wrote.
 //     Every other control, slot, device and byte stays as it was.
 //   - A preset in the player's folder is edited in place. A built-in
 //     preset is never written: a dedicated custom preset "ERIDION" derived
@@ -66,7 +68,8 @@ var galaxyCamera = []string{
 	"CamYawLeft", "CamYawRight", "CamPitchUp", "CamPitchDown", "CamZoomIn", "CamZoomOut", "GalaxyMapHome",
 }
 
-// translateArrows is the maintainer's verified assignment.
+// translateArrows: the camera translations an earlier setup (13 December)
+// moved to the arrow keys; kept for their labels and for undoing that.
 var translateArrows = []struct{ element, arrow, label string }{
 	{"CamTranslateLeft", "Key_LeftArrow", "Galaxy Map translate left"},
 	{"CamTranslateRight", "Key_RightArrow", "Galaxy Map translate right"},
@@ -408,84 +411,159 @@ type slotChange struct {
 	AfterKey     string `json:"afterKey"`
 }
 
-// planTargeting computes the repair: a Galaxy Map translation slot that
-// holds a key the sequence needs (a UI panel or yaw key, or the map key)
-// moves to the translation's arrow key, preferred by the maintainer; when
-// the translation already has its arrow, the slot is cleared. Other slots,
-// other controls and controller assignments are kept. A repair that would
-// need an arrow another Galaxy Map control uses is reported, naming it.
-func planTargeting(raw []byte, controls map[string]legacyControl, mapKey string) ([]spanEdit, []slotChange, error) {
-	elements := map[string]bool{}
-	for _, t := range translateArrows {
-		elements[t.element] = true
+// uiArrows is the maintainer's preferred repair (17 December): the UI
+// navigation controls on the arrow keys. It replaced moving the four Galaxy
+// Map translations to the arrows, so the player's camera keys stay theirs.
+var uiArrows = []struct{ element, arrow string }{
+	{uiUp, "Key_UpArrow"}, {uiDown, "Key_DownArrow"}, {uiLeft, "Key_LeftArrow"}, {uiRight, "Key_RightArrow"},
+}
+
+func uiArrowElements() map[string]bool {
+	out := map[string]bool{}
+	for _, a := range uiArrows {
+		out[a.element] = true
 	}
-	spans, err := scanSlots(raw, elements)
+	return out
+}
+
+// planTargeting computes the repair: each UI navigation control gets its
+// arrow key. A control that already has it is left alone. Otherwise the
+// arrow goes into an empty slot, so its other keyboard, controller or
+// joystick binding stays; only when no slot is empty does it replace a
+// keyboard slot whose key another Galaxy Map control also answers (the
+// conflict the repair exists for). An arrow another Galaxy Map control
+// already uses, or a control with no slot that may change, is reported,
+// naming it; nothing else is modified.
+func planTargeting(raw []byte, controls map[string]legacyControl, mapKey string) ([]spanEdit, []slotChange, error) {
+	spans, err := scanSlots(raw, uiArrowElements())
 	if err != nil {
 		return nil, nil, err
 	}
-	needed := map[string]string{} // key -> the sequence control that needs it
-	for _, role := range targetRoles {
-		for _, k := range keyboardSlots(controls[role.element]) {
-			needed[k[0]] = role.label
+	uses := map[string][]string{} // key -> the Galaxy Map controls it triggers
+	for _, element := range mapContext {
+		for _, k := range keyboardSlots(controls[element]) {
+			if !slicesContains(uses[k[0]], element) {
+				uses[k[0]] = append(uses[k[0]], element)
+			}
 		}
 	}
 	if mapKey != "" {
-		needed[mapKey] = "Galaxy Map open"
-	}
-	arrows := map[string]bool{}
-	for _, t := range translateArrows {
-		arrows[t.arrow] = true
+		uses[mapKey] = append(uses[mapKey], "GalaxyMapOpen")
 	}
 	var edits []spanEdit
 	var changes []slotChange
-	for _, t := range translateArrows {
+	for _, ua := range uiArrows {
 		var slots []slotSpan
+		has := false
 		for _, sp := range spans {
-			if sp.element == t.element {
-				slots = append(slots, sp)
+			if sp.element != ua.element {
+				continue
+			}
+			slots = append(slots, sp)
+			if sp.device == "Keyboard" && sp.key == ua.arrow && !sp.modified {
+				has = true
 			}
 		}
-		conflicting := func(sp slotSpan) bool {
-			return sp.device == "Keyboard" && !sp.modified && !arrows[sp.key] && needed[sp.key] != ""
-		}
-		var conflicts []slotSpan
-		hasArrow := false
-		for _, sp := range slots {
-			if conflicting(sp) {
-				conflicts = append(conflicts, sp)
-			}
-			if sp.device == "Keyboard" && sp.key == t.arrow && !sp.modified {
-				hasArrow = true
-			}
-		}
-		if len(conflicts) == 0 {
+		if has {
 			continue
 		}
-		set := func(sp slotSpan, device, key string) {
-			edits = append(edits, spanEdit{sp.start, sp.end, slotText(sp.slot, device, key)})
-			changes = append(changes, slotChange{Element: t.element, Slot: sp.slot, BeforeRaw: string(raw[sp.start:sp.end]), BeforeDevice: sp.device, BeforeKey: sp.key, AfterDevice: device, AfterKey: key})
+		if others := without(uses[ua.arrow], ua.element); len(others) > 0 {
+			return nil, nil, errors.New(controlLabel(ua.element) + ": the " + humanKey(ua.arrow) + " key is already " + labels(others) + " in the Galaxy Map. Change one of them in the game, then set up again.")
 		}
-		if !hasArrow {
-			for _, element := range mapContext {
-				if element == t.element {
-					continue
-				}
-				for _, k := range keyboardSlots(controls[element]) {
-					if k[0] == t.arrow && !strings.HasPrefix(element, "UI_") {
-						return nil, nil, errors.New(controlLabel(t.element) + ": " + humanKey(conflicts[0].key) + " (" + strings.ToLower(conflicts[0].slot) + ") is also " + needed[conflicts[0].key] + ", and the " + humanKey(t.arrow) + " key is already " + controlLabel(element) + " (" + element + ") in the Galaxy Map. Change one of them in the game, then set up again.")
-					}
+		var target *slotSpan
+		for i := range slots {
+			if (slots[i].device == "{NoDevice}" || slots[i].device == "") && !slots[i].modified {
+				target = &slots[i]
+				break
+			}
+		}
+		if target == nil {
+			for i := range slots {
+				if slots[i].device == "Keyboard" && !slots[i].modified && len(without(uses[slots[i].key], ua.element)) > 0 {
+					target = &slots[i]
+					break
 				}
 			}
 		}
-		for i, sp := range conflicts {
-			if i == 0 && !hasArrow {
-				set(sp, "Keyboard", t.arrow)
+		if target == nil {
+			var held []string
+			for _, sp := range slots {
+				name := sp.device
+				if sp.device == "Keyboard" {
+					name = humanKey(sp.key)
+				}
+				held = append(held, strings.ToLower(sp.slot)+" "+name)
+			}
+			detail := "it has no binding slots in this preset"
+			if len(held) > 0 {
+				detail = "both slots are in use (" + strings.Join(held, ", ") + ")"
+			}
+			return nil, nil, errors.New(controlLabel(ua.element) + " cannot take the " + humanKey(ua.arrow) + " key: " + detail + ". Add the arrow key in the game, then check again.")
+		}
+		edits = append(edits, spanEdit{target.start, target.end, slotText(target.slot, "Keyboard", ua.arrow)})
+		changes = append(changes, slotChange{Element: ua.element, Slot: target.slot, BeforeRaw: string(raw[target.start:target.end]), BeforeDevice: target.device, BeforeKey: target.key, AfterDevice: "Keyboard", AfterKey: ua.arrow})
+		uses[ua.arrow] = append(uses[ua.arrow], ua.element)
+	}
+	return edits, changes, nil
+}
+
+// arrowsWouldFix resolves the bindings as if UI navigation were on the
+// arrow keys and nothing else in the Galaxy Map used them. When even that
+// is not ready, the problem lies elsewhere (Select, yaw, the map key) and
+// the repair cannot help; its note names the actual conflict.
+func arrowsWouldFix(g shipPreset, mapKey string) gamecontrol.TargetKeys {
+	arrow := map[string]bool{}
+	for _, ua := range uiArrows {
+		arrow[ua.arrow] = true
+	}
+	hypothetical := map[string]legacyControl{}
+	for name, c := range g.controls {
+		for _, slot := range []**legacyBinding{&c.Primary, &c.Secondary, &c.Binding} {
+			if *slot != nil && (*slot).Device == "Keyboard" && arrow[(*slot).Key] {
+				*slot = nil
+			}
+		}
+		hypothetical[name] = c
+	}
+	for _, ua := range uiArrows {
+		hypothetical[ua.element] = legacyControl{Primary: &legacyBinding{Device: "Keyboard", Key: ua.arrow}}
+	}
+	g.controls = hypothetical
+	return resolveTargetKeys(g, mapKey)
+}
+
+// reverseChanges puts back the slots ERIDION changed, where they still
+// hold exactly what ERIDION wrote. It returns the new preset, the changes
+// reversed ("element/slot") and notes for slots the player changed since.
+func reverseChanges(raw []byte, changes []slotChange) ([]byte, map[string]bool, []string, error) {
+	reversed := map[string]bool{}
+	if len(changes) == 0 {
+		return raw, reversed, nil, nil
+	}
+	elements := map[string]bool{}
+	for _, c := range changes {
+		elements[c.Element] = true
+	}
+	spans, err := scanSlots(raw, elements)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var edits []spanEdit
+	var notes []string
+	for _, c := range changes {
+		for _, span := range spans {
+			if span.element != c.Element || span.slot != c.Slot {
+				continue
+			}
+			if span.device == c.AfterDevice && span.key == c.AfterKey && !span.modified {
+				edits = append(edits, spanEdit{span.start, span.end, c.BeforeRaw})
+				reversed[c.Element+"/"+c.Slot] = true
 			} else {
-				set(sp, "{NoDevice}", "")
+				notes = append(notes, c.Element+" "+c.Slot+" was changed since; it was kept.")
 			}
 		}
 	}
-	return edits, changes, nil
+	return applyEdits(raw, edits), reversed, notes, nil
 }
 
 var presetNameAttr = regexp.MustCompile(`PresetName="[^"]*"`)
@@ -680,7 +758,11 @@ type TargetingSetupView struct {
 	Derived   bool   `json:"derived,omitempty"`
 	Changes   int    `json:"changes"`
 	Restore   bool   `json:"restore"`
-	Message   string `json:"message,omitempty"`
+	// Migrate: an earlier setup moved the Galaxy Map translation to the
+	// arrow keys; the next explicit setup puts it back and uses the arrows
+	// for UI navigation instead (17 December).
+	Migrate bool   `json:"migrate,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 // selectedPresets reads the game's selection: the General and Ship preset
