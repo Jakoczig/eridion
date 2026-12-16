@@ -24,19 +24,50 @@ class Storage {
   removeItem (k) { this.map.delete(k) }
 }
 
-function origin () {
-  const clock = { now: 1_000_000 }
-  return { local: new Storage(), clock }
+// Web Locks of one origin: a lock is held until its window closes.
+function lockManager () {
+  const held = new Map()
+  return {
+    held,
+    for (owner) {
+      return {
+        request (name, options, use) {
+          if (held.has(name)) return Promise.resolve(use(null))
+          held.set(name, owner)
+          use({ name })
+          return Promise.resolve()
+        },
+        query () { return Promise.resolve({ held: [...held.keys()].map(name => ({ name })) }) }
+      }
+    },
+    release (owner) { for (const [name, by] of held) if (by === owner) held.delete(name) }
+  }
 }
 
+function origin ({ locks = true } = {}) {
+  const clock = { now: 1_000_000 }
+  return { local: new Storage(), clock, locks: locks ? lockManager() : null }
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
 // open starts a window (a fresh tab unless session is given, as on reload).
-function open (site, { session = new Storage(), search = '' } = {}) {
+function open (site, { session = new Storage(), search = '', path = '/ship/status' } = {}) {
   const listeners = {}
   const events = []
+  const owner = {}
+  const reloads = []
+  const history = {
+    state: { as: path + search, url: path, __N: true },
+    replaced: [],
+    replaceState (state, title, url) { this.state = state; this.replaced.push(url); window.location.search = new URL(url, 'http://h').search; window.location.href = 'http://h' + url }
+  }
   const window = {
     localStorage: site.local,
     sessionStorage: session,
-    location: { search },
+    location: { search, href: 'http://h' + path + search, reload: () => reloads.push(session.getItem('eridion:display-slot')) },
+    history,
+    navigator: site.locks ? { locks: site.locks.for(owner) } : {},
     addEventListener (type, fn) { (listeners[type] ||= []).push(fn) },
     dispatchEvent (event) { events.push(event); for (const fn of listeners[event.type] || []) fn(event) }
   }
@@ -51,8 +82,12 @@ function open (site, { session = new Storage(), search = '' } = {}) {
     prefs: exports,
     session,
     events,
+    reloads,
+    window,
+    // Navigation within the page: the router drops the query.
+    navigate (to) { window.location.search = ''; window.location.href = 'http://h' + to; history.state = { as: to, url: to, __N: true } },
     beat: () => timers.forEach(fn => fn()),
-    close: () => (listeners.pagehide || []).forEach(fn => fn({}))
+    close: () => { (listeners.pagehide || []).forEach(fn => fn({})); site.locks?.release(owner) }
   }
 }
 
@@ -94,13 +129,15 @@ test('preferences survive a browser close; a closed or stale slot is free again'
   assert.equal(second.prefs.displayId(), '2')
   assert.deepEqual(second.prefs.readPrefs().hiddenTabs, ['/eng'])
   // A window that vanished without pagehide stops its heartbeat; after the
-  // stale period its slot is free.
-  const site2 = origin()
+  // stale period its slot is free. Changed on 17 December (review
+  // correction): the stale period is 90 s instead of 15 s, because a
+  // background tab may run its timers only once a minute.
+  const site2 = origin({ locks: false })
   const lost = open(site2)
   lost.prefs.displayId()
-  site2.clock.now += 10_000
-  assert.equal(open(site2).prefs.displayId(), '2', 'a live heartbeat keeps the slot')
-  site2.clock.now += 20_000
+  site2.clock.now += 60_000
+  assert.equal(open(site2).prefs.displayId(), '2', 'a heartbeat a throttled minute old keeps the slot')
+  site2.clock.now += 40_000
   assert.equal(open(site2).prefs.displayId(), '1', 'a stale claim is free')
 })
 
@@ -166,4 +203,110 @@ test('a preference change is announced to the page', () => {
 test('the G4J stage refuses a changed anchor instead of guessing', () => {
   assert.throws(() => applyPatches('components/header.js', 'nothing here', [['missing anchor', 'x']]), /Pinned G4J anchor changed/)
   assert.equal(applyPatches('a.css', 'body{}', [[{ append: true }, null]], '\n.x{}'), 'body{}\n.x{}')
+})
+
+// 17 December (review correction): a named display keeps its identity when
+// navigation drops ?display=, through reloads, and when reopened from its
+// address; the name is written back into the address.
+test('a named display survives navigation, reloads and reopening', () => {
+  const site = origin()
+  const left = open(site, { search: '?display=Left-Screen', path: '/nav/route' })
+  assert.equal(left.prefs.displayId(), 'name-left-screen')
+  left.prefs.updatePrefs(p => ({ ...p, hiddenTabs: ['/media'] }))
+  // The router navigates without the query; the address is restored.
+  left.navigate('/ship/status')
+  left.prefs.keepNamedAddress()
+  assert.equal(left.window.history.replaced.at(-1), '/ship/status?display=left-screen')
+  assert.equal(left.window.history.state.as, '/ship/status?display=left-screen', 'the router state follows')
+  assert.equal(left.window.history.state.__N, true, 'the router keeps its own state')
+  // A reload where the address lost the name keeps the named display.
+  const reloaded = open(site, { session: left.session, path: '/ship/status' })
+  assert.equal(reloaded.prefs.displayId(), 'name-left-screen')
+  assert.deepEqual(reloaded.prefs.readPrefs().hiddenTabs, ['/media'])
+  // Reopened from its address in a new window: the same display.
+  left.close()
+  const reopened = open(site, { search: '?display=left-screen' })
+  assert.equal(reopened.prefs.displayId(), 'name-left-screen')
+  assert.deepEqual(reopened.prefs.readPrefs().hiddenTabs, ['/media'])
+  // A named display holds no automatic slot; an empty name returns the
+  // window to automatic slots.
+  assert.equal(open(site).prefs.displayId(), '1')
+  const cleared = open(site, { session: reopened.session, search: '?display=' })
+  assert.equal(cleared.prefs.displayId(), '2')
+  cleared.prefs.keepNamedAddress()
+  assert.equal(cleared.window.history.replaced.length, 0, 'an automatic display does not touch the address')
+})
+
+test('windows started together or duplicated never share a slot', async () => {
+  const site = origin()
+  const a = open(site)
+  assert.equal(a.prefs.displayId(), '1')
+  await settle()
+  assert.deepEqual([...site.locks.held.keys()], ['eridion-display-slot-1'])
+  // Started together: b chose before a's claim was visible.
+  site.local.removeItem('eridion:display-claim:1')
+  const b = open(site)
+  assert.equal(b.prefs.displayId(), '1', 'the provisional choice collides')
+  await settle()
+  assert.deepEqual(b.reloads, ['2'], 'the lock decides: b moves to slot 2 and reloads')
+  const b2 = open(site, { session: b.session })
+  assert.equal(b2.prefs.displayId(), '2')
+  await settle()
+  assert.equal(b2.reloads.length, 0)
+  // A duplicated tab copies the session (slot and window token).
+  a.beat() // a's heartbeat has renewed its claim
+  const copy = new Storage()
+  for (const [k, v] of a.session.map) copy.setItem(k, v)
+  const dup = open(site, { session: copy })
+  assert.equal(dup.prefs.displayId(), '1')
+  await settle()
+  assert.deepEqual(dup.reloads, ['3'])
+  assert.notEqual(copy.getItem('eridion:display-tab'), a.session.getItem('eridion:display-tab'), 'the copy becomes a window of its own')
+  const dup2 = open(site, { session: copy })
+  assert.equal(dup2.prefs.displayId(), '3')
+  // The windows keep separate settings.
+  a.prefs.updatePrefs(p => ({ ...p, hiddenTabs: ['/trade'] }))
+  assert.deepEqual(dup2.prefs.readPrefs().hiddenTabs, [])
+})
+
+test('without Web Locks, a window whose timers were throttled keeps its slot', () => {
+  const site = origin({ locks: false })
+  const old = open(site)
+  assert.equal(old.prefs.displayId(), '1')
+  site.clock.now += 100_000 // a background tab whose heartbeat stalled
+  const newer = open(site)
+  assert.equal(newer.prefs.displayId(), '1', 'the stale claim looked free')
+  site.clock.now += 1000
+  old.beat() // the older window renews its claim
+  newer.beat() // the newer window sees an older, live owner and yields
+  assert.deepEqual(newer.reloads, ['2'])
+  assert.equal(old.reloads.length, 0)
+  assert.equal(open(site, { session: newer.session }).prefs.displayId(), '2')
+})
+
+test('when every slot is taken a window gets a temporary display, never another\'s', () => {
+  const site = origin()
+  for (let n = 1; n <= 32; n++) site.local.setItem('eridion:display-claim:' + n, JSON.stringify({ tab: 't' + n, at: site.clock.now, since: 1 }))
+  site.local.setItem('eridion:display:1:prefs', JSON.stringify({ hiddenTabs: ['/cmdr'] }))
+  const extra = open(site)
+  assert.match(extra.prefs.displayId(), /^temp-/)
+  extra.prefs.updatePrefs(p => ({ ...p, hiddenTabs: ['/media'] }))
+  assert.equal(site.local.getItem('eridion:display:1:prefs'), JSON.stringify({ hiddenTabs: ['/cmdr'] }), 'slot 1 is untouched')
+  assert.ok(![...site.local.map.keys()].some(k => k.startsWith('eridion:display:temp-')), 'nothing temporary is kept on the device')
+  assert.deepEqual(open(site, { session: extra.session }).prefs.readPrefs().hiddenTabs, ['/media'], 'kept for this window across a reload')
+})
+
+test('a window that keeps colliding stops moving', async () => {
+  const site = origin()
+  const holder = open(site)
+  holder.prefs.displayId()
+  await settle()
+  const session = new Storage()
+  session.setItem('eridion:display-moves', '3')
+  session.setItem('eridion:display-slot', '1')
+  session.setItem('eridion:display-tab', holder.session.getItem('eridion:display-tab'))
+  const looping = open(site, { session })
+  looping.prefs.displayId()
+  await settle()
+  assert.deepEqual(looping.reloads, ['temp'])
 })

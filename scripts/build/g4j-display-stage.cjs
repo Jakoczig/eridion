@@ -67,6 +67,10 @@ export default function PrimaryNavigation () {
   const buttons = visibleButtons(prefs)
   const hidden = isSection(router.pathname) && !buttons.some(button => button.path === currentPath)
 
+  // 17 December: a named display keeps ?display=<name> in its address
+  // through every navigation (manual, automatic and redirects).
+  useEffect(() => { keepNamedAddress() }, [router.asPath])
+
   // A freshly opened desktop terminal window (it always starts on Route)
   // returns to this display's last page.
   useEffect(() => {
@@ -126,7 +130,7 @@ export default function PrimaryNavigation () {
 
 const patches = [
   ['components/primary-navigation.js', [
-    ["import { useEffect } from 'react'\n", "import { useEffect, useRef, useState } from 'react'\nimport { PREFS_EVENT, readPrefs, sectionOf, updatePrefs } from 'lib/g4j-display-prefs'\n"],
+    ["import { useEffect } from 'react'\n", "import { useEffect, useRef, useState } from 'react'\nimport { PREFS_EVENT, keepNamedAddress, readPrefs, sectionOf, updatePrefs } from 'lib/g4j-display-prefs'\n"],
     ['const NAV_BUTTONS = [', 'export const NAV_BUTTONS = ['],
     [{ from: "const TAB_MEMORY_PREFIX = 'daedalus:lastPage:'", to: null }, navigationBody]
   ]],

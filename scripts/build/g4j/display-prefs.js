@@ -8,13 +8,24 @@
 // or ERIDION restarts.
 //
 // Displays on one device share the origin's localStorage, so each display
-// has a stable identity and its own namespace:
-//   - an explicit ?display=<name> in the address (for a bookmark or a
-//     shortcut that should always be the same display), otherwise
-//   - the lowest display slot no other open window on this origin holds.
-//     A window keeps its slot across reloads (sessionStorage) and announces
-//     it with a heartbeat; a slot whose holder closed is free again, so the
-//     same windows reopened get the same preferences back.
+// has an identity and its own namespace (17 December, review correction):
+//   - A named display: ?display=<name> in the address. The name is kept for
+//     the window (sessionStorage) and written back into the address after
+//     every navigation, so internal and automatic navigation, reloads and a
+//     bookmark keep it. This is the deterministic way to give a particular
+//     screen its own settings. ?display= (empty) returns the window to an
+//     automatic slot.
+//   - Otherwise an automatic numbered slot: the lowest slot no other open
+//     window of this origin holds. A slot is held with a Web Lock for the
+//     page's lifetime (released when the window closes, whatever its timers
+//     do); a heartbeat claim in localStorage is only the hint used to choose
+//     before the lock is confirmed, and the fallback where Web Locks are
+//     missing. A window that finds its slot held by another (a duplicated
+//     tab, or two windows started together) moves to a free slot and
+//     reloads. Slots follow the order in which windows are opened: they do
+//     not identify a physical screen, so windows reopened in another order
+//     exchange their settings. When every slot is taken, the window uses a
+//     temporary display kept for this window only, never another's.
 // The first use of a display copies the preferences saved before displays
 // had their own namespace, so nothing set earlier is lost.
 //
@@ -26,8 +37,14 @@ const ROOT = 'eridion:display:'
 const CLAIM = 'eridion:display-claim:'
 const SLOT = 'eridion:display-slot'
 const TAB = 'eridion:display-tab'
+const SINCE = 'eridion:display-since'
+const NAME = 'eridion:display-name'
+const MOVES = 'eridion:display-moves'
+const LOCK = 'eridion-display-slot-'
 const HEARTBEAT_MS = 5000
-const STALE_MS = 15000
+// Background tabs may run their timers only once a minute: a claim is
+// stale only well after that.
+const STALE_MS = 90000
 const MAX_SLOTS = 32
 const PREFS = 'prefs'
 export const PREFS_EVENT = 'eridion:display-prefs'
@@ -53,9 +70,16 @@ function session () { try { return window.sessionStorage } catch { return null }
 const random = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
 const sectionPath = path => '/' + String(path || '').split(/[?#]/, 1)[0].split('/')[1]?.toLowerCase()
 const validPath = path => typeof path === 'string' && path.length <= 200 && /^\/[a-z0-9-]+(\/[a-z0-9-[\]]+)*$/.test(path)
+const displayName = value => String(value || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32)
+const slotNumber = value => /^[1-9][0-9]?$/.test(value || '') && Number(value) <= MAX_SLOTS
 
 let identity = null
+let named = ''
+let temporary = false
 let tab = null
+
+function get (store, key) { try { return store ? store.getItem(key) : null } catch { return null } }
+function set (store, key, value) { try { if (store) store.setItem(key, value) } catch {} }
 
 function readClaim (store, slot) {
   try {
@@ -64,55 +88,143 @@ function readClaim (store, slot) {
   } catch { return null }
 }
 
+// The display name chosen for this window, from the address or, when a
+// navigation dropped it, from the window's session.
+function chooseName () {
+  const own = session()
+  let param = null
+  try { param = new URLSearchParams(window.location.search).get('display') } catch {}
+  if (param !== null) {
+    const name = displayName(param)
+    try { if (name) own.setItem(NAME, name); else own.removeItem(NAME) } catch {}
+    return name
+  }
+  return displayName(get(own, NAME))
+}
+
+// moveTo takes another slot (or a temporary display) and reloads, so that
+// every part of the page uses the new identity from the start. A window
+// that keeps colliding stops moving and uses a temporary display.
+function moveTo (slot) {
+  const store = local()
+  const own = session()
+  const moves = Number(get(own, MOVES)) || 0
+  if (moves >= 3 && slot !== 'temp') slot = 'temp'
+  set(own, MOVES, String(moves + 1))
+  set(own, TAB, random()) // a duplicated tab becomes a window of its own
+  set(own, SLOT, slot)
+  if (slot !== 'temp') set(store, CLAIM + slot, JSON.stringify({ tab: get(own, TAB), at: Date.now(), since: Date.now() }))
+  try { window.location.reload() } catch {}
+}
+
+// With Web Locks, the slot is confirmed by holding its lock; a held lock
+// means another open window has the slot.
+function confirmSlot (slot) {
+  const locks = window.navigator?.locks
+  if (!locks || typeof locks.request !== 'function') return
+  locks.request(LOCK + slot, { ifAvailable: true }, lock => {
+    if (lock) {
+      set(session(), MOVES, '0')
+      return new Promise(() => {}) // held for the page's lifetime
+    }
+    return locks.query().then(state => {
+      const held = new Set((state?.held || []).map(entry => entry.name))
+      for (let n = 1; n <= MAX_SLOTS; n++) {
+        if (!held.has(LOCK + n) && String(n) !== slot) return moveTo(String(n))
+      }
+      moveTo('temp')
+    }).catch(() => moveTo('temp'))
+  }).catch(() => {})
+}
+
 function claimSlot () {
   const store = local()
   const own = session()
-  tab = (own && own.getItem(TAB)) || random()
-  try { own && own.setItem(TAB, tab) } catch {}
+  tab = get(own, TAB) || random()
+  set(own, TAB, tab)
   if (!store) return '1'
+  if (get(own, SLOT) === 'temp') {
+    temporary = true
+    return 'temp-' + tab
+  }
+  const since = Number(get(own, SINCE)) || Date.now()
+  set(own, SINCE, String(since))
   const free = slot => {
     const claim = readClaim(store, slot)
     return !claim || claim.tab === tab || Date.now() - claim.at > STALE_MS
   }
-  let slot = own && own.getItem(SLOT)
-  if (!/^[1-9][0-9]?$/.test(slot || '') || !free(slot)) {
-    slot = '1'
+  let slot = get(own, SLOT)
+  if (!slotNumber(slot) || !free(slot)) {
+    slot = ''
     for (let n = 1; n <= MAX_SLOTS; n++) {
       if (free(String(n))) { slot = String(n); break }
     }
   }
-  const renew = () => { try { store.setItem(CLAIM + slot, JSON.stringify({ tab, at: Date.now() })) } catch {} }
+  if (!slot) {
+    temporary = true // every slot is taken: never share another's
+    set(own, SLOT, 'temp')
+    return 'temp-' + tab
+  }
+  const renew = () => set(store, CLAIM + slot, JSON.stringify({ tab, at: Date.now(), since }))
   renew()
-  try { own && own.setItem(SLOT, slot) } catch {}
-  setInterval(renew, HEARTBEAT_MS)
+  set(own, SLOT, slot)
+  setInterval(() => {
+    // Without Web Locks: if a live claim of an older window holds the slot
+    // (for example after this window's timers were throttled), this window
+    // yields; an older window keeps its slot.
+    const claim = readClaim(store, slot)
+    if (claim && claim.tab !== tab && Date.now() - claim.at <= STALE_MS && Number(claim.since) < since && !window.navigator?.locks) {
+      for (let n = 1; n <= MAX_SLOTS; n++) {
+        if (String(n) !== slot && free(String(n))) return moveTo(String(n))
+      }
+      return moveTo('temp')
+    }
+    renew()
+  }, HEARTBEAT_MS)
   window.addEventListener('pagehide', () => {
     try { if (readClaim(store, slot)?.tab === tab) store.removeItem(CLAIM + slot) } catch {}
   })
   window.addEventListener('pageshow', renew)
+  confirmSlot(slot)
   return slot
 }
 
-// displayId names this display ('1', '2', … or 'name-<name>').
+// displayId names this display ('1', '2', …, 'name-<name>', or
+// 'temp-<window>').
 export function displayId () {
   if (identity) return identity
   if (!browser()) return 'server'
-  let named = ''
-  try { named = new URLSearchParams(window.location.search).get('display') || '' } catch {}
-  named = named.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32)
+  named = chooseName()
   identity = named ? 'name-' + named : claimSlot()
-  migrate()
+  if (!temporary) migrate()
   return identity
 }
 
+// keepNamedAddress writes a named display's ?display=<name> back into the
+// address after a navigation that dropped it (the router keeps its own
+// state; only the visible address and its history entry change).
+export function keepNamedAddress () {
+  if (!browser() || !displayId() || !named) return
+  try {
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('display') === named) return
+    url.searchParams.set('display', named)
+    const as = url.pathname + url.search + url.hash
+    const state = window.history.state && typeof window.history.state === 'object' ? { ...window.history.state, as } : window.history.state
+    window.history.replaceState(state, '', as)
+  } catch {}
+}
+
+const store = () => temporary ? session() : local()
 const scoped = key => ROOT + displayId() + ':' + key
 
 // displayStorage: this display's own key-value store, used in place of the
 // shared localStorage keys of the original terminal.
 export const displayStorage = {
   key: scoped,
-  getItem (key) { try { return local()?.getItem(scoped(key)) ?? null } catch { return null } },
-  setItem (key, value) { try { local()?.setItem(scoped(key), String(value)) } catch {} },
-  removeItem (key) { try { local()?.removeItem(scoped(key)) } catch {} },
+  getItem (key) { const k = scoped(key); try { return store()?.getItem(k) ?? null } catch { return null } },
+  setItem (key, value) { const k = scoped(key); try { store()?.setItem(k, String(value)) } catch {} },
+  removeItem (key) { const k = scoped(key); try { store()?.removeItem(k) } catch {} },
   // Whether a storage event concerns this display's key.
   is (eventKey, key) { return eventKey === scoped(key) }
 }
