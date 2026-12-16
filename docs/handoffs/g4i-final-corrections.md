@@ -609,7 +609,7 @@ The targeting sequence, timing defaults, Spansh recalculation, notification desi
   - Slots are numbered in the order windows are opened. They do not identify a physical screen, so windows reopened in another order exchange their settings.
   - A slot is held with a Web Lock for the page's lifetime; the heartbeat claim is only the hint used to choose a slot, and the fallback without Web Locks.
 - **Audit.**
-  - **Simultaneous creation and duplicated tabs.** The window that loses the lock moves to a free slot and reloads; a duplicated tab also gets its own window token.
+  - **Simultaneous creation and duplicated tabs.** A window waits up to 3 s for its slot's lock, so a reload keeps its slot while the previous document lets go. A window whose lock another window keeps longer moves to a free slot and reloads; a duplicated tab also gets its own window token.
   - **Background timer throttling.** The stale period is 90 s instead of 15 s, because a background tab may run timers only once a minute. Without Web Locks, the newer of two live claims yields.
   - **Expired heartbeats.** A closed or crashed window's slot is reused after the stale period; with Web Locks, as soon as the window is gone.
   - **Exhaustion.** When all 32 slots are taken, the window uses a temporary display kept only for that window, never another display's preferences.
