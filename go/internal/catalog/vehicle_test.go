@@ -16,3 +16,15 @@ func TestVehicleKind(t *testing.T) {
 		}
 	}
 }
+
+// G4I item 9: the Nomad (lander01) is a ship-launched vessel, never a ship.
+func TestNomadIsAVessel(t *testing.T) {
+	for _, symbol := range []string{"lander01", "Lander01", " LANDER01 "} {
+		if VehicleKind(symbol) != "vessel" || VesselDisplayName(symbol) != "Nomad" {
+			t.Fatalf("%q: kind %q, name %q", symbol, VehicleKind(symbol), VesselDisplayName(symbol))
+		}
+	}
+	if VesselDisplayName("anaconda") != "" || VehicleKind("lander02") != "ship" {
+		t.Fatal("only the evidenced identifier is a vessel")
+	}
+}

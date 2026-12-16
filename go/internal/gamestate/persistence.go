@@ -10,6 +10,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/journal"
+	"github.com/Jakoczig/eridion/go/internal/memento"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
 	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
@@ -25,7 +26,11 @@ import (
 // bioIdentityFormat: exploration bodies carry stable genus IDs (Task 6).
 const bioIdentityFormat = "bio-genus-ids-g3j-1"
 
-var reducerFormat = shipstate.CacheFormat + paritystate.CacheFormat + activitystate.CacheFormat + navstate.CacheFormat + navcontext.CacheFormat + explorestate.CacheFormat + "catalog-" + catalog.DataDigest() + bioIdentityFormat
+// signalFormat: a complete signal list without biology is a known zero. The
+// reducer's types did not change, so this rebuilds existing profiles once.
+const signalFormat = "signals-known-zero-g4i-1"
+
+var reducerFormat = shipstate.CacheFormat + paritystate.CacheFormat + activitystate.CacheFormat + navstate.CacheFormat + navcontext.CacheFormat + explorestate.CacheFormat + "catalog-" + catalog.DataDigest() + bioIdentityFormat + signalFormat
 
 type cacheCommander struct{ System, SystemAddress, MarketID string }
 type reducerCache struct {
@@ -62,9 +67,7 @@ func (s *Service) cacheLocked() ([]byte, error) {
 	c.StartupVersion = 1
 	c.Startup = s.startup
 	c.Summary.CachedAt = time.Now().UTC().Format(time.RFC3339Nano)
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(c)
-	return b.Bytes(), err
+	return memento.Encode(c)
 }
 
 // errCacheFormat marks a cache written by a build with another reducer
@@ -86,7 +89,7 @@ func (s *Service) restoreCacheLocked(raw []byte) error {
 	if header.Format != reducerFormat {
 		return errCacheFormat
 	}
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&c); err != nil {
+	if err := memento.Decode(raw, &c); err != nil {
 		return err
 	}
 	if c.Format != reducerFormat {

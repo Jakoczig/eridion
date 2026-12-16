@@ -14,6 +14,48 @@ type fakeGameInput struct {
 	window Window
 	tapErr error
 	tapped chan uint16
+	// 13 December: held keys and pastes of the route-targeting operation,
+	// in order. onInput models the game's reaction (map opens, route plots).
+	events   []inputEvent
+	holdErr  error
+	pasteErr error
+	onInput  func(inputEvent)
+}
+
+type inputEvent struct {
+	kind string // "hold" or "paste"
+	scan uint16
+	hold time.Duration
+	at   time.Time
+}
+
+func (f *fakeGameInput) Hold(expected Window, scan uint16, hold time.Duration) error {
+	return f.record(expected, inputEvent{kind: "hold", scan: scan, hold: hold, at: time.Now()}, &f.holdErr)
+}
+
+func (f *fakeGameInput) Paste(expected Window, hold time.Duration) error {
+	return f.record(expected, inputEvent{kind: "paste", hold: hold, at: time.Now()}, &f.pasteErr)
+}
+
+func (f *fakeGameInput) record(expected Window, e inputEvent, failure *error) error {
+	f.mu.Lock()
+	if expected != f.window {
+		f.mu.Unlock()
+		return errors.New("game lost focus")
+	}
+	f.events = append(f.events, e)
+	err, react := *failure, f.onInput
+	f.mu.Unlock()
+	if err == nil && react != nil {
+		react(e)
+	}
+	return err
+}
+
+func (f *fakeGameInput) sent() []inputEvent {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]inputEvent(nil), f.events...)
 }
 
 func (f *fakeGameInput) Foreground() Window {
@@ -49,10 +91,18 @@ func (f *fakeActionContext) read() Snapshot {
 	return f.view
 }
 
+// change applies a new game state. A changed StatusAt models a Status
+// observation the host accepted, which gamestate numbers; a change without
+// one (stale evidence) keeps the number. Same-second observations number
+// themselves explicitly (StatusSeq).
 func (f *fakeActionContext) change(apply func(*Snapshot)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	before, seq := f.view.StatusAt, f.view.StatusSeq
 	apply(&f.view)
+	if !f.view.StatusAt.Equal(before) && f.view.StatusSeq == seq {
+		f.view.StatusSeq++
+	}
 }
 
 func fixture() (*Service, *fakeGameInput, *fakeActionContext, chan string) {
@@ -64,11 +114,11 @@ func fixture() (*Service, *fakeGameInput, *fakeActionContext, chan string) {
 	}}
 	copied := make(chan string, 8)
 	copy := func(system string) error { copied <- system; return nil }
-	service := New(input, copy, state.read, Config{Enabled: true}, Bindings{Gear: "Key_L", Map: "Key_M"}, func(Config) error { return nil })
+	service := New(input, copy, state.read, Config{Enabled: true}, Bindings{Gear: "Key_L", Map: "Key_M", Target: readyTarget}, func(Config) error { return nil })
 	service.poll = 2 * time.Millisecond
 	service.focusTimeout = 500 * time.Millisecond
 	service.gearTimeout = 150 * time.Millisecond
-	service.routeTimeout = 150 * time.Millisecond
+	service.timing = fastTiming
 	return service, input, state, copied
 }
 
@@ -239,27 +289,26 @@ func TestG4FBindingChangeFocusLossAndBlockedInput(t *testing.T) {
 	})
 }
 
+// Maintainer specification of 13 December: Route to next stop is the full
+// targeting operation, confirmed only by a new NavRoute that ends at the
+// host's waypoint. This test previously expected the operation to end when
+// the map opened (11 December). An earlier route, here to another system,
+// is never evidence for the new one.
 func TestG4FRouteUsesHostWaypointAndOnlyFreshDestinationEvidence(t *testing.T) {
 	s, input, state, copied := fixture()
+	state.change(func(v *Snapshot) { v.PlotDestination, v.PlotAt = "9007199254749999", time.Now().Add(-time.Minute) })
+	newFakeGame(input, state, "")
 	input.focus(testGameWindow)
 	req := Request{ID: "waypoint-preparation", Action: Route, Ticket: s.View().Ticket, Acknowledge: true}
 	if _, err := s.Start(context.Background(), req, func() bool { return true }, nil); err != nil {
 		t.Fatal(err)
 	}
-	waitTap(t, input, "Key_M")
 	if got := <-copied; got != "Fixture Beta" {
 		t.Fatalf("copied unexpected system %q", got)
 	}
-	awaitOp(t, s, "checking")
-	state.change(func(v *Snapshot) {
-		v.GuiFocus = 6
-		v.PlotDestination, v.PlotAt = "9007199254741999", time.Now()
-	})
-	time.Sleep(10 * time.Millisecond)
-	if s.View().Operation.State != "checking" {
-		t.Fatal("a different game route was credited")
+	awaitOp(t, s, "unconfirmed")
+	if state.read().GuiFocus != 6 {
+		t.Fatal("closed the map without a confirmed route")
 	}
-	state.change(func(v *Snapshot) { v.PlotDestination, v.PlotAt = v.NextAddress, time.Now() })
-	awaitOp(t, s, "confirmed")
 	assertNoTap(t, input)
 }

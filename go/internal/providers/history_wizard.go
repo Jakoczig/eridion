@@ -63,7 +63,7 @@ func (m *Manager) Historical(ctx context.Context, selection HistorySelection, co
 	jobs := []queued{}
 	now := m.opts.Now()
 	for _, r := range records {
-		if category(selection.Provider, r.Event.Type) != selection.Category {
+		if category(selection.Provider, r.Event.Type) != selection.Category || !publishes(selection.Provider, r.Event.Type) {
 			continue
 		}
 		candidate, err := m.history.Candidate(selection.FID, selection.Provider, selection.Category, r.Event, journal.Replay, true, now)
@@ -113,6 +113,11 @@ func (m *Manager) Historical(ctx context.Context, selection HistorySelection, co
 	}
 	if !publicationAvailable() {
 		return out, errors.New(PublicationUnavailable)
+	}
+	// 12 December (final round): only records appended during a shared live
+	// game session are published. Historical selections are never sent.
+	if attestationRequired {
+		return out, errors.New(HistoricalPublicationUnavailable)
 	}
 	if !selection.Acknowledge || selection.Token == "" || selection.Token != out.Token {
 		return out, errors.New("Review changed or disclosure not acknowledged; preview again")

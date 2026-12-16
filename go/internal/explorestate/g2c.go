@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -28,7 +29,10 @@ type FieldEvidence struct {
 }
 
 type BodyDetails struct {
-	Provider              string                   `json:"provider,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	// MainStar and Discoverer come from an EDSM bodies record (G4I route).
+	MainStar              bool                     `json:"mainStar,omitempty"`
+	Discoverer            string                   `json:"discoverer,omitempty"`
 	SignalProvider        string                   `json:"signalProvider,omitempty"`
 	ProviderBodyID        string                   `json:"providerBodyId,omitempty"`
 	ProviderUpdatedAt     string                   `json:"providerUpdatedAt,omitempty"`
@@ -431,7 +435,11 @@ func CloneBody(b BodyView) BodyView {
 	b.DistanceLS = copyPtr(b.DistanceLS)
 	b.BioSignals = copyPtr(b.BioSignals)
 	b.GeoSignals = copyPtr(b.GeoSignals)
+	b.MiningSignals = copyPtr(b.MiningSignals)
 	b.PreviouslyDiscovered = copyPtr(b.PreviouslyDiscovered)
+	b.PreviouslyFootfalled = copyPtr(b.PreviouslyFootfalled)
+	b.CodexSpecies = slices.Clone(b.CodexSpecies)
+	b.CodexNames = slices.Clone(b.CodexNames)
 	b.PreviouslyMapped = copyPtr(b.PreviouslyMapped)
 	b.Genuses = append([]string{}, b.Genuses...)
 	b.GenusIDs = append([]string{}, b.GenusIDs...)

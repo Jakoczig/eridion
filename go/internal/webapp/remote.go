@@ -227,11 +227,14 @@ func (m *remoteManager) statusLocked() map[string]any {
 			}
 		}
 	}
-	if m.lan {
-		return map[string]any{"lan": true, "enabled": m.http != nil && !m.fault, "recoveryRequired": m.fault, "url": m.url,
-			"address": m.state.Address, "addresses": addresses, "port": m.state.Port, "notice": m.notice}
-	}
 	devices := make([]map[string]any, 0, len(m.state.Devices))
+	if m.lan {
+		for _, d := range m.state.Devices {
+			devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "active": d.Account == m.state.Account})
+		}
+		return map[string]any{"lan": true, "enabled": m.http != nil && !m.fault, "recoveryRequired": m.fault, "url": m.url,
+			"address": m.state.Address, "addresses": addresses, "port": m.state.Port, "notice": m.notice, "devices": devices}
+	}
 	for _, d := range m.state.Devices {
 		devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "expires": d.Expires, "active": d.Account == m.state.Account && !(m.legacyGrants && m.state.Account == ""), "requiresPairing": d.Account == "" && (m.legacyGrants || m.state.Account != "")})
 	}
@@ -266,7 +269,7 @@ func (s *Server) ownerRemote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, message, http.StatusServiceUnavailable)
 		return
 	}
-	if m.lan && request.Action != "status" && request.Action != "enable" && request.Action != "disable" {
+	if m.lan && request.Action != "status" && request.Action != "enable" && request.Action != "disable" && request.Action != "pair" && request.Action != "rename" && request.Action != "revoke" {
 		http.Error(w, "Remote display operation unavailable", http.StatusBadRequest)
 		return
 	}

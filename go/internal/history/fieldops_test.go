@@ -89,19 +89,17 @@ func TestFieldOperationsAtomicProgressAndMissionEffects(t *testing.T) {
 	if e != nil || len(page2) != 1 || page2[0].Ordinal == page[0].Ordinal {
 		t.Fatal("effect lost between pages", page2, e)
 	}
-	if e = s.SetBuiltinModule("bgs", false); e != nil {
-		t.Fatal(e)
+	// 13 December (maintainer): BGS Tally has no host switch; this test
+	// disabled it, added an event and checked the catch-up on re-enable.
+	// The switch is refused and the event is tallied once; the upgrade
+	// catch-up is TestNativeModulesUpgradeBackfillsOnce.
+	if e = s.SetBuiltinModule("bgs", false); e == nil {
+		t.Fatal("BGS Tally could be switched off")
 	}
 	add(`{"event":"MissionFailed","MissionID":99}`)
-	if e = s.SetBuiltinModule("bgs", true); e != nil {
-		t.Fatal(e)
-	}
-	if e = s.SetBuiltinModule("bgs", true); e != nil {
-		t.Fatal(e)
-	}
 	all, e := s.FieldTally(context.Background(), "SYNTHETIC", "", "", 0, 100, false)
 	if e != nil || len(all) != len(rows)+1 {
-		t.Fatal("module catch-up duplicated/lost activity", all, e)
+		t.Fatal("activity duplicated/lost", all, e)
 	}
 	loaded, e := s.Itinerary("SYNTHETIC", p.ID)
 	if e != nil || loaded.Next != 1 {

@@ -17,18 +17,15 @@ async function main () {
     if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)
     return r.result.value
   }
-  const setting = mode => evaluate(`new Promise((resolve,reject)=>{
-    const ws=new WebSocket(location.origin.replace('http:','ws:')+'/?scope=launcher')
-    const timer=setTimeout(()=>{ws.close();reject(Error('Launcher fixture RPC timeout'))},5000)
-    ws.onopen=()=>ws.send(JSON.stringify({requestId:'landing-config',name:'setGoBuiltinModule',message:{id:'landing-pad',enabled:${mode},acknowledge:true}}))
-    ws.onmessage=event=>{const r=JSON.parse(event.data);if(r.requestId==='landing-config'){clearTimeout(timer);ws.close();r.error?reject(Error(r.error)):resolve(r.message)}}
-  })`)
   const screenshot = async name => {
     const pic = await c.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
     await fs.writeFile(path.join(output, name + '.png'), Buffer.from(pic.data, 'base64'))
   }
   const overlay = 'document.querySelector("[data-landing-pad-layout]")'
-  const headerButton = 'document.querySelector(\'[aria-label="Show assigned landing pad"]\')'
+  // 12 December (final round, maintainer request): the header button is
+  // this display's LandingPad switch, enabled before any grant. This
+  // previously checked that it stayed disabled until a grant existed.
+  const headerButton = 'document.querySelector(\'[aria-label="Landing pad overlay"]\')'
   const active = (type, pad) => `${overlay}?.dataset.landingPadLayout === ${JSON.stringify(type)} && ${overlay}?.innerText.includes(${JSON.stringify('PAD ' + pad)})`
   const command = name => host.child.stdin.write('g4f-landing-' + name + '\n')
   try {
@@ -50,8 +47,44 @@ async function main () {
     })
     await c.call('Page.navigate', { url: host.url + '/ship/status' })
     await waitFor(() => evaluate('document.getElementById("loader") && Number(getComputedStyle(document.getElementById("loader")).opacity) < .05'))
-    await waitFor(() => evaluate(`${headerButton}?.disabled === true`))
-    await setting(true)
+    await waitFor(() => evaluate(`${headerButton}?.disabled === false && ${headerButton}.getAttribute('aria-pressed') === 'true'`))
+    // Changed on 16 December by maintainer requirement: Notifications returns
+    // to the status bar as this display's master switch; COVAS audio stays out.
+    assert.equal(await evaluate('[...document.querySelectorAll("header [data-tooltip]")].filter(b => b.offsetParent).map(b => b.dataset.tooltip).some(t => /COVAS/.test(t))'), false, 'COVAS audio is not in the status bar')
+    assert.equal(await evaluate('[...document.querySelectorAll("header [data-tooltip]")].filter(b => b.offsetParent).some(b => b.dataset.tooltip === "Notifications" && b.getAttribute("aria-pressed") === "true")'), true, 'the Notifications master switch is in the status bar')
+    // 13 December (physical acceptance): no host setting enables LandingPad
+    // (the former setGoBuiltinModule call here hid that the default blocked
+    // every grant). The physical Ray Gateway sequence: the request alone
+    // shows nothing; the grant shows pad 10 at once and stays through the
+    // docking computer's approach; Docked removes it.
+    command('ray-requested')
+    await new Promise(resolve => setTimeout(resolve, 600))
+    assert.equal(await evaluate('!' + overlay), true, 'request alone: no overlay')
+    command('ray')
+    await waitFor(() => evaluate(active('starport', 10)))
+    await waitFor(() => evaluate(`Number(getComputedStyle(${overlay}).opacity) > .99`))
+    await screenshot('ray-gateway-granted')
+    command('docking-computer')
+    await new Promise(resolve => setTimeout(resolve, 600))
+    assert.equal(await evaluate(active('starport', 10)), true, 'docking computer approach keeps the pad')
+    command('kolmogorov')
+    await waitFor(() => evaluate(active('starport', 40)))
+    command('docked')
+    await waitFor(() => evaluate('!' + overlay))
+    await waitFor(() => evaluate(`${headerButton}.dataset.landingPadAssigned === 'false'`))
+    report.physicalSequence = ['DockingRequested: no overlay', 'DockingGranted Ray Gateway: pad 10 at once', 'Music DockingComputer: pad 10 kept', 'DockingGranted Kolmogorov City: pad 40 replaces it', 'Docked: removed']
+    // Off before the docking request: the grant is not shown on this display.
+    await evaluate(`${headerButton}.click()`)
+    await waitFor(() => evaluate(`${headerButton}.getAttribute('aria-pressed') === 'false'`))
+    command('starport')
+    await waitFor(() => evaluate(`${headerButton}.dataset.landingPadAssigned === 'true'`))
+    await new Promise(resolve => setTimeout(resolve, 400))
+    assert.equal(await evaluate('!' + overlay), true, 'off: no overlay')
+    // On while the assignment lasts: it shows at once.
+    await evaluate(`${headerButton}.click()`)
+    await waitFor(() => evaluate(active('starport', 15)))
+    command('cancel')
+    await waitFor(() => evaluate('!' + overlay))
     for (const [variant, layout, pad] of [
       ['starport', 'starport', 15],
       ['fleet', 'fleet-carrier', 16],
@@ -84,8 +117,17 @@ async function main () {
     await waitFor(() => evaluate('!' + overlay))
     await evaluate(`${headerButton}.click()`)
     await waitFor(() => evaluate(active('starport', 15)))
-    await setting(false)
+    // Off hides the current assignment; the setting survives a reload.
+    await evaluate(`${headerButton}.click()`)
     await waitFor(() => evaluate('!' + overlay))
+    await c.call('Page.reload', {})
+    await waitFor(() => evaluate(`${headerButton}?.getAttribute('aria-pressed') === 'false' && ${headerButton}.dataset.landingPadAssigned === 'true'`))
+    assert.equal(await evaluate('!' + overlay), true, 'off after reload')
+    await evaluate(`${headerButton}.click()`)
+    await waitFor(() => evaluate(active('starport', 15)))
+    command('docked')
+    await waitFor(() => evaluate('!' + overlay))
+    await waitFor(() => evaluate(`${headerButton}.dataset.landingPadAssigned === 'false' && ${headerButton}.getAttribute('aria-pressed') === 'true'`))
     assert.deepEqual(report.errors, [])
     report.passed = true
   } finally {

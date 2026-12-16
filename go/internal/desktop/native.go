@@ -1,13 +1,9 @@
 package desktop
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/fieldexport"
-	"image"
-	"image/color"
-	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -48,8 +44,12 @@ func newNativeHost(stop func()) (windowHost, error) {
 	host.app = application.New(application.Options{
 		Name:        "ERIDION Companion Preview",
 		Description: "Native local-first companion",
-		Windows:     application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
-		Linux:       application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
+		// The approved ERIDION emblem (13 December): the Linux window icon,
+		// and the Windows fallback when the executable's icon resource is
+		// missing (normally Wails loads icon group 3 from the executable).
+		Icon:    appIcon,
+		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
+		Linux:   application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
 		// Native Wails uses its custom-scheme handler, not another TCP service.
 		// All page assets and RPC traffic use the supplied loopback URL.
 		Assets:     application.AssetOptions{Handler: http.NotFoundHandler(), DisableLogging: true},
@@ -147,17 +147,7 @@ func (h *nativeHost) Open(localURL string) error {
 	})
 	if h.companion {
 		tray := h.app.SystemTray.New()
-		icon := image.NewRGBA(image.Rect(0, 0, 32, 32))
-		for y := 0; y < 32; y++ {
-			for x := 0; x < 32; x++ {
-				if (x-16)*(x-16)+(y-16)*(y-16) < 180 {
-					icon.Set(x, y, color.RGBA{255, 184, 0, 255})
-				}
-			}
-		}
-		var b bytes.Buffer
-		_ = png.Encode(&b, icon)
-		tray.SetIcon(b.Bytes())
+		tray.SetIcon(trayIcon)
 		tray.SetTooltip("ERIDION companion — journal service running")
 		menu := application.NewMenu()
 		menu.Add("Show Launcher").OnClick(func(*application.Context) { _ = h.Action("launcher") })

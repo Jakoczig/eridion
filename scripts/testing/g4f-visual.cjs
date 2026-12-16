@@ -21,10 +21,6 @@ async function main () {
   const byText = (selector, label) => 'Array.from(document.querySelectorAll(' + JSON.stringify(selector) + ')).find(n=>n.textContent.trim().startsWith(' + JSON.stringify(label) + '))'
   const button = label => byText('button', label)
   const tally = byText('details > summary[aria-disabled=false]', 'Local activity tally')
-  const toggleTally = async open => {
-    await press(tally)
-    await wait('(' + tally + ')?.parentElement.open === ' + open)
-  }
   async function press (node) {
     await wait('!!(' + node + ') && !(' + node + ').disabled')
     await evalValue('(' + node + ').click()')
@@ -66,7 +62,7 @@ async function main () {
     await c.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 860, deviceScaleFactor: 1, mobile: false })
     await visit('/nav/neutron-plotter')
-    await has('Enable Spansh planning in the launcher')
+    await has('Enable Spansh in the launcher')
     assert.equal(await evalValue(button('Calculate') + '.disabled'), true)
     await waitFor(async () => (await rpc('getGoAccounts')).settings?.defaultFID === 'SYNTHETIC-G2B')
     await rpc('configureGoProvider', { id: 'spansh', config: { read: true } })
@@ -74,45 +70,167 @@ async function main () {
     await press(button('Use game destination'))
     assert.equal(await evalValue('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Beta")'), true)
     await input('Destination', 'Fixture Gamma')
-    await press(button('Use reported maximum'))
+    // 13 December: the planner uses the ship's current jump range, never the
+    // reported maximum (this previously pressed "Use reported maximum"). The
+    // fixture's live Status and loadout give a current range, so Calculate
+    // is ready with the field empty; a typed range is a manual override and
+    // "Use current range" returns to the current range.
+    const currentRange = 'Number(document.querySelector("[data-current-range]")?.dataset.currentRange)'
+    await wait(currentRange + ' >= 10 && document.body.innerText.includes("Current range ")')
+    await wait('!' + button('Calculate') + '.disabled')
+    await input('Jump range (LY)', '45')
+    await wait('document.body.innerText.includes("Manual range")')
+    await press(button('Use current range'))
+    await wait(currentRange + ' >= 10 && !document.body.innerText.includes("Manual range")')
+    await wait('!' + button('Calculate') + '.disabled')
+    await input('Jump range (LY)', '45')
     await sample('readySample')
-    await press('(' + byText('label', 'Send these planning inputs') + ')?.querySelector("input")')
+    // G4I final refinement: Calculate alone expresses the intent to use
+    // Spansh (the consent checkbox was removed by maintainer specification).
     await press(button('Calculate'))
+    const calculatedAt = Date.now()
     await wait('!!document.querySelector("[aria-label=\\"Reviewed Spansh result\\"]")')
     await shot('spansh-completed')
     await press(button('Import and follow'))
     await ready('/nav/route')
-    await has('Game NavRoute destination')
+    await has('Next planned stop')
     await has('Fixture Gamma')
+    assert.equal(await evalValue('document.body.innerText.includes("Game NavRoute destination")'), false)
+    // 16 December: the permanent "No auto-targeting … Fuel/range safety
+    // remains unknown." notice is gone, after Import and follow too.
+    assert.equal(await evalValue('/No auto-targeting|native clipboard|Fuel\\/range safety/.test(document.body.innerText)'), false, 'obsolete itinerary notice')
     await shot('active-itinerary')
     await sample('importedSample')
     await visit('/nav/galaxy')
     await has('Planned itinerary')
     await wait('!!document.querySelector("[data-route-leg=planned]") && !!document.querySelector("[data-route-leg=upcoming]")')
     await shot('galaxy-route-evidence')
+    // The active route: Route to next stop with Auto-target (host-owned) and
+    // the itinerary table; the suspend and copy buttons were removed. 13
+    // December: Auto-target needs the launcher's Spansh auto-targeting
+    // setup, which this fixture (no native game input) cannot have, so it
+    // is shown unavailable (this previously switched Auto copy on and off;
+    // the switch itself is exercised by the g4i physical suite).
     await visit('/nav/route')
-    await press('(' + byText('label', 'Confirm route change') + ')?.querySelector("input")')
-    await press(button('Suspend itinerary'))
-    await has('Route Plan')
+    await has('Route to next stop')
     assert.equal(await evalValue('document.body.innerText.includes("Suspend itinerary")'), false)
+    assert.equal(await evalValue('(' + byText('label', 'Auto-target') + ')?.title'), 'Automatically plots the next Spansh waypoint after arrival.')
+    assert.equal(await evalValue('(' + byText('label', 'Auto-target') + ')?.querySelector("input").disabled'), true, 'Auto-target without setup')
+    await wait('Number(getComputedStyle(document.getElementById("loader") || document.body).opacity) < 0.05 || !document.getElementById("loader")')
+    await delay(600)
+    await shot('active-itinerary-controls')
+    // 12 December (final round): Remove route stops following the
+    // itinerary (Auto-target with it); the saved plan and the Spansh
+    // calculation stay, and the plan resumes at its progress.
+    const active = (await rpc('getGoFieldView')).plan
+    await press(button('Remove route'))
+    await waitFor(async () => !(await rpc('getGoFieldView')).plan)
+    await wait('!document.body.innerText.includes("Route to next stop")')
+    await shot('itinerary-removed')
+    const saved = await rpc('getGoItinerary', { id: active.id })
+    assert.equal(saved.active, false)
+    assert.equal(saved.stops?.length || saved.waypoints?.length, active.total || saved.stops?.length || saved.waypoints?.length)
+    assert.equal((await rpc('getGoSpanshPlan')).state, 'completed', 'the Spansh calculation stays')
+    await visit('/nav/galaxy')
+    await delay(800)
+    assert.equal(await evalValue('!!document.querySelector("[data-route-leg=planned]")'), false, 'the map no longer shows the removed route')
+    await rpc('setGoRouteLifecycle', { id: active.id, revision: saved.revision, action: 'activate', acknowledge: true })
+    await visit('/nav/route')
+    await has('Route to next stop')
+    assert.equal((await rpc('getGoFieldView')).autoCopy, false, 'a resumed route starts with Auto-target off')
+    report.removeRoute = true
     report.spansh = true
+
+    // 14 December: Spansh does not know the destination ("Could not find
+    // finishing system"). The known system nearest it is offered as
+    // "Finish at …", never substituted; choosing it keeps the original as
+    // the plan's intended destination, which is not sent to Spansh.
+    // 16 December (maintainer request): the one-minute calculation spacing is
+    // removed, so this no longer waits 61 s after the previous calculation;
+    // one press of "Start from …" or "Finish at …" accepts the suggestion and
+    // recalculates at once with the same range, planner and multiplier (no
+    // second Calculate). Both endpoints unknown: Spansh names the start
+    // first (Fixture Alpha, nearest known Fixture Delta), then the
+    // destination; each is accepted in turn.
+    // The game's arrival at Fixture Alpha gives its journal coordinates
+    // (the replayed Location has none), from which the nearest known
+    // system is found, as in a running game.
+    host.child.stdin.write('arrival\n')
+    await waitFor(async () => {
+      try {
+        await rpc('findGoSpanshOrigin', { origin: 'Fixture Alpha' })
+        return true
+      } catch (error) {
+        return !/trustworthy position/.test(error.message)
+      }
+    })
+    await visit('/nav/neutron-plotter')
+    // A value typed while the page still settles can be reset by its first
+    // render: each field is entered until it holds.
+    const settle = async (label, value) => waitFor(async () => {
+      await input(label, value)
+      await delay(400)
+      return evalValue('(' + byText('label', label) + ')?.querySelector("input")?.value === ' + JSON.stringify(value))
+    })
+    await settle('Origin', 'Fixture Alpha')
+    await settle('Destination', 'Fixture Beta')
+    await settle('Jump range (LY)', '45')
+    await evalValue('(() => { window.g4fPlannerRequests = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (raw) { try { const q = JSON.parse(raw); if (q?.name === "startGoSpanshPlan") window.g4fPlannerRequests.push(q.message) } catch {} return send.call(this, raw) }; return true })()')
+    await press(button('Calculate'))
+    await wait('document.body.innerText.includes("Spansh does not know Fixture Alpha")')
+    report.recalculationAfterMs = Date.now() - calculatedAt
+    const start = byText('button', 'Start from Fixture Delta')
+    await wait('!!(' + start + ')')
+    assert.match(await evalValue('(' + start + ').textContent'), /Start from Fixture Delta · 2\.1 LY/)
+    assert.equal(await evalValue('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Delta")'), false, 'nothing substituted before the choice')
+    await shot('spansh-unknown-origin')
+    await press(start)
+    await waitFor(() => evalValue('window.g4fPlannerRequests.length === 2'))
+    await wait('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Delta")')
+    const fromNearest = await evalValue('window.g4fPlannerRequests[1]')
+    assert.equal(fromNearest.origin, 'Fixture Delta')
+    assert.equal(fromNearest.destination, 'Fixture Beta')
+    assert.equal(fromNearest.intendedDestination, undefined)
+    assert.equal(fromNearest.range, 45, 'the manual range is kept')
+    await wait('document.body.innerText.includes("Spansh does not know Fixture Beta")')
+    const finish = byText('button', 'Finish at Fixture Gamma')
+    await wait('!!(' + finish + ')')
+    assert.match(await evalValue('(' + finish + ').textContent'), /Finish at Fixture Gamma · 9\.3 LY/)
+    assert.equal(await evalValue('!!(' + start + ')'), false, 'the accepted start suggestion is discarded')
+    assert.equal(await evalValue('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Gamma")'), false, 'nothing substituted before the choice')
+    await shot('spansh-unknown-destination')
+    await press(finish)
+    await waitFor(() => evalValue('window.g4fPlannerRequests.length === 3'))
+    await wait('Array.from(document.querySelectorAll("input")).some(node => node.value === "Fixture Gamma")')
+    const replacement = await evalValue('window.g4fPlannerRequests[2]')
+    assert.equal(replacement.origin, 'Fixture Delta')
+    assert.equal(replacement.destination, 'Fixture Gamma')
+    assert.equal(replacement.intendedDestination, 'Fixture Beta')
+    assert.equal(replacement.range, 45, 'the manual range is kept')
+    assert.equal(replacement.mode, 'neutron')
+    assert.equal(replacement.superchargeMultiplier, fromNearest.superchargeMultiplier, 'the multiplier is kept')
+    await waitFor(async () => { const plan = await rpc('getGoSpanshPlan'); return plan.state === 'completed' && plan.destination === 'Fixture Gamma' && plan.intendedDestination === 'Fixture Beta' })
+    assert.equal(await evalValue('!!(' + finish + ')'), false, 'the accepted suggestion is discarded')
+    await delay(1500)
+    assert.equal(await evalValue('window.g4fPlannerRequests.length'), 3, 'one press, one calculation')
+    report.unknownOrigin = true
+    report.unknownDestination = true
 
     await visit('/missions/local-activity')
     await has('Fixture Cooperative')
     await has('UTC day')
     await shot('private-bgs')
+    // 12 December (maintainer request): the collapsed "Local activity
+    // tally" left Missions and Powerplay; the Local Activity page above
+    // keeps the activity. These steps previously opened it on both pages.
     await visit('/missions/overview')
     await has('Active missions')
-    await toggleTally(true)
-    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE COOPERATIVE"))')
-    await toggleTally(false)
-    await wait('!document.querySelector(\'[aria-label="Local BGS activity"]\')')
-    await toggleTally(true)
-    await has('Fixture Cooperative')
+    await delay(800)
+    assert.equal(await evalValue('!!(' + tally + ')'), false)
     await visit('/missions/powerplay')
     await has('Powerplay')
-    await toggleTally(true)
-    await wait('Array.from(document.querySelectorAll("details[open] [aria-label]")).some(node => node.getAttribute("aria-label") === "Local BGS activity" && node.innerText.toUpperCase().includes("FIXTURE POWER"))')
+    await delay(800)
+    assert.equal(await evalValue('!!(' + tally + ')'), false)
     await shot('contextual-powerplay')
     report.contextualActivity = true
 

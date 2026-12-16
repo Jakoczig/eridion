@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Root PresetName="ShipOnly" MajorVersion="4" MinorVersion="0">
+	<KeyboardLayout>en-GB</KeyboardLayout>
+	<MouseXMode Value="Bindings_MouseRoll" />
+	<LandingGearToggle>
+		<Primary Device="Keyboard" Key="Key_L" />
+		<Secondary Device="{NoDevice}" Key="" />
+	</LandingGearToggle>
+	<GalaxyMapOpen>
+		<Primary Device="Keyboard" Key="Key_F8" />
+		<Secondary Device="{NoDevice}" Key="" />
+	</GalaxyMapOpen>
+</Root>

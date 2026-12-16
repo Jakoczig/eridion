@@ -19,16 +19,24 @@ import (
 )
 
 type Server struct {
-	legacyTrial               bool
-	atlas                     *atlas.Manager
-	spatial                   *atlas.SpatialManager
-	demand                    demandRegistry
-	payloads                  encodedPayloads
-	navContext                navContextMemo
-	accountMu                 sync.Mutex
-	accountConfirmed          atomic.Bool
-	copyWaypoint              func(string) error
-	gameControls              *gamecontrol.Service
+	// autoCopy is the host-owned Auto copy switch (G4I final refinement).
+	autoCopyOnce  sync.Once
+	autoCopyValue *autoCopy
+
+	legacyTrial      bool
+	atlas            *atlas.Manager
+	spatial          *atlas.SpatialManager
+	demand           demandRegistry
+	payloads         encodedPayloads
+	navContext       navContextMemo
+	accountMu        sync.Mutex
+	accountConfirmed atomic.Bool
+	copyWaypoint     func(string) error
+	gameControls     *gamecontrol.Service
+	bindings         *gameBindings
+	// targeting: the Spansh auto-targeting setup (13 December).
+	targeting                 *targetingSetup
+	routeHide                 hiddenRoutes
 	saveFieldCSV              func(string, string) error
 	diagnostics               diagnosticsHooks
 	diagMu                    sync.Mutex
@@ -37,6 +45,8 @@ type Server struct {
 	diagOrder                 []string
 	diagWorkers               map[string]bool
 	diagSleep                 func(context.Context, time.Duration) error
+	round                     serviceRound    // startup service checks (service_round.go)
+	tested                    map[string]bool // services with a test result from this process (diagMu)
 	chooseAvatar              func() ([]byte, error)
 	providers                 *providers.Manager
 	openAuthorization         func(string) error
@@ -66,14 +76,18 @@ type Server struct {
 	game                      *gamestate.Service
 	gameCancel                context.CancelFunc
 	gameContext               context.Context
-	gameDone                  chan struct{}
-	gameConfigMu              sync.Mutex
-	profile                   string
-	journalReady              chan struct{}
-	journalReadyOnce          sync.Once
-	navigationReady           chan struct{}
-	navigationReadyOnce       sync.Once
-	navigationSmoke           bool
+	// telemetry is the live Ship Status telemetry (17 December).
+	telemetry *shipTelemetryWatch
+	// fuel is the host's insufficient-fuel warning (16 December).
+	fuel                *fuelWatch
+	gameDone            chan struct{}
+	gameConfigMu        sync.Mutex
+	profile             string
+	journalReady        chan struct{}
+	journalReadyOnce    sync.Once
+	navigationReady     chan struct{}
+	navigationReadyOnce sync.Once
+	navigationSmoke     bool
 }
 
 func StartLocal(ctx context.Context, assets fs.FS) (*Server, error) {
@@ -109,6 +123,8 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	server.navigationReady = make(chan struct{})
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 	server.sessions = newSessionStore(port, time.Now)
+	server.fuel = newFuelWatch()
+	server.telemetry = newShipTelemetryWatch()
 	server.sockets = make(map[*websocket.Conn]string)
 	server.account.init()
 	server.http = &http.Server{Handler: server.handler(NewStaticHandler(assets)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
@@ -128,11 +144,16 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 				opts.CommunityClient = server.providers.PublicReadClient()
 			}
 			server.community = community.NewWithClock(dir, opts.CommunityClient, opts.CommunityNow)
+			if opts.CommunityAstronomySpacing > 0 {
+				server.community.SetAstronomySpacing(opts.CommunityAstronomySpacing)
+			}
 			if opts.EnableJournal {
 				server.community.RequireHistory()
 			}
 			server.openAuthorization = opts.OpenAuthorization
 		}
+		server.round.quiet, server.round.poll = opts.ServiceCheckQuiet, opts.ServiceCheckPoll
+		server.initServiceRound()
 		server.startGame(ctx, opts)
 		if server.g2e {
 			server.initCompanion(opts)
@@ -141,7 +162,11 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 				if opts.LANRemote && server.providers != nil {
 					server.community.SetPreferredAstronomy(server.providers.ReadSpanshAstronomy)
 				}
-				server.startRouteEnrichment(server.gameContext, opts.FixtureWholeRoute && opts.CommunityClient != nil)
+				server.startRouteEnrichment(server.gameContext)
+			}
+			if server.game != nil {
+				server.startAutoCopy(server.gameContext)
+				go server.watchFuel(server.gameContext)
 			}
 		}
 		// Normal mode with no display: prepare no view-only projections.

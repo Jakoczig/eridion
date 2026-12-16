@@ -29,7 +29,9 @@ func TestServiceTestClassification(t *testing.T) {
 		{name: "disabled", id: "spansh", want: TestDisabled, setup: func(m *Manager) { _ = m.Configure("spansh", Config{Paused: true}) }},
 		{name: "not configured", id: "inara", want: TestNotConfigured, setup: func(m *Manager) { _ = m.Configure("inara", Config{Read: true}) }},
 		{name: "blocked by policy", id: "inara", want: TestBlockedPolicy, opts: func(o *Options) { o.InaraAppName = "Unregistered" }},
-		{name: "publication unavailable", id: "eddn", want: TestPublicationUnavailable},
+		// 13 December: publication is enabled, so an upload-only service is
+		// reported as upload only (previously publication_unavailable).
+		{name: "upload only", id: "eddn", want: TestUploadOnly},
 		{name: "network unavailable", id: "spansh", want: TestNetworkUnavailable, setup: readOn("spansh"), reply: &answer{err: &net.OpError{Op: "dial", Err: errors.New("refused")}}},
 		{name: "rate limited", id: "elitebgs", want: TestRateLimited, setup: readOn("elitebgs"), reply: &answer{status: 429}},
 		{name: "provider error", id: "canonn", want: TestProviderError, setup: readOn("canonn"), reply: &answer{status: 503}},

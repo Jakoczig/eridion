@@ -84,6 +84,14 @@ func grossSpread(total, count, basis any) any {
 	z, _ := new(big.Int).SetString(c, 10)
 	return x.Sub(x, y.Mul(y, z)).String()
 }
+
+// miningBoundary events end a mining cargo baseline and also belong to the
+// fleet (ShipyardSwap, ShipyardNew, Died) or commander operations
+// (JoinACrew, QuitACrew).
+func miningBoundary(kind string) bool {
+	return kind == "ShipyardSwap" || kind == "ShipyardNew" || kind == "Died" || kind == "JoinACrew" || kind == "QuitACrew"
+}
+
 func normalizeOperations(tx *sql.Tx, id int64, fid, session, system, kind, at string, v map[string]any) error {
 	if !operationKind(kind) || fid == "" || at == "" {
 		return nil
@@ -91,24 +99,11 @@ func normalizeOperations(tx *sql.Tx, id int64, fid, session, system, kind, at st
 	if len(v) == 0 {
 		return normalizeMining(tx, id, fid, session, "CargoTransfer", at, nil)
 	}
-	module := "fleet"
-	switch operationCategory(kind) {
-	case "modules":
-		module = "fleet"
-	case "carrier":
-		module = "carrier"
-	case "goals", "powerplay", "crew", "wing", "squadron":
-		module = "commander-operations"
-	}
-	if kind == "Cargo" || kind == "CollectCargo" || kind == "EjectCargo" || kind == "CargoTransfer" || kind == "CargoDepot" || kind == "MissionCompleted" || kind == "MarketBuy" || kind == "MarketSell" || kind == "MiningRefined" {
-		module = "economy"
-	}
-	miningBoundary := kind == "ShipyardSwap" || kind == "ShipyardNew" || kind == "Died" || kind == "JoinACrew" || kind == "QuitACrew"
-	moduleOn := moduleEnabled(tx, module)
-	miningOn := module == "economy" && moduleOn || miningBoundary && moduleEnabled(tx, "economy")
-	if !moduleOn && !miningOn {
-		return nil
-	}
+	// 13 December: every native module is always on, so an event is
+	// normalised completely; mining runs for the economy events and for the
+	// boundaries that end a cargo baseline.
+	economy := kind == "Cargo" || kind == "CollectCargo" || kind == "EjectCargo" || kind == "CargoTransfer" || kind == "CargoDepot" || kind == "MissionCompleted" || kind == "MarketBuy" || kind == "MarketSell" || kind == "MiningRefined"
+	miningOn := economy || miningBoundary(kind)
 	// Membership is a full snapshot, independent of per-goal additive history.
 	// This also makes explicit retained-record backfill repair seen snapshots.
 	if kind == "CommunityGoal" {
@@ -140,9 +135,6 @@ func normalizeOperations(tx *sql.Tx, id int64, fid, session, system, kind, at st
 			return e
 		}
 	}
-	if !moduleOn {
-		return nil
-	}
 	if e = normalizeFleet(tx, id, fid, kind, at, v); e != nil {
 		return e
 	}
@@ -170,32 +162,40 @@ func normalizeOperations(tx *sql.Tx, id int64, fid, session, system, kind, at st
 		return e
 	}
 	if category != "" {
-		items := []any{v}
-		if kind == "CommunityGoal" {
-			var valid bool
-			items, _, valid = validGoalSnapshot(v)
-			if !valid {
-				return nil
-			}
-			if len(items) == 0 {
-				_, e = tx.Exec("INSERT OR IGNORE INTO commander_operations VALUES(?,0,?,'goals','','CommunityGoal',?,?)", id, fid, at, encoded(map[string]any{"CurrentGoals": []any{}}))
-				return e
-			}
+		return normalizeCommanderOperation(tx, id, fid, category, kind, at, v)
+	}
+	return nil
+}
+
+// normalizeCommanderOperation records a goals, Powerplay, crew, wing or
+// squadron event (idempotent: INSERT OR IGNORE, newer-wins current state).
+func normalizeCommanderOperation(tx *sql.Tx, id int64, fid, category, kind, at string, v map[string]any) error {
+	var e error
+	items := []any{v}
+	if kind == "CommunityGoal" {
+		var valid bool
+		items, _, valid = validGoalSnapshot(v)
+		if !valid {
+			return nil
 		}
-		for i, x := range items {
-			row, _ := x.(map[string]any)
-			entity := identifier(row["CGID"])
-			if entity == "" {
-				entity = identifier(row["CrewID"])
-			}
-			// Owner-only typed projection: explicit field allowlist, never raw journals.
-			data := subset(row, "Module", "StoredItem", "StorageSlot", "Slot", "ToSlot", "FromSlot", "Ship", "ShipID", "MarketID", "TransferCost", "TransferTime", "BuyItem", "SellItem", "StoreItem", "StoredItem_Localised", "Others", "CombatRank", "Cost", "Telepresence", "System", "PlayerInTopRank", "CGID", "Title", "SystemName", "MarketName", "Expiry", "IsComplete", "CurrentTotal", "PlayerContribution", "NumContributors", "PlayerPercentileBand", "TierReached", "TopRankSize", "Bonus", "Reward", "Power", "FromPower", "ToPower", "Rank", "Merits", "MeritsGained", "Votes", "Count", "Type", "Amount", "Credits", "TimePledged", "SquadronName", "CurrentRank", "NewRank", "OldRank", "CrewID", "Name", "Role", "Captain", "Wing", "Members", "Faction", "SystemAddress")
-			if e = commanderCurrent(tx, fid, category, entity, kind, at, id, data); e != nil {
-				return e
-			}
-			if _, e = tx.Exec("INSERT OR IGNORE INTO commander_operations VALUES(?,?,?,?,?,?,?,?)", id, i, fid, category, entity, kind, at, encoded(data)); e != nil {
-				return e
-			}
+		if len(items) == 0 {
+			_, e = tx.Exec("INSERT OR IGNORE INTO commander_operations VALUES(?,0,?,'goals','','CommunityGoal',?,?)", id, fid, at, encoded(map[string]any{"CurrentGoals": []any{}}))
+			return e
+		}
+	}
+	for i, x := range items {
+		row, _ := x.(map[string]any)
+		entity := identifier(row["CGID"])
+		if entity == "" {
+			entity = identifier(row["CrewID"])
+		}
+		// Owner-only typed projection: explicit field allowlist, never raw journals.
+		data := subset(row, "Module", "StoredItem", "StorageSlot", "Slot", "ToSlot", "FromSlot", "Ship", "ShipID", "MarketID", "TransferCost", "TransferTime", "BuyItem", "SellItem", "StoreItem", "StoredItem_Localised", "Others", "CombatRank", "Cost", "Telepresence", "System", "PlayerInTopRank", "CGID", "Title", "SystemName", "MarketName", "Expiry", "IsComplete", "CurrentTotal", "PlayerContribution", "NumContributors", "PlayerPercentileBand", "TierReached", "TopRankSize", "Bonus", "Reward", "Power", "FromPower", "ToPower", "Rank", "Merits", "MeritsGained", "Votes", "Count", "Type", "Amount", "Credits", "TimePledged", "SquadronName", "CurrentRank", "NewRank", "OldRank", "CrewID", "Name", "Role", "Captain", "Wing", "Members", "Faction", "SystemAddress")
+		if e = commanderCurrent(tx, fid, category, entity, kind, at, id, data); e != nil {
+			return e
+		}
+		if _, e = tx.Exec("INSERT OR IGNORE INTO commander_operations VALUES(?,?,?,?,?,?,?,?)", id, i, fid, category, entity, kind, at, encoded(data)); e != nil {
+			return e
 		}
 	}
 	return nil
@@ -266,7 +266,7 @@ func backfillOperations(tx *sql.Tx) error {
 		}
 		for _, r := range batch {
 			sideCursor = r.cursor
-			if moduleEnabled(tx, "economy") && validateStationSnapshot(tx, r.fid, r.id, r.kind, []byte(r.raw)) == nil {
+			if validateStationSnapshot(tx, r.fid, r.id, r.kind, []byte(r.raw)) == nil {
 				if err = saveMarket(tx, r.fid, r.id, r.kind, []byte(r.raw), "journal-sidecar", utc(), ""); err != nil {
 					return err
 				}

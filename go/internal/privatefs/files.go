@@ -129,3 +129,15 @@ func Lock(dir string) (func(), error) {
 	}
 	return func() { _ = f.Close() }, nil
 }
+
+// Remove deletes a private file of dir; a missing file is not an error.
+func Remove(dir, name string) error {
+	target, err := file(dir, name)
+	if err != nil {
+		return err
+	}
+	if err = os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}

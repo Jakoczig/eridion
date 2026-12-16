@@ -27,11 +27,13 @@ func (s *sessionState) observeBoost(e journal.Event) {
 	}
 	boost := JumpBoost{Kind: "unknown"}
 	if e.Type == "JetConeBoost" {
+		// 13 December (physical journal): the Mk II SCO drive reports 6 at
+		// neutron stars and 3 at white dwarfs; other drives 4 and 1.5.
 		switch record.BoostValue {
-		case 4:
-			boost = JumpBoost{"neutron", 4}
-		case 1.5:
-			boost = JumpBoost{"white_dwarf", 1.5}
+		case 4, 6:
+			boost = JumpBoost{"neutron", record.BoostValue}
+		case 1.5, 3:
+			boost = JumpBoost{"white_dwarf", record.BoostValue}
 		}
 	} else {
 		name := strings.ToLower(record.Name)

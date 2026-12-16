@@ -61,3 +61,24 @@ func TestG2KViewerCannotOperatePlansClipboardTallyOrExports(t *testing.T) {
 		}
 	}
 }
+
+// 16 December (maintainer request): the itinerary no longer carries the
+// permanent "No auto-targeting. Copies use the gaming PC native clipboard.
+// Fuel/range safety remains unknown." notice, which also surfaced as the
+// status line after a route action; nothing replaces it. Temporary errors
+// and action results (for example a copy) still report themselves.
+func TestFieldViewHasNoPermanentNotice(t *testing.T) {
+	s, _, _, _, _ := g2eFixture(t)
+	for _, owner := range []bool{true, false} {
+		view := s.fieldView(owner)
+		if _, ok := view["notice"]; ok {
+			t.Fatalf("permanent notice in the field view: %v", view["notice"])
+		}
+		b, _ := json.Marshal(view)
+		for _, text := range []string{"No auto-targeting", "native clipboard", "Fuel/range safety"} {
+			if strings.Contains(string(b), text) {
+				t.Fatalf("obsolete notice text %q", text)
+			}
+		}
+	}
+}

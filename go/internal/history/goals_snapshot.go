@@ -118,9 +118,6 @@ func repairGoalMembership(db *sql.DB) error {
 	if e != sql.ErrNoRows {
 		return e
 	}
-	if !moduleEnabled(db, "commander-operations") {
-		return nil
-	}
 	tx, e := db.Begin()
 	if e != nil {
 		return e

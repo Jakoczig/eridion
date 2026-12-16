@@ -32,6 +32,9 @@ type ReputationView struct {
 	Value   float64 `json:"value"`
 }
 type EngineerProgressView struct {
+	// ID is the game's EngineerID (a public game constant, not commander
+	// data); pages match engineers by it first, by name otherwise.
+	ID           string   `json:"id,omitempty"`
 	Name         string   `json:"name"`
 	Progress     string   `json:"progress"`
 	Rank         *float64 `json:"rank"`
@@ -51,7 +54,11 @@ type CommanderView struct {
 	Ranks      []RankView             `json:"ranks"`
 	Reputation []ReputationView       `json:"reputation"`
 	Engineers  []EngineerProgressView `json:"engineers"`
-	Session    SessionView            `json:"session"`
+	// EngineersReported: a full EngineerProgress roster was read for this
+	// session, so an engineer missing from it is not known to the commander
+	// (Locked). Without one, missing engineers are not reported, not Locked.
+	EngineersReported bool        `json:"engineersReported"`
+	Session           SessionView `json:"session"`
 }
 type MissionCard struct {
 	Name              string   `json:"name"`
@@ -676,7 +683,8 @@ func (s *state) mining(e journal.Event, d map[string]any) {
 }
 
 // EngineerProgress arrays replace the observed roster; individual events update
-// only the NPC named by Engineer. EngineerID and all other fields stay private.
+// only the NPC named by Engineer (matched by EngineerID when both carry one).
+// Other fields stay private.
 func (s *state) engineers(d map[string]any) {
 	c := &s.v.Commander
 	records := []any{d}
@@ -705,8 +713,12 @@ func (s *state) engineers(d map[string]any) {
 			c.Evidence = "partial"
 			continue
 		}
+		engineerID := ""
+		if n := integer(obj["EngineerID"], 9999999); n != nil && *n > 0 {
+			engineerID = strconv.FormatInt(int64(*n), 10)
+		}
 		index := 0
-		for index < len(next) && next[index].Name != name {
+		for index < len(next) && !(engineerID != "" && next[index].ID == engineerID) && !((engineerID == "" || next[index].ID == "") && next[index].Name == name) {
 			index++
 		}
 		if index == len(next) {
@@ -717,6 +729,10 @@ func (s *state) engineers(d map[string]any) {
 			next = append(next, EngineerProgressView{Name: name})
 		}
 		v := &next[index]
+		v.Name = name
+		if engineerID != "" {
+			v.ID = engineerID
+		}
 		if raw, present := obj["Progress"]; present {
 			v.Progress = ""
 			switch p := clean(raw); p {
@@ -733,11 +749,16 @@ func (s *state) engineers(d map[string]any) {
 			}
 		}
 		if raw, present := obj["RankProgress"]; present {
-			v.RankProgress = num(raw, 0, 1)
+			// A percentage towards the next rank (Journal manual
+			// EngineerProgress; observed values such as 14 and 26).
+			v.RankProgress = num(raw, 0, 100)
 			if v.RankProgress == nil {
 				c.Evidence = "partial"
 			}
 		}
 	}
 	c.Engineers = next
+	if snapshot {
+		c.EngineersReported = true
+	}
 }

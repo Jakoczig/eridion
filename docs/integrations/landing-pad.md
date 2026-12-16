@@ -1,6 +1,10 @@
 # LandingPad docking guidance
 
-The launcher setting **LandingPad docking help** enables the canonical DAEDALUS pad overlay for the selected commander. The existing Go journal reader supplies witnessed, live `DockingGranted` events. The main display and each authenticated paired display receive the same station label, pad number and verified layout. A reconnect receives an assignment only while it remains current. The host clears the assignment on docking, revocation, timeout, travel, shutdown, session or commander changes, and when the owner disables the module.
+LandingPad shows the canonical DAEDALUS pad overlay for the selected commander. There is no host setting: the header button on each display is the only switch for that display's overlay (on by default). The existing Go journal reader supplies witnessed, live `DockingGranted` events. The main display and each authenticated paired display receive the same station label, pad number and verified layout. A reconnect receives an assignment only while it remains current.
+
+`DockingRequested` alone shows nothing. A grant shows the layout and pad at once and stays through the approach; Status snapshots, the docking computer's music and unrelated events do not affect it. A replacement grant updates it. The host clears the assignment on `Docked`, `DockingCancelled`, `DockingDenied`, `DockingTimeout`, travel, shutdown, death, and session or commander changes. There is no time limit.
+
+Until 13 December 2026, a hidden host module switch (disabled by default, with its control only in the Maintenance tools) blocked every grant, and a grant expired after two minutes. Both are removed. A disabled record stored by an older profile is ignored. The local diagnostics log records each accepted grant (layout and pad), each grant that is not shown (with the reason), and each clearing (with the reason), without the station name.
 
 | Journal evidence | Diagram |
 | --- | --- |
@@ -19,4 +23,4 @@ The behavior and numbering reference is Bernd Lohmüller and contributors’ [La
 | [Starport pad arrangement](https://github.com/bgol/LandingPad/blob/3029c0a4c9eda80fc32da7aaa56f308463d2e7d6/lpads/starport.py) | `bfb510f2f2e382de0ce0a136a7c65881d8459ca6eef06118709849de372b56a8` |
 | [License](https://github.com/bgol/LandingPad/blob/3029c0a4c9eda80fc32da7aaa56f308463d2e7d6/LICENSE) | `ead06c5e9b243275923928f60659a759507ab7ce56abebdefbcf6fcd22dba96c` |
 
-Automated coverage exercises live-versus-replayed evidence, clearing transitions, unsupported geometry and main/paired display agreement. Physical gameplay acceptance covers orientation and assigned pad alignment in the supported classes, along with the fallback on outposts and settlements.
+Automated coverage exercises the physical Ray Gateway and Kolmogorov City sequences of 13 December, live-versus-replayed evidence, clearing transitions, unsupported geometry and main/paired display agreement. Physical gameplay acceptance covers orientation and assigned pad alignment in the supported classes, along with the fallback on outposts and settlements.

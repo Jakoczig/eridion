@@ -15,3 +15,15 @@ export function goalCards (page) {
     return { id, title: prefer('title', local.Title) || 'Community Goal', system: prefer('system', local.SystemName), station: prefer('station', local.MarketName), objective: prefer('objective', local.Objective), total: prefer('globalTotal', local.CurrentTotal), target: remote?.targetTotal, expiry: prefer('expiry', local.Expiry), contribution: (personal && remote.playerContribution != null && remote.playerContribution !== '' ? remote.playerContribution : local.PlayerContribution) ?? null, band: local.PlayerPercentileBand ?? null, tier: local.TierReached ?? null, contributors: local.NumContributors ?? null, complete: local.IsComplete, subscribed: page?.goalMembership?.ids?.includes(id) === true, bonus: local.Bonus, reward: fields(records.find(r => r.title === 'reward_received')).Reward, remote: !!remote, stale: source?.stale, fetched: source?.fetchedAt, observed: progress?.at }
   })
 }
+
+// The goals that are still running (11 December). A goal is shown only with
+// a known deadline in the future and no report that it is complete: a goal
+// whose deadline or status is unknown is not assumed to be running, and an
+// older Frontier snapshot or journal subscription never brings back one
+// that ended. The stored records are unchanged.
+export function activeGoalCards (page, now = Date.now()) {
+  return goalCards(page).filter(goal => {
+    const ends = Date.parse(goal.expiry)
+    return Number.isFinite(ends) && ends > now && goal.complete !== true
+  })
+}

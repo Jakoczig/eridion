@@ -1,0 +1,419 @@
+package webapp
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
+	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
+	"github.com/Jakoczig/eridion/go/internal/privatefs"
+)
+
+// refreshGameBindingsNow reads the binding files now (after a write).
+func (s *Server) refreshGameBindingsNow() gamecontrol.Bindings {
+	config := s.gameControls.Settings().Config
+	keys, notes, _ := s.bindings.resolve(config, true)
+	s.gameControls.SetBindings(keys, notes)
+	return keys
+}
+
+func translateElements() map[string]bool {
+	out := map[string]bool{}
+	for _, t := range translateArrows {
+		out[t.element] = true
+	}
+	return out
+}
+
+// targetingView describes the setup for the launcher.
+func (s *Server) targetingView(message string) TargetingSetupView {
+	v := TargetingSetupView{Message: message}
+	t := s.targeting
+	if t == nil || s.bindings == nil || s.gameControls == nil {
+		v.Note = "Spansh auto-targeting needs Elite Dangerous on Windows"
+		return v
+	}
+	custom, builtIn := s.bindings.sources()
+	for _, root := range []*os.Root{custom, builtIn} {
+		if root != nil {
+			defer root.Close()
+		}
+	}
+	v.Supported = custom != nil && t.running != nil
+	if !v.Supported {
+		v.Note = "The game's binding folder was not found on this PC"
+		return v
+	}
+	v.Preset = generalPresetName(custom)
+	keys := s.refreshGameBindingsNow().Target
+	v.Ready, v.Note = keys.Ready, keys.Note
+	t.mu.Lock()
+	for _, p := range t.load().Presets {
+		if p.Preset == v.Preset {
+			v.SetUp, v.Derived = true, p.DerivedFrom != ""
+		}
+		v.Changes += len(p.Changes)
+		if p.File != "" {
+			v.Restore = true
+		}
+	}
+	t.mu.Unlock()
+	if !s.gameControls.Settings().Config.Enabled && v.Ready {
+		v.Note = "Allow deliberate game input on this PC to use it"
+	}
+	return v
+}
+
+// setupTargeting is the owner's "Set up Spansh auto-targeting".
+func (s *Server) setupTargeting() (TargetingSetupView, error) {
+	t := s.targeting
+	if t == nil || s.bindings == nil || s.gameControls == nil {
+		return s.targetingView(""), errors.New("Spansh auto-targeting needs Elite Dangerous on Windows")
+	}
+	t.op.Lock()
+	defer t.op.Unlock()
+	if err := t.gameClosed(); err != nil {
+		return s.targetingView(""), err
+	}
+	message, err := s.setupTargetingLocked()
+	if err != nil {
+		diaglog.Info("targeting.setup", "Spansh auto-targeting setup refused", "reason", err.Error())
+		return s.targetingView(""), err
+	}
+	keys := s.refreshGameBindingsNow().Target
+	if !keys.Ready {
+		return s.targetingView(""), errors.New("The bindings were written, but ERIDION could not confirm them: " + keys.Note)
+	}
+	return s.targetingView(message), nil
+}
+
+func (s *Server) setupTargetingLocked() (string, error) {
+	t := s.targeting
+	custom, builtIn := s.bindings.sources()
+	if builtIn != nil {
+		defer builtIn.Close()
+	}
+	if custom == nil {
+		return "", errors.New("The game's binding folder was not found on this PC")
+	}
+	defer custom.Close()
+	startFile, lines, gi, _ := selectedPresets(custom)
+	if gi < 0 || !validLegacyPreset(strings.TrimSpace(lines[gi])) {
+		return "", errors.New("The game's selected key presets were not found. Start the game once, then set up again")
+	}
+	generalName := strings.TrimSpace(lines[gi])
+	g := readNamedPreset(custom, builtIn, generalName)
+	if g.controls == nil || g.raw == nil {
+		return "", errors.New(g.Note)
+	}
+	mapKey := s.gameControls.Bindings().Map
+	stamp := t.now().UTC().Format("20060102T150405Z")
+	// 13 December (second round): compatible bindings need nothing; the
+	// files are not touched and no record is written.
+	current := resolveTargetKeys(g, mapKey)
+	if current.Ready {
+		diaglog.Info("targeting.setup", "Spansh auto-targeting: bindings already compatible")
+		return "Your bindings are already compatible. No changes are necessary.", nil
+	}
+	edits, changes, err := planTargeting(g.raw, g.controls, mapKey)
+	if err != nil {
+		return "", err
+	}
+	if len(edits) == 0 {
+		return "", errors.New("Your bindings are not compatible, and moving the Galaxy Map translation would not fix it: " + current.Note + ". Change it in the game, then check again")
+	}
+	elements := translateElements()
+	newRaw := applyEdits(g.raw, edits)
+	name, derived, presetNow := g.File+".binds", "", generalName
+	if !g.inCustom {
+		// A built-in preset is never written: a dedicated custom preset.
+		if newRaw, err = renamePreset(newRaw, derivedPresetName); err != nil {
+			return "", err
+		}
+		name = derivedPresetName + "." + strconv.Itoa(g.major) + "." + strconv.Itoa(g.minor) + ".binds"
+		derived, presetNow = g.Name, derivedPresetName
+		for _, root := range []*os.Root{custom, builtIn} {
+			for _, entry := range bindingEntries(root, ".") {
+				if n := entry.Name(); n == name || strings.HasPrefix(n, derivedPresetName+".") && strings.HasSuffix(n, ".binds") {
+					return "", errors.New("A preset named " + derivedPresetName + " already exists in the game's folders; ERIDION does not overwrite it. Restore or remove it first")
+				}
+			}
+		}
+	} else {
+		for _, entry := range bindingEntries(builtIn, ".") {
+			if entry.Name() == name {
+				return "", errors.New("The preset file has the name of a built-in preset; ERIDION does not write it")
+			}
+		}
+	}
+	if err = unchangedExcept(g.raw, newRaw, elements); err != nil {
+		return "", err
+	}
+	after := g
+	value, err := parseLegacyBindings(newRaw)
+	if err != nil {
+		return "", errors.New("The changed preset is not valid; nothing was written")
+	}
+	after.controls, _ = value.(map[string]any)["bindings"].(map[string]legacyControl)
+	if keys := resolveTargetKeys(after, mapKey); !keys.Ready {
+		return "", errors.New("Moving the Galaxy Map translation would not be enough: " + keys.Note + ". Nothing was written")
+	}
+	var startBefore, startAfter []byte
+	if derived != "" {
+		if startBefore, err = readLegacyPreset(custom, startFile, 1024); err != nil {
+			return "", errors.New("The game's preset selection could not be read")
+		}
+		eol := "\n"
+		if bytes.Contains(startBefore, []byte("\r\n")) {
+			eol = "\r\n"
+		}
+		changed := append([]string(nil), lines...)
+		changed[gi] = derivedPresetName
+		startAfter = []byte(strings.Join(changed, eol) + eol)
+		if bytes.HasPrefix(startBefore, []byte("\ufeff")) {
+			startAfter = append([]byte("\ufeff"), startAfter...)
+		}
+	}
+	// Recoverable backups first, in ERIDION's private folder.
+	if g.inCustom {
+		if err = privatefs.Write(t.dir, targetingBackupFile+stamp+"-"+name, g.raw); err != nil {
+			return "", errors.New("The backup could not be written; nothing was changed")
+		}
+	}
+	if derived != "" {
+		if err = privatefs.Write(t.dir, targetingBackupFile+stamp+"-"+startFile, startBefore); err != nil {
+			return "", errors.New("The backup could not be written; nothing was changed")
+		}
+	}
+	if err = replaceGameFile(custom, name, newRaw); err != nil {
+		return "", errors.New("The preset could not be written; the game's files are unchanged")
+	}
+	if derived != "" {
+		if err = replaceGameFile(custom, startFile, startAfter); err != nil {
+			_ = custom.Remove(name)
+			return "", errors.New("The preset selection could not be written; the game's files are unchanged")
+		}
+	}
+	if err = t.upsert(targetingPreset{Preset: presetNow, File: name, DerivedFrom: derived, StartFile: startFileIf(derived, startFile), StartBefore: string(startBefore), Written: digestHex(newRaw), Changes: changes, At: stamp}); err != nil {
+		return "", errors.New("The bindings were changed, but the setup record could not be saved")
+	}
+	diaglog.Info("targeting.setup", "Spansh auto-targeting set up", "derivedPreset", derived != "", "slots", len(changes))
+	if derived != "" {
+		return "Set up. The game's General controls now use the preset " + derivedPresetName + ", a copy of " + derived + " with the Galaxy Map translation on the arrow keys. The game loads it when it starts.", nil
+	}
+	return "Set up. The Galaxy Map translation is on the arrow keys in " + generalName + ". The game loads it when it starts.", nil
+}
+
+func startFileIf(derived, file string) string {
+	if derived == "" {
+		return ""
+	}
+	return file
+}
+
+// upsert stores a preset's setup. A slot ERIDION changed before keeps its
+// original value, so restore always returns to the player's own binding.
+func (t *targetingSetup) upsert(p targetingPreset) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	r := t.load()
+	if p.File == "" {
+		// Already compatible: an existing record for this preset (with
+		// what restore needs) stays as it is.
+		for _, old := range r.Presets {
+			if old.Preset == p.Preset {
+				return nil
+			}
+		}
+	}
+	var kept []targetingPreset
+	for _, old := range r.Presets {
+		if old.Preset != p.Preset {
+			kept = append(kept, old)
+			continue
+		}
+		if old.File != "" && old.File == p.File {
+			if p.DerivedFrom == "" {
+				p.DerivedFrom, p.StartFile, p.StartBefore = old.DerivedFrom, old.StartFile, old.StartBefore
+			}
+			for _, c := range old.Changes {
+				replaced := false
+				for i := range p.Changes {
+					if p.Changes[i].Element == c.Element && p.Changes[i].Slot == c.Slot {
+						p.Changes[i].BeforeRaw, p.Changes[i].BeforeDevice, p.Changes[i].BeforeKey = c.BeforeRaw, c.BeforeDevice, c.BeforeKey
+						replaced = true
+					}
+				}
+				if !replaced {
+					p.Changes = append(p.Changes, c)
+				}
+			}
+		} else if old.File != "" {
+			kept = append(kept, old)
+		}
+	}
+	return t.save(targetingRecord{Presets: append(kept, p)})
+}
+
+// restoreTargeting is the owner's "Restore my bindings": it reverses
+// ERIDION's slot changes where the slot still holds what ERIDION wrote,
+// puts a derived preset's selection back and removes the derived preset
+// only when it is unchanged.
+func (s *Server) restoreTargeting() (TargetingSetupView, error) {
+	t := s.targeting
+	if t == nil || s.bindings == nil || s.gameControls == nil {
+		return s.targetingView(""), errors.New("Spansh auto-targeting needs Elite Dangerous on Windows")
+	}
+	t.op.Lock()
+	defer t.op.Unlock()
+	if err := t.gameClosed(); err != nil {
+		return s.targetingView(""), err
+	}
+	message, err := s.restoreTargetingLocked()
+	s.refreshGameBindingsNow()
+	if err != nil {
+		return s.targetingView(""), err
+	}
+	return s.targetingView(message), nil
+}
+
+func (s *Server) restoreTargetingLocked() (string, error) {
+	t := s.targeting
+	t.mu.Lock()
+	record := t.load()
+	t.mu.Unlock()
+	if len(record.Presets) == 0 {
+		return "Nothing to restore.", nil
+	}
+	custom, builtIn := s.bindings.sources()
+	if builtIn != nil {
+		builtIn.Close() // restore never reads a built-in preset
+	}
+	if custom == nil {
+		return "", errors.New("The game's binding folder was not found on this PC")
+	}
+	defer custom.Close()
+	stamp := t.now().UTC().Format("20060102T150405Z")
+	var notes []string
+	restored := 0
+	for _, p := range record.Presets {
+		if p.File == "" {
+			continue // nothing was written for this preset
+		}
+		if p.DerivedFrom != "" {
+			// 13 December (second round): a derived preset the player changed
+			// since (the game saved it) keeps those changes in effect: only
+			// ERIDION's own slots are reversed inside it and it stays
+			// selected. An unchanged copy is unselected and removed, unless
+			// another control context still uses it.
+			current, readErr := custom.ReadFile(p.File)
+			if readErr == nil && digestHex(current) != p.Written {
+				p.Preset = derivedPresetName
+				notes = append(notes, "You changed the "+derivedPresetName+" preset after the setup; it stays selected with your changes, and only ERIDION's changes in it were reversed.")
+			} else {
+				startFile, lines, gi, _ := selectedPresets(custom)
+				if gi >= 0 && strings.TrimSpace(lines[gi]) == derivedPresetName {
+					raw, err := readLegacyPreset(custom, startFile, 1024)
+					if err != nil {
+						return "", errors.New("The game's preset selection could not be read; nothing was changed")
+					}
+					eol := "\n"
+					if bytes.Contains(raw, []byte("\r\n")) {
+						eol = "\r\n"
+					}
+					changed := append([]string(nil), lines...)
+					changed[gi] = p.DerivedFrom
+					next := []byte(strings.Join(changed, eol) + eol)
+					if bytes.HasPrefix(raw, []byte("\ufeff")) {
+						next = append([]byte("\ufeff"), next...)
+					}
+					if err := privatefs.Write(t.dir, targetingBackupFile+stamp+"-"+startFile, raw); err != nil {
+						return "", errors.New("The backup could not be written; nothing was changed")
+					}
+					if err := replaceGameFile(custom, startFile, next); err != nil {
+						return "", errors.New("The preset selection could not be written")
+					}
+					restored++
+					lines = changed
+				} else {
+					notes = append(notes, "The game's General preset was changed since; the selection was kept.")
+				}
+				stillUsed := false
+				for _, line := range lines {
+					if strings.TrimSpace(line) == derivedPresetName {
+						stillUsed = true
+					}
+				}
+				switch {
+				case readErr != nil:
+				case stillUsed:
+					notes = append(notes, "The "+derivedPresetName+" preset is still selected for other controls; it was kept.")
+				default:
+					if err := custom.Remove(p.File); err != nil {
+						notes = append(notes, "The "+derivedPresetName+" preset could not be removed.")
+					}
+				}
+				continue
+			}
+		}
+		g := findPreset(custom, nil, p.Preset, "")
+		if g.raw == nil {
+			notes = append(notes, "The preset "+p.Preset+" is no longer there; nothing to restore in it.")
+			continue
+		}
+		elements := map[string]bool{}
+		for _, c := range p.Changes {
+			elements[c.Element] = true
+		}
+		spans, err := scanSlots(g.raw, elements)
+		if err != nil {
+			return "", err
+		}
+		var edits []spanEdit
+		for _, c := range p.Changes {
+			for _, span := range spans {
+				if span.element != c.Element || span.slot != c.Slot {
+					continue
+				}
+				if span.device == c.AfterDevice && span.key == c.AfterKey && !span.modified {
+					edits = append(edits, spanEdit{span.start, span.end, c.BeforeRaw})
+				} else {
+					notes = append(notes, c.Element+" "+c.Slot+" was changed since; it was kept.")
+				}
+			}
+		}
+		if len(edits) == 0 {
+			continue
+		}
+		raw := applyEdits(g.raw, edits)
+		if err = unchangedExcept(g.raw, raw, elements); err != nil {
+			return "", err
+		}
+		name := g.File + ".binds"
+		if err = privatefs.Write(t.dir, targetingBackupFile+stamp+"-"+name, g.raw); err != nil {
+			return "", errors.New("The backup could not be written; nothing was changed")
+		}
+		if err = replaceGameFile(custom, name, raw); err != nil {
+			return "", errors.New("The preset could not be written")
+		}
+		restored++
+	}
+	t.mu.Lock()
+	err := t.save(targetingRecord{})
+	t.mu.Unlock()
+	if err != nil {
+		return "", errors.New("The bindings were restored, but the setup record could not be cleared")
+	}
+	diaglog.Info("targeting.setup", "Spansh auto-targeting bindings restored", "files", restored, "kept", len(notes))
+	message := "Restored your bindings. Auto-targeting needs the setup again."
+	if restored == 0 {
+		message = "Nothing needed restoring. Auto-targeting needs the setup again."
+	}
+	if len(notes) > 0 {
+		message += " " + strings.Join(notes, " ")
+	}
+	return message, nil
+}

@@ -10,9 +10,6 @@ import (
 // Every observation is attributed before persistence. Upload permissions are
 // independent: local station history is useful with every provider disabled.
 func saveMarket(tx *sql.Tx, fid string, event int64, kind string, raw []byte, provider, fetched, expires string) error {
-	if !moduleEnabled(tx, "economy") {
-		return nil
-	}
 	v := object(raw)
 	market := identifier(v["MarketID"])
 	at := text(v["timestamp"])

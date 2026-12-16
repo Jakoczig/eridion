@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,22 +23,36 @@ const (
 )
 
 type BodyView struct {
-	Details              *BodyDetails   `json:"details,omitempty"`
-	Organisms            []OrganismView `json:"organisms,omitempty"`
-	Name                 string         `json:"name"`
-	Kind                 string         `json:"kind"`
-	BodyID               string         `json:"bodyId"`
-	Atmosphere           string         `json:"atmosphere"`
-	Volcanism            string         `json:"volcanism"`
-	Landable             *bool          `json:"landable"`
-	Terraformable        *bool          `json:"terraformable"`
-	GravityG             *float64       `json:"gravityG"`
-	DistanceLS           *float64       `json:"distanceLS"`
-	BioSignals           *int           `json:"bioSignals"`
-	GeoSignals           *int           `json:"geoSignals"`
-	PreviouslyDiscovered *bool          `json:"previouslyDiscovered"`
-	PreviouslyMapped     *bool          `json:"previouslyMapped"`
-	DSSMapped            bool           `json:"dssMapped"`
+	Details       *BodyDetails   `json:"details,omitempty"`
+	Organisms     []OrganismView `json:"organisms,omitempty"`
+	Name          string         `json:"name"`
+	Kind          string         `json:"kind"`
+	BodyID        string         `json:"bodyId"`
+	Atmosphere    string         `json:"atmosphere"`
+	Volcanism     string         `json:"volcanism"`
+	Landable      *bool          `json:"landable"`
+	Terraformable *bool          `json:"terraformable"`
+	GravityG      *float64       `json:"gravityG"`
+	DistanceLS    *float64       `json:"distanceLS"`
+	BioSignals    *int           `json:"bioSignals"`
+	GeoSignals    *int           `json:"geoSignals"`
+	// MiningSignals counts Planetary Mining Locations (Rhino update). They
+	// are neither biology nor geology.
+	MiningSignals        *int  `json:"miningSignals,omitempty"`
+	PreviouslyDiscovered *bool `json:"previouslyDiscovered"`
+	// PreviouslyFootfalled is the game's WasFootfalled on Scan: whether
+	// anyone had set foot on the body. It is biological evidence, separate
+	// from astronomical discovery (G4I).
+	PreviouslyFootfalled *bool `json:"previouslyFootfalled,omitempty"`
+	// CodexSpecies are species identified on this body by a biological
+	// CodexEntry naming its BodyID (G4I P1-03), with their localised names.
+	// A Codex entry is written only for a discovery new to the commander's
+	// Codex: it identifies a species on the body, it is not a sample, and
+	// its absence proves nothing.
+	CodexSpecies     []string `json:"codexSpecies,omitempty"`
+	CodexNames       []string `json:"codexNames,omitempty"`
+	PreviouslyMapped *bool    `json:"previouslyMapped"`
+	DSSMapped        bool     `json:"dssMapped"`
 	// Genuses are localized display labels paired by index with GenusIDs,
 	// the stable journal genus symbols used for identity and inference.
 	Genuses  []string `json:"genuses"`
@@ -94,7 +109,7 @@ func (m *Model) BodyIDByName(commander, address, name string) string {
 	}
 	var id string
 	for candidate, body := range system.bodies {
-		if body.view.Name == name && (body.scanned || len(body.organisms) > 0 || body.view.BioSignals != nil || len(body.view.Genuses) > 0) {
+		if body.view.Name == name && (body.scanned || len(body.organisms) > 0 || biologyReported(body.view) || len(body.view.Genuses) > 0) {
 			if id != "" {
 				return ""
 			}
@@ -103,6 +118,21 @@ func (m *Model) BodyIDByName(commander, address, name string) string {
 	}
 	return id
 }
+
+// SignalCounts returns the biological and mining signal counts recorded for
+// one body, nil when unknown.
+func (m *Model) SignalCounts(key, address, body string) (bio, mining *int) {
+	if system := m.systems[systemKey{key, address}]; system != nil {
+		if b := system.bodies[body]; b != nil {
+			return copyPtr(b.view.BioSignals), copyPtr(b.view.MiningSignals)
+		}
+	}
+	return nil, nil
+}
+
+// biologyReported: a body without a Scan is listed only for biology that is
+// there; a known zero is no reason to show a ring or an unscanned body.
+func biologyReported(b BodyView) bool { return b.BioSignals != nil && *b.BioSignals > 0 }
 
 func NewModel() *Model { m := &Model{}; m.ResetSource(); return m }
 func (m *Model) ResetSource() {
@@ -222,7 +252,7 @@ func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 		return
 	}
 	switch e.Type {
-	case "Scan", "SAAScanComplete", "FSSBodySignals", "SAASignalsFound", "FSSDiscoveryScan", "FSSAllBodiesFound", "ScanOrganic":
+	case "Scan", "SAAScanComplete", "FSSBodySignals", "SAASignalsFound", "FSSDiscoveryScan", "FSSAllBodiesFound", "ScanOrganic", "CodexEntry":
 	default:
 		return
 	}
@@ -244,11 +274,16 @@ func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 		}
 		return
 	}
+	if e.Type == "CodexEntry" {
+		m.codex(target, e)
+		return
+	}
 	var data struct {
 		BodyID                                json.Number
 		BodyName, StarType, PlanetClass       string
 		Atmosphere, Volcanism                 *string
 		Landable, WasDiscovered, WasMapped    *bool
+		WasFootfalled                         *bool
 		TerraformState                        *string
 		SurfaceGravity, DistanceFromArrivalLS *json.Number
 		BodyCount, Progress, Count            *json.Number
@@ -361,6 +396,9 @@ func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 		if data.WasDiscovered != nil {
 			b.PreviouslyDiscovered = copyPtr(data.WasDiscovered)
 		}
+		if data.WasFootfalled != nil {
+			b.PreviouslyFootfalled = copyPtr(data.WasFootfalled)
+		}
 		if data.WasMapped != nil {
 			b.PreviouslyMapped = copyPtr(data.WasMapped)
 		}
@@ -392,18 +430,38 @@ func (m *Model) applyEvent(key string, s *contextState, e journal.Event) {
 			}
 		}
 	case "SAASignalsFound", "FSSBodySignals":
+		// Both events list every signal type the scanner reports for the
+		// body ("to list the number of SAA signals found"), so a complete
+		// list without biology says there is none. A missing, null or
+		// malformed list, or one that names a genus all the same, says
+		// nothing. Observed on 11 December 2026 for mining-only bodies: the
+		// Detailed Surface Scan confirmed what the FSS list already said.
+		complete := data.Signals != nil && len(data.Genuses) == 0
+		// The surface scan is the closer look: a later FSS list never
+		// replaces its answer.
+		settled := e.Type == "FSSBodySignals" && b.DSSMapped && b.BioSignals != nil
+		var biology *int
 		for _, signal := range data.Signals {
 			n, ok := count(signal.Count, 100000)
-			if !ok {
+			if !ok || !text(signal.Type) {
 				target.partial = true
+				complete = false
 				continue
 			}
 			switch signal.Type {
 			case "$SAA_SignalType_Biological;":
-				b.BioSignals = &n
+				biology = &n
 			case "$SAA_SignalType_Geological;":
 				b.GeoSignals = &n
+			case "$PlanetaryMiningLocation_Name;":
+				b.MiningSignals = &n
 			}
+		}
+		if biology == nil && complete {
+			biology = new(int)
+		}
+		if biology != nil && !settled {
+			b.BioSignals = biology
 		}
 		if data.Genuses != nil {
 			// Identity is the genus symbol (Task 6); the localized label is
@@ -451,7 +509,7 @@ func (m *Model) buildView(key, address string) ExplorationView {
 	v.Truncated = state.overflow
 	ids := []string{}
 	for id, b := range state.bodies {
-		if b.scanned || len(b.organisms) > 0 || b.view.BioSignals != nil || len(b.view.Genuses) > 0 {
+		if b.scanned || len(b.organisms) > 0 || biologyReported(b.view) || len(b.view.Genuses) > 0 {
 			ids = append(ids, id)
 		}
 	}
@@ -551,6 +609,7 @@ type RouteSpecies struct {
 	// refine first-logged eligibility per body (G4H).
 	BodyID               string
 	PreviouslyDiscovered *bool
+	PreviouslyFootfalled *bool
 }
 
 // RouteSpeciesByAddress snapshots retained, commander-scoped survey evidence.
@@ -572,9 +631,69 @@ func (m *Model) RouteSpeciesByAddress(commander string, hops map[string]string) 
 				}
 			}
 			for id, complete := range species {
-				result[key.address] = append(result[key.address], RouteSpecies{SpeciesID: id, Complete: complete, BodyID: body.view.BodyID, PreviouslyDiscovered: copyPtr(body.view.PreviouslyDiscovered)})
+				result[key.address] = append(result[key.address], RouteSpecies{SpeciesID: id, Complete: complete, BodyID: body.view.BodyID, PreviouslyDiscovered: copyPtr(body.view.PreviouslyDiscovered), PreviouslyFootfalled: copyPtr(body.view.PreviouslyFootfalled)})
 			}
 		}
 	}
 	return result
+}
+
+// CodexSpeciesSymbol maps a Codex variant symbol
+// ("$Codex_Ent_Tubus_01_A_Name;") to its species symbol
+// ("$Codex_Ent_Tubus_01_Name;"); "" when the form is not a variant. Callers
+// accept the result only for a species in the biological catalogue.
+func CodexSpeciesSymbol(variant string) string {
+	if !strings.HasPrefix(variant, "$Codex_Ent_") || !strings.HasSuffix(variant, "_Name;") {
+		return ""
+	}
+	core := strings.TrimSuffix(variant, "_Name;")
+	i := strings.LastIndex(core, "_")
+	if i < 0 {
+		return ""
+	}
+	letter := core[i+1:]
+	if len(letter) < 1 || len(letter) > 2 || strings.Trim(letter, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
+		return ""
+	}
+	return core[:i] + "_Name;"
+}
+
+// codex records a biological CodexEntry for a body of the current system.
+func (m *Model) codex(target *systemState, e journal.Event) {
+	var data struct {
+		Name, Name_Localised, SubCategory string
+		BodyID                            *json.Number
+	}
+	d := json.NewDecoder(bytes.NewReader(e.Raw))
+	d.UseNumber()
+	if d.Decode(&data) != nil || data.SubCategory != "$Codex_SubCategory_Organic_Structures;" || data.BodyID == nil {
+		return // geology, anomalies, or an entry without a body (older journals)
+	}
+	id, ok := identifier(*data.BodyID)
+	species := CodexSpeciesSymbol(data.Name)
+	if !ok || species == "" {
+		return
+	}
+	body := target.bodies[id]
+	if body == nil {
+		if len(target.bodies) >= MaxBodies {
+			target.overflow = true
+			return
+		}
+		body = &bodyState{view: BodyView{BodyID: id, Genuses: []string{}, GenusIDs: []string{}}}
+		target.bodies[id] = body
+	}
+	b := &body.view
+	if slices.Contains(b.CodexSpecies, species) || len(b.CodexSpecies) >= 16 {
+		return
+	}
+	name := data.Name_Localised
+	if i := strings.Index(name, " - "); i > 0 {
+		name = name[:i] // "Tubus Conifer - Indigo" names the variant
+	}
+	if !text(name) {
+		name = species
+	}
+	b.CodexSpecies = append(b.CodexSpecies, species)
+	b.CodexNames = append(b.CodexNames, name)
 }

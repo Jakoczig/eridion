@@ -40,13 +40,19 @@ func TestG2HProviderPayloadContractsAndRedaction(t *testing.T) {
 			m, _ := testManager(t, func(r *http.Request) (*http.Response, error) {
 				calls++
 				b, _ := io.ReadAll(r.Body)
-				if strings.Contains(string(b), "PRIVATE") || strings.Contains(string(b), "Latitude") {
+				// 13 December (production qualification): EDSM's Journal API
+				// takes the unmodified journal line (with transient state)
+				// for the commander's own logbook, so only the public
+				// recipients are checked for removed fields. This previously
+				// checked EDSM too, against a cleaned copy.
+				if id != "edsm" && (strings.Contains(string(b), "PRIVATE") || strings.Contains(string(b), "Latitude")) {
 					t.Fatalf("private fields: %s", b)
 				}
 				switch id {
 				case "edsm":
 					form, _ := url.ParseQuery(string(b))
-					if form.Get("apiKey") != "fixture-key" || form.Get("commanderName") != "Fixture CMDR" || form.Get("fromGameVersion") != "4.1.0.0" || !strings.Contains(form.Get("message"), "9007199254740993") {
+					if form.Get("apiKey") != "fixture-key" || form.Get("commanderName") != "Fixture CMDR" || form.Get("fromGameVersion") != "4.1.0.0" || !strings.Contains(form.Get("message"), "9007199254740993") ||
+						!strings.Contains(form.Get("message"), `"_systemName":"Fixture"`) || !strings.Contains(form.Get("message"), `"JumpDist":12`) {
 						t.Fatal("EDSM contract", string(b))
 					}
 					return reply(`{"msgnum":100}`, 200), nil
@@ -107,17 +113,23 @@ func TestG2HRetryIsBoundedAndErrorsAreNotSuccess(t *testing.T) {
 	m.Configure("eddn", Config{Upload: true, Categories: []string{"travel"}})
 	m.Observe(event(t, jump), journal.Live)
 	m.dispatch("eddn")
-	if len(m.states["eddn"].queue) != 1 || !m.states["eddn"].next.After(now.Add(time.Minute)) {
-		t.Fatal("missing backoff")
+	// 12 December (final round, review): a recipient's 429 is a terminal
+	// refusal; no recipient guarantees a refused submission was not
+	// processed, so it is never resent. This previously expected the same
+	// event to be retried three minutes later. The wait the recipient asked
+	// for still holds later work.
+	if calls != 1 || len(m.states["eddn"].queue) != 0 {
+		t.Fatal("a refused submission was kept for a retry")
 	}
+	m.Observe(event(t, strings.Replace(jump, `"Fixture"`, `"Fixture Later"`, 1)), journal.Live)
 	m.dispatch("eddn")
-	if calls != 1 {
-		t.Fatal("retry before cooldown")
+	if calls != 1 || len(m.states["eddn"].queue) != 1 {
+		t.Fatal("sent during the recipient's requested wait")
 	}
-	*now = now.Add(3 * time.Minute)
+	*now = now.Add(61 * time.Second)
 	m.dispatch("eddn")
 	if calls != 2 || m.states["eddn"].sent != 1 {
-		t.Fatal("retry completion")
+		t.Fatal("the next event was not sent after the wait")
 	}
 	if accepted("inara", []byte(`{"header":{"eventStatus":200},"events":[{"eventStatus":400}]}`)) || accepted("edsm", []byte(`{"msgnum":203}`)) {
 		t.Fatal("error misreported as success")

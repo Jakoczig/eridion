@@ -27,7 +27,7 @@ type GameplayMarketQuote struct {
 // station and commodity. A newer snapshot can correct or remove an older quote.
 func (s *Store) GameplayMarketQuotes(ctx context.Context, fid, commodity string, now time.Time, edsm, spansh bool) ([]GameplayMarketQuote, error) {
 	out := []GameplayMarketQuote{}
-	if fid == "" || !s.BuiltinEnabled("economy") {
+	if fid == "" {
 		return out, nil
 	}
 	commodity = strings.TrimSpace(commodity)
@@ -186,9 +186,6 @@ func (s *Store) GameplaySessionEvidence(ctx context.Context, fid, started string
 	out.SystemsVisited = &systems
 	if distance.Valid {
 		out.JumpDistance = &distance.Float64
-	}
-	if !s.BuiltinEnabled("economy") {
-		return out, nil
 	}
 	rows, err := s.reader.QueryContext(ctx, `SELECT t.action, coalesce(t.total_credits,'') FROM trade_ledger t
 		WHERE t.commander_fid=? AND t.session_id=?`, fid, session)

@@ -10,7 +10,7 @@ import (
 
 // These queries are scoped to the selected commander by the host. The
 // canonical private history and BGS views retain a local-owner gate.
-func (s *Server) g4dRPC(ctx context.Context, name string, raw json.RawMessage, owner bool) (any, error) {
+func (s *Server) g4dRPC(ctx context.Context, name string, raw json.RawMessage, owner, paired bool) (any, error) {
 	if name == "getG4DBindingGuide" {
 		var q struct{ Base64 string }
 		if strictDecode(raw, &q) != nil || q.Base64 == "" || len(q.Base64) > base64.StdEncoding.EncodedLen(512<<10) {
@@ -32,8 +32,11 @@ func (s *Server) g4dRPC(ctx context.Context, name string, raw json.RawMessage, o
 	fid := s.game.FieldCommander()
 	switch name {
 	case "getG4DExplorationLog":
-		if !owner {
-			return nil, errors.New("Private exploration history is available on the main display")
+		// 12 December: a paired display reads the selected commander's
+		// exploration history like the main display. Only displays paired
+		// from the launcher get here (paired); paging stays bounded.
+		if !owner && !paired {
+			return nil, errors.New("Pair this display in the launcher")
 		}
 		var q struct{ View, Before string }
 		if strictDecode(raw, &q) != nil {
@@ -41,7 +44,9 @@ func (s *Server) g4dRPC(ctx context.Context, name string, raw json.RawMessage, o
 		}
 		return db.GameplayExplorationLog(ctx, fid, q.View, q.Before)
 	case "getG4DLocalActivity", "exportG4FLocalActivity":
-		if !owner {
+		// 12 December: a paired display reads the Local Activity page like
+		// the main display; the export (a file) stays on the main display.
+		if !owner && (name == "exportG4FLocalActivity" || !paired) {
 			return nil, errors.New("Private BGS activity is available on the main display")
 		}
 		if name == "exportG4FLocalActivity" {

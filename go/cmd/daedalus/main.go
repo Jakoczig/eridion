@@ -129,8 +129,10 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 		ctx = desktop.WithController(ctx, controller)
 	}
 	gameInput := desktop.GameInput
+	gameRunning := desktop.GameRunning
 	if modes != 0 {
 		gameInput = nil // Smoke modes never create a native game-input driver.
+		gameRunning = nil
 	}
 	var saveDiagnostics func(string, string) error
 	var copyDiagnostics func(string) error
@@ -139,7 +141,7 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 		saveDiagnostics, copyDiagnostics = controller.SaveDiagnostics, controller.CopyDiagnostics
 		openLogFolder = func() error { return desktop.OpenFolder(diaglog.Dir()) }
 	}
-	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{SaveDiagnostics: saveDiagnostics, CopyDiagnostics: copyDiagnostics, OpenLogFolder: openLogFolder, GameInput: gameInput, LANRemote: canonicalFrontend(assets), LegacyTrial: canonicalFrontend(assets) || compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, DesktopCloseMode: controller.SetCloseMode, DesktopWindows: controller.WindowState, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
+	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{SaveDiagnostics: saveDiagnostics, CopyDiagnostics: copyDiagnostics, OpenLogFolder: openLogFolder, GameInput: gameInput, GameRunning: gameRunning, LANRemote: canonicalFrontend(assets), LegacyTrial: canonicalFrontend(assets) || compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, DesktopCloseMode: controller.SetCloseMode, DesktopWindows: controller.WindowState, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
 	if err != nil {
 		return errors.New("cannot start embedded local service")
 	}

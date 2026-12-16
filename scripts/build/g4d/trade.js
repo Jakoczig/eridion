@@ -38,12 +38,11 @@ export function Trade ({ comparison = false }) {
         <button type='submit'>Find quotes</button>
         {comparison && (
           <label className={styles.checkbox}>
-            <input type='checkbox' checked={large} onChange={e => setLarge(e.target.checked)} /> Require verified large pads
+            <input type='checkbox' checked={large} onChange={e => setLarge(e.target.checked)} /> Large pads only
           </label>
         )}
       </form>
-      <p className='text-muted'>Prices are from verified stations and observations less than one hour old.</p>
-      {commodity && <Notice value={read} empty='No fresh verified quotes match this search.' hasData={quotes.length} />}
+      {commodity && <Notice value={read} empty='No current prices' hasData={quotes.length} />}
       {comparison && (
         <>
           <div className={styles.controls}>
@@ -60,20 +59,18 @@ export function Trade ({ comparison = false }) {
           </div>
           <Card title='Two-market comparison'>
             <Facts rows={[
-              ['Available ship cargo space', Number.isSafeInteger(capacity) && Number.isSafeInteger(cargo) && capacity >= cargo ? capacity - cargo : null, 't'],
-              ['Quoted spread per tonne', estimate?.spread, 'CR'], ['Supported trade volume', estimate?.units, 't'], ['Estimated gross spread', estimate?.gross, 'CR']
+              ['Free cargo space', Number.isSafeInteger(capacity) && Number.isSafeInteger(cargo) && capacity >= cargo ? capacity - cargo : null, 't'],
+              ['Profit per tonne', estimate?.spread, 'CR'], ['Tonnes', estimate?.units, 't'], ['Estimated profit', estimate?.gross, 'CR']
             ]}
             />
-            {estimate?.gross != null && <p className='text-muted'>Gross estimate uses the quoted buy and sell prices before fuel, fees or other operating costs.</p>}
-            {buy && sell && estimate?.units == null && <p className='text-muted'>Volume requires known free cargo space and verified large pads at both stations.</p>}
           </Card>
         </>
       )}
       {quotes.length > 0 && (
         <>
           {!comparison && <Facts rows={[
-            ['Lowest observed buy', buys[0] ? station(buys[0]) + ' · ' + show(buys[0].buy, 'CR') : null],
-            ['Highest observed sell', sells[0] ? station(sells[0]) + ' · ' + show(sells[0].sell, 'CR') : null]
+            ['Lowest buy price', buys[0] ? station(buys[0]) + ' · ' + show(buys[0].buy, 'CR') : null],
+            ['Highest sell price', sells[0] ? station(sells[0]) + ' · ' + show(sells[0].sell, 'CR') : null]
           ]}
                           />}
           <Table

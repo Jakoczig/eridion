@@ -64,9 +64,6 @@ func TestEDDNStationRequiresCommittedMarkerDockAndExplicitLiveException(t *testi
 	}
 	// This sidecar is deliberately wrong kind: no Shipyard journal marker.
 	c := sidecar.Change{Kind: "Shipyard", Valid: true, Timestamp: now, Raw: json.RawMessage(`{"event":"Shipyard","timestamp":"2026-11-15T12:00:00Z","StarSystem":"Fixture","StationName":"Fixture Port","MarketID":18446744073709551615,"PriceList":[{"ShipType":"SideWinder"}]}`)}
-	if err = m.SetPublicationPolicy("SYNTHETIC-A", "After sale"); err != nil {
-		t.Fatal(err)
-	}
 	m.ObserveSidecar(c)
 	if len(m.states["eddn"].queue) != 0 {
 		t.Fatal("sidecar without matching journal marker queued")
@@ -77,7 +74,9 @@ func TestEDDNStationRequiresCommittedMarkerDockAndExplicitLiveException(t *testi
 	if len(m.states["eddn"].queue) != 0 {
 		t.Fatal("wrong marker kind queued")
 	}
-	// Publish a matching committed Shipyard marker, then prove the privacy hold.
+	// A matching committed Shipyard marker authorizes the station payload.
+	// 13 December (maintainer): Live is the standard timing; this previously
+	// proved an After sale hold, then a live exception, then its revocation.
 	e, _ := journal.ParseLine([]byte(`{"event":"Shipyard","timestamp":"2026-11-15T12:00:00Z","MarketID":18446744073709551615}`), journal.SourcePosition{FileID: src.ID, Sequence: 6, Offset: 500, Length: 100})
 	cp.Offset = 600
 	cp.Sequence = 6
@@ -85,21 +84,16 @@ func TestEDDNStationRequiresCommittedMarkerDockAndExplicitLiveException(t *testi
 		t.Fatal(err)
 	}
 	m.Observe(e, journal.Live)
-	if len(m.states["eddn"].queue) != 0 {
-		t.Fatal("After sale station disclosure leaked")
-	}
-	if err = m.SetLiveException("SYNTHETIC-A", "eddn", "shipyard", true, true); err != nil {
-		t.Fatal(err)
-	}
 	m.ObserveSidecar(c)
 	if len(m.states["eddn"].queue) != 1 {
-		t.Fatalf("exact live exception did not authorize station payload: %s", m.states["eddn"].lastError)
+		t.Fatalf("matching marker did not authorize station payload: %s", m.states["eddn"].lastError)
 	}
-	if err = m.SetLiveException("SYNTHETIC-A", "eddn", "shipyard", false, false); err != nil {
+	// Withdrawn upload consent leaves no unsent disclosure.
+	if err = m.Configure("eddn", Config{Upload: false, Categories: []string{"shipyard"}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.states["eddn"].queue) != 0 {
-		t.Fatal("revoked exception left unsent disclosure")
+		t.Fatal("withdrawn consent left unsent disclosure")
 	}
 }
 
@@ -147,12 +141,8 @@ func TestPerfStationSingleDecodeAndSave(t *testing.T) {
 				if err = m.Configure("eddn", Config{Upload: true, Categories: []string{"shipyard"}}); err != nil {
 					t.Fatal(err)
 				}
-				if err = m.SetPublicationPolicy("SYNTHETIC-A", "After sale"); err != nil {
-					t.Fatal(err)
-				}
-				if err = m.SetLiveException("SYNTHETIC-A", "eddn", "shipyard", true, true); err != nil {
-					t.Fatal(err)
-				}
+				// 13 December: Live is the standard timing; the After sale
+				// timing and its live exception this set up were retired.
 			}
 			raw, err := sql.Open("sqlite3", filepath.Join(dir, "daedalus.sqlite"))
 			if err != nil {

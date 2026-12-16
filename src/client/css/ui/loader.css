@@ -17,119 +17,58 @@
   text-align: center;
 }
 
-.loader__row {
-  display: flex;
+/* 15 December: in the terminal the page loader shows the emblem exactly
+   where the page transition does: centred in the content area below the
+   header and navigation, at one size, never zoomed. A page that prepares
+   its data while the transition runs therefore keeps the emblem in place.
+   (Before, the loader sat at 50 % of the window with zoom 1.5 and its own
+   margin, above the transition's centre.) The launcher keeps the rule above. */
+:root {
+  --eridion-emblem-size: 168px;
 }
 
-.loader__arrow {
-  width: 0;
-  height: 0;
-  margin: 0 -6px;
-  border-left: 12px solid transparent;
-  border-right: 12px solid transparent;
-  border-bottom: 21.6px solid var(--color-primary);
+.layout > #loader {
+  position: fixed;
+  top: calc(9rem + var(--window-chrome-offset, 0px));
+  right: .5rem;
+  bottom: .5rem;
+  left: .5rem;
+  width: auto;
+  display: grid;
+  place-items: center;
+  margin-top: 0;
+  zoom: 1;
+}
+
+.layout > #loader .eridion-loader {
+  width: var(--eridion-emblem-size);
+  height: var(--eridion-emblem-size);
+}
+
+/* While a page transition shows the emblem, the loader's copy is hidden:
+   one emblem at a time. */
+html[data-eridion-transition='on'] .layout > #loader .eridion-loader {
+  visibility: hidden;
+}
+
+@media (max-width: 650px) {
+  :root {
+    --eridion-emblem-size: 140px;
+  }
+}
+
+/* The ERIDION emblem (13 December 2026). Each part keeps its approved
+   colour and blinks with the original keyframes and period; the delays are
+   set per part in components/loader.js. */
+.eridion-loader {
+  display: block;
+  width: 112px;
+  height: 112px;
+  overflow: visible;
+}
+
+.eridion-loader__part {
   animation: loader__arrow-blink 1s infinite;
-  filter: drop-shadow(0 0 8px var(--color-primary));
-}
-
-.loader__arrow--down {
-  transform: rotate(180deg);
-}
-
-.loader__arrow--outer-1 {
-  animation-delay: -0.0555555556s;
-}
-
-.loader__arrow--outer-2 {
-  animation-delay: -0.1111111111s;
-}
-
-.loader__arrow--outer-3 {
-  animation-delay: -0.1666666667s;
-}
-
-.loader__arrow--outer-4 {
-  animation-delay: -0.2222222222s;
-}
-
-.loader__arrow--outer-5 {
-  animation-delay: -0.2777777778s;
-}
-
-.loader__arrow--outer-6 {
-  animation-delay: -0.3333333333s;
-}
-
-.loader__arrow--outer-7 {
-  animation-delay: -0.3888888889s;
-}
-
-.loader__arrow--outer-8 {
-  animation-delay: -0.4444444444s;
-}
-
-.loader__arrow--outer-9 {
-  animation-delay: -0.5s;
-}
-
-.loader__arrow--outer-10 {
-  animation-delay: -0.5555555556s;
-}
-
-.loader__arrow--outer-11 {
-  animation-delay: -0.6111111111s;
-}
-
-.loader__arrow--outer-12 {
-  animation-delay: -0.6666666667s;
-}
-
-.loader__arrow--outer-13 {
-  animation-delay: -0.7222222222s;
-}
-
-.loader__arrow--outer-14 {
-  animation-delay: -0.7777777778s;
-}
-
-.loader__arrow--outer-15 {
-  animation-delay: -0.8333333333s;
-}
-
-.loader__arrow--outer-16 {
-  animation-delay: -0.8888888889s;
-}
-
-.loader__arrow--outer-17 {
-  animation-delay: -0.9444444444s;
-}
-
-.loader__arrow--outer-18 {
-  animation-delay: -1s;
-}
-
-.loader__arrow--inner-1 {
-  animation-delay: -0.1666666667s;
-}
-
-.loader__arrow--inner-2 {
-  animation-delay: -0.3333333333s;
-}
-
-.loader__arrow--inner-3 {
-  animation-delay: -0.5s;
-}
-
-.loader__arrow--inner-4 {
-  animation-delay: -0.6666666667s;
-}
-
-.loader__arrow--inner-5 {
-  animation-delay: -0.8333333333s;
-}
-
-.loader__arrow--inner-6 {
-  animation-delay: -1s;
 }
 
 @keyframes loader__arrow-blink {
@@ -141,5 +80,20 @@
   }
   100% {
     opacity: 0.1;
+  }
+}
+
+/* ERIDION terminal motion (14 December 2026, the maintainer's approved
+   concept). The emblem is the same component and animation as the loader
+   above; .eridion-loader--still shows it fully illuminated. */
+.eridion-loader--still .eridion-loader__part {
+  animation: none;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eridion-loader__part {
+    animation: none !important;
+    opacity: 1;
   }
 }

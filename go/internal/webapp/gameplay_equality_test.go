@@ -22,7 +22,7 @@ var gameplayFixtureMessages = map[string]any{
 }
 
 // Mutating gameplay actions are compared separately (they change state).
-var gameplayActions = setOf("importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "confirmGoOrganicSale", "refreshGoCommunity", "refreshGoCommunityGoals")
+var gameplayActions = setOf("importGoItinerary", "editGoItinerary", "deleteGoItinerary", "copyGoItineraryNext", "confirmGoOrganicSale", "refreshGoCommunity", "refreshGoCommunityGoals", "clearGoPlannedRoute")
 
 // principalSpecific lists replies that legitimately describe the connection
 // itself rather than gameplay data.

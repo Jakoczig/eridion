@@ -66,6 +66,21 @@ func waitPhase(t *testing.T, log *phaseLog, system string) journal.Phase {
 	return ""
 }
 
+// writeWhole makes a journal file appear with its complete initial
+// contents (written beside it, then renamed): os.WriteFile can be read
+// half-written, so a line of the initial contents was sometimes seen as a
+// live append (rollover cases failed intermittently on CI, 13 and 15
+// December). Discovery ignores the .tmp name.
+func writeWhole(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path+".tmp", []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".tmp", path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func appendTo(t *testing.T, path, text string) {
 	t.Helper()
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
@@ -109,9 +124,7 @@ func TestJournalPhaseUsesFileEvidence(t *testing.T) {
 	rollover := filepath.Join(dir, "Journal.2026-12-01T120000.01.log")
 	// The game starts the new journal after the previous events (game time).
 	next := time.Now().Add(31 * time.Second).UTC().Format(time.RFC3339)
-	if err := os.WriteFile(rollover, []byte(`{"event":"Fileheader","timestamp":"`+next+`","part":1}`+"\n"+`{"event":"LoadGame","timestamp":"`+next+`","FID":"SYNTHETIC-A","Commander":"Fixture"}`+"\n"+jump("Phase Rollover", time.Now().Add(32*time.Second))+"\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeWhole(t, rollover, `{"event":"Fileheader","timestamp":"`+next+`","part":1}`+"\n"+`{"event":"LoadGame","timestamp":"`+next+`","FID":"SYNTHETIC-A","Commander":"Fixture"}`+"\n"+jump("Phase Rollover", time.Now().Add(32*time.Second))+"\n")
 	// Final verification B4: a new file's initial contents never publish,
 	// even for a genuine rollover. Gameplay keeps them live (reader tests).
 	if p := waitPhase(t, log, "Phase Rollover"); p != journal.Replay {
@@ -122,9 +135,7 @@ func TestJournalPhaseUsesFileEvidence(t *testing.T) {
 		t.Fatalf("append to the established rollover journal: %s", p)
 	}
 	copied := filepath.Join(dir, "Journal.2026-11-01T100000.01.log")
-	if err := os.WriteFile(copied, []byte(`{"event":"LoadGame","timestamp":"2026-11-01T10:00:00Z","FID":"SYNTHETIC-A","Commander":"Fixture"}`+"\n"+jump("Phase Copied", time.Now())+"\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeWhole(t, copied, `{"event":"LoadGame","timestamp":"2026-11-01T10:00:00Z","FID":"SYNTHETIC-A","Commander":"Fixture"}`+"\n"+jump("Phase Copied", time.Now())+"\n")
 	read := s.Snapshot().EventsRead
 	waitState(t, s, func(v Summary) bool { return v.EventsRead >= read+2 && !v.ImportInProgress })
 	time.Sleep(100 * time.Millisecond)

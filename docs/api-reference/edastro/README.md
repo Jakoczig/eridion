@@ -10,7 +10,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
   - Every retrieval endpoint is rate-limited to **100 requests per 15 minutes**, with counters in the HTTP headers.
 - **[Official] Submission** (API information page, cached): `POST https://edastro.com/api/journal` for the low-volume journal events the API lists as wanted (carriers, codex, organic scans). Clients send only the requested event types.
 - **[Community]** EDMC's `plugins/edastro_core.py` is a reference uploader.
-- **[ERIDION]** ERIDION sends single-system `starsystem` lookups and reads the GEC rare layer with a 24-hour cache. Uploads are unavailable in this build.
+- **[ERIDION]** ERIDION sends single-system `starsystem` lookups and reads the GEC rare layer with a 24-hour cache. Uploads happen only during a game session the owner shares (publication trust model, option B).
 
 ## Documents and coverage
 
@@ -18,17 +18,17 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 **ERIDION integration**
 
 - `go/internal/providers/read.go`: GEC rare POI layer and starsystem lookup
-- `go/internal/providers/manager.go`: Journal upload endpoint (publication unavailable in this build)
+- `go/internal/providers/manager.go`: Journal upload endpoint (uploads only during a game session the owner shares; see the publication trust model)
 
 **Reference documents** (from `manifest.json`)
 
 - **EDAstro API information** (`edastro-api-info`, official)
-  - Source: <https://edastro.com/api-info.html>; version `unknown`; retrieved 2026-12-05
-  - Licence: no licence statement; copy: cache-only (`.cache/pinned/edastro-api-info/`, `891a6656028a`)
+  - Source: <https://edastro.com/api-info.html>; version `unknown`; retrieved 2026-12-10
+  - Licence: no licence statement; copy: cache-only (`.cache/pinned/edastro-api-info/`, `e86cd8b349a5`)
   - Limitations: HTML page.
 - **EDAstro API details** (`edastro-api-details`, official)
-  - Source: <https://edastro.com/api-details.html>; version `unknown`; retrieved 2026-12-05
-  - Licence: no licence statement; copy: cache-only (`.cache/pinned/edastro-api-details/`, `d264fa8ee4be`)
+  - Source: <https://edastro.com/api-details.html>; version `unknown`; retrieved 2026-12-10
+  - Licence: no licence statement; copy: cache-only (`.cache/pinned/edastro-api-details/`, `c9869d95dede`)
   - Limitations: HTML page.
 - **EDMC EDAstro core plugin (reference client)** (`edastro-edmc-core`, community)
   - Source: <https://github.com/EDCD/EDMarketConnector/blob/main/plugins/edastro_core.py>; version `unpinned`; retrieved 2026-12-05

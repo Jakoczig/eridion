@@ -28,6 +28,17 @@ func (s *Server) loadingStatus(importing bool) map[string]any {
 	return map[string]any{"loadingComplete": !importing, "loadingInProgress": importing, "numberOfFiles": 0, "numberOfEventsImported": 0, "numberOfLogLines": 0, "logSizeInBytes": 0, "offline": marker["offline"], "stage": marker["stage"]}
 }
 
+// gameplayLoading: a gameplay terminal is ready when the journal history is
+// loaded and the startup service checks have answered (or their time limit
+// passed).
+func (s *Server) gameplayLoading(importing, servicesChecking bool) map[string]any {
+	m := s.loadingStatus(importing || servicesChecking)
+	if servicesChecking {
+		m["servicesChecking"] = true
+	}
+	return m
+}
+
 func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	token := s.sessions.token(r)
 	if !s.sameOrigin(r) || !s.sessions.valid(token) {
@@ -50,10 +61,14 @@ type socketPrincipal struct {
 	remote                            *remoteManager
 	epoch                             uint64
 	lan                               bool
+	// canonical marks the ERIDION terminal (compat=g4a): it decides its own
+	// automatic navigation, so it receives renderer capabilities only.
+	canonical bool
 }
 
 func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal socketPrincipal) {
 	legacyTrial := s.legacyTrial && r.URL.Query().Get("compat") == "g4a" && principal.scope != scopeLauncher
+	principal.canonical = legacyTrial
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -112,6 +127,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				err := conn.Ping(pingCtx)
 				cancel()
 				if err != nil {
+					if readCtx.Err() == nil {
+						diaglog.Warn("socket.lifecycle", "Display did not answer the keep-alive; connection closed", "display", diaglog.Commander(principal.deviceID), "lan", principal.lan)
+					}
 					conn.CloseNow()
 					return
 				}
@@ -124,9 +142,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	if display == "" {
 		display = "main"
 	}
+	diaglog.Info("socket.lifecycle", "Terminal connection opened", "display", diaglog.Commander(display), "lan", principal.lan, "scope", string(principal.scope))
 	var cancelLookup context.CancelFunc
 	var cancelSearch context.CancelFunc
+	// lookupMu: newLookup is called from inline and read-lane handlers.
+	var lookupMu sync.Mutex
 	newLookup := func() context.Context {
+		lookupMu.Lock()
+		defer lookupMu.Unlock()
 		if cancelLookup != nil {
 			cancelLookup()
 		}
@@ -139,6 +162,8 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	var contextRequested atomic.Bool
 	var spatialRequested atomic.Bool
 	var landingPadRequested atomic.Bool
+	var fuelRequested atomic.Bool
+	var telemetryRequested atomic.Bool
 	// communityBase is the consent revision (+1; 0 = never requested) this
 	// connection last observed; set when community data are served.
 	var communityBase atomic.Uint64
@@ -209,8 +234,22 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	var bioSubscribed atomic.Bool
 	bioResync := make(chan struct{}, 1)
 	initialImport := legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress
-	if send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(initialImport)}) != nil {
+	// Startup service checks: a gameplay terminal opened in the first
+	// seconds waits (at most serviceGateLimit) until they have answered.
+	servicesPending := legacyTrial && !s.serviceGateOpen()
+	if send(map[string]any{"name": "loadingProgress", "message": s.gameplayLoading(initialImport, servicesPending)}) != nil {
 		return
+	}
+	if servicesPending {
+		go func() {
+			select {
+			case <-s.serviceGate():
+				if s.game == nil || !s.game.Snapshot().ImportInProgress {
+					_ = send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(false)})
+				}
+			case <-readCtx.Done():
+			}
+		}()
 	}
 	// Account epoch: every connection learns the epoch it was opened under.
 	// A commander switch closes gameplay connections (see accountSwitched);
@@ -413,7 +452,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					return nil
 				}
 				importing = summary.ImportInProgress
-				return send(map[string]any{"name": "loadingProgress", "message": s.loadingStatus(importing)})
+				return send(map[string]any{"name": "loadingProgress", "message": s.gameplayLoading(importing, !s.serviceGateOpen())})
 			}
 			var held *gamestate.Summary
 			for {
@@ -500,11 +539,24 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						landingPadPushed = true
 					}
 				}
-				if legacyTrial && (!d.declared || d.visible) && s.account.current() == connEpoch {
-					if transition := p.LegacyTransition; transition.Sequence > trialTransition {
-						if !first && sendTopic("newLogEntry", transition.Sequence, transition) != nil {
+				if legacyTrial && s.account.current() == connEpoch {
+					// Every live transition newer than the last one seen, in
+					// order (G4I): one push can carry an arrival and the
+					// arrival star's Scan. The cursor always advances: the
+					// first push, and pushes while the display is hidden,
+					// send none, so a reconnect or a display becoming
+					// visible never replays earlier events.
+					deliver := !first && (!d.declared || d.visible)
+					for _, transition := range p.LegacyTransitions {
+						if transition.Sequence <= trialTransition {
+							continue
+						}
+						if deliver && sendTopic("newLogEntry", transition.Sequence, transition) != nil {
 							return false
 						}
+						trialTransition = transition.Sequence
+					}
+					if transition := p.LegacyTransition; transition.Sequence > trialTransition {
 						trialTransition = transition.Sequence
 					}
 				}
@@ -630,50 +682,15 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		}()
 	}
 
-	for {
-		kind, data, err := conn.Read(readCtx)
-		if err != nil {
-			return
-		}
-		if !principal.valid() {
-			_ = conn.Close(websocket.StatusPolicyViolation, "Session expired")
-			return
-		}
-		var request struct {
-			RequestID string          `json:"requestId"`
-			Name      string          `json:"name"`
-			Message   json.RawMessage `json:"message"`
-			Epoch     *uint64         `json:"epoch"`
-		}
-		if kind != websocket.MessageText || json.Unmarshal(data, &request) != nil || len(request.RequestID) > 128 || len(request.Name) > 128 {
-			if send(map[string]any{"error": "Invalid request"}) != nil {
-				return
-			}
-			continue
-		}
-		response := map[string]any{"requestId": request.RequestID, "name": request.Name}
-		// Reject anything issued under a previous commander: a gameplay
-		// connection opened before the switch is no longer valid at all, and
-		// a request stamped with an older epoch never runs.
-		epoch := s.account.current()
-		response["epoch"] = epoch
-		if (principal.scope != scopeLauncher && connEpoch != epoch) || (request.Epoch != nil && *request.Epoch != epoch && !epochExempt[request.Name]) {
-			response["error"] = staleEpochError
-			if send(response) != nil || principal.scope != scopeLauncher {
-				return
-			}
-			continue
+	clientReports := newRateLimit(20, time.Minute)
+	// handle runs one authorized request and sends its reply. It returns
+	// false when the connection must close. readCtx is the connection's
+	// context: handlers keep their background work bound to the connection.
+	handle := func(readCtx context.Context, request rpcRequest, response map[string]any, epoch uint64) bool {
+		if rpcTestDelay != nil {
+			rpcTestDelay(request.Name)
 		}
 		navigationNonempty, surveyNonempty, shipNonempty, workspaceNonempty := false, false, false, false
-		// D1: one capability set for every trusted gameplay display; launcher
-		// management stays on the local launcher (see rpc_authority.go).
-		if !rpcAllowed(principal, request.Name) {
-			response["error"] = launcherOnlyError
-			if send(response) != nil {
-				return
-			}
-			continue
-		}
 		switch request.Name {
 		case "galnetGetArticles", "galnetRefresh":
 			if !legacyTrial || s.providers == nil {
@@ -770,9 +787,19 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = "History unavailable"
 				break
 			}
-			bodies, err := db.ExplorationInventory(readCtx, s.game.FieldCommander())
+			// Bounded: a slow history read answers with a retryable error
+			// instead of holding the request open (G4I P0-03).
+			invCtx, cancelInv := context.WithTimeout(readCtx, inventoryReadTimeout)
+			started := time.Now()
+			bodies, err := db.ExplorationInventory(invCtx, s.game.FieldCommander())
+			timedOut := invCtx.Err() == context.DeadlineExceeded
+			cancelInv()
 			if err != nil {
-				response["error"] = "Exploration inventory unavailable"
+				diaglog.Warn("inventory.read", "Data Inventory read failed", "ms", time.Since(started).Milliseconds(), "timedOut", timedOut, "error", err)
+				response["error"] = "Exploration inventory unavailable. Retry shortly."
+				if timedOut {
+					response["error"] = "The exploration history took too long to read. Retry shortly."
+				}
 			} else {
 				response["message"] = map[string]any{"g4bInventoryBodies": bodies}
 			}
@@ -837,6 +864,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					break
 				}
 				navigation, navContext, survey, species := s.game.ExplorationRouteSnapshot()
+				navigation = s.visibleNavigation(navigation)
 				route := legacyExplorationRoute(navigation, navContext, survey)
 				surveyView := legacyExploration(survey)
 				addLegacyRouteBioValue(route, species)
@@ -859,14 +887,11 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				if s.community != nil {
 					revision, enabled := s.community.Revision()
 					communityBase.Store(revision + 1)
-					addLegacyRouteBodyCounts(route, func(systems map[string]string) map[string]community.RouteBodyReport {
-						return s.community.RouteBodyReports(readCtx, systems)
+					addLegacyRouteCommunity(route, func(systems map[string]string) map[string]community.RouteSummary {
+						return s.community.RouteSummaries(readCtx, systems)
 					})
 					route["communityEnabled"] = enabled
 					if progress := s.routeEnrichment; progress != nil {
-						if enabled && !query.CacheOnly && query.Selected != "" {
-							progress.selectStop(query.Selected)
-						}
 						state, statuses, _ := progress.snapshot(enabled, s.community.ActiveAstronomy())
 						for _, row := range route["route"].([]map[string]any) {
 							if status := statuses[row["address"].(string)]; status != "" {
@@ -937,13 +962,14 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					}
 				}
 				addLegacySystemFirstLogged(view, survey, s.bioProviderEvidence(readCtx, name, address), sold)
+				addLegacyBioPotential(view)
 				response["message"] = view
 			case "getShipStatus":
 				response["message"] = legacyShip(s.game.Workspace().Parity)
 			case "getCmdrStatus":
 				response["message"] = map[string]any{"flags": s.game.Workspace().Parity.Status.Flags}
 			case "getNavRoute":
-				response["message"] = legacyRoute(s.game.Navigation(), s.game.NavigationContext())
+				response["message"] = legacyRoute(s.visibleNavigation(s.game.Navigation()), s.game.NavigationContext())
 			case "getSystem":
 				var query struct {
 					Name     string `json:"name"`
@@ -1010,9 +1036,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				case "getMaterials":
 					message["data"] = view.Parity.Materials
 				case "getEngineers":
-					message["data"] = view.Activity.Commander.Engineers
+					message["data"] = map[string]any{"engineers": view.Activity.Commander.Engineers, "reported": view.Activity.Commander.EngineersReported}
 				case "getBlueprints":
-					message["data"] = map[string]any{"materials": view.Parity.Materials, "engineers": view.Activity.Commander.Engineers, "ship": legacyShip(view.Parity)}
+					message["data"] = map[string]any{"materials": view.Parity.Materials, "engineers": view.Activity.Commander.Engineers, "engineersReported": view.Activity.Commander.EngineersReported, "ship": legacyShip(view.Parity)}
 				}
 			}
 			response["message"] = message
@@ -1055,13 +1081,18 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				result := legacyBiology(bio)
 				if name, address := s.game.SystemIdentity(); bio != nil && address != "" && address == surface.System {
-					var previously *bool
+					evidenceBody := fieldops.WitnessedOrganism{BodyID: body}
 					for _, b := range s.game.Exploration().Bodies {
 						if b.BodyID == body {
-							previously = b.PreviouslyDiscovered
+							evidenceBody.PreviouslyDiscovered, evidenceBody.PreviouslyFootfalled = b.PreviouslyDiscovered, b.PreviouslyFootfalled
+							markGenusConfirmed(result, b.GenusIDs)
+							markCodexIdentified(result, b.CodexSpecies)
 						}
 					}
-					addLegacyBiologicalsFirstLogged(result, body, previously, s.bioProviderEvidence(readCtx, name, address))
+					addLegacyBiologicalsFirstLoggedBody(result, evidenceBody, s.bioProviderEvidence(readCtx, name, address))
+				}
+				if s.providers != nil && s.providers.ReadEnabled("canonn") {
+					addLegacyBioImages(result)
 				}
 				result["surface"] = bioSurfacePayload(latest)
 				result["systemAddress"], result["bodyId"] = surface.System, body
@@ -1091,7 +1122,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 			}
 		case "getLoadingStatus":
-			response["message"] = s.loadingStatus(legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress)
+			response["message"] = s.gameplayLoading(legacyTrial && s.game != nil && s.game.Snapshot().ImportInProgress, legacyTrial && !s.serviceGateOpen())
 		case "hostInfo":
 			response["message"] = map[string]any{"urls": []string{principal.url}}
 		case "getGoAccountGate":
@@ -1120,7 +1151,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getG4FGameControls", "runG4FGameAction", "getG4FGameSettings", "setG4FGameSettings", "cancelG4FGameAction":
+		case "getG4FGameControls", "runG4FGameAction", "getG4FGameSettings", "setG4FGameSettings", "cancelG4FGameAction", "getG4FTargetingSetup", "setupG4FTargeting", "restoreG4FTargeting", "getG4FTargetTiming", "setG4FTargetTiming":
 			if value, err := s.gameControlRPC(readCtx, request.Name, request.Message, principal, epoch); err != nil {
 				response["error"] = err.Error()
 			} else {
@@ -1129,7 +1160,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		case "getG4DExplorationLog", "getG4DLocalActivity", "exportG4FLocalActivity", "getG4DMarketQuotes", "getG4DSessionEvidence", "getG4DBindingGuide":
 			if !legacyTrial || !s.g2e {
 				response["error"] = "Canonical gameplay data unavailable"
-			} else if value, err := s.g4dRPC(readCtx, request.Name, request.Message, principal.role == "owner"); err != nil {
+			} else if value, err := s.g4dRPC(readCtx, request.Name, request.Message, principal.role == "owner", principal.deviceID != ""); err != nil {
 				response["error"] = err.Error()
 			} else {
 				response["message"] = value
@@ -1142,43 +1173,72 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getGoSpanshPlan", "startGoSpanshPlan", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle":
-			if v, err := s.spanshRPC(request.Name, request.Message, !principal.lan); err != nil {
+		case "getGoSpanshPlan", "startGoSpanshPlan", "findGoSpanshOrigin", "cancelGoSpanshPlan", "activateGoSpanshPlan", "setGoRouteLifecycle":
+			if v, err := s.spanshRPC(request.Name, request.Message, true); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = v
+			}
+		case "getGoLegalStatus":
+			if value, err := s.legalStatus(readCtx); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = value
+			}
+		case "setGoAutoCopy":
+			if v, err := s.setAutoCopy(request.Message); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = v
+			}
+		case "clearGoPlannedRoute":
+			if s.game == nil || strictDecode(request.Message, &struct{}{}) != nil {
+				response["error"] = "Invalid request"
+			} else if err := s.clearPlannedRoute(); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = map[string]bool{"cleared": true}
+			}
+		case "copyGoSystem":
+			if v, err := s.copySystemRPC(request.Message); err != nil {
 				response["error"] = err.Error()
 			} else {
 				response["message"] = v
 			}
 		case "getGoFieldView":
-			response["message"] = s.fieldView(!principal.lan)
+			response["message"] = s.fieldView(true)
 		case "getGoBioScan":
 			var req struct {
 				Body string `json:"body"`
 			}
 			if s.game == nil || strictDecode(request.Message, &req) != nil || len(req.Body) > 20 {
 				response["error"] = "Invalid BioScan body"
-			} else if v, e := s.game.FieldBio(req.Body, !principal.lan); e != nil {
+			} else if v, e := s.game.FieldBio(req.Body, true); e != nil {
 				response["error"] = "BioScan unavailable"
 			} else {
 				response["message"] = v
 			}
 		case "getGoBuiltinModules", "setGoBuiltinModule", "importGoItinerary", "deleteGoItinerary", "getGoItinerary", "editGoItinerary", "copyGoItineraryNext", "exportGoItinerary", "getGoBGSTally", "exportGoBGSTally":
-			if principal.lan && s.game != nil && request.Name == "getGoItinerary" {
-				var req struct {
-					ID string `json:"id"`
-				}
-				progress, err := s.game.FieldProgress(false)
-				if strictDecode(request.Message, &req) != nil || err != nil || req.ID == "" || req.ID != progress.Progress.Plan.ID {
-					response["error"] = "Active itinerary required"
-					break
-				}
-			}
 			if v, e := s.fieldRPC(readCtx, request.Name, request.Message); e != nil {
 				response["error"] = e.Error()
 			} else {
 				response["message"] = v
 			}
-		case "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest", "getGoSourceFacts", "getGoDataStatus", "queryGoHistory", "backupGoHistory", "exportGoHistory", "stageGoRestore", "rebuildGoHistory", "reimportGoSource", "getGoPublicationPolicy", "setGoPublicationPolicy", "setGoPublicationException":
+		case "getGoConstruction", "getGoSaleLinks", "confirmGoOrganicSale", "getGoNearest", "getGoSourceFacts", "getGoDataStatus", "queryGoHistory", "backupGoHistory", "exportGoHistory", "stageGoRestore", "rebuildGoHistory", "reimportGoSource", "getGoPublicationPolicy":
 			value, err := s.historyRPC(readCtx, request.Name, request.Message)
+			if err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = value
+			}
+		case "getGoPublicationSession", "shareGoPublicationSession", "stopGoPublicationSession":
+			// Owner-attested sessions (publication trust model, option B):
+			// launcher only, never a gameplay display.
+			if s.providers == nil || principal.scope != scopeLauncher {
+				response["error"] = "Publication sessions unavailable"
+				break
+			}
+			value, err := s.publicationSessionRPC(readCtx, request.Name, request.Message)
 			if err != nil {
 				response["error"] = err.Error()
 			} else {
@@ -1197,6 +1257,65 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = err.Error()
 			} else {
 				response["message"] = value
+			}
+		case "getGoFuelWarning":
+			// 16 December: the host's insufficient-fuel warning. The first
+			// read subscribes this connection to its changes.
+			if s.game == nil || !s.g2e || s.fuel == nil {
+				response["error"] = "Fuel warning unavailable"
+				break
+			}
+			view, _ := s.fuel.current()
+			response["message"] = view
+			if fuelRequested.CompareAndSwap(false, true) {
+				epoch := connEpoch
+				go func() {
+					sent := view
+					for {
+						next, changed := s.fuel.current()
+						if !next.equal(sent) {
+							if s.account.current() != epoch || send(map[string]any{"name": "goFuelWarningChanged", "message": next}) != nil {
+								return
+							}
+							sent = next
+						}
+						select {
+						case <-readCtx.Done():
+							return
+						case <-changed:
+						}
+					}
+				}()
+			}
+		case "getGoShipTelemetry":
+			// 17 December: live Ship Status telemetry (fuel, cargo, current
+			// jump range) from the host's single evaluation. The first read
+			// subscribes this connection; a push follows only a change.
+			if s.game == nil || !s.g2e || s.telemetry == nil {
+				response["error"] = "Ship telemetry unavailable"
+				break
+			}
+			view, _ := s.telemetry.current()
+			response["message"] = view
+			if telemetryRequested.CompareAndSwap(false, true) {
+				epoch := connEpoch
+				go func() {
+					sent := view
+					for {
+						next, changed := s.telemetry.current()
+						if !next.equal(sent) {
+							if s.account.current() != epoch || send(map[string]any{"name": "goShipTelemetryChanged", "message": next}) != nil {
+								return
+							}
+							sent = next
+						}
+						select {
+						case <-readCtx.Done():
+							return
+						case <-changed:
+						}
+					}
+				}()
 			}
 		case "getGoLandingPad":
 			if s.game == nil || !s.g2e {
@@ -1303,7 +1422,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				}
 				_ = send(response)
 			}()
-			continue
+			return true
 		case "getGoSpatialView", "getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial":
 			if request.Name == "getGoSpatialView" {
 				spatialRequested.Store(true)
@@ -1326,7 +1445,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getGoDiagnostics", "testGoService", "testGoServices", "setGoVerboseLogging", "exportGoDiagnostics", "copyGoDiagnostics", "openGoLogFolder":
+		case "getGoDiagnostics", "getGoServiceRound", "testGoService", "testGoServices", "setGoVerboseLogging", "exportGoDiagnostics", "copyGoDiagnostics", "openGoLogFolder":
 			value, err := s.diagnosticsRPC(readCtx, request.Name, request.Message)
 			if err != nil {
 				response["error"] = err.Error()
@@ -1475,7 +1594,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				response["error"] = "Navigation not enabled"
 			} else {
 				navRequested.Store(true)
-				value := s.game.Navigation()
+				value := s.visibleNavigation(s.game.Navigation())
 				navigationNonempty = len(value.Hops) > 0
 				response["message"] = value
 			}
@@ -1495,6 +1614,15 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				journalRequested.Store(true)
 				response["message"] = s.game.Snapshot()
 			}
+		case "reportGoClientError":
+			// G4I P1-04: frontend exceptions and rejected promises reach the
+			// host's local log: sanitized, bounded, at most 20 per minute per
+			// connection. No payload or page content is recorded.
+			var report struct{ Kind, Message, Page string }
+			if json.Unmarshal(request.Message, &report) == nil && clientReports.allow() {
+				diaglog.Warn("terminal.client", "Display reported a frontend error", "kind", printable(report.Kind, 24), "page", printable(report.Page, 80), "message", printable(report.Message, 240), "display", diaglog.Commander(display), "lan", principal.lan)
+			}
+			response["message"] = true
 		default:
 			response["error"] = "Not implemented in this offline preview"
 		}
@@ -1511,7 +1639,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			}
 		}
 		if send(response) != nil {
-			return
+			return false
 		}
 		if navigationNonempty {
 			navDelivered.Store(true)
@@ -1534,6 +1662,122 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		}
 		if request.Name == "getJournalSummary" && principal.role == "owner" && s.game != nil && s.game.Snapshot().CurrentSystem != "" {
 			s.journalReadyOnce.Do(func() { close(s.journalReady) })
+		}
+		return true
+	}
+	lane := newReadLane(display, func() { _ = conn.CloseNow() })
+	defer lane.close()
+	// G4I P0-01: a dedicated reader keeps reading frames, so WebSocket
+	// control frames (the pong that answers the server's ping) are processed
+	// even while a request runs. Requests still execute one at a time, in
+	// order, from the bounded inbox below.
+	type frame struct {
+		kind     websocket.MessageType
+		data     []byte
+		received time.Time
+	}
+	inbox := make(chan frame, socketInbox)
+	connectedAt := time.Now()
+	var requests atomic.Int64
+	go func() {
+		defer close(inbox)
+		for {
+			kind, data, err := conn.Read(readCtx)
+			if err != nil {
+				logSocketClosed(err, readCtx, display, principal.lan, time.Since(connectedAt), requests.Load())
+				// The display is gone: cancel at once, so buffered requests,
+				// queued lane work and running game actions stop now rather
+				// than after the inbox drains.
+				cancelRead()
+				if socketReaderClosed != nil {
+					socketReaderClosed()
+				}
+				return
+			}
+			select {
+			case inbox <- frame{kind, data, time.Now()}:
+			case <-readCtx.Done():
+				return
+			}
+		}
+	}()
+	for f := range inbox {
+		if readCtx.Err() != nil {
+			return // never execute a request read before the disconnect
+		}
+		kind, data := f.kind, f.data
+		requests.Add(1)
+		if !principal.valid() {
+			_ = conn.Close(websocket.StatusPolicyViolation, "Session expired")
+			return
+		}
+		var request rpcRequest
+		if kind != websocket.MessageText || json.Unmarshal(data, &request) != nil || len(request.RequestID) > 128 || len(request.Name) > 128 {
+			if send(map[string]any{"error": "Invalid request"}) != nil {
+				return
+			}
+			continue
+		}
+		response := map[string]any{"requestId": request.RequestID, "name": request.Name}
+		// Reject anything issued under a previous commander: a gameplay
+		// connection opened before the switch is no longer valid at all, and
+		// a request stamped with an older epoch never runs.
+		epoch := s.account.current()
+		response["epoch"] = epoch
+		if (principal.scope != scopeLauncher && connEpoch != epoch) || (request.Epoch != nil && *request.Epoch != epoch && !epochExempt[request.Name]) {
+			response["error"] = staleEpochError
+			if send(response) != nil || principal.scope != scopeLauncher {
+				return
+			}
+			continue
+		}
+		// D1: one capability set for every trusted gameplay display; launcher
+		// management stays on the local launcher (see rpc_authority.go).
+		if !rpcAllowed(principal, request.Name) {
+			response["error"] = launcherOnlyError
+			if send(response) != nil {
+				return
+			}
+			continue
+		}
+		if parallelRPC[request.Name] {
+			// G4I: slow, read-only compatibility reads run on the bounded
+			// per-connection lane, so the read loop keeps reading (pongs,
+			// game input, writes) while they run.
+			if !lane.submit(request.Name, func() {
+				// Queued work revalidates before it starts: connection,
+				// session and commander epoch may have changed meanwhile.
+				if readCtx.Err() != nil || !principal.valid() {
+					return
+				}
+				if now := s.account.current(); now != epoch || (principal.scope != scopeLauncher && now != connEpoch) {
+					response["error"] = staleEpochError
+					_ = send(response)
+					return
+				}
+				started := time.Now()
+				ok := handle(readCtx, request, response, epoch)
+				observeRPC(request.Name, display, time.Since(started), response, true)
+				lane.finish(ok)
+			}) {
+				countLaneBusy()
+				response["error"] = readLaneBusyError
+				diaglog.Warn("socket.rpc", "Read request refused: lane full", "rpc", request.Name, "display", diaglog.Commander(display), "queued", lane.depth())
+				if send(response) != nil {
+					return
+				}
+			}
+			continue
+		}
+		started := time.Now()
+		observeWait(request.Name, display, started.Sub(f.received))
+		ok := handle(readCtx, request, response, epoch)
+		observeRPC(request.Name, display, time.Since(started), response, false)
+		if !ok {
+			return
+		}
+		if lane.failed() {
+			return
 		}
 	}
 }

@@ -35,11 +35,14 @@ func TestAuditRestoreAllAccounts(t *testing.T) {
 			if _, err = s.writer.Exec("INSERT INTO commander VALUES('SYNTHETIC-A','A',?),('SYNTHETIC-B','B',?)", utc(), utc()); err != nil {
 				t.Fatal(err)
 			}
+			// The profile still has the retired After sale timing and a live
+			// exception (13 December: no longer settable, written as an
+			// older profile holds them).
 			for _, fid := range []string{"SYNTHETIC-A", "SYNTHETIC-B"} {
-				if err = s.SetPublicationPolicy(fid, "After sale"); err != nil {
+				if _, err = s.writer.Exec("INSERT INTO publication_policy VALUES(?,'After sale',?) ON CONFLICT(commander_fid) DO UPDATE SET mode='After sale'", fid, utc()); err != nil {
 					t.Fatal(err)
 				}
-				if err = s.SetLiveException(fid, "eddn", "travel", true, true); err != nil {
+				if _, err = s.writer.Exec("INSERT INTO publication_exceptions VALUES(?,'eddn','travel',1)", fid); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -105,10 +108,17 @@ func TestAuditRestoreAllAccounts(t *testing.T) {
 				if got.ActiveAccount != active || got.Ledger["edsm:dedupe"] != 7 {
 					t.Fatalf("ledger identity/dedupe not retained: %+v", got)
 				}
+				// 13 December (maintainer): the restore still requires renewed
+				// consent (providers paused above) but no longer sets an
+				// inaccessible Never timing; this previously expected Never.
 				for _, fid := range []string{"SYNTHETIC-A", "SYNTHETIC-B"} {
-					policy, err := s.PublicationPolicy(fid)
-					if err != nil || policy.Mode != "Never" || len(policy.Exceptions) != 0 {
-						t.Fatalf("%s policy after restore: %+v %v", fid, policy, err)
+					var mode string
+					var exceptions int
+					if err := s.reader.QueryRow("SELECT mode FROM publication_policy WHERE commander_fid=?", fid).Scan(&mode); err != nil || mode != "Live" {
+						t.Fatalf("%s timing after restore: %q %v", fid, mode, err)
+					}
+					if err := s.reader.QueryRow("SELECT count(*) FROM publication_exceptions WHERE commander_fid=?", fid).Scan(&exceptions); err != nil || exceptions != 0 {
+						t.Fatalf("%s exceptions after restore: %d %v", fid, exceptions, err)
 					}
 				}
 				s.Close()

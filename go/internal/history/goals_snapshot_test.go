@@ -112,7 +112,16 @@ func TestGoalSnapshotIsolationRestartAndExistingProfileRepair(t *testing.T) {
 	if count != 2 {
 		t.Fatal("reward/discard history lost", count)
 	}
-	if e = reopened.SetBuiltinModule("commander-operations", true); e != nil {
+	// 13 December: the backfill formerly ran when the module was enabled;
+	// it now runs in the native modules migration.
+	tx, e := reopened.writer.Begin()
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = nativeModulesBackfill(tx, map[string]bool{"commander-operations": true}); e != nil {
+		t.Fatal(e)
+	}
+	if e = tx.Commit(); e != nil {
 		t.Fatal(e)
 	}
 	known, ids, _ = goalView(t, reopened, "SYNTHETIC")

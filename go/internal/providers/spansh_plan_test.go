@@ -152,7 +152,10 @@ func TestSpanshNativeJobSharedConsentAndAtomicActivation(t *testing.T) {
 		}
 		switch calls.Add(1) {
 		case 1:
-			if r.Method != "POST" || r.URL.Path != "/api/route" || r.ParseForm() != nil || r.Form.Get("from") != "Sol" || r.Form.Get("to") != "Beta" || r.Form.Get("supercharge_multiplier") != "4" || len(r.Form) != 5 {
+			// G4I: four fields (range, from, to, supercharge_multiplier), as
+			// Spansh's current first-party plotter sends; the former fifth
+			// field, efficiency, is absent from that client entirely.
+			if r.Method != "POST" || r.URL.Path != "/api/route" || r.ParseForm() != nil || r.Form.Get("from") != "Sol" || r.Form.Get("to") != "Beta" || r.Form.Get("supercharge_multiplier") != "4" || r.Form.Has("efficiency") || len(r.Form) != 4 {
 				t.Errorf("unexpected submitted form %s %v", r.URL, r.Form)
 			}
 			return spanshMock(202, `{"status":"queued","job":"mock-1"}`), nil
@@ -184,12 +187,22 @@ func TestSpanshNativeJobSharedConsentAndAtomicActivation(t *testing.T) {
 	if err != nil || duplicate.ID != started.ID {
 		t.Fatalf("duplicate=%+v err=%v", duplicate, err)
 	}
-	if _, err := m.Read(context.Background(), "spansh", "system", "9007199254740994", 1); err == nil {
-		t.Fatal("shared provider limits bypassed")
-	}
 	result := waitSpanshState(t, m, "completed")
 	if len(result.Stops) != 2 || result.RouteID != "" || calls.Load() != 2 {
 		t.Fatalf("%+v calls=%d", result, calls.Load())
+	}
+	// Changed on 16 December by maintainer requirement (separate lookup,
+	// polling and astronomy budgets, no hidden planner cooldown): this
+	// expected a route lookup to be refused because the calculation had
+	// used the general Spansh budget. The calculation and its polls are now
+	// counted on their own budget, so route lookups keep their spacing
+	// without inheriting the planner's; both still share Spansh's backoff
+	// and the single in-flight request slot.
+	if at, _, err := db.ReadAvailability("spansh", m.opts.Now()); err != nil || at.After(m.opts.Now()) {
+		t.Fatalf("the calculation used the route lookup budget: %v %v", at, err)
+	}
+	if at, reason, err := db.ReadAvailabilityEvery(SpanshPlannerBudget, "spansh", m.opts.Now(), 0); err != nil || reason != "" || at.After(m.opts.Now()) {
+		t.Fatalf("planner budget %v %q %v", at, reason, err)
 	}
 	if _, err := db.Itinerary("SYNTHETIC-A", ""); err == nil {
 		t.Fatal("job displaced route before review")
@@ -213,8 +226,16 @@ func TestSpanshNativeJobSharedConsentAndAtomicActivation(t *testing.T) {
 	if err := m.ActivateSpanshPlan("SYNTHETIC-A", result.ID, "Again"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Itinerary("SYNTHETIC-A", ""); err == nil {
-		t.Fatal("duplicate approval reactivated suspended route")
+	// Changed on 11 December 2026 by maintainer requirement: Import and
+	// follow on an earlier calculation follows its itinerary again. This
+	// expected the click to do nothing, which is what the player reported.
+	// It is still the same itinerary, never a copy.
+	again, err := db.Itinerary("SYNTHETIC-A", "")
+	if err != nil || again.ID != active.ID || again.Name != "Approved" || again.Lifecycle != history.LifecycleInProgress {
+		t.Fatalf("%+v %v", again, err)
+	}
+	if all, err := db.Itineraries("SYNTHETIC-A"); err != nil || len(all) != 1 {
+		t.Fatalf("%d itineraries, %v", len(all), err)
 	}
 }
 

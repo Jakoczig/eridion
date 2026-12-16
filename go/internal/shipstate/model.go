@@ -31,9 +31,28 @@ type View struct {
 	Docked              *bool    `json:"docked"`
 	Landed              *bool    `json:"landed"`
 	// Controlled is the entity the commander currently controls according to
-	// the journal: "ship", "suit", "srv", "fighter" or "taxi" ("" = unknown).
-	// The ship fields above always describe the real main ship.
+	// the journal: "ship", "suit", "srv", "fighter", "taxi" or "vessel"
+	// ("" = unknown). The ship fields above always describe the real main
+	// ship.
 	Controlled string `json:"controlled"`
+	// Vessel describes the piloted ship-launched vessel (the Nomad) while
+	// Controlled is "vessel", from its own journal records only (G4I item
+	// 9). It never replaces the main ship's facts above.
+	Vessel *VesselView `json:"vessel,omitempty"`
+}
+
+// VesselView holds only what the journal reported about the vessel; absent
+// values stay unknown.
+type VesselView struct {
+	Type           string   `json:"type"`
+	Name           string   `json:"name"`
+	ID             string   `json:"id,omitempty"`
+	LoadoutAt      string   `json:"loadoutAt,omitempty"`
+	HullHealth     *float64 `json:"hullHealth"`
+	FuelCapacityT  *float64 `json:"fuelCapacityT"`
+	CargoCapacityT *float64 `json:"cargoCapacityT"`
+	UnladenMassT   *float64 `json:"unladenMassT"`
+	MaxJumpRangeLY *float64 `json:"maxJumpRangeLY"`
 }
 type state struct {
 	v        View
@@ -46,6 +65,10 @@ type state struct {
 	// treating the suit or vehicle as the ship.
 	memo   View
 	memoID string
+	// vessel keeps the last reported vessel facts across a return to the
+	// ship; deployed is the ID of a launched vessel not yet docked.
+	vessel   *VesselView
+	deployed string
 }
 type Model struct {
 	states map[string]*state
@@ -74,7 +97,21 @@ func Clone(v View) View {
 	v.UnladenMassT = copyPtr(v.UnladenMassT)
 	v.Docked = copyPtr(v.Docked)
 	v.Landed = copyPtr(v.Landed)
+	v.Vessel = cloneVessel(v.Vessel)
 	return v
+}
+
+func cloneVessel(v *VesselView) *VesselView {
+	if v == nil {
+		return nil
+	}
+	c := *v
+	c.HullHealth = copyPtr(v.HullHealth)
+	c.FuelCapacityT = copyPtr(v.FuelCapacityT)
+	c.CargoCapacityT = copyPtr(v.CargoCapacityT)
+	c.UnladenMassT = copyPtr(v.UnladenMassT)
+	c.MaxJumpRangeLY = copyPtr(v.MaxJumpRangeLY)
+	return &c
 }
 func (m *Model) View(key string) View {
 	if s := m.states[key]; s != nil {
@@ -148,13 +185,14 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 		}
 	}()
 	if e.Type == "LoadGame" || e.Type == "Fileheader" {
-		*s = state{v: View{Evidence: "unknown"}, verified: e.Type == "LoadGame" && key != "" && e.FID != "", memo: s.memo, memoID: s.memoID}
+		*s = state{v: View{Evidence: "unknown"}, verified: e.Type == "LoadGame" && key != "" && e.FID != "", memo: s.memo, memoID: s.memoID, vessel: s.vessel}
 	}
 	if !s.verified {
 		return
 	}
 	switch e.Type {
-	case "LoadGame", "Loadout", "SetUserShipName", "FSDJump", "FuelScoop", "HullDamage", "RefuelAll", "RefuelPartial", "Docked", "Undocked", "Touchdown", "Liftoff", "Location", "ShipyardSwap", "ShipyardBuy", "Shutdown", "Embark", "Disembark", "LaunchSRV", "DockSRV":
+	case "LoadGame", "Loadout", "SetUserShipName", "FSDJump", "FuelScoop", "HullDamage", "RefuelAll", "RefuelPartial", "Docked", "Undocked", "Touchdown", "Liftoff", "Location", "ShipyardSwap", "ShipyardBuy", "Shutdown", "Embark", "Disembark", "LaunchSRV", "DockSRV",
+		"LaunchVessel", "LaunchFighter", "VehicleSwitch", "DockFighter", "FighterDestroyed", "SRVDestroyed":
 	default:
 		return
 	}
@@ -195,6 +233,12 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 				s.v.Evidence, s.v.FuelMainT = "journal_last_known", nil
 			}
 			s.v.Controlled = kind
+			if kind == "vessel" {
+				// A game loaded while piloting the Nomad (G4I item 9).
+				s.pilotVessel(symbol, shipID(data["ShipID"]))
+				numeric(data, "FuelCapacity", 0, 1e6, &s.v.Vessel.FuelCapacityT)
+				s.vessel = cloneVessel(s.v.Vessel)
+			}
 			return
 		}
 		s.v.Controlled = "ship"
@@ -211,6 +255,23 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 	case "Loadout":
 		kind, id := shipType(data["Ship"]), shipID(data["ShipID"])
 		if vehicle := catalog.VehicleKind(kind); vehicle != "" && vehicle != "ship" {
+			if vehicle == "vessel" {
+				// The Nomad's own loadout: its facts, never the main ship's.
+				s.pilotVessel(kind, id)
+				vv := s.v.Vessel
+				vv.HullHealth, vv.CargoCapacityT, vv.UnladenMassT, vv.MaxJumpRangeLY, vv.FuelCapacityT = nil, nil, nil, nil, nil
+				if !e.Timestamp.IsZero() {
+					vv.LoadoutAt = e.Timestamp.UTC().Format(time.RFC3339)
+				}
+				numeric(data, "HullHealth", 0, 1, &vv.HullHealth)
+				numeric(data, "CargoCapacity", 0, 1e6, &vv.CargoCapacityT)
+				numeric(data, "UnladenMass", 0, 1e9, &vv.UnladenMassT)
+				numeric(data, "MaxJumpRange", 0, 1e6, &vv.MaxJumpRangeLY)
+				if capacity, ok := data["FuelCapacity"].(map[string]any); ok {
+					numeric(capacity, "Main", 0, 1e6, &vv.FuelCapacityT)
+				}
+				s.vessel = cloneVessel(vv)
+			}
 			return
 		}
 		fuel, name := s.v.FuelMainT, s.v.ShipName
@@ -251,7 +312,15 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 	case "HullDamage":
 		fighter, _ := data["Fighter"].(bool)
 		srv, _ := data["SRV"].(bool)
-		if !fighter && !srv {
+		if s.v.Controlled == "vessel" && s.v.Vessel != nil {
+			// While piloting the Nomad the record is never the main ship's;
+			// it is the vessel's only when the player piloted the damaged
+			// vehicle.
+			if pilot, _ := data["PlayerPilot"].(bool); pilot && !srv {
+				numeric(data, "Health", 0, 1, &s.v.Vessel.HullHealth)
+				s.vessel = cloneVessel(s.v.Vessel)
+			}
+		} else if !fighter && !srv {
 			numeric(data, "Health", 0, 1, &s.v.HullHealth)
 		}
 	case "RefuelAll", "RefuelPartial":
@@ -276,6 +345,7 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 			s.v.Docked = &v
 		}
 	case "Embark":
+		s.v.Vessel = nil
 		srv, _ := data["SRV"].(bool)
 		taxi, _ := data["Taxi"].(bool)
 		crew, _ := data["Multicrew"].(bool)
@@ -290,13 +360,68 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 			s.v.Controlled = "ship"
 		}
 	case "Disembark":
+		s.v.Vessel = nil
 		s.v.Controlled = "suit"
 	case "LaunchSRV":
 		s.v.Controlled = "srv"
 	case "DockSRV":
+		s.returnFromVessel(shipID(data["ID"]), shipType(data["SRVType"]))
 		s.v.Controlled = "ship"
+	case "LaunchVessel", "LaunchFighter":
+		// LaunchVessel names the vessel in VesselType; LaunchFighter carries
+		// the same pair in FighterType (community schema, Rhino update).
+		symbol := shipType(data["VesselType"])
+		if symbol == "" {
+			symbol = shipType(data["FighterType"])
+		}
+		if catalog.VehicleKind(symbol) != "vessel" {
+			return // ordinary fighters keep their earlier handling
+		}
+		id := shipID(data["ID"])
+		s.deployed = id
+		if controlled, _ := data["PlayerControlled"].(bool); controlled {
+			s.pilotVessel(symbol, id)
+		}
+	case "VehicleSwitch":
+		// Only vessel piloting changes here; fighter switching is unchanged.
+		switch to, _ := data["To"].(string); {
+		case to == "Mothership" && s.v.Controlled == "vessel":
+			s.v.Controlled, s.v.Vessel = "ship", nil
+		case to == "Fighter" && s.deployed != "" && s.vessel != nil && s.vessel.ID == s.deployed:
+			s.pilotVessel(s.vessel.Type, s.deployed)
+		}
+	case "DockFighter", "FighterDestroyed":
+		s.returnFromVessel(shipID(data["ID"]), "")
+	case "SRVDestroyed":
+		// Only a destroyed vessel changes control; SRV handling is unchanged.
+		s.returnFromVessel(shipID(data["ID"]), shipType(data["SRVType"]))
 	case "Shutdown":
 		s.v.Evidence = "waiting_game"
 		s.verified = false
 	}
+}
+
+// pilotVessel makes the vessel the controlled entity, keeping facts already
+// reported for the same vessel.
+func (s *state) pilotVessel(symbol, id string) {
+	v := &VesselView{Type: symbol, Name: catalog.VesselDisplayName(symbol), ID: id}
+	if s.vessel != nil && s.vessel.Type == symbol && (id == "" || s.vessel.ID == "" || s.vessel.ID == id) {
+		v = cloneVessel(s.vessel)
+		if id != "" {
+			v.ID = id
+		}
+	}
+	s.v.Controlled, s.v.Vessel = "vessel", v
+}
+
+// returnFromVessel ends piloting when a dock or destruction names the
+// deployed vessel (by ID, or by type for SRV-style records).
+func (s *state) returnFromVessel(id, symbol string) bool {
+	matches := (id != "" && (id == s.deployed || (s.v.Vessel != nil && id == s.v.Vessel.ID))) || catalog.VehicleKind(symbol) == "vessel"
+	if !matches {
+		return false
+	}
+	s.deployed = ""
+	s.v.Controlled, s.v.Vessel = "ship", nil
+	return true
 }

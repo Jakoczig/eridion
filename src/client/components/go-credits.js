@@ -1,4 +1,6 @@
 const credits = [
+  ['DAEDALUS Terminal', 'Varzeki and contributors', 'Upstream project ERIDION continues; the terminal interface and its history; GPL-3.0. ERIDION\'s own emblem replaced the DAEDALUS emblem as product branding on 13 December 2026.', 'https://github.com/Varzeki/daedalus'],
+  ['ICARUS Terminal', 'Iain Collins and contributors', 'The original project DAEDALUS Terminal forked; GPL-3.0.', 'https://github.com/iaincollins/icarus'],
   ['Elite Dangerous', 'Frontier Developments', 'Game journal and consented account reference.', 'https://www.frontier.co.uk/'],
   ['EDSM', 'EDSM community', 'Community system references and atlas source data.', 'https://www.edsm.net/'],
   ['Galaxy Painter', 'Jakoczig', 'Signed offline density and actual XYZ spatial atlas. G3A v1 decoder, fixtures and projection reference: GPL-3.0, commit 5d1cbf1aee7a707259000e57ea963175f7cd4f3b; G3B distribution reference e3c6e40.', 'https://github.com/Jakoczig/Eridion-Galaxy-Painter'],
@@ -14,6 +16,7 @@ const credits = [
   ['BioScan', 'Jeremy Rimpo', 'Licensed species rules and sampling workflow; GPL.', 'https://github.com/Silarn/EDMC-BioScan'],
   ['ExploData', 'Silarn', 'Licensed genus reference distances; GPL.', 'https://github.com/Silarn/EDMC-ExploData'],
   ['Neutron Dancer', 'dwomble', 'CSV route workflow reference; MIT.', 'https://github.com/dwomble/EDMC-NeutronDancer'],
+  ['LandingPad', 'Bernd Lohmüller and contributors', 'Docking pad numbering and layout reference; GPL-2.0.', 'https://github.com/bgol/LandingPad'],
   ['Wails', 'Wails contributors', 'Native Windows and Linux desktop shell.', 'https://wails.io/'],
   ['Go', 'The Go authors', 'Native journal, storage, cryptography and network services.', 'https://go.dev/'],
   ['Next.js', 'Vercel and contributors', 'Builds the embedded static React interface.', 'https://nextjs.org/'],

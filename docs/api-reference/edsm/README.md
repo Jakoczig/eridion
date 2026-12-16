@@ -75,17 +75,19 @@ Written from the official pages saved manually on 2026-12-05 (`manual` copies; r
 
 ### ERIDION today
 
-- **[ERIDION]** Endpoints used: `api-v1/system`, `api-system-v1/bodies` and `stations` for community information; `api-v1/sphere-systems` (radius 1–100) and the `stations/*` reference reads; `api-logs-v1/get-logs` (24-hour window; the diagnostic uses one minute); and `api-journal-v1` uploads, which are unavailable in this build.
+- **[ERIDION]** Route astronomy (G4I) uses the documented multi-system form of `api-v1/systems` (`systemName[]` with `showId=1`, up to 25 names per request) to learn which route systems EDSM knows. A name EDSM does not know is absent from the reply; the reply for no matches (`[]` or `{}`) is treated as "none known". It has its own budget, `edsm-astronomy`: one lookup per 10 s, at most two requests per lookup, honouring the `edsm` backoff. This is separate from the `get-logs` quota and from the interactive one-minute spacing.
+- **[Observed]** `api-system-v1/bodies` replies carry `discovery.commander` and `isMainStar` on bodies, which the saved documentation example does not show. ERIDION uses the main star's discoverer only when present.
+- **[ERIDION]** Endpoints used: `api-v1/system`, `api-v1/systems` (route metadata), `api-system-v1/bodies` and `stations` for community information; `api-v1/sphere-systems` (radius 1–100) and the `stations/*` reference reads; `api-logs-v1/get-logs` (24-hour window; the diagnostic uses one minute); and `api-journal-v1` uploads, sent only during a game session the owner shares (publication trust model, option B).
 - **[ERIDION]** All of them share one durable budget of one request per minute. See [service contracts](../../integrations/service-contracts.md#edsm).
 
 ## Findings for future development
 
 These are contradictions or gaps between the official pages and ERIDION's current code. They are recorded here, not changed.
 
-1. **Upload batch code 5xx.** ERIDION, following the EDMC plugin, labels a top-level 5xx as `accepted_for_later` ("saved for later processing"). The official codes are 500 "Exception: %%" and 501 "%%", with no statement that events were saved. The outcome is safe, since the events stay unconfirmed, but the label is unsupported by EDSM's documentation (`edsm_receipts.go`).
+1. **Upload batch code 5xx.** Resolved 13 December: a top-level 5xx is recorded as an uncertain delivery (EDSM documents an exception, not saving for later) and never resent.
 2. **Per-event code families.** Officially the "discarded event" code is **304** (3xx); 4xx means unknown category or item, and 451–453 are system-history conflicts. ERIDION describes every 4xx as "discarded as an ignorable error". Both are treated as rejected, so only the wording differs. ERIDION counts every 1xx as confirmed, including 104 "Crew session", whose storage the page does not state.
-3. **Dynamic discard list.** ERIDION uploads a fixed set of categories and never reads `GET /api-journal-v1/discard`, which is also not in its endpoint allowlist. Read it before uploads are enabled.
-4. **One event per request without transient state.** ERIDION sends each journal line in its own request and does not add the `_system*`, `_marketId`, `_stationName` or `_shipId` transient fields that the documentation asks for when events are sent one by one.
+3. **Dynamic discard list.** Resolved 13 December: `GET /api-journal-v1/discard` is read (at most daily) when the owner shares a session with EDSM uploads on; discarded event types are not queued.
+4. **Transient state.** Resolved 13 December: each event is the unmodified journal line with `_systemAddress`, `_systemName`, `_systemCoordinates`, `_marketId`, `_stationName` and `_shipId` when known.
 5. **Rate limit and backoff.** ERIDION's one-request-per-minute budget is far below the documented 360 per hour for `get-logs`. The 10-minute backoff after `msgnum` 429 without `Retry-After` is a local choice, since EDSM documents no reset time. Public endpoints have no documented limit, so the shared budget stays conservative.
 6. **Duplicate system names.** EDSM offers `systemId` on the System API. ERIDION queries by `systemName` and verifies the returned id64, which fails safely for duplicate names but cannot resolve them.
 
@@ -94,10 +96,10 @@ These are contradictions or gaps between the official pages and ERIDION's curren
 <!-- BEGIN GENERATED: documents -->
 **ERIDION integration**
 
-- `go/internal/community/community.go`: Public system, bodies and stations lookups (api-v1/system, api-system-v1/bodies, api-system-v1/stations)
+- `go/internal/community/community.go`: Public system, bodies and stations lookups (api-v1/system, api-system-v1/bodies, api-system-v1/stations) and the route metadata batch (api-v1/systems with systemName[])
 - `go/internal/providers/edsm_reference.go`: Public reference: sphere-systems, stations, market, shipyard, outfitting
 - `go/internal/providers/read.go`: Account flight log (api-logs-v1/get-logs)
-- `go/internal/providers/edsm_receipts.go`: Journal upload receipts (publication unavailable in this build)
+- `go/internal/providers/edsm_receipts.go`: Journal upload receipts (uploads only during a game session the owner shares; see the publication trust model)
 - `src/service/lib/edsm.js`: Legacy reference service: bodies and estimated value
 
 **Reference documents** (from `manifest.json`)
@@ -136,5 +138,5 @@ These are contradictions or gaps between the official pages and ERIDION's curren
 **Coverage**
 
 - Missing: No automated retrieval: EDSM refuses automated requests, so updates need a new manual import; The Journal API page shows no example of the per-event reply structure
-- Open questions: Top-level 5xx is officially an exception, not 'saved for later' as ERIDION labels it; ERIDION does not read the dynamic discard list or send transient-state fields; No documented reset time after msgnum 429; ERIDION's 10-minute backoff is local policy; Rate limits are documented only for get-logs (360 per hour per user)
+- Open questions: No documented reset time after msgnum 429; ERIDION's 10-minute backoff is local policy; Rate limits are documented only for get-logs (360 per hour per user)
 <!-- END GENERATED: documents -->

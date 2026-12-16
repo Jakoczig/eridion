@@ -18,10 +18,11 @@ func TestCorruptDatabaseRecoveryPreservesOriginalAndDisablesPublication(t *testi
 	if _, err = s.writer.Exec("INSERT INTO commander VALUES('SYNTHETIC','Fixture',?)", utc()); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.SetPublicationPolicy("SYNTHETIC", "After sale"); err != nil {
+	// An older profile's retired After sale timing and live exception.
+	if _, err = s.writer.Exec("INSERT INTO publication_policy VALUES('SYNTHETIC','After sale',?)", utc()); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.SetLiveException("SYNTHETIC", "eddn", "travel", true, true); err != nil {
+	if _, err = s.writer.Exec("INSERT INTO publication_exceptions VALUES('SYNTHETIC','eddn','travel',1)"); err != nil {
 		t.Fatal(err)
 	}
 	backupDir := t.TempDir()
@@ -46,9 +47,15 @@ func TestCorruptDatabaseRecoveryPreservesOriginalAndDisablesPublication(t *testi
 		t.Fatal(err)
 	}
 	defer recovered.Close()
-	policy, err := recovered.PublicationPolicy("SYNTHETIC")
-	if err != nil || policy.Mode != "Never" || len(policy.Exceptions) != 0 {
-		t.Fatalf("restored permissions: %+v %v", policy, err)
+	// 13 December (maintainer): Live, not an inaccessible Never (previously
+	// expected); publication still needs renewed consent after recovery.
+	var mode string
+	var exceptions int
+	if err = recovered.reader.QueryRow("SELECT mode FROM publication_policy WHERE commander_fid='SYNTHETIC'").Scan(&mode); err != nil || mode != "Live" {
+		t.Fatalf("restored timing: %q %v", mode, err)
+	}
+	if err = recovered.reader.QueryRow("SELECT count(*) FROM publication_exceptions").Scan(&exceptions); err != nil || exceptions != 0 {
+		t.Fatalf("restored exceptions: %d %v", exceptions, err)
 	}
 	found := false
 	filepath.WalkDir(dir, func(path string, entry os.DirEntry, e error) error {

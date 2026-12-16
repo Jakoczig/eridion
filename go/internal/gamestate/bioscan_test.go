@@ -193,8 +193,9 @@ func TestAuditBioInferenceSingleFlight(t *testing.T) {
 	}
 }
 
-// Task 18: disabling the BioScan module stops presentation only; journal
-// ingestion keeps recording samples, which reappear when it is re-enabled.
+// Task 18 (13 December, maintainer): BioScan has no host switch. This test
+// disabled the module, recorded a sample and re-enabled it. Now the switch
+// is refused, and a sample recorded later is shown with its candidates.
 func TestAuditBioModuleToggleKeepsIngestion(t *testing.T) {
 	dir, profile := t.TempDir(), t.TempDir()
 	bioJournal(t, dir, "Bacterium")
@@ -203,23 +204,20 @@ func TestAuditBioModuleToggleKeepsIngestion(t *testing.T) {
 	defer stop()
 	waitState(t, s, func(v Summary) bool { return !v.ImportInProgress && v.EventsRead == 4 })
 	store, _ := s.History()
-	if err := store.SetBuiltinModule("bioscan", false); err != nil {
-		t.Fatal(err)
-	}
-	if v := mustBio(t, s); v["notice"] != "BioScan module disabled; stored observations retained" {
-		t.Fatalf("disabled module: %v", v["notice"])
+	if err := store.SetBuiltinModule("bioscan", false); err == nil {
+		t.Fatal("BioScan could be switched off")
 	}
 	appendEvent(t, dir, `{"event":"ScanOrganic","timestamp":"2026-11-24T10:00:06Z","ScanType":"Log","Genus":"$Codex_Ent_Bacterial_Genus_Name;","Species":"$Codex_Ent_Bacterial_06_Name;","SystemAddress":9007199254740993,"Body":5}`)
 	waitState(t, s, func(v Summary) bool { return v.EventsRead == 5 })
-	if err := store.SetBuiltinModule("bioscan", true); err != nil {
-		t.Fatal(err)
-	}
 	v := mustBio(t, s)
+	if notice, _ := v["notice"].(string); strings.Contains(notice, "disabled") {
+		t.Fatalf("notice %v", notice)
+	}
 	if samples := v["samples"].([]history.BioSample); len(samples) != 1 || samples[0].Stage != "Log" {
-		t.Fatalf("sample recorded while disabled was lost: %+v", v["samples"])
+		t.Fatalf("sample lost: %+v", v["samples"])
 	}
 	if len(v["candidates"].([]fieldops.Candidate)) == 0 {
-		t.Fatal("candidates not restored after re-enable")
+		t.Fatal("no candidates")
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
@@ -28,19 +29,30 @@ type Options struct {
 	DesktopCloseMode  func(string)
 	DesktopWindows    func() map[string]bool
 	GameInput         func([]string) gamecontrol.Input
+	// GameRunning reports whether Elite Dangerous runs (13 December: the
+	// auto-targeting setup never writes binding files while it does).
+	GameRunning func() (bool, error)
+	// GameBindings replaces the game's binding folders in tests.
+	GameBindings func() (custom, builtIn *os.Root)
 	// CommunityClient is injectable for offline tests; no endpoint is browser-configurable.
-	CommunityClient   *http.Client
-	CommunityNow      func() time.Time
-	StorageDir        string
-	EnableJournal     bool
-	EnableNavigation  bool
-	EnableExploration bool
-	EnableDashboard   bool
-	EnableParity      bool
-	NavigationSmoke   bool
-	JournalDir        string
-	Discovery         journal.DiscoveryOptions
-	PollInterval      time.Duration
+	CommunityClient *http.Client
+	CommunityNow    func() time.Time
+	// CommunityAstronomySpacing overrides the route astronomy request
+	// spacing for fixtures and tests only; zero keeps the default.
+	CommunityAstronomySpacing time.Duration
+	// ServiceCheckQuiet and ServiceCheckPoll shorten when deferred startup
+	// checks may run (tests only; zero keeps 30 s and 2 s).
+	ServiceCheckQuiet, ServiceCheckPoll time.Duration
+	StorageDir                          string
+	EnableJournal                       bool
+	EnableNavigation                    bool
+	EnableExploration                   bool
+	EnableDashboard                     bool
+	EnableParity                        bool
+	NavigationSmoke                     bool
+	JournalDir                          string
+	Discovery                           journal.DiscoveryOptions
+	PollInterval                        time.Duration
 
 	// Diagnostics (G4H): native save, clipboard and log-folder actions.
 	SaveDiagnostics func(string, string) error
@@ -105,6 +117,8 @@ func (s *Server) startGame(ctx context.Context, opts Options) {
 		if s.community != nil {
 			_ = s.community.AttachHistory(db)
 		}
+		// Consent is known now: the process's one startup check round.
+		s.startServiceRound()
 	}, ProviderSidecar: func(c sidecar.Change) {
 		if s.providers != nil {
 			s.providers.ObserveSidecar(c)

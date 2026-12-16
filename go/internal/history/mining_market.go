@@ -17,7 +17,7 @@ type MiningQuote struct {
 // in this exact system. Mixing quotes across stations can invent an attainable
 // price. A previously seen quote cannot replace a newer snapshot at that market.
 func (s *Store) MiningMarket(ctx context.Context, fid, address string, output map[string]uint64, now time.Time) (*MiningQuote, error) {
-	if fid == "" || identifier(address) == "" || !s.BuiltinEnabled("economy") || len(output) == 0 || len(output) > 64 {
+	if fid == "" || identifier(address) == "" || len(output) == 0 || len(output) > 64 {
 		return nil, nil
 	}
 	const stamp = "2006-01-02T15:04:05.000000000Z"
@@ -68,7 +68,7 @@ func (s *Store) MiningMarket(ctx context.Context, fid, address string, output ma
 }
 
 func (s *Store) MiningReceipts(ctx context.Context, fid string, since time.Time) ([]string, error) {
-	if fid == "" || since.IsZero() || !s.BuiltinEnabled("economy") {
+	if fid == "" || since.IsZero() {
 		return nil, nil
 	}
 	rows, err := s.reader.QueryContext(ctx, `SELECT receipts FROM trade_mining_summary

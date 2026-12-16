@@ -158,9 +158,6 @@ func fieldTally(tx *sql.Tx, id int64, fid, system, kind, stamp string, v map[str
 			return nil
 		}
 	}
-	if !moduleEnabled(tx, "bgs") {
-		return nil
-	}
 	ordinal := 0
 	add := func(sys, faction, category string, amount any, unit, qualifier string) error {
 		if sys == "" {

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ERIDION
+GenericName=Elite Dangerous companion terminal
+Comment=Native companion terminal for Elite Dangerous
+Exec=eridion-canonical
+Icon=eridion
+Terminal=false
+Categories=Game;Utility;

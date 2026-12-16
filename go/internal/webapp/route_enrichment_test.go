@@ -14,18 +14,19 @@ func TestRouteEnrichmentClassifiesEveryStop(t *testing.T) {
 		progress: map[string]string{
 			"1": "queued", "2": "cached", "3": "partial", "4": "not_recorded", "5": "unavailable", "6": "not_cached",
 		},
-		selected: "1",
 	}
+	// G4I: an uncached stop is queued automatically; there is no
+	// selection-only ("policy limited") state any more.
 	state, states, _ := r.snapshot(true, "")
-	if state.Total != 6 || state.Terminal != 5 || state.PolicyLimited != 1 || state.Unavailable != 1 ||
-		states["6"] != "policy_limited" || states["4"] != "not_recorded" {
+	if state.Total != 6 || state.Terminal != 4 || state.Queued != 2 || state.Unavailable != 1 ||
+		states["6"] != "queued" || states["4"] != "not_recorded" {
 		t.Fatalf("unexpected accounting: %+v %+v", state, states)
 	}
 	// G4H: the lookup in progress is loading; offline and failed are
 	// distinguished (both still count as temporarily unavailable).
 	r.progress["5"], r.progress["3"] = "offline", "failed"
 	state, states, _ = r.snapshot(true, "1")
-	if states["1"] != "loading" || state.Loading != 1 || state.Offline != 1 || state.Failed != 1 || state.Unavailable != 2 || state.Queued != 0 {
+	if states["1"] != "loading" || state.Loading != 1 || state.Offline != 1 || state.Failed != 1 || state.Unavailable != 2 || state.Queued != 1 {
 		t.Fatalf("loading/offline/failed accounting: %+v %+v", state, states)
 	}
 	state, states, _ = r.snapshot(false, "")

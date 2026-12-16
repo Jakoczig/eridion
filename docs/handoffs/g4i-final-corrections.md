@@ -1,0 +1,623 @@
+# G4I final gameplay corrections and publication qualification
+
+Continues draft PR #43 from `5c6bc53`. Physical evidence: the maintainer's diagnostics export of 12 December (session from 14:42:14 UTC, revision `5c6bc53e6388`). No physical acceptance is claimed here; every result below is from automated tests with synthetic data and mocked transports.
+
+## 1. Native controls: "Waiting for the game's ship status"
+
+**Cause.** Two defects:
+
+- The input check accepted a Status only when its game timestamp was no more than 2 s ahead of this PC's clock. In the 12 December session the game's clock ran about 13 s ahead of the PC's, so every fresh Status was rejected for its first 11–15 s and the controls showed "Waiting for the game's ship status" (14:51:31, 14:51:45; no unreadable Status was logged). Confirmation compared game time with PC time the same way.
+- A briefly empty or partial Status read erased the displayed ship status (`paritystate`), so a transient write also withdrew the controls.
+
+**Correction.** Status is ordered by the host's acceptance order (`StatusSeq`); an older Status after a newer one, or one from before the session or loadout boundary, is rejected. Transient reads keep the last accepted Status and mark the telemetry uncertain; before input the host waits up to 1.5 s for certainty, then cancels with a precise reason. Confirmation needs a Status accepted after the key with the flag changed. A clock difference is logged once (`game.status`). The 30 s age limit is not reintroduced. Routine messages no longer appear beneath the buttons. See [host controls](../integrations/g4f-host-controls.md).
+
+**Tests.** `gamestate.TestNativeControlsThroughStatusIngestion` writes real Status files: atomic, empty-then-valid, partial-then-valid and older-after-newer, with the game clock 13 s ahead, equal and 13 s behind; 20 consecutive cycles each, plus stationary and ignored-key cases. The ±13 s cases fail on `5c6bc53`. Two expectations changed with in-place notes (an older Status is rejected, not erased; a Status ahead of the PC clock keeps the controls).
+
+## 2. Spansh supercharge multiplier
+
+Proposed from the fitted frame shift drive of the verified loadout: Mk II SCO 6×, other drives (conventional or SCO) 4×, unknown none (the planner defaults to 4, never silently 6). A value the player chose stays. Sources and identifiers: [Spansh reference](../api-reference/spansh/README.md#neutron-supercharge-multiplier-12-december-final-round). Tests: `webapp.TestSuperchargeFollowsTheFittedDrive` (6×, SCO 4×, Caspian with a conventional drive 4×, unverified, unknown), `providers.TestSuperchargeMultiplierIsTransmitted`.
+
+## 3. Route to next stop and Remove route
+
+Route to next stop depended on the same telemetry (fixed above); without native input it copies the next stop and says so, and never claims the map opened. **Remove route** suspends the active itinerary through the revision-checked lifecycle: the saved plan, its observed stops and the Spansh calculation stay, Saved plans › Import resumes it (Auto copy off), both terminals and the map follow on their next read.
+
+**Auto copy final side effect (audit).** The last check and the clipboard write run under the lock that removal, import, edit, replacement, deletion, turning Auto copy off and a commander switch take first; the game's state is read before that lock (one lock order), and every route change bumps a generation, so no delayed copy reaches the clipboard after any of them. A first version took the game state under that lock and deadlocked with a commander switch published from the game; the race detector run found it and the lock order was corrected.
+
+Tests: `webapp.TestRemoveRouteKeepsThePlanAndStopsAutoCopy` (removal and a commander switch arriving at the moment of the write; resume), the g4f browser suite (Remove route, map, resume).
+
+## 4. Engineers
+
+**Cause.** The game writes its EngineerProgress roster before `LoadGame`; ERIDION restores it from the startup batch, which rejected the whole roster when any `RankProgress` exceeded 1. The game reports a percentage (14 and 26 in the maintainer's profile), so every engineer disappeared.
+
+**Correction.** `RankProgress` is accepted from 0 to 100. A roster whose rows each name one engineer is kept even when one value is unrecognised (that engineer shows no progress); duplicated rows still reject it. Engineers are matched by EngineerID, then name. Without a reported roster an engineer is "Not reported", never Locked. Tests: `gamestate.TestEngineerRosterSurvivesStartupRestartAndLiveUpdate` (fails on `5c6bc53`), `tests/build/engineers.test.cjs`, and both displays in the presentation suite. The physical fixture gained the game's `Commander` record, which the startup batch requires.
+
+## 5. Status bar and LandingPad
+
+Notifications and COVAS audio are hidden from the status bar; their settings and implementations stay. The LandingPad button is the display's own switch (stored per display, on by default), enabled whether or not a grant exists: a live DockingGranted shows the assignment at once when on; a dismissed assignment reopens with the button; off hides it on that display only. Grants, expiry, clearing and the launcher module are unchanged. Tests: g4f landing suite (off before the request, on during, reload, module off), LAN suite (per-display independence), presentation suite (both displays).
+
+## 6. Publication (option B)
+
+Approved by the maintainer and implemented: see [publication trust model](../integrations/publication-trust-model.md#current-build) for the safeguards, the historical exclusion, the duplicate-prevention audit, residual risks and provider readiness. The build allows uploads only during a game session the owner shares in the launcher. No attestation was recorded during development and no request reached a provider: every test uses a mocked transport and a synthetic commander.
+
+Tests: `providers.TestNoPublicationWithoutAnAttestedSession`, `TestAttestedSessionPublishesOnlyLaterFreshRecordsOnce` (records before sharing, stale records, a repeated line, restart), `TestSharedSessionEnds` (shutdown, new session, new file, replayed record, inactivity, commander change, clock disagreement, stop; queued work held), `TestFreshnessUsesTheVerifiedClock` (PC 13 s slow), `TestDeliveryOutcomesAreDurableAndNotRepeated` (uncertain delivery not retried; refusal retried under the same claim), `TestPublicationLedgerClaimsOnce` (16 concurrent claims), `TestAttestationIsRequiredInTheProduct`; `gamestate.TestSharedSessionThroughJournalIngestion` (history and pre-sharing records not sent; a copied journal not resent; a restored journal ends the session); the earlier boundary and restore tests (`TestPreviewPublicationBoundary` with a note, `TestProgressiveRestore*`, `TestAutomaticPublication*`) still send nothing without a shared session.
+
+## 7. Startup service checks
+
+One round per process when the history (and consent) is ready, through the launcher's test queue: one real read per service enabled for reading, request spacing and `Retry-After` respected, nothing uploaded, upload-only services not tested, no request to a disabled service. The launcher opens at once with "Checking services", then a summary (online, unavailable, rate limited, authentication required, deferred). Gameplay terminals wait until every check has answered or is waiting for a slot, at most 15 s after the service started; waiting checks continue (Deferred). Test all joins the round. Opening or refreshing a terminal starts nothing. A check never takes a request slot that gameplay needs: while EDSM system information is on, EDSM's one-request-per-minute budget belongs to system lookups (found by the g2e browser suite in CI: a startup check delayed the first community lookup). EDSM system information, the EDSM account and the EDSM public reference are therefore deferred, low-priority checks: after terminals may open and a 30 s quiet period, each runs through the same test queue only while no system lookup is running or waiting and the shared budget has a free slot (`webapp.TestDeferredEDSMCheckWaitsForIdleLookupsAndTheBudget`). An upload-only service is listed as "delivery unverified" until a recipient confirms a real submission in this run. The launcher and Advanced diagnostics read the same test results.
+
+Synthetic timings (`webapp.TestStartupServiceRoundTimings`, mocked transports, limit shortened to 1.5 s): all online (120 ms and 80 ms replies) 150 ms; offline 50 ms; one service hanging: the limit (1.5 s; 15 s in the product), the hanging check continues; provider cooldown 50 ms, Deferred; partial (one 503) 50 ms. The 50 ms floor is the round's polling interval.
+
+## Limitations
+
+- The game clock difference is now harmless for controls; it is still logged once per change above 2 s.
+- Publication: the residual risks in the trust model; live acceptance by EDDN, EDSM, Inara and EDAstro is not established; ERIDION cannot deduplicate against other uploaders.
+- Startup timings are synthetic; physical timings depend on the network.
+
+## Physical retest checklist
+
+1. Native controls: start the game, then toggle lights, night vision, landing gear and cargo scoop 20 times over several minutes, including while stationary and after a Galaxy Map visit. Expect no "Waiting for the game's ship status" while the game runs; a cancelled action names its reason in the tooltip.
+2. Route to next stop with an imported itinerary: the map opens and stays open; without key controls the button copies the stop.
+3. Remove route: the itinerary leaves both terminals and the map; Saved plans › Import resumes it at its progress with Auto copy off.
+4. Spansh: a ship with the Mk II SCO drive proposes 6×, another drive 4×; changing ship updates the proposal; a chosen value stays.
+5. Engineering › Engineers: unlocked engineers with their ranks, invited and known engineers, on both displays, after a restart and after a rank change.
+6. Status bar: no Notifications or COVAS buttons; LandingPad off before requesting docking shows nothing, on shows the assignment, dismiss and reopen work, each display independently.
+7. Startup: the launcher opens at once with "Checking services"; a gameplay terminal opened immediately waits at most 15 s; results appear as they arrive.
+8. Publication (only if the maintainer chooses to): with upload consent for one service, Share this game session after loading the game; check one fresh event arrives at the service once; Stop sharing; reload the game and check sharing has ended.
+
+## Review corrections (narrow)
+
+- **Freshness at dispatch:** queued work keeps the record's game timestamp; freshness is checked again immediately before every send and retry, per recipient. Expired live observations are held, never sent; their ledger claim stays.
+- **No remote retries:** no recipient guarantees that a refusal means "not processed" (see the trust model's retry table), so nothing that left the host is resent. 408 and 5xx are uncertain deliveries, 429 a refusal, other 4xx rejections. `Retry-After` holds later work. `TestDeliveryOutcomesAreDurableAndNotRepeated`, `TestG2HRetryIsBoundedAndErrorsAreNotSuccess` and `TestAuditRefusalExhaustion` previously expected retries; their expectations changed with notes.
+- **Session-bound dispatch:** each submission is bound to the shared session's context. Authorization is rechecked immediately before the transport begins; ending the session (Stop sharing, commander, account or publication-setting change, expiry, clock disagreement) holds queued work and cancels an outstanding request; one already in flight is recorded as an uncertain delivery, never resent (`TestSessionRevocationDuringDispatch`: before the transport, Stop sharing while outstanding, commander switch while outstanding).
+- **Deferred EDSM checks:** scheduled, low priority, as described above.
+
+## Final corrections, 13 December
+
+Physical evidence: diagnostics export of 13 December (session from 07:02:05 UTC, revision `54f9e4bc39d4`) and the matching journal. Accepted physically and frozen: the five ship switches, exploration auto-switching, biological exploration, Spansh planning and import, the 6× multiplier, itinerary removal. LandingPad is still pending.
+
+### Galaxy Map (Route to next stop)
+
+- **Evidence:** ten consecutive ship-switch taps were confirmed (07:08:08–07:08:30). Both route attempts (07:11:02 and 07:11:13) armed, copied the right stop, sent B and saw no map within the window. Status and the journal agree whenever the map really opens: when it was opened by hand, Status reported a panel at 07:11:10.6 and closed at 07:11:12.6, matching GalaxyMap music at 07:11:09 and Exploration at 07:11:12, seven seconds after ERIDION's first key and outside any operation. Map recognition (GuiFocus 6) and binding detection have no defect.
+- **Cause:** the Windows driver inserted key-down and key-up in one `SendInput` call, with no hold. The ship toggles accept that, but the map-opening action did not register a press that never stayed down across the game's input polling. Established Elite Dangerous automation holds keys for 200 ms by default (EDAPGui `key_def_hold_time = 0.2`).
+- **Correction:** for the Galaxy Map only, the key is held for 150 ms and always released (a deferred release, retried up to three times; release even if focus changes). The ship switches keep their accepted tap. Binding, foreground, commander and session checks, cancellation and at-most-once input are unchanged. An open map is never toggled, and an unconfirmed press is never repeated. The confirmation window is 5 s (was 3 s): on 13 December Status reported the opened map about 1.6 s after the music event. Tests: `gamecontrol.TestGalaxyMapKeyIsHeldOnceAndSwitchesStillTap`, `TestGalaxyMapKeyIsNeverRepeated`. Windows behaviour needs the physical retest.
+
+### Production publication
+
+- Publication is a normal feature. With consent (and credentials for EDSM and Inara), uploads run automatically while the owner shares the game session. Per-provider readiness, endpoints and contracts are in [the trust model](../integrations/publication-trust-model.md#provider-readiness-13-december-production-qualification). Fixed in this round:
+  - EDDN `horizons`/`odyssey` flags, which the contract makes mandatory;
+  - EDDN public system facts;
+  - EDSM unmodified lines with transient state, the discard list, and 5xx recorded as uncertain;
+  - Inara `isBeingDeveloped: false`.
+- **Diagnostics now agree:** the export header, Advanced diagnostics, the launcher and the provider status use the same fields.
+  - Publication: enabled, disabled, waiting for sharing or sharing.
+  - Delivery: no uploads yet, delivered, delivery failed or delivery uncertain.
+  - An upload-only service is reported as "upload only", never as unavailable.
+- **Session expiry:** an expired session is no longer revived by the next journal event (the activity was refreshed before the expiry check), and a timer ends it after 15 minutes without game activity, cancelling its outbound context. Test: `providers.TestExpiredSessionIsNotRevived` (fails without the fix).
+
+### External services
+
+- **Frontier CAPI `/profile`:** it answered 200 at 2026-12-11 16:29 UTC and HTTP 500 in every session since 18:47 the same day. No change touched the request path between those revisions, and token renewals keep succeeding (a rejected token gives 401/422). This is Frontier's service failing for this account; ERIDION keeps the sign-in and last-known data, and the journal is unaffected. Two ERIDION defects on the path were fixed:
+  - a renewal dropped the verified commander, blocking other CAPI reads until `/profile` answered;
+  - concurrent renewals could invalidate the rotating refresh token.
+
+  The diagnostic now reads "sign-in is valid; Frontier's profile service answered HTTP 500". Test: `providers.TestFrontierRenewalAndServerErrors`.
+- **EliteBGS:** the website answers, but every v5 API route accepts the connection and never replies. This was reproduced independently from the development network on 13 December. No alternative tick source is documented. The local BGS Tally needs no remote tick: activity is grouped by UTC day, and is never classified against an unverified tick boundary. Test: `history.TestBGSTallyWithoutRemoteTicks`.
+
+### Remaining physical checks
+
+1. Route to next stop opens the Galaxy Map, leaves it open and releases the controls; with the map already open it only copies.
+2. LandingPad: off before requesting docking shows nothing; on shows the assignment; dismiss and reopen work on each display.
+3. Share the game session once with uploads consented; the launcher shows each service as delivered after the first real upload. No per-provider test is needed.
+
+## ERIDION visual identity and Frontier sign-in chains, 13 December
+
+### Approved emblem
+
+The maintainer approved `eridion-branding-final.zip` ("Stellar River", variant 2) as ERIDION's visual identity. `resources/branding/eridion-logo.svg` is the vector master; its README lists every derivative, where each surface gets the emblem, and the provenance of the generated sizes.
+
+- **Launcher, main and paired terminal headers, commander portrait placeholder:** the master as an image, at the place and size of the former glyph. It is not the monochrome icon-font glyph, so nothing tints it.
+- **Startup / loading screen:** the loader draws the master's fifteen parts (six wing feathers, the river, seven stars, Achernar) in their own colours. It keeps the original `loader__arrow-blink` keyframes, 1 s period and staggered negative delays, which now flow down the river. The glow is a blur of each part in its own colour, replacing the former `--color-primary` drop shadow.
+- **Favicon and manifest:** `/favicon.ico` is the approved multi-size ICO, `/icons/*` the approved PNGs, and `/eridion-logo.svg` is also linked as an SVG favicon.
+- **Windows:** the executable now carries the approved ICO as icon group 3 next to its version resource. Before this change it had no icon resource. Wails loads this group for the window and taskbar, and Explorer shows it.
+- **Linux:** the window icon and tray icon are the approved images. Before, the tray drew an orange circle. The Linux bundle ships `eridion.png` and `eridion.desktop`, both covered by SHA256SUMS.
+- **Audit:** `resources/icons/logo.svg` feeds only the upstream icon font, built by the inactive `build-assets.js`, so replacing it would have changed nothing that ships. The canonical build's pinned frontend gets the emblem through `scripts/build/g4i-emblem-stage.cjs`, which stops the build if a pinned anchor changes. The launcher comes from the repository's own frontend.
+- **Attribution:** the DAEDALUS attribution is kept and made explicit. The launcher's Credits list DAEDALUS Terminal and ICARUS Terminal, and the README and licence are unchanged. Storage keys, event names and the icon font keep their upstream identifiers.
+
+Evidence: `tests/build/g4i-emblem.test.cjs` covers the stage, the loader geometry and colours, and the served bytes. `tests/build/g4h-windows-resource.test.cjs` checks the COFF icon group against the ICO. CI runs `scripts/testing/g4i-branding-visual.cjs`, which captures the launcher, both terminals, four loader frames and the small icons, and asserts approved colours and bytes. CI also extracts the built executable's icon on Windows.
+
+### Frontier sign-in chains (narrow)
+
+Each Frontier authorization is now a chain. A new sign-in starts a chain; a token renewal continues it. The verified commander belongs to its chain:
+
+- A renewal keeps the chain's verification.
+- A new authorization, including one for a different Frontier account, must verify its own commander through `/profile` before any other account read.
+- A renewal that was outstanding when a new sign-in completed cannot overwrite it. The caller gets the newer credential instead.
+- A verification only applies to the chain it read with.
+- A profile HTTP 500 keeps a legitimately verified chain.
+- Stored credentials from before this change count as one chain.
+
+Tests: `go/internal/providers/frontier_chain_test.go`, mocked transport only. The OAuth callback and production publication paths are unchanged.
+
+## Spansh auto-targeting and publication admission, 13 December (later)
+
+Physical evidence: the diagnostics of 09:24 UTC and the journal of the 08:48 session, tested at `14325e4`. Accepted and frozen: Galaxy Map opening (150 ms key hold), the native clipboard copy and the five ship switches.
+
+### Route to next stop and Auto-target
+
+- **Launcher, General › Key Controls › Set up Spansh auto-targeting.** This is the owner's explicit authorization to edit the game's General preset (line 1 of `StartPreset.4.start`).
+  - It moves Galaxy Map translate forward, backward, left and right to the arrow keys, replacing or clearing only a WASD slot that is also a UI panel key.
+  - Controller slots and every other binding are kept byte for byte.
+  - A built-in preset is never written. ERIDION derives a custom preset `ERIDION` and selects it on the General line only.
+  - It refuses while Elite Dangerous runs, backs up first, writes beside the file, reads it back and renames it over the original.
+  - It verifies the resulting bindings before reporting success, and repeating it changes nothing.
+  - Conflicts are reported, never resolved silently: an arrow already used by another camera control, or a translation with no free slot.
+  - **Restore my bindings** reverses only ERIDION's slot changes. A slot the player changed since is kept.
+- **Availability.** Targeting is available only while the game's current General preset is the one set up and its bindings are compatible. A later change makes it unavailable again.
+- **Route to next stop.** Before setup it is greyed out but clickable, says "Set up in launcher first." and sends nothing. Afterwards it copies the next waypoint to the gaming PC clipboard and runs the sequence below with the game's own keys:
+
+  | Step | Input |
+  | --- | --- |
+  | 1 | Galaxy Map Open (held 150 ms), then a wait for the Status to report the map |
+  | 2 | UI Panel Up |
+  | 3 | UI Panel Select, then 1 s |
+  | 4 | Delete |
+  | 5 | Ctrl+V |
+  | 6 | Enter, then 1.5 s |
+  | 7 | Galaxy Camera Yaw Right (brief) |
+  | 8 | UI Panel Right |
+  | 9 | UI Panel Down ×7 |
+  | 10 | UI Panel Select, then 1 s |
+  | 11 | Galaxy Map Open, only after a **new NavRoute whose last system (SystemAddress) is the waypoint** |
+
+  - The timing is in one place: `gamecontrol.DefaultTargetTiming`.
+  - Before every input it rechecks focus, commander, session, ship, system, itinerary, bindings, panel, danger and the frame shift drive. On any change it stops, releases what it pressed and leaves the map open.
+  - It never retries and never forces the game to the foreground. It refuses to start with the map already open, and needs no input when the route already ends at the waypoint.
+  - Ctrl+V uses the game window's keyboard layout. Every key ERIDION pressed is released in reverse order, also on failure; keys the player holds are never touched.
+- **Auto-target** (formerly Auto copy). It is off by default, host-owned and shared by both terminals, and needs the setup. After a live FSDJump at the next planned waypoint it waits for the itinerary to record it, then at least 5 s, revalidates and runs the same operation once.
+  - Skipped: intermediate jumps, history, reconnections, duplicates, a completed itinerary, a route that already ends at the waypoint, and an unsuitable game state. It never retries later.
+  - Turning it off, a route change or a commander change cancels a pending arrival and an automatic operation.
+- **Frontier's terms.** The EULA restricts automation software. A reported moderator statement (unverified; Frontier's pages refused automated retrieval) defines automation as more than one in-game action per button press, which these features are. They are opt-in. **Review this before any public distribution**; it is not presented as approved. See `docs/api-reference/game-bindings`.
+
+### Publication: why nothing was sent
+
+- The two FSDJumps (09:12, 09:13) fell after a new LoadGame ended sharing (09:01:05), so their exclusion was correct. This was not an EDSM rejection.
+- During the shared period (08:50:01–09:01:05) the journal has publishable records: SAASignalsFound and Scan (08:53:48), FSSDiscoveryScan (08:54:44), Location, SAASignalsFound and Loadout (08:58:52). No upload was attempted, and no gate said why.
+- **Most probable cause (from the code; the attachments do not record the setting):** every commander's publication timing starts as **Never** (`publication_policy`, set during history normalization; a restored backup resets it). Under Never every live event is held as "private by default", silently, even with upload consent, categories and a shared session.
+  - The control is under Settings › Advanced › Maintenance tools, labelled "Exploration publication policy", although it gates every upload.
+  - Nothing was changed for the owner. The launcher now says "Nothing is sent: this commander's publication timing is Never…" next to Share this game session, and that section explains that it applies to every upload.
+- **New diagnostics.** The diagnostics header shows the selected commander's publication timing. Each service line shows `admission=[reason=count …]`, with one log line per change of reason. Reasons include:
+  - no shared session, policy Never or After sale, category not selected, credentials, recipient discard, unsupported event, invalid payload, duplicate, queued;
+  - waiting for the request budget, expired or session ended before dispatch;
+  - accepted, rejected, uncertain, recipient unreachable, recipient server error.
+
+  Counters are bounded per recipient, and nothing private is logged.
+- When a new LoadGame ends sharing, the launcher says the new game session needs confirmation. The old grant is never restored.
+
+### Physical acceptance checklist
+
+1. With Elite Dangerous closed: Settings › General › Key Controls › Set up Spansh auto-targeting.
+   - Check that the game's Galaxy Map translation shows the arrow keys and nothing else changed.
+   - With a built-in General preset, check that the game lists the preset `ERIDION`.
+2. Mixed presets (General and Ship different): set up, then check that the Galaxy Map still opens with the Ship preset's key and the sequence navigates.
+3. Before setup, on both terminals: Route to next stop is greyed out and says "Set up in launcher first."; no input.
+4. In flight with an imported Spansh route and the map closed, click Route to next stop.
+   - Check the 11 steps against the in-game map, and that the map closes after the route is plotted.
+   - The NavRoute's last system must be the waypoint; a multi-jump route is expected.
+5. Failure cases, each leaving the map open with a reason and no further input:
+   - alt-tab away during the sequence;
+   - a mistyped search (no route);
+   - a manual change of bindings during it.
+6. Auto-target on, then jump to the next waypoint. Check that targeting starts at least 5 s after arrival, exactly once.
+   - An intermediate jump of a longer in-game route does nothing.
+   - A route already ending at the waypoint is skipped ("game route already targets the next stop").
+7. Restore my bindings with the game closed, then check the original bindings in the game.
+8. Publication:
+   - Read the launcher's timing note. If you choose Live (your decision), share the session and play a Scan or FSDJump.
+   - Export diagnostics and check `admission=[…]` per service and the delivery state.
+
+## Binding compatibility, Live publication and the Advanced page, 13 December (second round)
+
+Physical acceptance was blocked by two issues: the setup rejected existing bindings, and the publication timing could not be found.
+
+### Spansh binding compatibility
+
+- **Compatibility decides.** Readiness is now computed from the active General and Ship presets alone.
+  - Any keyboard key, primary or secondary, that nothing else in the Galaxy Map uses can serve the sequence. Combinations are searched before the bindings are declared incompatible.
+  - The arrow-key requirement and the setup record are gone.
+  - Compatible bindings are ready at once: no button, no file change, no new preset, no restart. Deliberate game input must still be allowed, and Auto-target must still be switched on.
+- **Set up Spansh auto-targeting is a repair.**
+  - On compatible bindings it answers "No changes are necessary."
+  - Otherwise it moves only the translation slots that hold a key the sequence needs, preferring the arrow keys.
+  - Impossible repairs name the control, the key, its slot and what it collides with.
+- **Why your bindings may have been rejected.** These are candidates found in the code; without your binding XML this is not a diagnosis.
+  1. The arrow keys were required.
+  2. A setup record was required.
+  3. For any non-English keyboard layout, W, A, Q, Z, Y, M and 0 were discarded. On a QWERTZ layout such as Hungarian, that removes UI Panel Up's W while its arrow secondary collides with arrow translation.
+  4. The typed keys (Delete, Enter, Ctrl, V) were rejected whenever a Galaxy Map camera control used them, which they do not need to avoid.
+- **Narrow corrections.**
+  - Auto-target skips if the game is not in the foreground when its cooldown ends; it no longer inherits the manual six-second wait.
+  - Restore keeps a derived ERIDION preset the player changed since: it stays selected and only ERIDION's slots are reversed. A derived preset still used by another control context is not deleted.
+
+### Publication: Live is the standard
+
+- **No timing setting.** The Never, Live and After sale selection is gone, from the interface and from the backend. `Candidate` no longer reads a timing.
+  - New commanders start Live.
+  - A versioned migration turns existing Never and After sale commanders into Live and lapses the old live exceptions.
+  - Backup restoration no longer recreates a Never blocker.
+- **Unchanged:** provider upload consent, categories, credentials, the active commander, owner sharing of the current session, freshness, the durable ledger, account isolation, session expiry and uncertain-delivery handling.
+- **Held candidates stay held.** A held or previously handled candidate is never released or re-evaluated into eligibility.
+- **New authorization after the upgrade.** Sessions are not stored, so the first run after it requires a new Share this game session.
+- **Disclosure.** The share confirmation now says that eligible live observations are uploaded automatically to the enabled services in the selected categories.
+
+### Advanced page
+
+- **Diagnostics and troubleshooting only.** Advanced now shows service availability, delivery and upload decisions, Test all services, Copy diagnostics, Export sanitized log, Open log folder, verbose logging and the log.
+- **Removed from the interface:** Maintenance tools (data history, publication timing, astronomy cache, built-in modules, detailed provider controls). The databases, ledger, automatic cache limits, migration backups and recovery are unchanged.
+- **Moved:** the community EDSM lookups switch is now under External Services.
+
+### Terminal emblem
+
+The header emblem sat about 13 px too low and crossed the header line. It is now 4.4 rem, centred on the title and inside the header band. CI asserts the position on both terminals and saves a zoomed header shot.
+
+### Physical acceptance additions
+
+1. With your current bindings, open Settings › General › Key Controls.
+   - If they are compatible, Spansh auto-targeting says "ready" without pressing anything.
+   - Otherwise its note names the conflicting control and key. Please send that note and your `StartPreset.4.start` and General preset if it is not ready.
+2. After upgrading, share the game session again and check Advanced › service rows for upload decisions (accepted, rejected and so on).
+
+## Current jump range and LandingPad, 13 December (third round)
+
+The physical test on `6a45bed` (diagnostics 20261213-144343, the journal, Status, ModulesInfo and ShipLocker) found that both the planner and Ship Status used the theoretical maximum, and that LandingPad never appeared.
+
+### Current jump range
+
+- **One model.** `go/internal/fsdrange` computes the current, unboosted single-jump range. `scripts/build/g4b-route.js` uses the same reference data and formula for reachability.
+  - The fuel for the jump is the lesser of the main tank and the drive's maximum fuel per jump.
+  - The mass is the game-reported unladen mass plus main tank fuel plus cargo. The reserve tank is not counted.
+  - The engineered optimal mass and maximum fuel per jump are the journal's effective values, applied once.
+  - An enabled, working Guardian FSD booster adds its range, scaled like the drive when the jump has less than full fuel.
+- **Physical validation.** The model reproduces the game's MaxJumpRange (86.3369 LY) and the fuel of ten ordinary jumps within 0.33 %. Six- and three-times supercharged jumps match within 1 % when the whole range, booster included, is multiplied.
+- **Mk II SCO drive.** The size 8 Mk II drive (`int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii`, 129038968) uses its own constants: optimal mass 4670 t, 6.8 t per jump, multiplier 0.011, exponent 2.5025. They come from the pinned coriolis-data revision (`0db9234`, still its current head), with the identity from the pinned FDevIDs row, and are confirmed by the game's reported range. No size 7 or ordinary SCO values are assumed.
+- **Supercharge.** The Mk II reports neutron ×6 and white dwarf ×3. Both are recognised; the neutron estimate uses ×6 for this drive and ×4 for the others. The multiplier is kept separate from the range.
+- **Ship Status.** "Max jump dist" is now **Jump range**, updated from live Status and the verified loadout.
+- **Planner.** Every range mode uses the current range, resolved from fresh host evidence when you press Calculate. A typed range overrides it; **Use current range** clears the override.
+- **Unknown evidence.** When the evidence is missing (for example the Status.json shutdown snapshot with Flags 0), the range shows "unavailable" and a manual range is required; it is never treated as zero.
+- No claim is made about later jumps: the range is for the next jump at the ship's present fuel and cargo.
+
+### LandingPad
+
+- **Root cause.** A hidden host module switch, disabled by default, was checked on every grant. Its only control was in the Maintenance tools, so every grant was discarded. A grant also expired after two minutes.
+- **Corrected.**
+  - The host switch is removed, and an older profile's disabled record is ignored.
+  - The header button on each display is the only switch for that display's overlay. Switched off, the display shows nothing; switched back on, it shows the current assignment.
+  - The two-minute lifetime is removed. The physical approaches took 64 and 84 s.
+- **Lifecycle.**
+  - DockingRequested alone shows nothing.
+  - DockingGranted shows the layout and pad at once and keeps them through the approach.
+  - Docked, a cancellation, a denial or a timeout removes them, and a new grant replaces them.
+  - Status snapshots, the docking computer's music and unrelated events leave the assignment in place.
+  - Travel, shutdown, death, and session or commander changes still clear it. Manual dismiss and reopen are unchanged.
+- **Diagnostics.** One local line per accepted grant (layout and pad), per grant not shown (reason), and per clearing (reason), without the station name.
+- **Coverage.**
+  - The Ray Gateway (pad 10) and Kolmogorov City (pad 40) sequences are Go regression fixtures.
+  - They are also replayed in the canonical rendered interface on the main and paired terminals.
+  - Neither path uses the former host RPC.
+
+### Physical acceptance additions
+
+1. Ship Status shows **Jump range** close to the game's own value for your current fuel and cargo. It falls as you burn fuel or load cargo.
+2. Plot a route with no range typed: the planner uses the current range.
+3. Request docking: nothing appears until the grant. The pad then shows and stays until you dock.
+
+## Native built-in modules always available, 13 December (fourth round)
+
+BioScan, BGS Tally, itinerary, economy, fleet, carrier, commander operations and LandingPad are integral ERIDION features. A persisted activation record could switch each one off silently, and its only control was in the removed Maintenance tools. Those records are gone.
+
+- **Migration.** A versioned, idempotent migration (`nativeModulesMigration`) reads which modules an older profile or a restored backup had disabled, then removes the records. It derives once what ingestion skipped while they were off:
+  - BGS Tally: the field tally backfill.
+  - Fleet, carrier, economy, commander operations: the operations backfill.
+  - Ship swap, ship purchase, death and crew join and leave events that were processed for only one of their two modules get the other part.
+  - Every write is idempotent, so nothing is duplicated and no history is deleted.
+- **Nothing to rebuild.**
+  - BioScan pins are live Status correlations and cannot be recreated; everything else in BioScan is computed on demand.
+  - LandingPad derives nothing at ingest.
+  - Itinerary progress is not replayed: past arrivals are not evidence for a route's current stop, and the route view offers a manual waypoint correction.
+- **Unchanged.** External provider consent, publication session authorization, game input permission, Auto-target, the per-display LandingPad switch, exploration auto-switch and every other preference. Views are still prepared lazily, with the same limits and low-latency setting.
+- **Retained.** Module metadata, provenance and licences (`getGoBuiltinModules`, `docs/licenses/g2k/`). The Credits page now also names LandingPad, whose credit was shown only in the removed module panel. `setGoBuiltinModule` refuses every change ("no host setting").
+- **Tests.** `TestNativeModulesUpgradeBackfillsOnce` upgrades a profile with every module disabled and its skipped rows missing. It also covers a repeated migration and a restored backup. `TestNativeModulesUpgradeAddsNoRequestsOrInput` compares a fresh profile with an upgraded one: no HTTP request, key, paste or clipboard copy in either.
+
+## Physical acceptance of 14 December: targeting, destinations, publication and terminal motion
+
+Physically accepted and left unchanged:
+- The current jump range (about 0.01 LY from the game's value) and the Spansh planner using it.
+- Automatic binding compatibility detection.
+- Galaxy Map opening and the native clipboard.
+- The LandingPad assistant and its docking lifecycle.
+- EDSM and Inara production publication. The diagnostics also show EDDN production publication (8 accepted, one uncertain after a transport failure).
+
+EDAstro is still waiting for an eligible organic scan or carrier observation; nothing artificial is sent to demonstrate it.
+
+### Spansh targeting: Enter
+
+- **Evidence.** In six attempts, every typed input passed its checks. The Galaxy Map then closed after the final UI Panel Select, with no new route. The journal shows the map closing about 6 s after opening, so the search was most probably not submitted by Enter.
+- **Change.** Enter now has its own hold (`EnterHold`, 150 ms), like the Galaxy Map key, whose 50 ms press the game had also ignored. Every other hold and pause is unchanged. All of them are in one `TargetTiming` table, applied by one ordered step list.
+- **Not established.** Whether the hold, or the search field's readiness 120 ms after Ctrl+V, was the cause is not established; the next physical test will show it. No retry or second Enter is sent.
+- **Diagnostics.** Each typed input logs its role, configured hold, whether Windows inserted it, and the Galaxy Map state seen before it. "Inserted" is not evidence that the game acted on it.
+- **Messages.** A stop says the Galaxy Map is left open only while the game still reports it open. The map that closed before the route was confirmed is now described as no longer open.
+
+### Spansh unknown destination
+
+- **Offer.** When Spansh answers "Could not find finishing system", the planner offers `Finish at [system] · [distance] LY`. This is the known system nearest the intended destination, from the existing nearest-system read and its budget.
+- **No substitution.** Nothing is substituted. The choice keeps the original destination as plan metadata (`intendedDestination`, never sent to Spansh), shown on the plan and in the saved plan list.
+- **Coordinates.** They come only from the journal, the navigation context and the game's verified route, or EDSM under the existing community consent. Without them, the player is told the nearest system cannot be determined, and Spansh is not asked.
+- **Both endpoints unknown.** Spansh names the start first; the destination follows after the next calculation (one a minute).
+
+### Publication diagnostics
+
+- **Problem.** Docked passed the shared travel category for EDDN and Inara, whose adapters never encode it, and was counted as `payload_invalid`.
+- **Change.** One table of the event types each adapter encodes is checked before the category consent and encoding. Admission now distinguishes:
+  - an unsupported event type;
+  - a supported event outside the selected categories;
+  - a supported event with invalid data.
+- **Unchanged.** Contracts, consent, sessions, freshness and duplicate prevention.
+
+### Terminal motion (approved concept)
+
+- **One emblem.** `components/loader.js` exports `EridionEmblem`: the approved geometry, colours, glow and 1 s staggered illumination. The disconnected-host loader, the startup presentation and the page transitions all render it.
+- **Page transitions.**
+  - On each actual page change (manual, automatic exploration and Galaxy Map changes), one cycle of the emblem shows over the new page content, which is briefly dimmed. The header and navigation stay visible.
+  - Redirect stubs (the index and the section roots), the same page again, status updates and rerenders do not trigger it.
+  - It never takes input, delays data, navigation or the connection, or covers the LandingPad assistance.
+  - A newer page change replaces the running one; nothing queues.
+- **Startup presentation.**
+  - Once per freshly loaded terminal document: the animated emblem, ERIDION TERMINAL and INITIALIZING for at least 2 s.
+  - Then the illuminated emblem, SUCCESS and "Welcome back, Commander" with the host's verified commander for 1.5 s, then a fade into the terminal.
+  - SUCCESS needs an authenticated connection and the commander projection. Without a host it keeps the looping emblem and "Waiting for host"; without a verified commander it says "Connected to ERIDION".
+  - A pairing request ends it at once, so the pairing prompt is never hidden.
+  - Reconnects never replay it.
+- **Presentation.** The startup markup is in the exported pages, so no header shows before it. It follows the reduced-motion preference and fits small touch displays.
+- **Tests.**
+  - `tests/build/g4i-motion.test.cjs` covers the rules.
+  - `scripts/testing/g4i-motion-visual.cjs` covers the main display: startup, host unavailable, reconnect, transitions, LandingPad, reduced motion and five display sizes.
+  - `g4g-lan-visual` covers a freshly paired display.
+- **Automation.** The other browser suites set `window.ERIDION_AUTOMATION_NO_MOTION` before any page script, so their evidence shows the terminal itself. It is not a setting.
+
+### Physical acceptance additions
+
+1. Route to next stop: does the Galaxy Map search run after Enter now? The diagnostics list each input with its hold.
+2. Plan to a destination Spansh does not know: choose "Finish at …"; the plan shows where to continue.
+3. Open a paired terminal: the startup presentation, then one short emblem cycle on each page change.
+
+## Physical acceptance of 15 December: animation position and targeting timings
+
+The unknown-destination fallback passed. The animations are accepted except for a vertical jump, and Enter still did not submit the Galaxy Map search reliably.
+
+### Animation position
+
+- **Measured cause.** The emblem's rendered rectangle was measured on every frame (`scripts/testing/emblem-trace.cjs`) while Engineering and Navigation were entered from other tabs: first visits through the section stubs, remembered subpages and deliberately delayed data, at three display sizes. On both platforms two emblems were visible at once.
+  - The page's own loader appeared first. It sat 35 px above the content centre, because of `top: 50 %` of the window, `zoom 1.5` and its own margin.
+  - The transition's emblem then faded in at the centre, and the loader faded out.
+  - Engineering and Navigation prepare their data asynchronously, so their loader shows at every entry.
+- **Correction.**
+  - In the terminal, the page loader now shows the emblem exactly where the transition does: centred in the content area, at the same size (168 px, or 140 px on small displays), never zoomed.
+  - Every emblem's illumination starts at the document timeline's origin, so two emblems show the same moment of the cycle.
+  - Once the transition has faded in, the loader's copy is hidden.
+  - When a page still prepares its data at the end of the one-second cycle, the transition keeps its emblem in place until the page is ready.
+  - Ordinary transitions still last one second. Header, navigation, LandingPad, the startup presentation and the disconnected-host loader are unchanged.
+- **Tests.** The motion suite (main display) and the LAN suite (paired display) require, frame by frame: one emblem, at the content centre, at one size, at least one cycle, and no gap.
+
+### Targeting timings
+
+- **New defaults.** A dedicated `BeforeEnter` of 200 ms runs from releasing Ctrl+V to pressing Enter. It replaces the ordinary 120 ms gap after Ctrl+V. Enter is held 50 ms. Every other value is unchanged:
+
+| Parameter | Default (ms) |
+| --- | ---: |
+| MapHold | 150 |
+| MapSettle | 600 |
+| Press | 50 |
+| Gap | 120 |
+| AfterSelect | 1000 |
+| BeforeEnter | 200 |
+| EnterHold | 50 |
+| AfterSearch | 1500 |
+| Yaw | 150 |
+| MapOpen | 5000 |
+| Plot | 8000 |
+| MapClose | 5000 |
+
+- **Spansh targeting timings** (Launcher, Settings, Advanced, below Verbose logging).
+  - **Visibility.** The section shows only while the host's verbose logging is on. It edits every value in whole milliseconds, grouped as key hold durations, delays between inputs and confirmation timeouts, with Save and Restore defaults.
+  - **Host checks.** The host refuses both calls unless they come from the launcher owner and verbose logging is on.
+  - **Validation.** Values are whole numbers within bounded ranges; holds are limited to the input driver's 250 ms. A refused configuration leaves the working one in effect.
+  - **Storage.** The values are stored on the host (`targeting-timings.json`), survive a restart, and stay in effect when verbose logging is off. Restore defaults removes the file. A profile without it uses the defaults.
+  - **Snapshot.** Each targeting operation takes one immutable snapshot, so a change applies to the next operation.
+- **Diagnostics.**
+  - The export shows the effective timings.
+  - Each attempt logs its snapshot, and each input logs its role, hold, the configured delay after it, and whether Windows inserted it. Insertion is not the game's recognition.
+
+### Physical acceptance additions
+
+1. Enter Engineering and Navigation from other tabs: the emblem stays in one place.
+2. Route to next stop with the new defaults. If the search still does not run, turn on verbose logging, adjust the timings under Advanced, and send the exported diagnostics.
+
+## Maintainer refinements of 16 December: targeting, Spansh, notifications and displays
+
+The previously accepted gameplay, branding and terminal animations are unchanged. Frontier's automation policy remains an unresolved public-distribution consideration. PR #43 stays a draft; nothing is merged, released or deployed.
+
+### Targeting sequence and timings
+
+- **Sequence.** Enter is no longer pressed. After Ctrl+V and the paste-to-result-selection delay, the resolved UI Panel Down highlights the first search result and the resolved UI Panel Select chooses it; the search result delay follows (it is not combined with the delay after UI Select). The rest is unchanged: camera yaw, UI Panel Right, seven UI Panel Down, UI Panel Select, verification of the plotted destination from the game's NavRoute, then Galaxy Map Close. There are no retries and no flight controls, and the 5 s Auto-target cooldown stays.
+- **Bindings.** Enter is no longer one of the keys the sequence types; UI Panel Down and UI Panel Select come from the resolved bindings, as before.
+- **Defaults and ranges** (Restore defaults and every profile without customised timings):
+
+| Setting | Default (ms) | Range (ms) |
+| --- | ---: | --- |
+| Galaxy Map key hold | 50 | 10–250 |
+| Ordinary key hold | 25 | 10–250 |
+| Camera yaw hold | 50 | 10–250 |
+| Map initialization delay | 100 | 10–5000 |
+| Ordinary input delay | 40 | 20–2000 |
+| Delay after UI Select | 100 | 10–5000 |
+| Paste-to-result-selection delay | 1000 | 20–5000 |
+| Search result delay | 100 | 10–10000 |
+| Map opening timeout | 5000 | 1000–30000 |
+| Route confirmation timeout | 8000 | 1000–30000 |
+| Map closing timeout | 5000 | 1000–30000 |
+
+- **Migration.** A stored `targeting-timings.json` without a schema version (15 December) is migrated at start-up, never refused as a whole:
+  - a customised value within its new range is kept;
+  - `beforeEnter` becomes the paste-to-result-selection delay;
+  - `enterHold` is discarded;
+  - a value still at the old default, missing or out of range takes the new default.
+
+  The file is rewritten with `"version": 2`, and the log names the kept values.
+- **Controls.** The hidden controls stay under Advanced, launcher owner only, while verbose logging is on.
+
+### Spansh
+
+- **One click.** Start from … / Finish at … accepts the nearest known system, updates the endpoint and submits at once. The request passes the new endpoint explicitly and keeps every other input: range (current or manual), planner, supercharge multiplier, constraints and the intended destination.
+- **Both endpoints unknown.** They are accepted in turn: the start first, then the destination after the next reply.
+- **No substitution.** Nothing is substituted without the press. A suggestion is discarded when the request, the endpoint or the commander changes.
+- **Cooldown removed.** The planner's one-minute spacing is gone. Its submissions and polls use their own budget (`spansh-planner`) without local spacing, so a route lookup or a poll no longer holds back the next calculation.
+- **Safeguards kept.**
+  - One calculation at a time.
+  - Reuse of an identical request.
+  - Cancellation.
+  - Spansh's HTTP 429 `Retry-After`, in memory and durable across restarts.
+- **Nearest-system lookups.**
+  - They keep their own budget. Their spacing is now 2 s (was 10 s), and a lookup within it waits its turn instead of being refused, so the second unknown endpoint is not blocked.
+  - A 429 on this endpoint is now recorded for every Spansh budget.
+  - The audit of `AuthorizeRead` found no other equivalent restriction: route lookups keep their one-minute budget, and astronomy keeps its 6 s budget.
+
+### Itinerary notice
+
+The permanent "No auto-targeting. Copies use the gaming PC native clipboard. Fuel/range safety remains unknown." notice is removed, and nothing replaces it. It had also surfaced as the status line after route actions. Temporary errors and the Auto-target tooltip remain.
+
+### Insufficient fuel for a full jump
+
+- **Condition.**
+  - The host evaluates, from live evidence only, whether the main tank holds less fuel than the fitted drive's maximum fuel per jump. It uses the same calculation as the current jump range (`rangeEvidence`, `fsdrange.Current`) with the current cargo.
+  - It is not a percentage of the tank, and not a comparison with the reported maximum range.
+  - The range with sufficient fuel is that ship and cargo with exactly the maximum fuel per jump. Neutron and synthesis supercharges are not included.
+  - Missing, stale or replayed telemetry, the SRV, fighters, on foot, taxis and multicrew make it unavailable, never zero.
+- **Lifecycle.**
+  - A host watcher evaluates it whether or not a display is open: within a second of a new game Status or session, and at least every ten seconds.
+  - Each occurrence has an identifier. It stays while the condition lasts, so Status updates only refresh the values.
+  - Refuelling clears it. Low fuel again starts a new occurrence.
+  - A ship, commander or session change starts afresh. A telemetry loss suppresses it without re-arming it.
+  - A display that connects later receives the current state.
+- **Overlay** (prototype `eridion-display-notifications-concept.html`, terminal colours):
+  - INSUFFICIENT FUEL, with the available jump range and the range with sufficient fuel side by side.
+  - A bar showing the ratio of the two ranges (not the tank capacity).
+  - Main tank and the fuel required for a full jump, in tonnes.
+  - "Refuel to restore full jump capability." and Dismiss.
+- **Placement.**
+  - The overlay covers only the page content; the header and its navigation stay usable.
+  - LandingPad has priority: the warning waits while the assigned pad is shown, and while Settings is open.
+  - A dismissal is kept per display for that occurrence, also across reloads. It is advisory only.
+
+### Terminal Notifications and the Notifications button
+
+- **Settings page.** Terminal Settings has a Notifications page with the only notification type, "Insufficient fuel for a full jump" (on by default, per display). Further types add a row to `NOTIFICATION_TYPES`.
+- **Status bar button.**
+  - The Notifications button is back as this display's master switch. Off shows no warning; on (or switching the type on) evaluates the current state again.
+  - COVAS audio stays out of the status bar, and there is no audio.
+- **Retired notification stream.** The original stream (arrival, departure, scans, docking, trade and mission toasts) stays retired. Its block is removed from the staged `lib/socket.js`, and its old saved setting is no longer read. The audit found no other path that raises it.
+- **Scope.** The launcher shows none of this.
+
+### Visible tabs
+
+- **Controls.** Terminal Settings › Theme, directly beneath the colour and contrast controls: one checkbox per primary tab, from the primary navigation's own registry (`NAV_BUTTONS`, now exported; no second list).
+- **Defaults and guards.** Every tab is visible by default and changes apply at once. The last visible tab cannot be hidden, and Show all restores every tab. Removed tabs (Controls) never return.
+- **Layout.** Hidden tabs take no space; the others keep their order and share the width. With four tabs or fewer, narrow touch displays show full names.
+- **Navigation rules.**
+  - The number keys and arrows count visible tabs only.
+  - Hiding the current tab opens the first visible tab.
+  - A page reached in a hidden section returns to the page shown before.
+  - Automatic exploration switching and the Galaxy Map during FSD (with its restoration) never open a hidden section; the display stays where it is.
+  - Remembered subpages and the start page respect visibility.
+- **Scope.** Hiding is presentation only; the host is unaffected.
+
+### Per-display preferences
+
+- **What is kept per display.** Theme colours and contrast, visible tabs, the notification switches and dismissals, the LandingPad switch, automatic exploration switching with the Galaxy Map during FSD and its restoration, the last page and each tab's remembered subpage.
+- **Persistence.** All of these survive refresh, browser close, host or ERIDION restarts, and reconnects.
+- **Identity.**
+  - Windows of one origin share localStorage, so each display has a stable identity and its own namespace (`lib/g4j-display-prefs.js`).
+  - An explicit `?display=<name>` gives a fixed identity. Otherwise a window takes the lowest display slot no other open window holds; it keeps the slot across reloads and announces it with a heartbeat. A closed window's slot becomes free, so reopened windows get their preferences back.
+  - Corrected on 17 December (below): named displays now survive navigation, and duplicated tabs no longer share a slot.
+- **Migration and recovery.**
+  - The first use of a display copies the preferences saved before (`color-settings`, `daedalus-socket-options`, the LandingPad switch, remembered subpages); the retired notification setting is not carried over.
+  - Damaged preferences recover field by field to their defaults.
+- **Start page.**
+  - A display opened at the root starts on its last page.
+  - A freshly opened desktop terminal window, which starts on Route, returns to it as well.
+- **Theme sync.** It stays an explicit action (Sync theme settings), separate from tab visibility and notifications.
+- **What stays on the host.** Credentials, publication consent, game input permission and every other security-sensitive setting.
+
+### Tests
+
+- **Go.**
+  - Exact defaults, ranges and migration, and Down and Select replacing Enter (input order, holds, delays, destination verification).
+  - Planner without local cooldown; 429 backoff (in memory, durable, and from nearest-system lookups); immediate recalculation; both endpoints unknown.
+  - No itinerary notice.
+  - Fuel condition with and without cargo; missing telemetry and other vehicles; occurrence lifecycle.
+  - A live host with main, paired and reconnecting displays, refuel, re-arm, SRV and a ship change.
+- **Node.**
+  - Display identity for two windows, reload, browser close and stale slots.
+  - Named displays, migration and recovery.
+  - Flight switching with hidden sections.
+- **Browser** (`g4j-display-visual.cjs`).
+  - The fuel warning with host values, LandingPad priority, dismiss across reloads, refuel and re-arm, SRV, the master switch and the Notifications page.
+  - Two independent displays, Visible tabs layout, keyboard navigation, hiding the active tab, the last-tab guard, Show all and narrow touch.
+  - Persistence after reopening both windows, and recovery of damaged preferences.
+- **Changed assertions.** The g4f planner suite no longer waits 61 s and accepts the suggestion with one press, also for both endpoints unknown. The LandingPad and presentation suites expect the Notifications button.
+
+### Physical acceptance additions
+
+1. **Targeting.** Route to next stop with the new defaults: after the paste, UI Panel Down and UI Panel Select pick the first result.
+2. **Spansh.** With an unknown start or destination, one press of Start from / Finish at recalculates at once.
+3. **Fuel warning.** Burn fuel below one jump's requirement: the warning shows once, can be dismissed, clears on refuel and returns when low again.
+4. **Displays.** Two displays with different visible tabs and notification settings keep them after closing and reopening ERIDION.
+
+## Review corrections of 17 December: live Ship Status range and stable display identity
+
+The targeting sequence, timing defaults, Spansh recalculation, notification design, LandingPad and terminal animations are unchanged.
+
+### Live Ship Status range
+
+- **Cause.** Ship › Status set the fuel level from each raw Status broadcast and kept the current jump range and cargo of its last full read. In the synthetic fuel-warning run it showed 67.66 LY (the range with an earlier full tank) beside 1.8 t of fuel.
+- **Correction.**
+  - The host evaluates fuel, reservoir, Status cargo and the current jump range from one parity view. This is the same evaluation as the insufficient-fuel warning and the same calculation as `getShipStatus` and Spansh (`currentJumpRange`); no range is computed in the terminal.
+  - Displays read it with `getGoShipTelemetry` and receive `goShipTelemetryChanged` only when a value changes. A high-frequency Status therefore no longer costs every display a full ship read.
+  - The watcher re-evaluates within 250 ms of a new Status, journal event (Loadout, modules, engineering, cargo) or session, and at least every ten seconds.
+- **Page (`lib/g4j-live-ship.js`).**
+  - The full read (modules, cargo inventory, statistics) is coalesced: one in flight and one following.
+  - It is repeated when the ship, the session or the piloted vehicle changes. Reads started before a disconnect, such as a commander change, are discarded.
+  - Missing evidence shows no range, with its reason, and never zero. The Nomad view is left as read. Only the pips still follow the raw Status.
+- **Tests.**
+  - A live-host Go test covers fuel consumption, scooping into and out of the fuel-limited condition, refuelling, cargo changes, an engineering change without a new Status, the SRV and a ship change. It checks that the telemetry pushed to a display equals `getShipStatus`, the fuel warning's available range and Spansh's current range.
+  - The display suite checks the same on the page.
+
+### Stable display identity
+
+- **Named displays.**
+  - `?display=<name>` is kept for the window (sessionStorage) and written back into the address after every navigation (manual, automatic, redirects). Reloads, internal navigation and a bookmark keep the named display.
+  - Named displays are the deterministic way to give a particular screen its own settings. `?display=` (empty) returns the window to an automatic slot.
+- **Automatic slots.**
+  - Slots are numbered in the order windows are opened. They do not identify a physical screen, so windows reopened in another order exchange their settings.
+  - A slot is held with a Web Lock for the page's lifetime; the heartbeat claim is only the hint used to choose a slot, and the fallback without Web Locks.
+- **Audit.**
+  - **Simultaneous creation and duplicated tabs.** A window waits up to 3 s for its slot's lock, so a reload keeps its slot while the previous document lets go. A window whose lock another window keeps longer moves to a free slot and reloads; a duplicated tab also gets its own window token.
+  - **Background timer throttling.** The stale period is 90 s instead of 15 s, because a background tab may run timers only once a minute. Without Web Locks, the newer of two live claims yields.
+  - **Expired heartbeats.** A closed or crashed window's slot is reused after the stale period; with Web Locks, as soon as the window is gone.
+  - **Exhaustion.** When all 32 slots are taken, the window uses a temporary display kept only for that window, never another display's preferences.
+  - **Repeated collisions.** After three moves a window stops moving and uses a temporary display.
+- **Unchanged.** Existing preferences keep their keys.
+
+### Physical acceptance additions
+
+1. **Ship › Status.** Burn fuel, scoop and refuel: the fuel figure and Jump range change together and match the fuel warning and the Spansh planner's current range.
+2. **Named display.** Open a display as `…/nav/route?display=bridge`, change its tabs, navigate and reload: it stays the named display. Reopen it from the same address.
+

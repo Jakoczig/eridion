@@ -36,7 +36,10 @@ func TestLegacyRouteFuelEvidenceUsesCurrentFittedDrive(t *testing.T) {
 		}},
 	}
 	evidence := legacyFuelEvidence(view)
-	if evidence["dryMass"] != 204.5 || evidence["availableFuel"] != 10.0 || evidence["optimalMass"] != &optimal || evidence["maxFuelPerJump"] != &maxJump {
+	// 13 December (physical validation of ten FSDJump records): the jump
+	// mass excludes the reserve tank; this previously expected 204.5
+	// (unladen + cargo + reserve).
+	if evidence["dryMass"] != 204.0 || evidence["availableFuel"] != 10.0 || evidence["optimalMass"] != optimal || evidence["maxFuelPerJump"] != maxJump {
 		t.Fatalf("unexpected fuel inputs: %+v", evidence)
 	}
 	view.Modules = append(view.Modules, paritystate.Module{Item: "int_guardianfsdbooster_size5"})

@@ -73,8 +73,22 @@ func (a *accountEpochState) observe(fid string) bool {
 // callbacks are cancelled and the displays reconnect under the new commander.
 // The launcher connection stays open; it receives the new epoch instead.
 func (s *Server) accountSwitched(fid string) {
-	if !s.account.observe(fid) {
+	// Auto-target abandons a pending arrival before the new commander's
+	// epoch begins (12 December), and stops an automatic operation (13
+	// December; the operation also checks the epoch before every input).
+	a := s.autoCopyState()
+	a.mu.Lock()
+	switched := s.account.observe(fid)
+	if switched {
+		a.enabled = map[string]bool{}
+		a.gen++
+	}
+	a.mu.Unlock()
+	if !switched {
 		return
+	}
+	if s.gameControls != nil {
+		s.gameControls.CancelAutomatic()
 	}
 	s.socketMu.Lock()
 	defer s.socketMu.Unlock()

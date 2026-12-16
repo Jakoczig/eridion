@@ -29,6 +29,27 @@ test('single-account settings always show the active verified card and only laun
     try { h.html(); await h.flush(); const html = h.html(); assert.match(html, /Fixture A/); assert.match(html, /Cobra/); assert.match(html, /Sol/); assert.equal(html.includes('Change portrait'), launcher); assert.doesNotMatch(html, /type="file"/) } finally { h.unmount() }
   }
 })
+test('settings opened during the journal import show the commander once it completes', async () => {
+  let cards = []
+  let reads = 0
+  const h = harness('go-accounts', () => { reads++; return { settings: { multiple: false }, cards } })
+  h.props.launcher = true
+  const listeners = {}
+  h.props.eventListener = (name, callback) => { listeners[name] = callback; return () => { delete listeners[name] } }
+  const wait = () => new Promise(resolve => setTimeout(resolve, 260))
+  try {
+    h.html(); await h.flush(); assert.doesNotMatch(h.html(), /Fixture A/)
+    listeners.journalSummaryChanged({ importInProgress: true, lastEventType: 'Scan', lastEventAt: 'a' }); await wait()
+    cards = [{ fid: 'FIXTURE-A', name: 'Fixture A', active: true }]
+    listeners.journalSummaryChanged({ importInProgress: false, lastEventType: 'Scan', lastEventAt: 'b' }); await wait(); await h.flush()
+    assert.match(h.html(), /Fixture A/)
+    // Play does not reload the settings page with every journal event.
+    const settled = reads
+    listeners.journalSummaryChanged({ importInProgress: false, lastEventType: 'FSDJump', lastEventAt: 'c' }); await wait()
+    assert.equal(reads, settled)
+  } finally { h.unmount() }
+  assert.deepEqual(Object.keys(listeners), [])
+})
 test('launcher shows the default commander without a select step and asks once when ambiguous', async () => {
   const cards = [{ fid: 'FIXTURE-A', name: 'Fixture A', active: false, default: false }, { fid: 'FIXTURE-B', name: 'Fixture B', active: true, default: true }]
   let h = harness('go-accounts', () => ({ settings: { multiple: false, defaultFID: 'FIXTURE-B' }, cards, choiceRequired: false, defaultRequired: false }))
@@ -52,7 +73,10 @@ test('compact provider cards expose no requests or credential fields until expan
     assert.equal(h.html(), '')
     h.props.role = 'owner'; h.html(); await h.flush()
     const html = h.html(); assert.match(html, /Frontier/); assert.doesNotMatch(html, /Read profile|Save consent|type="password"/)
-    assert.ok(h.calls.every(n => n === 'getGoProviders'))
+    // 13 December (second round): External Services also shows the community
+    // EDSM lookups switch, which reads local cache metadata only
+    // (getGoCommunity never contacts EDSM). Previously only getGoProviders.
+    assert.ok(h.calls.every(n => n === 'getGoProviders' || n === 'getGoCommunity'))
   } finally { h.unmount() }
 })
 test('launcher journal labels distinguish cached history from a running game', () => {

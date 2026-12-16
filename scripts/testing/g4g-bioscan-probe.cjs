@@ -9,6 +9,12 @@ const path = require('node:path')
 const { spawn } = require('node:child_process')
 const [host, fixture, work, chromiumPath, pw, label] = process.argv.slice(2)
 const { chromium } = require(pw)
+
+// G4I, 12 December: a LAN display is paired once with a launcher code.
+async function pairLAN (page, owner, lanURL) {
+  const { code } = await owner.evaluate(async () => (await fetch('/owner/remote', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Eridion-Scope': 'launcher' }, body: JSON.stringify({ action: 'pair' }) })).json())
+  await require('./g2d-visual.cjs').pairPage(page, lanURL, code)
+}
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 const stamp = () => new Date().toISOString()
 const homeSystem = 'Audit Surface System'
@@ -77,6 +83,7 @@ async function main () {
       lanURL = enabled.url
       if (lanURL) {
         const lan = await (await browser.newContext({ locale: 'en-US' })).newPage()
+        await pairLAN(lan, main, lanURL)
         watch(lan, sent.lan)
         pages.lan = lan
         result.lan = 'enabled on private interface (synthetic data)'

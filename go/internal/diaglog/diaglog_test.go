@@ -109,3 +109,21 @@ func TestRingKeepsNewestAndChangesSuppressRepeats(t *testing.T) {
 		t.Fatal("change tracking")
 	}
 }
+
+// 11 December export: operation lifecycle names were hidden. They are shown;
+// anything else logged as "state" (an OAuth state value) stays redacted.
+func TestOperationStatesAreReadable(t *testing.T) {
+	for _, state := range []string{"confirmed", "cancelled", "rejected", "waiting_focus"} {
+		if got := redactValue("state", state); got != state {
+			t.Errorf("%s logged as %v", state, got)
+		}
+	}
+	for _, secret := range []string{"xyz987654", "Confirmed-0123456789", "", "running "} {
+		if got := redactValue("state", secret); got != "[REDACTED]" {
+			t.Errorf("state %q logged as %v", secret, got)
+		}
+	}
+	if got := redactValue("token", "confirmed"); got != "[REDACTED]" {
+		t.Errorf("a token logged as %v", got)
+	}
+}

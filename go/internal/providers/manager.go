@@ -26,6 +26,8 @@ import (
 )
 
 type Manager struct {
+	// admission: publication gate counters (13 December, admission.go).
+	admission                 admissionState
 	spanshPlan                *spanshPlanRun
 	gameplayReads             map[gameplayReadKey]*gameplayRead
 	gameplayWaiters           map[gameplayDisplayKey]bool
@@ -39,13 +41,15 @@ type Manager struct {
 	blocked bool
 	// sessionCash/sessionLoan are the current session's witnessed LoadGame
 	// Credits and Loan (Task 8 / F10); empty when unknown.
-	sessionCash, sessionLoan                       json.Number
-	accountConfigs                                 map[string]map[string]storedConfig
-	hostCooldown                                   map[string]time.Time
-	station                                        stationSession
-	history                                        *history.Store
-	fid                                            string
-	vaultMu                                        sync.Mutex
+	sessionCash, sessionLoan json.Number
+	accountConfigs           map[string]map[string]storedConfig
+	hostCooldown             map[string]time.Time
+	station                  stationSession
+	history                  *history.Store
+	fid                      string
+	vaultMu                  sync.Mutex
+	// frontierRefresh serializes Frontier token renewals.
+	frontierRefresh                                sync.Mutex
 	sourceFile                                     string
 	sourceSequence                                 uint64
 	client                                         *http.Client
@@ -64,14 +68,30 @@ type Manager struct {
 	position                                       []any
 	address                                        any
 	odyssey                                        bool
-	layers                                         Layers
-	oauth                                          *oauthFlow
-	closed                                         bool
+	// gameFlags are LoadGame's Horizons and Odyssey values, present only
+	// when LoadGame carried them (EDDN: never send a flag that is unknown).
+	gameFlags map[string]bool
+	// shipID is the current ship's ShipID (EDSM transient state).
+	shipID any
+	// edsmDiscard is EDSM's current list of discarded journal events
+	// (GET /api-journal-v1/discard), read at most daily.
+	edsmDiscard   map[string]bool
+	edsmDiscardAt time.Time
+	layers        Layers
+	oauth         *oauthFlow
+	closed        bool
 
 	// Diagnostics (G4H): newest request success/failure per provider and the
 	// last owner-initiated connection test.
 	outcomes map[string]*[2]*serviceOutcome
 	tests    map[string]ServiceTest
+
+	// session: the owner-attested live game session and the provider clock
+	// comparison (publication_session.go).
+	session sessionState
+	// beforeSend runs between the last queue decision and the final
+	// authorization check (tests: a revocation at that moment).
+	beforeSend func(id string)
 }
 
 func New(parent context.Context, dir string, opts Options) *Manager {
@@ -386,6 +406,8 @@ func (m *Manager) Status() []Status {
 		notice := ""
 		if !publication {
 			notice = PublicationUnavailable
+		} else if len(m.cap(id).Upload) > 0 {
+			notice = m.sessionNoticeLocked()
 		}
 		out = append(out, Status{PublicationAvailable: publication, PublicationNotice: notice, Capability: m.cap(id), Config: cfg, State: state, CredentialStored: m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "", Queue: len(s.queue), Sent: s.sent, NoNewObservations: s.noNewObservations, Dropped: s.dropped, LastSuccess: s.lastSuccess, LastError: strings.TrimSpace(m.notice + " " + s.lastError), RetryAt: retry, Counts: counts, Snapshot: snapshot})
 	}
@@ -464,8 +486,10 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		m.sourceFile = e.Position.FileID
 		m.sourceSequence = e.Position.Sequence
 	}
+	m.observeSessionLocked(e, phase, v)
 	m.stationEventLocked(e, phase, v)
 	if e.Type == "Fileheader" {
+		m.gameFlags, m.shipID = nil, nil
 		m.identity = ""
 		m.fid = ""
 		m.name = ""
@@ -493,7 +517,21 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 			}
 		}
 		m.odyssey, _ = v["Odyssey"].(bool)
+		m.gameFlags = map[string]bool{}
+		if b, ok := v["Horizons"].(bool); ok {
+			m.gameFlags["horizons"] = b
+		}
+		if b, ok := v["Odyssey"].(bool); ok {
+			m.gameFlags["odyssey"] = b
+		}
+		m.shipID = nil
+		if validID(v["ShipID"]) {
+			m.shipID = v["ShipID"]
+		}
 		return
+	}
+	if (e.Type == "Loadout" || e.Type == "ShipyardSwap") && validID(v["ShipID"]) {
+		m.shipID = v["ShipID"]
 	}
 	if e.Type == "Shutdown" {
 		m.identity = ""
@@ -513,34 +551,113 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 	if !publicationAvailable() && phase == journal.Live && diaglog.Enabled(slog.LevelDebug) {
 		for _, id := range ids {
 			if st := m.states[id]; st.config.Upload && slices.Contains(st.config.Categories, category(id, e.Type)) {
-				diaglog.Debug("publication.suppressed", "Event not queued: automatic publication is unavailable in this build", "provider", id, "event", e.Type)
+				if n, ok := suppressedOnce(id + "/" + e.Type); ok {
+					diaglog.Debug("publication.suppressed", "Event not queued: automatic publication is switched off", "provider", id, "event", e.Type, "sinceLastLog", n)
+				}
 			}
 		}
 	}
-	if !publicationAvailable() || m.blocked || (m.opts.RequireHistory && m.history == nil) || phase != journal.Live || (m.pinnedAccount != "" && m.pinnedAccount != m.fid) || (m.accountFID != "" && m.accountFID != m.fid) || m.identity == "" || !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz") {
+	// 13 December: every gate below names its reason for each recipient
+	// with upload consent that publishes this event type (admission.go).
+	// Replayed records and event types no consenting recipient publishes
+	// are not counted.
+	consented := func(id string) bool { s := m.states[id]; return s != nil && s.config.Upload }
+	relevant := false
+	for _, id := range ids {
+		if consented(id) && publishes(id, e.Type) {
+			relevant = true
+		}
+	}
+	refuse := func(reason string) {
+		if !relevant || phase != journal.Live {
+			return
+		}
+		for _, id := range ids {
+			if consented(id) && publishes(id, e.Type) {
+				m.noteAdmissionLocked(id, reason, e.Type, 1)
+			}
+		}
+	}
+	switch {
+	case !publicationAvailable():
+		refuse(AdmitUnavailable)
+		return
+	case m.blocked:
+		refuse(AdmitBlocked)
+		return
+	case m.opts.RequireHistory && m.history == nil:
+		refuse(AdmitNoHistory)
+		return
+	case phase != journal.Live:
+		return
+	case (m.pinnedAccount != "" && m.pinnedAccount != m.fid) || (m.accountFID != "" && m.accountFID != m.fid):
+		refuse(AdmitCommanderMismatch)
+		return
+	case m.identity == "":
+		refuse(AdmitNoCommander)
+		return
+	case !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz"):
+		refuse(AdmitGameVersion)
 		return
 	}
-	age := m.opts.Now().Sub(e.Timestamp)
-	if e.Timestamp.IsZero() || age < -5*time.Second || age > 2*time.Minute {
+	// Owner-attested session (option B): only records appended after the
+	// owner shared this game session.
+	session, shared := m.sessionAllowsLocked(e, phase)
+	if !shared {
+		refuse(AdmitNoSharedSession)
+		return
+	}
+	now := m.opts.Now()
+	if attestationRequired {
+		now, _ = m.trustedNowLocked()
+	}
+	age := now.Sub(e.Timestamp)
+	if e.Timestamp.IsZero() || age < -5*time.Second || age > freshness {
+		refuse(AdmitNotFresh)
 		return
 	}
 	for _, id := range ids {
 		s := m.states[id]
-		if !s.config.Upload || s.config.Paused || s.config.CommanderHash != m.identity || m.cap(id).Gate != "" {
-			continue
+		if !s.config.Upload {
+			continue // no upload consent: not a recipient
 		}
 		cat := category(id, e.Type)
-		if cat == "" || !slices.Contains(s.config.Categories, cat) {
+		note := func(reason string) { m.noteAdmissionLocked(id, reason, e.Type, 1) }
+		switch {
+		case cat == "" || !publishes(id, e.Type):
+			// 14 December: checked before the category consent, so an event
+			// this recipient never takes is not reported as a category or
+			// payload problem.
+			if relevant {
+				note(AdmitUnsupported)
+			}
+			continue
+		case s.config.Paused:
+			note(AdmitPaused)
+			continue
+		case s.config.CommanderHash != m.identity:
+			note(AdmitOtherCommander)
+			continue
+		case m.cap(id).Gate != "":
+			note(AdmitPolicyGate)
+			continue
+		case !slices.Contains(s.config.Categories, cat):
+			note(AdmitCategory)
+			continue
+		case id == "edsm" && m.edsmDiscard[e.Type]:
+			note(AdmitDiscarded) // EDSM currently discards this event type
 			continue
 		}
 		candidateID := ""
 		if m.history != nil {
-			candidate, err := m.history.Candidate(m.fid, id, cat, e, phase, false, m.opts.Now())
+			candidate, err := m.history.Candidate(m.fid, id, cat, e, phase, false, now)
 			if err != nil {
 				s.lastError = "Database publication authorization failed"
+				note(AdmitAttribution)
 				continue
 			}
 			if candidate.Status != "eligible" {
+				note(policyReason(candidate.Reason))
 				continue
 			}
 			candidateID = candidate.ID
@@ -548,18 +665,26 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		cred := m.secrets[id]
 		if (id == "edsm" || id == "inara") && (cred.APIKey == "" || cred.Commander != m.name || m.name == "") {
 			s.lastError = "API key/account must match the active journal commander"
+			note(AdmitCredentials)
 			continue
 		}
 		body, endpoint, ct, err := m.encode(id, e, v, cred)
 		if err != nil {
+			if errors.Is(err, errUnsupportedEvent) {
+				note(AdmitUnsupported)
+				continue
+			}
 			s.lastError = "Event lacks required public fields; not queued"
+			note(AdmitPayload)
 			continue
 		}
 		key := hash(id + "/" + m.identity + "/" + string(e.Raw))
 		if _, seen := m.ledger[key]; seen {
+			note(AdmitDuplicate)
 			continue
 		}
 		if slices.ContainsFunc(s.queue, func(q queued) bool { return q.key == key }) {
+			note(AdmitDuplicate)
 			continue
 		}
 		queuedBytes := len(body)
@@ -569,15 +694,34 @@ func (m *Manager) Observe(e journal.Event, phase journal.Phase) {
 		if len(s.queue) >= 64 || queuedBytes > 2<<20 {
 			s.dropped++
 			s.lastError = "Queue full (64 events / 2 MiB); newest event dropped"
+			note(AdmitQueueFull)
 			continue
 		}
 		if m.history != nil && candidateID != "" {
-			if err := m.history.CandidateOutcome(candidateID, "queued", "Fresh authorized event queued"); err != nil {
-				s.lastError = "Cannot persist publication queue"
+			// Durable claim of the logical record for this recipient
+			// account, before it is queued: never sent twice.
+			claimed, err := m.history.ClaimPublication(id, m.identity, logicalKey(id, m.identity, e.Raw), candidateID)
+			if err != nil {
+				s.lastError = "Cannot persist publication ledger"
+				note(AdmitLedger)
 				continue
 			}
+			if !claimed {
+				_ = m.history.CandidateOutcome(candidateID, "held", "Already submitted to this recipient for this commander; not sent again")
+				note(AdmitDuplicate)
+				continue
+			}
+			if err := m.history.CandidateOutcome(candidateID, "queued", "Fresh authorized event queued"); err != nil {
+				s.lastError = "Cannot persist publication queue"
+				note(AdmitLedger)
+				continue
+			}
+		} else if attestationRequired {
+			note(AdmitNoHistory)
+			continue
 		}
-		s.queue = append(s.queue, queued{candidateID: candidateID, key: key, category: cat, body: body, endpoint: endpoint, contentType: ct, generation: s.generation})
+		note(AdmitQueued)
+		s.queue = append(s.queue, queued{candidateID: candidateID, key: key, category: cat, body: body, endpoint: endpoint, contentType: ct, generation: s.generation, session: session, observed: e.Timestamp})
 		select {
 		case s.wake <- struct{}{}:
 		default:
@@ -606,6 +750,26 @@ func (m *Manager) dispatch(id string) {
 		m.mu.Unlock()
 		return
 	}
+	// Work queued under a shared session leaves only while that session
+	// holds, and a live observation only while it is fresh for its
+	// recipient; otherwise it is held, never sent (its claim stays).
+	m.dropUnsendableLocked(id, s)
+	if len(s.queue) == 0 {
+		m.mu.Unlock()
+		return
+	}
+	// A wait the recipient asked for (Retry-After) or ERIDION's own
+	// spacing: nothing is sent before it ends, and the work is checked for
+	// freshness again then.
+	if until := m.hostCooldown[hostOf(s.queue[0].endpoint)]; m.opts.Now().Before(until) {
+		if s.next.Before(until) {
+			m.noteAdmissionLocked(id, DispatchWaiting, "", len(s.queue))
+		}
+		s.next = until
+		m.mu.Unlock()
+		return
+	}
+	q = s.queue[0]
 	for k, at := range m.ledger {
 		if m.opts.Now().Unix()-at > 600 {
 			delete(m.ledger, k)
@@ -634,25 +798,77 @@ func (m *Manager) dispatch(id string) {
 	}
 	s.busy = true
 	generation := s.generation
+	// The request is bound to the provider and, under a shared session, to
+	// that session: Stop sharing, a commander change or any other end of the
+	// session cancels it wherever the transport still allows.
 	ctx, cancel := context.WithTimeout(s.ctx, 8*time.Second)
+	stopWatch := func() bool { return false }
+	if g := m.session.grant; attestationRequired && g != nil && g.ctx != nil {
+		stopWatch = context.AfterFunc(g.ctx, cancel)
+	}
 	s.next = m.opts.Now().Add(time.Duration(m.cap(id).IntervalSeconds) * time.Second)
+	hook := m.beforeSend
 	m.mu.Unlock()
-	// Uploads are judged by their per-event receipts, never by HTTP 200 alone.
-	raw, status, err := m.request(withRequestTag(ctx, id, "upload", true), "POST", q.endpoint, q.contentType, body, "")
+	if hook != nil {
+		hook(id)
+	}
+	// Authorization and freshness are checked again immediately before the
+	// transport begins.
+	m.mu.Lock()
+	authorized := ctx.Err() == nil
+	for _, item := range batch {
+		if !m.sessionCurrentLocked(item.session) || m.expiredLocked(id, item) {
+			authorized = false
+		}
+	}
+	m.mu.Unlock()
+	probe := &sendProbe{}
+	var raw []byte
+	var status int
+	var err error
+	if authorized {
+		// Uploads are judged by their per-event receipts, never by HTTP 200 alone.
+		raw, status, err = m.request(withSendProbe(withRequestTag(ctx, id, "upload", true), probe), "POST", q.endpoint, q.contentType, body, "")
+	}
 	requestCancelled := ctx.Err() != nil
+	stopWatch()
 	cancel()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s.busy = false
+	sent := probe.sent.Load()
 	if generation != s.generation {
+		// Publication was cancelled (consent, commander) meanwhile. A
+		// submission already on its way may have been accepted: say so.
+		if sent {
+			m.outcomeLocked(batch, "unknown_delivery", "Publication was cancelled while the submission was in flight; it may have been accepted and is never resent")
+		}
 		return
 	}
 	if len(s.queue) > 0 && s.queue[0].key == q.key {
 		s.queue = s.queue[len(batch):]
 	}
+	if !sent {
+		// Nothing left the host.
+		switch {
+		case !authorized || requestCancelled:
+			m.outcomeLocked(batch, "held", "Not sent: the shared game session ended or the record was no longer fresh before the submission began")
+		default:
+			// ERIDION's own cooldown held the request: keep the same claim
+			// and wait; the record is checked for freshness again.
+			m.outcomeLocked(batch, "queued", "Waiting for the recipient's requested delay; not sent yet")
+			s.queue = append(batch, s.queue...)
+			if until := m.hostCooldown[hostOf(q.endpoint)]; until.After(s.next) {
+				s.next = until
+			}
+		}
+		return
+	}
 	// EDAstro's JSON status 401 means no new observations, not HTTP authentication failure.
 	if err == nil && status >= 200 && status < 300 && id == "edastro" && fmt.Sprint(object(raw)["status"]) == "401" {
 		m.outcomeLocked(batch, "no_new_observations", "Recipient reported no new observations")
+		m.noteAdmissionLocked(id, DispatchNoNew, "", len(batch))
+		m.noteDeliveryLocked(s, "delivered")
 		s.noNewObservations += uint64(len(batch))
 		s.noNewLast = true
 		s.lastError = ""
@@ -673,59 +889,100 @@ func (m *Manager) dispatch(id string) {
 		}
 		for i, o := range outcomes {
 			m.outcomeLocked(batch[i:i+1], o.Status, o.Reason)
+			switch o.Status {
+			case "confirmed":
+				m.noteAdmissionLocked(id, DispatchAccepted, "", 1)
+			case "unknown_delivery":
+				m.noteAdmissionLocked(id, DispatchUncertain, "", 1)
+			default:
+				m.noteAdmissionLocked(id, DispatchRejected, "", 1)
+			}
 			if o.Status == "confirmed" {
 				confirmed++
 				s.sent++
 				s.counts[batch[i].category]++
 			}
 		}
-		if confirmed == len(batch) {
+		if confirmed > 0 {
 			s.lastSuccess = m.opts.Now().UTC().Format(time.RFC3339)
+			s.delivered = s.lastSuccess
+			m.noteDeliveryLocked(s, "delivered")
+		} else {
+			state := "failed"
+			for _, o := range outcomes {
+				if o.Status == "unknown_delivery" {
+					state = "uncertain"
+				}
+			}
+			m.noteDeliveryLocked(s, state)
+		}
+		if confirmed == len(batch) {
 			s.lastError = ""
 		} else {
-			if confirmed > 0 {
-				s.lastSuccess = m.opts.Now().UTC().Format(time.RFC3339)
-			}
 			s.lastError = recipient + " did not confirm every event; see publication outcomes"
 		}
 		return
 	}
 	if err == nil && status >= 200 && status < 300 && accepted(id, raw) {
 		m.outcomeLocked(batch, "confirmed", "Recipient acceptance contract satisfied")
+		m.noteAdmissionLocked(id, DispatchAccepted, "", len(batch))
 		for _, item := range batch {
 			s.sent++
 			s.counts[item.category]++
 		}
 		s.lastSuccess = m.opts.Now().UTC().Format(time.RFC3339)
+		s.delivered = s.lastSuccess
+		m.noteDeliveryLocked(s, "delivered")
 		s.lastError = ""
 		return
 	}
-	if err != nil {
-		m.outcomeLocked(batch, "unknown_delivery", "Transport outcome uncertain; no silent retry")
-	} else if status != 429 && status != 503 {
-		m.outcomeLocked(batch, "failed", "Recipient did not confirm acceptance")
+	// 12 December (final round, review): no recipient documents a refusal
+	// that guarantees the submission was not processed (docs/api-reference:
+	// EDDN forbids retrying 400/426 and calls 503 "not running, or not
+	// responding"; EDSM and Inara document no such code; EDAstro documents
+	// none), so nothing that left the host is ever resent. A duplicate is
+	// worse than a missing report.
+	reason, outcome := deliveryFailure(err, status, requestCancelled)
+	m.outcomeLocked(batch, outcome, reason)
+	// The cause (no reply, a recipient server error, a refusal) and, apart,
+	// whether the submission may still have been processed.
+	switch {
+	case err != nil:
+		m.noteAdmissionLocked(id, DispatchNetwork, "", len(batch))
+	case status >= 500:
+		m.noteAdmissionLocked(id, DispatchRecipientFailed, "", len(batch))
+	case outcome != "unknown_delivery":
+		m.noteAdmissionLocked(id, DispatchRejected, "", len(batch))
 	}
-	s.lastError = "Submission not confirmed; no private server response retained"
-	// Only explicit refusal responses are safe to retry. A timeout is ambiguous:
-	// leave its durable marker and do not risk silently submitting twice.
-	if (status == 429 || status == 503) && q.attempts < 3 && !requestCancelled {
-		for i := range batch {
-			batch[i].attempts++
-		}
-		q.attempts++
-		jitter := time.Duration(q.key[0]%15) * time.Second
-		s.next = m.opts.Now().Add(time.Minute*time.Duration(1<<q.attempts) + jitter)
-		s.queue = append(batch, s.queue...)
-	} else if err == nil && (status == 429 || status == 503) {
-		// Task 7 / F08: refusals exhausted (or the refusal raced a
-		// cancellation): a terminal outcome, never residue in "queued".
-		reason := "Recipient refused repeatedly (HTTP " + strconv.Itoa(status) + "); not retried"
-		if requestCancelled {
-			reason = "Recipient refused (HTTP " + strconv.Itoa(status) + ") while publication was being cancelled; not retried"
-		}
-		m.outcomeLocked(batch, "failed", reason)
+	if outcome == "unknown_delivery" {
+		m.noteAdmissionLocked(id, DispatchUncertain, "", len(batch))
 	}
+	if outcome == "unknown_delivery" {
+		m.noteDeliveryLocked(s, "uncertain")
+	} else {
+		m.noteDeliveryLocked(s, "failed")
+	}
+	s.lastError = "Submission not confirmed; not resent"
 }
+
+// deliveryFailure classifies a submission that left the host without a
+// confirmation. Outcomes are terminal: never retried.
+func deliveryFailure(err error, status int, cancelled bool) (string, string) {
+	switch {
+	case cancelled:
+		return "Sharing ended or publication was cancelled while the submission was in flight; it may have been accepted and is never resent", "unknown_delivery"
+	case err != nil:
+		return "Transport outcome uncertain; it may have been accepted and is never resent", "unknown_delivery"
+	case status == 408 || status >= 500:
+		return "Recipient did not confirm (HTTP " + strconv.Itoa(status) + "); it may have been processed and is never resent", "unknown_delivery"
+	case status == 429:
+		return "Recipient refused (HTTP 429); not retried", "failed"
+	case status >= 400:
+		return "Recipient rejected the submission (HTTP " + strconv.Itoa(status) + "); not retried", "rejected"
+	}
+	return "Recipient did not confirm acceptance; not retried", "failed"
+}
+
 func (m *Manager) request(ctx context.Context, method, endpoint, ct string, body []byte, bearer string) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -760,6 +1017,13 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 	}
 	started := m.opts.Now()
 	req, connected := traceConnection(req)
+	if probe, ok := ctx.Value(sendProbeKey{}).(*sendProbe); ok {
+		// From here the request may reach the recipient.
+		if ctx.Err() != nil {
+			return nil, 0, ctx.Err()
+		}
+		probe.sent.Store(true)
+	}
 	resp, err := m.client.Do(req)
 	if err != nil {
 		failure := classifyTransport(ctx, err, connected.Load())
@@ -768,7 +1032,14 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 	}
 	defer resp.Body.Close()
 	m.logRequest(req, resp.StatusCode, started, nil)
-	if resp.StatusCode == 429 {
+	if date := resp.Header.Get("Date"); date != "" {
+		// Publication compares this PC's clock with the services' clock.
+		m.mu.Lock()
+		m.observeClockLocked(date)
+		m.mu.Unlock()
+	}
+	// A recipient's requested wait: 429, or 503 with Retry-After (RFC 9110).
+	if resp.StatusCode == 429 || (resp.StatusCode == 503 && resp.Header.Get("Retry-After") != "") {
 		wait := time.Minute
 		if seconds, e := strconv.Atoi(resp.Header.Get("Retry-After")); e == nil && seconds > 0 {
 			wait = time.Duration(min(seconds, 3600)) * time.Second
@@ -825,4 +1096,29 @@ func accepted(id string, b []byte) bool {
 		return fmt.Sprint(v["status"]) == "200"
 	}
 	return false
+}
+
+// suppressedOnce rate-limits the publication-suppressed debug record to one
+// per provider and event type every 10 minutes, reporting how many
+// occurrences it summarises (G4I P1-04: logs stay actionable).
+var suppressedLog = struct {
+	sync.Mutex
+	last  map[string]time.Time
+	count map[string]int
+}{last: map[string]time.Time{}, count: map[string]int{}}
+
+func suppressedOnce(key string) (int, bool) {
+	suppressedLog.Lock()
+	defer suppressedLog.Unlock()
+	suppressedLog.count[key]++
+	if t, ok := suppressedLog.last[key]; ok && time.Since(t) < 10*time.Minute {
+		return 0, false
+	}
+	if len(suppressedLog.last) > 512 {
+		clear(suppressedLog.last)
+		clear(suppressedLog.count)
+	}
+	n := suppressedLog.count[key]
+	suppressedLog.last[key], suppressedLog.count[key] = time.Now(), 0
+	return n, true
 }

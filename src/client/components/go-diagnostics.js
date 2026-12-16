@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { visibleInterval } from '../lib/visible-interval'
 
-// Launcher diagnostic workspace (G4H). Owner-only: every call here is a
-// launcher RPC that LAN and gameplay displays cannot make. Tests perform one
-// real read per service on the host; viewing this page makes no request.
+// Launcher diagnostics (G4H; 13 December: Advanced is a diagnostics and
+// troubleshooting page). Owner-only: every call here is a launcher RPC that
+// LAN and gameplay displays cannot make. Tests perform one real read per
+// service on the host; viewing this page makes no request.
 
 const names = { community: 'EDSM system information', frontier: 'Frontier', inara: 'Inara', edsm: 'EDSM account', 'edsm-reference': 'EDSM public reference', spansh: 'Spansh', edastro: 'EDAstro', eddn: 'EDDN', elitebgs: 'EliteBGS', canonn: 'Canonn', raven: 'Raven Colonial' }
 const outcome = {
@@ -16,13 +17,14 @@ const outcome = {
   network_unavailable: 'Network unavailable',
   rate_limited: 'Rate limited',
   provider_error: 'Provider error',
-  publication_unavailable: 'Publication unavailable in this build',
-  local_cooldown: 'Waiting for ERIDION request spacing'
+  publication_unavailable: 'Publication switched off',
+  upload_only: 'Upload only',
+  local_cooldown: 'Waiting between requests'
 }
 // Reasons separate ERIDION's own spacing from limits the provider set, and
 // name transport failures (G4H follow-up).
 const reasons = {
-  local_spacing: 'ERIDION request spacing',
+  local_spacing: 'waiting between requests',
   provider_backoff: 'provider asked ERIDION to wait',
   provider_http_429: 'provider answered HTTP 429',
   provider_api_429: 'provider reported its API rate limit',
@@ -37,7 +39,43 @@ const reasons = {
   malformed: 'malformed reply',
   identity_mismatch: 'unexpected identity'
 }
-const budgets = { edsm: 'EDSM' }
+// 13 December: each service's upload decisions since ERIDION started.
+const decisions = {
+  queued: 'queued',
+  submitted_accepted: 'accepted',
+  submitted_no_new_observations: 'accepted, nothing new',
+  submitted_rejected: 'rejected by the service',
+  delivery_uncertain: 'delivery uncertain',
+  recipient_unreachable: 'service unreachable',
+  recipient_server_error: 'service error',
+  no_shared_session: 'game session not shared',
+  not_fresh: 'too old to send',
+  category_not_selected: 'category not selected',
+  credentials_missing_or_mismatched: 'credentials missing or for another commander',
+  consent_for_other_commander: 'upload consent is for another commander',
+  discarded_by_recipient: 'not accepted by the service',
+  event_not_supported_by_recipient: 'not supported by the service',
+  payload_invalid: 'incomplete event',
+  duplicate_suppressed: 'already sent',
+  queue_full: 'queue full',
+  waiting_for_request_budget: 'waiting for the request limit',
+  expired_before_dispatch: 'expired before sending',
+  session_ended_before_dispatch: 'session ended before sending',
+  held_not_eligible: 'held',
+  paused: 'paused',
+  account_blocked: 'commander blocked',
+  commander_mismatch: 'another commander is selected',
+  no_commander: 'no commander',
+  unsupported_game_version: 'unsupported game version',
+  history_unavailable: 'history unavailable',
+  ledger_unavailable: 'publication records unavailable',
+  attribution_failed: 'event not attributed',
+  blocked_by_application_policy: 'not available yet',
+  publication_unavailable: 'uploads switched off'
+}
+const decisionText = counts => Object.entries(counts || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => (decisions[k] || k.replaceAll('_', ' ')) + ' ' + n).join(' · ')
+const uploadStates = { waiting_session: 'waiting for sharing', sharing: 'sharing' }
+const deliveries = { delivered: 'delivered', failed: 'delivery failed', uncertain: 'delivery uncertain' }
 const tone = status => status === 'success' ? 'text-success' : ['auth_rejected', 'network_unavailable', 'provider_error'].includes(status) ? 'text-danger' : 'text-muted'
 const when = at => at ? new Date(at).toLocaleString() : '—'
 const remaining = until => {
@@ -50,18 +88,21 @@ function capability (s) {
   const parts = []
   if (s.read?.length) parts.push('Read ' + (s.readConsent ? 'on' : 'off'))
   if (s.upload?.length) parts.push('Upload ' + (s.publicationAvailable ? (s.uploadConsent ? 'on' : 'off') : 'unavailable'))
+  // 13 December: the same publication and delivery state as the launcher
+  // and exports.
+  if (s.upload?.length && s.uploadState && s.uploadState !== 'disabled') parts.push(uploadStates[s.uploadState] + ' · ' + (deliveries[s.delivery] || 'no uploads yet'))
   if (s.paused) parts.push('paused')
-  if (s.gate) parts.push('gated: ' + s.gate)
+  if (s.gate) parts.push('not available: ' + s.gate)
   if (s.credentialStored) parts.push('credentials stored')
-  if (s.budget && s.budget !== s.id) parts.push('shares the ' + (budgets[s.budget] || s.budget) + ' request budget')
   Object.keys(s.unavailable || {}).forEach(kind => parts.push(kind + ' unavailable: ' + s.unavailable[kind]))
+  if (s.admission) parts.push('uploads: ' + decisionText(s.admission))
   return parts.join(' · ')
 }
 
 function JobState ({ job }) {
   if (job.state === 'waiting') {
     const provider = job.reason === 'provider_backoff'
-    return <span className='go-diagnostics__job' role='status'>{provider ? 'Waiting: the provider asked ERIDION to wait' : 'Waiting for ERIDION request spacing'} · {remaining(job.until)} left{!provider && job.budget === 'edsm' ? ' (EDSM tests share one request per minute)' : ''}</span>
+    return <span className='go-diagnostics__job' role='status'>{provider ? 'Waiting: the service asked ERIDION to wait' : 'Waiting between requests'} · {remaining(job.until)} left</span>
   }
   return <span className='go-diagnostics__job' role='status'>{job.state === 'running' ? 'Testing now…' : 'Queued'}</span>
 }
@@ -78,6 +119,62 @@ function ServiceRow ({ id, detail, test, job, onTest }) {
       </div>
       <div><button disabled={!!job} onClick={() => onTest(id)}>{job ? (job.state === 'running' ? 'Testing…' : 'Queued') : 'Test'}</button></div>
     </div>
+  )
+}
+
+// 15 December: the Spansh targeting timings, shown only while the host's
+// verbose logging is on (the host refuses both calls otherwise). Whole
+// milliseconds within the host's limits; a change applies to the next
+// targeting operation, and the saved values stay when verbose logging is
+// switched off.
+const timingGroups = [['holds', 'Key hold durations'], ['delays', 'Delays between inputs'], ['timeouts', 'Confirmation timeouts']]
+function TargetTimings ({ sendEvent }) {
+  const [state, setState] = useState(null)
+  const [draft, setDraft] = useState({})
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let active = true
+    sendEvent('getG4FTargetTiming', {}).then(v => { if (active) { setState(v); setDraft(v.values) } }).catch(e => { if (active) setNotice(e.message || 'Timings unavailable') })
+    return () => { active = false }
+  }, [sendEvent])
+  const save = async message => {
+    setBusy(true)
+    setNotice('')
+    try {
+      const v = await sendEvent('setG4FTargetTiming', message)
+      setState(v)
+      setDraft(v.values)
+      setNotice(message.restoreDefaults ? 'Defaults restored. They apply to the next targeting.' : 'Saved. The timings apply to the next targeting.')
+    } catch (e) {
+      setNotice((e.message || 'Not saved') + '. The previous timings stay in effect.')
+    } finally { setBusy(false) }
+  }
+  if (!state) return <section className='go-target-timings' aria-label='Spansh targeting timings'><h4>Spansh targeting timings</h4>{notice && <p role='status'>{notice}</p>}</section>
+  const invalid = state.limits.filter(l => { const v = Number(draft[l.name]); return !Number.isInteger(v) || v < l.min || v > l.max })
+  return (
+    <section className='go-target-timings' aria-label='Spansh targeting timings'>
+      <h4>Spansh targeting timings</h4>
+      <p className='go-setting-help'>For tuning Route to next stop. All values are milliseconds; a change applies to the next targeting operation.</p>
+      {timingGroups.map(([group, title]) => (
+        <fieldset key={group} data-timing-group={group}>
+          <legend>{title}</legend>
+          {state.limits.filter(l => l.group === group).map(l => (
+            <label key={l.name} className='go-setting-row'>
+              <span>{l.label}</span>
+              <input type='number' inputMode='numeric' step='1' min={l.min} max={l.max} name={l.name} value={draft[l.name] ?? ''} aria-invalid={invalid.includes(l)} onChange={e => setDraft({ ...draft, [l.name]: e.target.value === '' ? '' : Number(e.target.value) })} />
+              <small>{l.min}–{l.max} ms · default {state.defaults[l.name]}</small>
+            </label>
+          ))}
+        </fieldset>
+      ))}
+      <div className='go-diagnostics__actions'>
+        <button disabled={busy || invalid.length > 0} onClick={() => save({ values: Object.fromEntries(state.limits.map(l => [l.name, Number(draft[l.name])])) })}>Save</button>
+        <button disabled={busy} onClick={() => save({ restoreDefaults: true })}>Restore defaults</button>
+      </div>
+      {invalid.length > 0 && <p role='alert'>Enter whole numbers within the ranges shown: {invalid.map(l => l.label).join(', ')}.</p>}
+      {notice && <p role='status'>{notice}</p>}
+    </section>
   )
 }
 
@@ -104,7 +201,7 @@ export default function GoDiagnostics ({ sendEvent }) {
   if (!view) return <section className='go-diagnostics'><h3>Diagnostics</h3><p role='status'>{notice || 'Loading diagnostics…'}</p></section>
   const jobs = Object.fromEntries((view.queue || []).map(job => [job.id, job]))
   const busy = (view.queue || []).length > 0
-  const rows = [...(view.community ? [{ id: 'community', detail: (view.community.enabled ? 'Community system information on' : 'Community system information off') + ' · shares the EDSM request budget', test: view.community.lastTest }] : []),
+  const rows = [...(view.community ? [{ id: 'community', detail: view.community.enabled ? 'Community system information on' : 'Community system information off', test: view.community.lastTest }] : []),
     ...view.services.map(s => ({ id: s.id, detail: capability(s), test: s.lastTest, service: s }))]
   const records = (view.recent || []).filter(r => level === 'all' || (level === 'info' ? r.level !== 'debug' : r.level === 'warn' || r.level === 'error')).slice(-150).reverse()
   const copy = async () => act('copyGoDiagnostics', {}, async r => {
@@ -123,7 +220,7 @@ export default function GoDiagnostics ({ sendEvent }) {
   return (
     <section className='go-diagnostics' aria-label='Diagnostics'>
       <h3>Diagnostics</h3>
-      {!view.publication?.available && <p className='go-diagnostics__notice' role='status'><strong>Uploads are off in this test build.</strong> {view.publication.notice} Inara, EDSM, EDDN and EDAstro uploads will not run even with Write enabled; reads still work.</p>}
+      {!view.publication?.available && <p className='go-diagnostics__notice' role='status'><strong>Uploads are unavailable.</strong> {view.publication.notice}</p>}
       <div className='go-diagnostics__actions'>
         <button disabled={busy} onClick={() => act('testGoServices', {})}>{busy ? 'Testing services…' : 'Test all services'}</button>
         <button onClick={copy}>Copy diagnostics</button>
@@ -131,7 +228,8 @@ export default function GoDiagnostics ({ sendEvent }) {
         {view.native?.openFolder && <button onClick={() => act('openGoLogFolder', {})}>Open log folder</button>}
       </div>
       <label className='go-setting-row'><input type='checkbox' checked={!!view.logging?.verbose} onChange={e => act('setGoVerboseLogging', { enabled: e.target.checked })} /> Verbose logging</label>
-      <p className='go-setting-help'>Off (recommended): warnings, errors and major events are logged. On: also records journal, provider, cache, route, LAN and BioScan decisions for troubleshooting. Keys, tokens and passwords are never logged. The log stays on this computer{view.logging?.directory ? ' in ' + view.logging.directory : ''} and is limited to {Math.round((view.logging?.maxBytes || 0) / 1048576)} MiB.</p>
+      <p className='go-setting-help'>Records more detail for troubleshooting. Keys, tokens and passwords are never logged; the log stays on this computer.</p>
+      {view.logging?.verbose && <TargetTimings sendEvent={sendEvent} />}
       {view.logging?.writeFailing && <p role='alert'>The log file cannot be written; recent entries are kept in memory only.</p>}
       {notice && <p role='status'>{notice}</p>}
       <div className='go-diagnostics__services' role='list' aria-label='Service connection tests'>

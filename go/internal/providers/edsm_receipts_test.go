@@ -109,7 +109,9 @@ func TestAuditReceiptMatrix(t *testing.T) {
 		{"extra receipts", 200, `{"msgnum":100,"msg":"OK","events":[{"msgnum":100},{"msgnum":100},{"msgnum":100}]}`, [2]string{"unknown_delivery", "unknown_delivery"}, 0},
 		{"no per-event receipts", 200, `{"msgnum":100,"msg":"OK"}`, [2]string{"unknown_delivery", "unknown_delivery"}, 0},
 		{"batch refused", 200, `{"msgnum":203,"msg":"Commander name/API Key not found"}`, [2]string{"rejected", "rejected"}, 0},
-		{"saved for later", 200, `{"msgnum":500,"msg":"Saved for later"}`, [2]string{"accepted_for_later", "accepted_for_later"}, 0},
+		// 13 December: EDSM documents a top-level 5xx as an exception, not
+		// as saved for later; this previously expected accepted_for_later.
+		{"exception", 200, `{"msgnum":500,"msg":"Exception"}`, [2]string{"unknown_delivery", "unknown_delivery"}, 0},
 		{"unreadable reply", 200, `not json`, [2]string{"unknown_delivery", "unknown_delivery"}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -138,11 +140,15 @@ func TestAuditReceiptMatrix(t *testing.T) {
 	}
 }
 
-// Task 7 / F08: repeated 429/503 refusals end in a terminal failed outcome with
-// an empty queue and no fifth request; outcomes survive a restart and are not
-// re-queued when the same events are evaluated again.
+// Task 7 / F08: a 429 or 503 ends in a terminal outcome with an empty queue;
+// outcomes survive a restart and are not re-queued when the same events are
+// evaluated again. 12 December (final round, review): neither EDSM nor any
+// other recipient documents that a refused submission was not processed, so
+// there is one request, never a retry (this previously expected four), and a
+// 503 is recorded as an uncertain delivery (previously "failed").
 func TestAuditRefusalExhaustion(t *testing.T) {
 	for _, code := range []int{429, 503} {
+		want := map[int]string{429: "failed", 503: "unknown_delivery"}[code]
 		t.Run(strconv.Itoa(code), func(t *testing.T) {
 			dir, profile := t.TempDir(), t.TempDir()
 			f := edsmReceiptFixture(t, dir, profile, func(int) (int, string) { return code, `` })
@@ -150,14 +156,14 @@ func TestAuditRefusalExhaustion(t *testing.T) {
 				f.m.dispatch("edsm")
 				*f.now = f.now.Add(time.Hour)
 			}
-			if *f.calls != 4 {
-				t.Fatalf("%d requests, want 4", *f.calls)
+			if *f.calls != 1 {
+				t.Fatalf("%d requests, want 1", *f.calls)
 			}
 			if q := len(f.m.states["edsm"].queue); q != 0 {
 				t.Fatalf("queue residue %d", q)
 			}
 			for i := range f.events {
-				if got := f.status(i); got != "failed" {
+				if got := f.status(i); got != want {
 					t.Fatalf("event %d outcome %q", i, got)
 				}
 			}
@@ -171,7 +177,7 @@ func TestAuditRefusalExhaustion(t *testing.T) {
 			defer db.Close()
 			for i := range f.events {
 				c, err := db.Candidate("SYNTHETIC-A", "edsm", "travel", f.events[i], journal.Live, false, *f.now)
-				if err != nil || c.Status != "failed" {
+				if err != nil || c.Status != want {
 					t.Fatalf("after restart event %d = %q %v", i, c.Status, err)
 				}
 			}
