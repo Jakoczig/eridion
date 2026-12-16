@@ -97,10 +97,21 @@ async function main () {
   }
   const closeSettings = page => page.evaluate('Array.from(document.querySelectorAll(".modal-dialog__footer button")).find(b => b.textContent.trim() === "Close").click()')
   const tabBox = (page, section) => `document.querySelector('[data-g4j-visible-tabs] input[name="tab${section.replaceAll('/', '-')}"]')`
+  // Hiding the current tab navigates; the next change waits until that
+  // navigation has settled (the current section is a visible tab again). A
+  // click lost during a page transition is repeated once and recorded.
   const setTab = async (page, section, on) => {
     const box = tabBox(page, section)
+    const settled = '!!document.querySelector("#primaryNavigation button.button--active") || !location.pathname.match(/^\\/(cmdr|ship|nav|exploration|trade|mining|missions|eng|media)(\\/|$)/)'
+    await page.wait(settled, 'navigation settled before ' + section)
     if (await page.evaluate(box + '.checked') !== on) await page.evaluate(box + '.click()')
+    const done = await waitFor(() => page.evaluate(box + '.checked === ' + on).catch(() => false), 3000).catch(() => false)
+    if (!done) {
+      ;(report.repeatedClicks ||= []).push(section)
+      if (await page.evaluate(box + '.checked') !== on) await page.evaluate(box + '.click()')
+    }
     await page.wait(box + '.checked === ' + on, 'tab ' + section + ' ' + on)
+    await page.wait(settled, 'navigation settled after ' + section)
   }
 
   try {
