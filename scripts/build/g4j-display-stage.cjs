@@ -209,6 +209,23 @@ const patches = [
 `],
     ['  lookupBio: async (system, body) => {', '  // 16 December: never opens a section this display hides.\n  visible: path => !sectionHidden(path),\n  lookupBio: async (system, body) => {']
   ]],
+  // 17 December (review correction): Ship › Status shows fuel, cargo and
+  // the current jump range from the host's live telemetry (lib/g4j-live-ship)
+  // instead of patching the fuel from each raw Status broadcast while the
+  // range stayed at its last full read.
+  ['pages/ship/status.js', [
+    ["import ShipModuleInspectorPanel from 'components/panels/ship/ship-module-inspector-panel'\n", "import ShipModuleInspectorPanel from 'components/panels/ship/ship-module-inspector-panel'\nimport { useLiveShip } from 'lib/g4j-live-ship'\n"],
+    ['  const [ship, setShip] = useState()\n', '  const { ship, refreshShip, setPips } = useLiveShip(connected)\n'],
+    ["      setShip(await sendEvent('getShipStatus'))\n      setCmdrStatus(await sendEvent('getCmdrStatus'))", "      await refreshShip()\n      setCmdrStatus(await sendEvent('getCmdrStatus'))"],
+    [{ from: '      // Update fuel level inline so the fuel bar stays live without a full', to: '      // Refresh cmdrStatus so flight-mode indicators' }, `      // Fuel, cargo and the current jump range arrive together from the
+      // host's live telemetry (useLiveShip); only the pips follow the raw
+      // Status here.
+      if (event.Status.Pips) {
+        setPips({ systems: event.Status.Pips[0], engines: event.Status.Pips[1], weapons: event.Status.Pips[2] })
+      }
+`],
+    ["        setShip(await sendEvent('getShipStatus'))\n", '        await refreshShip()\n']
+  ]],
   ['css/main.css', [[{ append: true }, null]]]
 ]
 
@@ -233,6 +250,7 @@ async function stageDisplay (original) {
   await fs.copyFile(path.join(from, 'display-prefs.js'), path.join(client, 'lib/g4j-display-prefs.js'))
   await fs.copyFile(path.join(from, 'display-settings.js'), path.join(client, 'components/g4j-display-settings.js'))
   await fs.copyFile(path.join(from, 'fuel-warning.js'), path.join(client, 'components/g4j-fuel-warning.js'))
+  await fs.copyFile(path.join(from, 'live-ship.js'), path.join(client, 'lib/g4j-live-ship.js'))
   const css = await fs.readFile(path.join(from, 'display.css'), 'utf8')
   for (const [file, list] of patches) {
     const target = path.join(client, file)

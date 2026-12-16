@@ -81,6 +81,10 @@ async function main () {
   const notificationsButton = 'document.querySelector(\'header [aria-label="Notifications"]\')'
   const navButtons = 'Array.from(document.querySelectorAll("#primaryNavigation button"))'
   const navNames = navButtons + '.map(b => b.dataset.section)'
+  // A display RPC from the page's origin (the page's own session).
+  const pageRpc = (page, name) => page.evaluate(`new Promise(resolve => { const w = new WebSocket(location.origin.replace('http:', 'ws:') + '/?compat=g4a'); const t = setTimeout(() => resolve(null), 5000); w.onopen = () => w.send(JSON.stringify({ requestId: 'r', name: ${JSON.stringify(name)}, message: {} })); w.onmessage = e => { const r = JSON.parse(e.data); if (r.requestId === 'r') { clearTimeout(t); w.close(); resolve(r.message ?? null) } } })`)
+  // Ship › Status as shown: the current jump range and the fuel figure.
+  const shipShown = page => page.evaluate('({ range: Number(document.querySelector("[data-current-jump-range]")?.dataset.currentJumpRange), fuel: (document.querySelector(".ship-panel")?.textContent.match(/Fuel [0-9.]+\\/[0-9.]+ T/) || [])[0] })')
   const step = name => report.steps.push(name)
   const settingsPanel = async (page, index) => {
     await page.front()
@@ -146,6 +150,14 @@ async function main () {
     await a.shot('fuel-warning')
     step('fuel warning shown')
 
+    // 17 December (review correction): Ship › Status shows the same live
+    // evidence as the warning: its fuel and current jump range follow each
+    // Status together.
+    await a.wait(`Number(document.querySelector('[data-current-jump-range]')?.dataset.currentJumpRange) === ${shown.current}`, 'Ship Status range equals the warning\'s')
+    report.shipWhileLow = await shipShown(a)
+    assert.match(report.shipWhileLow.fuel || '', /Fuel 2\/32/, 'fuel shown with the range: ' + JSON.stringify(report.shipWhileLow))
+    step('Ship Status consistent with the warning')
+
     // Status updates during the condition keep it without reopening it.
     command('g4j-fuel-1.8-7')
     await a.wait(`${fuel}?.querySelector('[data-fuel-tonnes]')?.textContent.startsWith('1.80')`, 'updated values')
@@ -176,6 +188,15 @@ async function main () {
     // Refuel clears; low again re-arms.
     command('g4j-fuel-32-7')
     await delay(2500)
+    // Refuelled: Ship Status and Spansh's current range agree (Spansh's is
+    // rounded down to 0.01 LY).
+    await a.wait('/Fuel 32\\/32/.test(document.querySelector(".ship-panel")?.textContent || "")', 'refuelled fuel shown')
+    const refuelled = await shipShown(a)
+    const plan = await pageRpc(a, 'getGoSpanshPlan')
+    report.refuelled = { ship: refuelled, spansh: plan?.currentRange }
+    assert.ok(Number.isFinite(refuelled.range) && plan?.currentRange <= refuelled.range && refuelled.range - plan.currentRange < 0.011, 'Ship Status and Spansh: ' + JSON.stringify(report.refuelled))
+    assert.ok(refuelled.range < shown.full, 'a full tank is heavier than the fuel for one jump')
+    step('Ship Status consistent with Spansh after refuelling')
     command('g4j-fuel-2.5-7')
     await a.wait('!!' + fuel, 're-armed warning')
     assert.notEqual(await a.evaluate(fuel + '.dataset.fuelEpisode'), shown.episode)
@@ -315,6 +336,28 @@ async function main () {
     await a2.visit('/ship/status')
     assert.equal(await a2.evaluate(navButtons + '.length'), 9, 'damaged preferences show every tab')
     step('invalid preferences recovered')
+
+    // 17 December (review correction): a named display keeps its identity
+    // through navigation (which drops the query), reloads and reopening.
+    const named = await open()
+    await named.size(1366, 768)
+    await named.visit('/ship/status?display=Bridge', '/ship/status')
+    await settingsPanel(named, 0)
+    await setTab(named, '/media', false)
+    await closeSettings(named)
+    await named.evaluate('Array.from(document.querySelectorAll("#primaryNavigation button")).find(b => b.dataset.section === "/nav").click()')
+    await named.wait('location.pathname.startsWith("/nav") && new URLSearchParams(location.search).get("display") === "bridge"', 'the name stays in the address after navigation')
+    await named.visit('/eng', '/eng') // an address without the name, in the same window
+    await named.wait('new URLSearchParams(location.search).get("display") === "bridge"', 'the name restored after a reload without it')
+    assert.equal(await named.evaluate(navButtons + '.length'), 8, 'the named display keeps its tabs')
+    await close(named)
+    const reopened = await open()
+    await reopened.size(1366, 768)
+    await reopened.visit('/ship/status?display=bridge', '/ship/status')
+    assert.equal(await reopened.evaluate(navButtons + '.length'), 8, 'reopened from its address: the same display')
+    assert.equal(await reopened.evaluate('sessionStorage.getItem("eridion:display-slot")'), null, 'a named display holds no slot')
+    assert.equal(await a2.evaluate(navButtons + '.length'), 9, 'the numbered display is unchanged')
+    step('named display persistence')
 
     assert.deepEqual(report.errors, [])
     report.passed = true

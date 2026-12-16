@@ -153,42 +153,51 @@ func (w *fuelWatch) observe(key string, r fuelReading, note string) bool {
 	return true
 }
 
-// evaluateFuelNow evaluates the live host state once. The parity view is
-// read only when the session or the game's Status changed since the last
-// evaluation, or after refresh has passed.
+// evaluateFuelNow evaluates the live host state once, for the fuel warning
+// and the Ship Status telemetry together (one parity view, so the two can
+// never disagree). The evidence is read only when the session, the game's
+// Status or the journal (a Loadout, module, engineering or cargo event)
+// changed since the last evaluation, or after refresh has passed.
 func (s *Server) evaluateFuelNow(last *fuelInput, refresh time.Duration) {
 	snap := s.game.GameActionSnapshot()
+	events := s.game.Snapshot().EventsRead
 	key, note := "", "Waiting for a running game session"
 	if snap.Session != "" && snap.Commander != "" {
 		key = snap.Commander + "/" + snap.Session
 	}
 	now := time.Now()
-	if last != nil && key == last.key && snap.StatusSeq == last.status && now.Sub(last.at) < refresh {
+	if last != nil && key == last.key && snap.StatusSeq == last.status && events == last.events && now.Sub(last.at) < refresh {
 		return
 	}
 	var r fuelReading
+	var parity paritystate.View
 	if key != "" {
-		r, note = evaluateFuel(s.game.Workspace().Parity)
+		parity = s.game.Workspace().Parity
+		r, note = evaluateFuel(parity)
 	}
 	if last != nil {
-		*last = fuelInput{key: key, status: snap.StatusSeq, at: now}
+		*last = fuelInput{key: key, status: snap.StatusSeq, events: events, at: now}
 	}
 	s.fuel.observe(key, r, note)
+	if s.telemetry != nil {
+		s.telemetry.observe(shipTelemetry(key, parity))
+	}
 }
 
 // fuelInput is what the last evaluation read.
 type fuelInput struct {
 	key    string
 	status uint64
+	events uint64
 	at     time.Time
 }
 
-// watchFuel keeps the fuel warning current while the game service runs,
-// whether or not a display is connected: once a second it notices a new
-// game Status or session, and it re-reads the evidence at least every ten
-// seconds (a loadout change without a new Status).
+// watchFuel keeps the fuel warning and the Ship Status telemetry current
+// while the game service runs, whether or not a display is connected: four
+// times a second it notices a new game Status, journal event or session,
+// and it re-reads the evidence at least every ten seconds.
 func (s *Server) watchFuel(ctx context.Context) {
-	tick := time.NewTicker(time.Second)
+	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
 	var last fuelInput
 	for {

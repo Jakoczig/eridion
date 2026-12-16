@@ -76,6 +76,8 @@ type Server struct {
 	game                      *gamestate.Service
 	gameCancel                context.CancelFunc
 	gameContext               context.Context
+	// telemetry is the live Ship Status telemetry (17 December).
+	telemetry *shipTelemetryWatch
 	// fuel is the host's insufficient-fuel warning (16 December).
 	fuel                *fuelWatch
 	gameDone            chan struct{}
@@ -122,6 +124,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 	server.sessions = newSessionStore(port, time.Now)
 	server.fuel = newFuelWatch()
+	server.telemetry = newShipTelemetryWatch()
 	server.sockets = make(map[*websocket.Conn]string)
 	server.account.init()
 	server.http = &http.Server{Handler: server.handler(NewStaticHandler(assets)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}

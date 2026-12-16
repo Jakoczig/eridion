@@ -264,3 +264,135 @@ func TestFuelWarningOnALiveHost(t *testing.T) {
 		t.Fatalf("other ship %+v", other)
 	}
 }
+
+// 17 December (review correction): Ship › Status, the fuel warning and
+// Spansh's current range read one host evaluation of live evidence. Through
+// fuel consumption, scooping, refuelling, cargo changes, an engineering
+// change without a new Status, the fuel-limited transitions, the SRV and a
+// ship change, the telemetry pushed to a display equals getShipStatus's
+// fields for the same parity view, the warning's available range while it
+// is active, and Spansh's current range (rounded down to 0.01 LY).
+func TestShipTelemetryMatchesFuelWarningAndSpansh(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Now().Add(-5 * time.Second)
+	writeGameEvent(t, dir, `{"event":"Fileheader","timestamp":"`+stamp(base)+`","part":1}`)
+	writeGameEvent(t, dir, `{"event":"LoadGame","timestamp":"`+stamp(base)+`","FID":"SYNTHETIC-A","Commander":"Fixture","Ship":"asp","ShipID":7}`)
+	writeGameEvent(t, dir, `{"event":"Location","timestamp":"`+stamp(base.Add(time.Second))+`","StarSystem":"Fixture Alpha","SystemAddress":9007199254740993,"StarPos":[0,0,0]}`)
+	loadout := func(at time.Time, id int, optimal string) string {
+		engineering := ""
+		if optimal != "" {
+			engineering = `,"Engineering":{"Engineer":"Felicity Farseer","EngineerID":300100,"BlueprintID":128673694,"BlueprintName":"FSD_LongRange","Level":5,"Quality":1.0,"Modifiers":[{"Label":"FSDOptimalMass","Value":` + optimal + `,"OriginalValue":1050.0,"LessIsGood":0}]}`
+		}
+		return `{"event":"Loadout","timestamp":"` + stamp(at) + `","Ship":"asp","ShipID":` + strconv.Itoa(id) + `,"ShipName":"","UnladenMass":350.0,"CargoCapacity":64,"MaxJumpRange":31.5,"FuelCapacity":{"Main":32.0,"Reserve":0.63},"Modules":[{"Slot":"FrameShiftDrive","Item":"int_hyperdrive_size5_class5","On":true,"Priority":0,"Health":1.0` + engineering + `}]}`
+	}
+	writeGameEvent(t, dir, loadout(base.Add(2*time.Second), 7, ""))
+	s, _, _, _, _ := startGameFixture(t, dir, true, "Fixture Alpha", true, true, true)
+	deadline := time.Now().Add(15 * time.Second)
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		for !ok() {
+			if time.Now().After(deadline) {
+				v, _ := s.telemetry.current()
+				t.Fatalf("%s not reached: %+v", what, v)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	waitFor("live", func() bool { v := s.game.Snapshot(); return !v.ImportInProgress && v.SourceState == "live" })
+	writeGameEvent(t, dir, `{"event":"Music","timestamp":"`+stamp(time.Now())+`","MusicTrack":"NoTrack"}`)
+	main := collect(t, dialScoped(t, s, ""))
+	read := func(name string, into any) {
+		t.Helper()
+		reply := main.rpc(t, name, map[string]any{})
+		if err := json.Unmarshal(reply["message"], into); err != nil || len(reply["error"]) != 0 {
+			t.Fatalf("%s: %s %v", name, reply, err)
+		}
+	}
+	var first shipTelemetryView
+	read("getGoShipTelemetry", &first)
+	const inMainShip, scooping = 0x01000000, 0x00000800
+	f := func(v *float64) float64 {
+		if v == nil {
+			return math.NaN()
+		}
+		return *v
+	}
+	// step writes a Status and checks every reader once the telemetry
+	// shows it.
+	step := func(name string, flags int, fuel, cargo float64, limited bool) shipTelemetryView {
+		t.Helper()
+		writeFuelStatus(t, dir, flags, 0, fuel, cargo)
+		var tv shipTelemetryView
+		waitFor(name, func() bool {
+			tv, _ = s.telemetry.current()
+			return tv.State == "live" && tv.FuelLevel != nil && *tv.FuelLevel == fuel && tv.CargoT != nil && *tv.CargoT == cargo
+		})
+		// The page's full read of the same evidence agrees.
+		page := legacyShip(s.game.Workspace().Parity)
+		if r, _ := page["currentJumpRange"].(*float64); f(r) != f(tv.CurrentJumpRange) {
+			t.Fatalf("%s: getShipStatus range %v, telemetry %v", name, f(r), f(tv.CurrentJumpRange))
+		}
+		// The fuel warning, with the same evidence.
+		fw, _ := s.fuel.current()
+		waitFor(name+" warning", func() bool { fw, _ = s.fuel.current(); return (fw.State == "active") == limited })
+		if limited && f(fw.CurrentRangeLY) != f(tv.CurrentJumpRange) {
+			t.Fatalf("%s: warning range %v, Ship Status %v", name, f(fw.CurrentRangeLY), f(tv.CurrentJumpRange))
+		}
+		// Spansh's current range.
+		var plan struct {
+			CurrentRange *float64 `json:"currentRange"`
+		}
+		read("getGoSpanshPlan", &plan)
+		if plan.CurrentRange == nil || *plan.CurrentRange > *tv.CurrentJumpRange || *tv.CurrentJumpRange-*plan.CurrentRange >= 0.011 {
+			t.Fatalf("%s: Spansh %v, Ship Status %v", name, plan.CurrentRange, f(tv.CurrentJumpRange))
+		}
+		return tv
+	}
+	full := step("full tank", inMainShip, 20, 30, false)
+	burned := step("fuel consumption", inMainShip, 18.5, 30, false)
+	if !(*burned.CurrentJumpRange > *full.CurrentJumpRange) {
+		t.Fatalf("burning fuel lightens the ship: %v then %v", *full.CurrentJumpRange, *burned.CurrentJumpRange)
+	}
+	low := step("into the fuel-limited condition", inMainShip, 3, 30, true)
+	if !(*low.CurrentJumpRange < *burned.CurrentJumpRange) {
+		t.Fatal("a fuel-limited range is shorter")
+	}
+	scoop1 := step("scooping", inMainShip|scooping, 4, 30, true)
+	scoop2 := step("scooped out of the condition", inMainShip|scooping, 6, 30, false)
+	if !(*scoop1.CurrentJumpRange > *low.CurrentJumpRange && *scoop2.CurrentJumpRange > *scoop1.CurrentJumpRange) {
+		t.Fatal("scooping restores range")
+	}
+	writeGameEvent(t, dir, `{"event":"RefuelAll","timestamp":"`+stamp(time.Now())+`","Cost":100,"Amount":26}`)
+	refuelled := step("refuelled", inMainShip, 32, 30, false)
+	heavier := step("cargo loaded", inMainShip, 32, 60, false)
+	if !(*heavier.CurrentJumpRange < *refuelled.CurrentJumpRange) {
+		t.Fatal("cargo shortens the range")
+	}
+	// Engineering changes the range without a new Status.
+	writeGameEvent(t, dir, loadout(time.Now(), 7, "1500.0"))
+	waitFor("engineered drive", func() bool {
+		tv, _ := s.telemetry.current()
+		return tv.CurrentJumpRange != nil && *tv.CurrentJumpRange > *heavier.CurrentJumpRange+1
+	})
+	// Pushed to the display, the latest value.
+	waitFor("pushed", func() bool {
+		var pushed shipTelemetryView
+		cur, _ := s.telemetry.current()
+		return json.Unmarshal([]byte(main.payload("goShipTelemetryChanged")), &pushed) == nil && pushed.equal(cur)
+	})
+	// In the SRV: off board, no range (never zero).
+	writeFuelStatus(t, dir, 0x04000000, 0, 0, 0)
+	waitFor("SRV", func() bool {
+		tv, _ := s.telemetry.current()
+		return tv.State == "live" && !tv.OnBoard && tv.CurrentJumpRange == nil && tv.CurrentJumpRangeNote != ""
+	})
+	// Another ship: a new identity, which asks the page for a full read.
+	before, _ := s.telemetry.current()
+	writeGameEvent(t, dir, `{"event":"ShipyardSwap","timestamp":"`+stamp(time.Now())+`","ShipType":"asp","ShipID":8,"StoreOldShip":"asp","StoreShipID":7,"MarketID":1}`)
+	writeGameEvent(t, dir, loadout(time.Now(), 8, ""))
+	waitFor("the new ship", func() bool { return strings.HasSuffix(s.game.GameActionSnapshot().Session, "/8") })
+	after := step("other ship", inMainShip, 25, 0, false)
+	if after.Ship == before.Ship || after.Ship == "" || strings.Contains(after.Ship, "SYNTHETIC") {
+		t.Fatalf("ship identity %q then %q", before.Ship, after.Ship)
+	}
+}

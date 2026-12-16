@@ -163,6 +163,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 	var spatialRequested atomic.Bool
 	var landingPadRequested atomic.Bool
 	var fuelRequested atomic.Bool
+	var telemetryRequested atomic.Bool
 	// communityBase is the consent revision (+1; 0 = never requested) this
 	// connection last observed; set when community data are served.
 	var communityBase atomic.Uint64
@@ -1274,6 +1275,36 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						next, changed := s.fuel.current()
 						if !next.equal(sent) {
 							if s.account.current() != epoch || send(map[string]any{"name": "goFuelWarningChanged", "message": next}) != nil {
+								return
+							}
+							sent = next
+						}
+						select {
+						case <-readCtx.Done():
+							return
+						case <-changed:
+						}
+					}
+				}()
+			}
+		case "getGoShipTelemetry":
+			// 17 December: live Ship Status telemetry (fuel, cargo, current
+			// jump range) from the host's single evaluation. The first read
+			// subscribes this connection; a push follows only a change.
+			if s.game == nil || !s.g2e || s.telemetry == nil {
+				response["error"] = "Ship telemetry unavailable"
+				break
+			}
+			view, _ := s.telemetry.current()
+			response["message"] = view
+			if telemetryRequested.CompareAndSwap(false, true) {
+				epoch := connEpoch
+				go func() {
+					sent := view
+					for {
+						next, changed := s.telemetry.current()
+						if !next.equal(sent) {
+							if s.account.current() != epoch || send(map[string]any{"name": "goShipTelemetryChanged", "message": next}) != nil {
 								return
 							}
 							sent = next
