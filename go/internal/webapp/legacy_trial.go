@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -673,8 +674,11 @@ func legacyShip(v paritystate.View) map[string]any {
 		}
 		cargo = append(cargo, map[string]any{"name": name, "count": item.Count, "mission": item.Mission, "stolen": item.Stolen != nil && *item.Stolen > 0})
 	}
+	// 17 December: the ship's own name and identifier as the journal
+	// reported them for this ship ("" when it has none); the Ship page shows
+	// the model when there is no name. (Previously fixed "Unknown".)
 	return map[string]any{
-		"type": shipType, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
+		"type": shipType, "name": v.Ship.ShipName, "ident": v.Ship.ShipIdent, "armour": "Unknown",
 		"modules": modules, "pips": pips, "fuelLevel": v.Status.FuelMainT,
 		"fuelReservoir": v.Status.FuelReservoirT, "fuelCapacity": v.Ship.FuelCapacityT,
 		"maxJumpRange": v.Ship.MaxJumpRangeLY, "rebuy": v.Ship.RebuyCredits,
@@ -697,7 +701,7 @@ func legacyVessel(v paritystate.View) map[string]any {
 		name = catalog.ShipDisplayName(vessel.Type)
 	}
 	out := map[string]any{
-		"type": name, "name": "Unknown", "ident": "Unknown", "armour": "Unknown",
+		"type": name, "name": "", "ident": "", "armour": "Unknown",
 		"modules": legacyModules(v.VesselModules), "pips": map[string]any{},
 		"fuelLevel": nil, "fuelReservoir": nil, "fuelCapacity": vessel.FuelCapacityT,
 		"maxJumpRange": vessel.MaxJumpRangeLY, "rebuy": nil, "onBoard": true,
@@ -840,4 +844,38 @@ func legacyRouteLookupPoints(route navstate.NavigationView, navigation navcontex
 		}
 	}
 	return points
+}
+
+// legacyShipStatus is getShipStatus: the ship from the parity view, named
+// by the resolved ship identity (journal, witnessed rename or fresh
+// Frontier evidence, in their established precedence) when that identity
+// is of the same ship model; never another ship's name (17 December).
+func (s *Server) legacyShipStatus() map[string]any {
+	parity := s.game.Workspace().Parity
+	out := legacyShip(parity)
+	if out["vehicle"] == "vessel" {
+		return out
+	}
+	if id := s.game.OwnerShipIdentity(); id["shipName"] != "" && parity.Ship.ShipType != "" && id["shipType"] == catalog.ShipDisplayName(parity.Ship.ShipType) {
+		out["name"] = id["shipName"]
+	}
+	return out
+}
+
+// legacyCmdrStatus is getCmdrStatus: the Status flags, and the HUD mode as
+// the original terminal names it (hudInAnalysisMode: Analysis when true,
+// Combat when false). It is given only from verified Status, so a known
+// false flag is Combat and unknown telemetry is no mode at all
+// (17 December; the page previously always showed nothing).
+func legacyCmdrStatus(status paritystate.StatusView) map[string]any {
+	if status.Flags == nil {
+		return map[string]any{"flags": nil}
+	}
+	raw, _ := json.Marshal(status.Flags)
+	flags := map[string]any{}
+	_ = json.Unmarshal(raw, &flags)
+	if status.State == "known" {
+		flags["hudInAnalysisMode"] = status.Flags.AnalysisMode
+	}
+	return map[string]any{"flags": flags}
 }

@@ -231,6 +231,19 @@ async function main () {
     assert.ok(Number.isFinite(refuelled.range) && plan?.currentRange <= refuelled.range && refuelled.range - plan.currentRange < 0.011, 'Ship Status and Spansh: ' + JSON.stringify(report.refuelled))
     assert.ok(refuelled.range < shown.full, 'a full tank is heavier than the fuel for one jump')
     step('Ship Status consistent with Spansh after refuelling')
+
+    // 17 December: Ship › Status shows the ship's own name and identifier,
+    // no Total mass or Fuel reservoir, and the verified HUD mode, live.
+    const shipPage = await a.evaluate('({ heading: document.querySelector("[data-ship-heading]")?.textContent, sub: document.querySelector("[data-ship-subheading]")?.textContent.replace(/\\s+/g, " ").trim(), removed: /Total mass|Fuel reservoir/i.test(document.querySelector(".ship-panel")?.textContent || ""), unknown: /^Unknown/.test(document.querySelector("[data-ship-heading]")?.textContent || ""), mode: document.querySelector("[data-targeting-mode]")?.dataset.targetingMode, cells: Array.from(document.querySelectorAll(".ship-panel__ship-stats tbody tr")).map(r => r.children.length) })')
+    report.shipPage = shipPage
+    assert.deepEqual([shipPage.heading, shipPage.sub, shipPage.removed, shipPage.unknown, shipPage.mode], ['PRIVATE_CUSTOM_NAME', 'PRIVATE_IDENT Asp Explorer', false, false, 'combat'])
+    command('g4j-fuel-32-7-analysis')
+    await a.wait('document.querySelector("[data-targeting-mode]")?.dataset.targetingMode === "analysis"', 'Analysis mode')
+    await delay(500)
+    await a.shot('ship-status')
+    command('g4j-fuel-32-7')
+    await a.wait('document.querySelector("[data-targeting-mode]")?.dataset.targetingMode === "combat"', 'Combat mode')
+    step('Ship Status name, indicators and targeting mode')
     command('g4j-fuel-4.5-7')
     await a.wait(`${kind} === 'jump'`, 're-armed warning')
     assert.notEqual(await a.evaluate(fuel + '.dataset.fuelEpisode'), shown.episode)

@@ -24,8 +24,10 @@ func writeDisplayFixture(dir, command string) bool {
 	case command == "g4j-srv":
 		status["Flags"] = 0x04000000
 	case strings.HasPrefix(command, "g4j-fuel-"):
+		// g4j-fuel-<main>-<cargo>[-analysis]: the HUD in Analysis mode.
 		parts := strings.Split(strings.TrimPrefix(command, "g4j-fuel-"), "-")
-		if len(parts) != 2 {
+		analysis := len(parts) == 3 && parts[2] == "analysis"
+		if len(parts) != 2 && !analysis {
 			return false
 		}
 		fuel, err1 := strconv.ParseFloat(parts[0], 64)
@@ -34,6 +36,9 @@ func writeDisplayFixture(dir, command string) bool {
 			return false
 		}
 		status["Flags"] = 0x01000000 | 0x8 // in the main ship, shields up
+		if analysis {
+			status["Flags"] = 0x01000000 | 0x8 | 0x08000000
+		}
 		status["Fuel"] = map[string]float64{"FuelMain": fuel, "FuelReservoir": 0.4}
 		status["Cargo"] = cargo
 	default:

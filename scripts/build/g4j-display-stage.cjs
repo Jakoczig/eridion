@@ -128,6 +128,63 @@ export default function PrimaryNavigation () {
 }
 `
 
+const SHIP_STATS = `            <tr className='hidden-medium' >
+              <td rowSpan={3} style={{ padding: 0, overflow: 'visible' }}>
+                <NavigationInstrumentation ship={ship} cmdrStatus={cmdrStatus} />
+              </td>
+            </tr>
+            <tr className={\`\${!ship.onBoard ? 'text-muted' : ''}\`}>
+              <td>
+                <span className='text-muted'>Jump range</span>
+                <span className={\`value \${!ship.onBoard ? 'text-muted' : ''}\`} data-current-jump-range={ship.currentJumpRange ?? ''} title={ship.currentJumpRange == null ? (ship.currentJumpRangeNote || 'Unavailable') : 'Current range with this fuel and cargo, without supercharge'}>{ship.currentJumpRange == null ? '-' : ship.currentJumpRange.toFixed(2)} Ly</span>
+              </td>
+              <td>
+                <span className='text-muted'>
+                  Fuel {ship?.onBoard == true && <>{ship?.fuelLevel ?? 0}/{ship?.fuelCapacity ?? 0} T</>}
+                </span>
+                <span className='value'>
+                  <progress
+                    style={{ margin: '.25rem 0 0 0', height: '1.5rem', display: 'inline-block', width: '10rem', opacity: ship.onBoard ? 1 : 0.5 }}
+                    value={ship?.fuelLevel ?? 0}
+                    max={ship?.fuelCapacity ?? 0}
+                    className={\`progress--border \${ship.onBoard && cmdrStatus?.flags?.lowFuel ? 'progress--danger' : 'progress--info'}\`}
+                  />
+                </span>
+              </td>
+              <td className='hidden-medium' rowSpan={2} style={{ padding: 0, overflow: 'visible' }}>
+                <PowerDistribution ship={ship} />
+              </td>
+            </tr>
+            <tr className={\`\${!ship.onBoard ? 'text-muted' : ''}\`}>
+              <td>
+                <span className='text-muted'>Targeting mode</span>
+                <h3 className={\`value \${!ship.onBoard ? 'text-muted' : ''}\`} style={{ padding: '.25rem 0', height: '1.5rem' }} data-targeting-mode={ship.onBoard && typeof cmdrStatus?.flags?.hudInAnalysisMode === 'boolean' ? (cmdrStatus.flags.hudInAnalysisMode ? 'analysis' : 'combat') : ''}>
+                  {ship.onBoard && cmdrStatus?.flags?.hudInAnalysisMode === true && <span className='text-secondary'>Analysis</span>}
+                  {ship.onBoard && cmdrStatus?.flags?.hudInAnalysisMode === false && <span className='text-danger'>Combat</span>}
+                  {(!ship.onBoard || typeof cmdrStatus?.flags?.hudInAnalysisMode !== 'boolean') && '-'}
+                </h3>
+              </td>
+              <td>
+                <span className='text-muted'>
+                  Cargo {ship?.onBoard == true && <>{ship?.cargo?.count ?? 0}/{ship?.cargo?.capacity ?? 0} T</>}
+                </span>
+                <span className='value'>
+                  {typeof ship?.cargo?.count === 'number'
+                    ? <progress
+                        style={{ margin: '.25rem 0 0 0', height: '1.5rem', display: 'inline-block', width: '10rem', opacity: ship.onBoard ? 1 : 0.5 }}
+                        value={ship?.cargo?.count ?? 0}
+                        max={ship?.cargo?.capacity ?? 0}
+                        className='progress--border progress--info'
+                      />
+                    : <>-</>}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+`
+
 const patches = [
   ['components/primary-navigation.js', [
     ["import { useEffect } from 'react'\n", "import { useEffect, useRef, useState } from 'react'\nimport { PREFS_EVENT, keepNamedAddress, readPrefs, sectionOf, updatePrefs } from 'lib/g4j-display-prefs'\n"],
@@ -225,6 +282,22 @@ const patches = [
       }
 `],
     ["        setShip(await sendEvent('getShipStatus'))\n", '        await refreshShip()\n']
+  ]],
+  // 17 December (maintainer correction): Ship › Status drops Total mass
+  // (no displayed value) and Fuel reservoir; the remaining four values form
+  // a two-by-two grid. Targeting mode reads the host's verified HUD mode and
+  // shows a dash when it is unknown. The heading shows the ship's own name
+  // and identifier, or the model when it has no name, never "Unknown".
+  ['components/panels/ship/ship-status/ship-instrumentation.js', [
+    [{ from: "            <tr className='hidden-medium' >\n              <td rowSpan={4} style={{ padding: 0, overflow: 'visible' }}>\n                <NavigationInstrumentation", to: '        <table className={`table--layout ship-panel__lights' }, SHIP_STATS]
+  ]],
+  ['components/panels/ship/ship-status-panel.js', [
+    ['  if (ship.type === UNKNOWN_VALUE && ship.name === UNKNOWN_VALUE && ship.ident === UNKNOWN_VALUE) {', '  // 17 December: name and identifier are empty when the ship has none.\n  if (ship.type === UNKNOWN_VALUE && !ship.name && !ship.ident) {'],
+    ["            <h2>{ship.name}</h2>\n            <h3 className='text-primary'>\n              {ship.ident}\n              <span className='text-primary text-muted'> {ship.type}</span>\n            </h3>",
+      "            <h2 data-ship-heading>{ship.name || ship.type}</h2>\n            {(ship.ident || ship.name) && (\n              <h3 className='text-primary' data-ship-subheading>\n                {ship.ident}\n                {ship.name && <span className='text-primary text-muted'>{ship.ident ? ' ' : ''}{ship.type}</span>}\n              </h3>\n            )}"]
+  ]],
+  ['components/panels/ship/ship-modules-panel.js', [
+    ['  if (ship.type === UNKNOWN_VALUE && ship.name === UNKNOWN_VALUE && ship.ident === UNKNOWN_VALUE) {', '  // 17 December: name and identifier are empty when the ship has none.\n  if (ship.type === UNKNOWN_VALUE && !ship.name && !ship.ident) {']
   ]],
   ['css/main.css', [[{ append: true }, null]]]
 ]

@@ -965,9 +965,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				addLegacyBioPotential(view)
 				response["message"] = view
 			case "getShipStatus":
-				response["message"] = legacyShip(s.game.Workspace().Parity)
+				response["message"] = s.legacyShipStatus()
 			case "getCmdrStatus":
-				response["message"] = map[string]any{"flags": s.game.Workspace().Parity.Status.Flags}
+				response["message"] = legacyCmdrStatus(s.game.Workspace().Parity.Status)
 			case "getNavRoute":
 				response["message"] = legacyRoute(s.visibleNavigation(s.game.Navigation()), s.game.NavigationContext())
 			case "getSystem":

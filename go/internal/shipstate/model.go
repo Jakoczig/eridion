@@ -16,6 +16,9 @@ import (
 
 type View struct {
 	ShipName            string   `json:"-"`
+	// ShipIdent is the player's ship identifier (Loadout ShipIdent,
+	// SetUserShipName UserShipId), for this ship only (17 December).
+	ShipIdent string `json:"-"`
 	LoadoutAt           string   `json:"loadoutAt"`
 	RebuyCredits        *float64 `json:"rebuyCredits"`
 	HullValueCredits    *float64 `json:"hullValueCredits"`
@@ -251,6 +254,9 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 			if name, ok := data["UserShipName"].(string); ok && len(name) <= 80 && strings.IndexFunc(name, unicode.IsControl) < 0 {
 				s.v.ShipName = name
 			}
+			if ident, ok := data["UserShipId"].(string); ok && len(ident) <= 16 && strings.IndexFunc(ident, unicode.IsControl) < 0 {
+				s.v.ShipIdent = ident
+			}
 		}
 	case "Loadout":
 		kind, id := shipType(data["Ship"]), shipID(data["ShipID"])
@@ -274,9 +280,9 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 			}
 			return
 		}
-		fuel, name := s.v.FuelMainT, s.v.ShipName
+		fuel, name, ident := s.v.FuelMainT, s.v.ShipName, s.v.ShipIdent
 		if kind == "" || id == "" || kind != s.v.ShipType || id != s.id {
-			fuel, name = nil, ""
+			fuel, name, ident = nil, "", ""
 		}
 		s.v = View{ShipType: kind, Evidence: "journal_last_known", FuelMainT: fuel, Controlled: "ship"}
 		s.id = id
@@ -289,6 +295,12 @@ func (m *Model) ApplyEvent(key string, e journal.Event) {
 		if raw, present := data["ShipName"]; present {
 			if reported, ok := raw.(string); ok && len(reported) <= 80 && strings.IndexFunc(reported, unicode.IsControl) < 0 {
 				s.v.ShipName = reported
+			}
+		}
+		s.v.ShipIdent = ident
+		if raw, present := data["ShipIdent"]; present {
+			if reported, ok := raw.(string); ok && len(reported) <= 16 && strings.IndexFunc(reported, unicode.IsControl) < 0 {
+				s.v.ShipIdent = reported
 			}
 		}
 		numeric(data, "Rebuy", 0, 9e15, &s.v.RebuyCredits)
