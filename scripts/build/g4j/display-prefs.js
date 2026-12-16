@@ -45,6 +45,9 @@ const HEARTBEAT_MS = 5000
 // Background tabs may run their timers only once a minute: a claim is
 // stale only well after that.
 const STALE_MS = 90000
+// A reloaded window's previous document may still hold its lock for a
+// moment: the slot is given up only when another window keeps it longer.
+const LOCK_WAIT_MS = 3000
 const MAX_SLOTS = 32
 const PREFS = 'prefs'
 export const PREFS_EVENT = 'eridion:display-prefs'
@@ -117,24 +120,32 @@ function moveTo (slot) {
   try { window.location.reload() } catch {}
 }
 
-// With Web Locks, the slot is confirmed by holding its lock; a held lock
-// means another open window has the slot.
+// With Web Locks, the slot is confirmed by holding its lock. A lock that
+// another window still holds after LOCK_WAIT_MS (a duplicated tab, or a
+// window started at the same moment) sends this window to a free slot.
 function confirmSlot (slot) {
   const locks = window.navigator?.locks
   if (!locks || typeof locks.request !== 'function') return
-  locks.request(LOCK + slot, { ifAvailable: true }, lock => {
+  const relocate = () => locks.query().then(state => {
+    const held = new Set((state?.held || []).map(entry => entry.name))
+    for (let n = 1; n <= MAX_SLOTS; n++) {
+      if (!held.has(LOCK + n) && String(n) !== slot) return moveTo(String(n))
+    }
+    moveTo('temp')
+  }).catch(() => moveTo('temp'))
+  let options = { ifAvailable: true }
+  try {
+    const controller = new AbortController()
+    window.setTimeout(() => controller.abort(), LOCK_WAIT_MS)
+    options = { signal: controller.signal }
+  } catch {}
+  locks.request(LOCK + slot, options, lock => {
     if (lock) {
       set(session(), MOVES, '0')
       return new Promise(() => {}) // held for the page's lifetime
     }
-    return locks.query().then(state => {
-      const held = new Set((state?.held || []).map(entry => entry.name))
-      for (let n = 1; n <= MAX_SLOTS; n++) {
-        if (!held.has(LOCK + n) && String(n) !== slot) return moveTo(String(n))
-      }
-      moveTo('temp')
-    }).catch(() => moveTo('temp'))
-  }).catch(() => {})
+    return relocate()
+  }).catch(error => { if (error?.name === 'AbortError') relocate() })
 }
 
 function claimSlot () {

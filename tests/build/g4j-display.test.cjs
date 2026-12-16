@@ -24,23 +24,43 @@ class Storage {
   removeItem (k) { this.map.delete(k) }
 }
 
-// Web Locks of one origin: a lock is held until its window closes.
+// Web Locks of one origin: a lock is held until its window closes; a
+// request waits for it (until its signal aborts) unless ifAvailable.
 function lockManager () {
   const held = new Map()
+  const waiting = []
   return {
     held,
     for (owner) {
       return {
         request (name, options, use) {
-          if (held.has(name)) return Promise.resolve(use(null))
-          held.set(name, owner)
-          use({ name })
-          return Promise.resolve()
+          if (!held.has(name)) {
+            held.set(name, owner)
+            use({ name })
+            return Promise.resolve()
+          }
+          if (options.ifAvailable) return Promise.resolve(use(null))
+          return new Promise((resolve, reject) => {
+            const entry = { name, owner, grant: () => { held.set(name, owner); use({ name }); resolve() } }
+            waiting.push(entry)
+            options.signal?.addEventListener('abort', () => {
+              const at = waiting.indexOf(entry)
+              if (at >= 0) waiting.splice(at, 1)
+              reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+            })
+          })
         },
         query () { return Promise.resolve({ held: [...held.keys()].map(name => ({ name })) }) }
       }
     },
-    release (owner) { for (const [name, by] of held) if (by === owner) held.delete(name) }
+    release (owner) {
+      for (const [name, by] of held) {
+        if (by !== owner) continue
+        held.delete(name)
+        const next = waiting.findIndex(w => w.name === name)
+        if (next >= 0) waiting.splice(next, 1)[0].grant()
+      }
+    }
   }
 }
 
@@ -49,7 +69,7 @@ function origin ({ locks = true } = {}) {
   return { local: new Storage(), clock, locks: locks ? lockManager() : null }
 }
 
-const settle = () => new Promise(resolve => setImmediate(resolve))
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
 
 // open starts a window (a fresh tab unless session is given, as on reload).
 function open (site, { session = new Storage(), search = '', path = '/ship/status' } = {}) {
@@ -68,6 +88,8 @@ function open (site, { session = new Storage(), search = '', path = '/ship/statu
     location: { search, href: 'http://h' + path + search, reload: () => reloads.push(session.getItem('eridion:display-slot')) },
     history,
     navigator: site.locks ? { locks: site.locks.for(owner) } : {},
+    // The lock wait elapses at once unless the test releases the lock first.
+    setTimeout: fn => setImmediate(fn),
     addEventListener (type, fn) { (listeners[type] ||= []).push(fn) },
     dispatchEvent (event) { events.push(event); for (const fn of listeners[event.type] || []) fn(event) }
   }
@@ -87,7 +109,9 @@ function open (site, { session = new Storage(), search = '', path = '/ship/statu
     // Navigation within the page: the router drops the query.
     navigate (to) { window.location.search = ''; window.location.href = 'http://h' + to; history.state = { as: to, url: to, __N: true } },
     beat: () => timers.forEach(fn => fn()),
-    close: () => { (listeners.pagehide || []).forEach(fn => fn({})); site.locks?.release(owner) }
+    close: () => { (listeners.pagehide || []).forEach(fn => fn({})); site.locks?.release(owner) },
+    // A reload: the document goes away without its window closing.
+    unload: () => site.locks?.release(owner)
   }
 }
 
@@ -309,4 +333,21 @@ test('a window that keeps colliding stops moving', async () => {
   looping.prefs.displayId()
   await settle()
   assert.deepEqual(looping.reloads, ['temp'])
+})
+
+// A reload: the new document may ask for its slot's lock while the old one
+// still holds it for a moment; it waits and keeps its slot.
+test('a reloaded window keeps its slot while the old document lets go', async () => {
+  const site = origin()
+  const a = open(site)
+  assert.equal(a.prefs.displayId(), '1')
+  await settle()
+  a.prefs.updatePrefs(p => ({ ...p, hiddenTabs: ['/media'] }))
+  const reloaded = open(site, { session: a.session })
+  assert.equal(reloaded.prefs.displayId(), '1')
+  a.unload() // the old document releases its lock before the wait ends
+  await settle()
+  assert.deepEqual(reloaded.reloads, [], 'no move')
+  assert.equal(site.locks.held.get('eridion-display-slot-1') !== undefined, true)
+  assert.deepEqual(reloaded.prefs.readPrefs().hiddenTabs, ['/media'])
 })
