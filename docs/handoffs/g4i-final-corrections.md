@@ -546,7 +546,7 @@ The permanent "No auto-targeting. Copies use the gaming PC native clipboard. Fue
 - **Identity.**
   - Windows of one origin share localStorage, so each display has a stable identity and its own namespace (`lib/g4j-display-prefs.js`).
   - An explicit `?display=<name>` gives a fixed identity. Otherwise a window takes the lowest display slot no other open window holds; it keeps the slot across reloads and announces it with a heartbeat. A closed window's slot becomes free, so reopened windows get their preferences back.
-  - Known limit: a browser's "duplicate tab" copies the slot of the original tab.
+  - Corrected on 17 December (below): named displays now survive navigation, and duplicated tabs no longer share a slot.
 - **Migration and recovery.**
   - The first use of a display copies the preferences saved before (`color-settings`, `daedalus-socket-options`, the LandingPad switch, remembered subpages); the retired notification setting is not carried over.
   - Damaged preferences recover field by field to their defaults.
@@ -580,3 +580,44 @@ The permanent "No auto-targeting. Copies use the gaming PC native clipboard. Fue
 2. **Spansh.** With an unknown start or destination, one press of Start from / Finish at recalculates at once.
 3. **Fuel warning.** Burn fuel below one jump's requirement: the warning shows once, can be dismissed, clears on refuel and returns when low again.
 4. **Displays.** Two displays with different visible tabs and notification settings keep them after closing and reopening ERIDION.
+
+## Review corrections of 17 December: live Ship Status range and stable display identity
+
+The targeting sequence, timing defaults, Spansh recalculation, notification design, LandingPad and terminal animations are unchanged.
+
+### Live Ship Status range
+
+- **Cause.** Ship › Status set the fuel level from each raw Status broadcast and kept the current jump range and cargo of its last full read. In the synthetic fuel-warning run it showed 67.66 LY (the range with an earlier full tank) beside 1.8 t of fuel.
+- **Correction.**
+  - The host evaluates fuel, reservoir, Status cargo and the current jump range from one parity view. This is the same evaluation as the insufficient-fuel warning and the same calculation as `getShipStatus` and Spansh (`currentJumpRange`); no range is computed in the terminal.
+  - Displays read it with `getGoShipTelemetry` and receive `goShipTelemetryChanged` only when a value changes. A high-frequency Status therefore no longer costs every display a full ship read.
+  - The watcher re-evaluates within 250 ms of a new Status, journal event (Loadout, modules, engineering, cargo) or session, and at least every ten seconds.
+- **Page (`lib/g4j-live-ship.js`).**
+  - The full read (modules, cargo inventory, statistics) is coalesced: one in flight and one following.
+  - It is repeated when the ship, the session or the piloted vehicle changes. Reads started before a disconnect, such as a commander change, are discarded.
+  - Missing evidence shows no range, with its reason, and never zero. The Nomad view is left as read. Only the pips still follow the raw Status.
+- **Tests.**
+  - A live-host Go test covers fuel consumption, scooping into and out of the fuel-limited condition, refuelling, cargo changes, an engineering change without a new Status, the SRV and a ship change. It checks that the telemetry pushed to a display equals `getShipStatus`, the fuel warning's available range and Spansh's current range.
+  - The display suite checks the same on the page.
+
+### Stable display identity
+
+- **Named displays.**
+  - `?display=<name>` is kept for the window (sessionStorage) and written back into the address after every navigation (manual, automatic, redirects). Reloads, internal navigation and a bookmark keep the named display.
+  - Named displays are the deterministic way to give a particular screen its own settings. `?display=` (empty) returns the window to an automatic slot.
+- **Automatic slots.**
+  - Slots are numbered in the order windows are opened. They do not identify a physical screen, so windows reopened in another order exchange their settings.
+  - A slot is held with a Web Lock for the page's lifetime; the heartbeat claim is only the hint used to choose a slot, and the fallback without Web Locks.
+- **Audit.**
+  - **Simultaneous creation and duplicated tabs.** The window that loses the lock moves to a free slot and reloads; a duplicated tab also gets its own window token.
+  - **Background timer throttling.** The stale period is 90 s instead of 15 s, because a background tab may run timers only once a minute. Without Web Locks, the newer of two live claims yields.
+  - **Expired heartbeats.** A closed or crashed window's slot is reused after the stale period; with Web Locks, as soon as the window is gone.
+  - **Exhaustion.** When all 32 slots are taken, the window uses a temporary display kept only for that window, never another display's preferences.
+  - **Repeated collisions.** After three moves a window stops moving and uses a temporary display.
+- **Unchanged.** Existing preferences keep their keys.
+
+### Physical acceptance additions
+
+1. **Ship › Status.** Burn fuel, scoop and refuel: the fuel figure and Jump range change together and match the fuel warning and the Spansh planner's current range.
+2. **Named display.** Open a display as `…/nav/route?display=bridge`, change its tabs, navigate and reload: it stays the named display. Reopen it from the same address.
+
