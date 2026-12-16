@@ -142,6 +142,7 @@ async function main () {
     assert.equal(shown.hint, 'Refuel to restore full jump capability.')
     assert.ok(shown.layerTop >= shown.headerBottom - 1 && shown.navUsable && shown.inViewport, 'the header and navigation stay usable: ' + JSON.stringify(shown))
     report.fuel = shown
+    await delay(800) // the warning's arrival animation (0.22 s) has ended
     await a.shot('fuel-warning')
     step('fuel warning shown')
 
@@ -154,6 +155,7 @@ async function main () {
     command('g4f-landing-ray')
     await a.wait('!!document.querySelector("[data-landing-pad-layout]")', 'landing pad')
     assert.equal(await a.evaluate('!' + fuel), true, 'the fuel warning never covers LandingPad')
+    await delay(1500) // the LandingPad overlay has faded in
     await a.shot('fuel-warning-landing-pad-priority')
     await a.evaluate('Array.from(document.querySelectorAll("[data-landing-pad-layout] button")).find(b => b.textContent.trim() === "Dismiss").click()')
     await a.wait('!document.querySelector("[data-landing-pad-layout]") && !!' + fuel, 'fuel warning after LandingPad')
