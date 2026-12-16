@@ -251,6 +251,7 @@ async function stageDisplay (original) {
   await fs.copyFile(path.join(from, 'display-settings.js'), path.join(client, 'components/g4j-display-settings.js'))
   await fs.copyFile(path.join(from, 'fuel-warning.js'), path.join(client, 'components/g4j-fuel-warning.js'))
   await fs.copyFile(path.join(from, 'live-ship.js'), path.join(client, 'lib/g4j-live-ship.js'))
+  await fs.copyFile(path.join(from, 'fuel-choice.js'), path.join(client, 'lib/g4j-fuel-choice.js'))
   const css = await fs.readFile(path.join(from, 'display.css'), 'utf8')
   for (const [file, list] of patches) {
     const target = path.join(client, file)

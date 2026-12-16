@@ -203,7 +203,8 @@ test('invalid saved preferences recover field by field', () => {
   a.prefs.displayId()
   site.local.setItem(a.prefs.displayStorage.key('prefs'), '{not json')
   const broken = open(site, { session: a.session })
-  assert.deepEqual(broken.prefs.readPrefs(), { version: 1, notifications: { master: true, fuel: true }, hiddenTabs: [], fuelDismissed: '', lastPath: '', pages: {} })
+  // 17 December: with the fuel reserve switches and dismissals.
+  assert.deepEqual(broken.prefs.readPrefs(), { version: 1, notifications: { master: true, fuel: true, low: true, critical: true }, hiddenTabs: [], fuelDismissed: '', lowDismissed: '', criticalDismissed: '', lastPath: '', pages: {} })
   const v = a.prefs.validate({
     notifications: { master: 'no', fuel: false },
     hiddenTabs: ['/trade', '/trade', '/nav/route', 'javascript:x', 7, '/Media'],
@@ -211,7 +212,7 @@ test('invalid saved preferences recover field by field', () => {
     lastPath: 'https://example.invalid/',
     pages: { '/nav': '/nav/map', '/ship': '/nav/map', '/x': 5 }
   })
-  assert.deepEqual(v, { version: 1, notifications: { master: true, fuel: false }, hiddenTabs: ['/trade'], fuelDismissed: '', lastPath: '', pages: { '/nav': '/nav/map' } })
+  assert.deepEqual(v, { version: 1, notifications: { master: true, fuel: false, low: true, critical: true }, hiddenTabs: ['/trade'], fuelDismissed: '', lowDismissed: '', criticalDismissed: '', lastPath: '', pages: { '/nav': '/nav/map' } })
   assert.equal(a.prefs.sectionHidden('/trade/market', { ...v }), true)
   assert.equal(a.prefs.sectionHidden('/nav/route', { ...v }), false)
 })
@@ -350,4 +351,56 @@ test('a reloaded window keeps its slot while the old document lets go', async ()
   assert.deepEqual(reloaded.reloads, [], 'no move')
   assert.equal(site.locks.held.get('eridion-display-slot-1') !== undefined, true)
   assert.deepEqual(reloaded.prefs.readPrefs().hiddenTabs, ['/media'])
+})
+
+// 17 December: the fuel warnings' choice and dismissal (lib/g4j-fuel-choice).
+const choiceCode = transformSync(readFileSync(path.join(__dirname, '../../scripts/build/g4j/fuel-choice.js'), 'utf8'), {
+  babelrc: false,
+  configFile: false,
+  plugins: [require('next/dist/compiled/babel/plugin-transform-modules-commonjs')]
+}).code
+const choice = (() => { const exports = {}; new Function('exports', choiceCode)(exports); return exports })() // eslint-disable-line no-new-func
+
+test('one fuel warning at a time: critical, then insufficient fuel, then 25 %', () => {
+  const prefs = (more = {}) => ({ notifications: { master: true, fuel: true, low: true, critical: true, ...more.notifications }, fuelDismissed: '', lowDismissed: '', criticalDismissed: '', ...more, ...(more.notifications ? { notifications: { master: true, fuel: true, low: true, critical: true, ...more.notifications } } : {}) })
+  const reserve = (low, critical) => ({ percent: critical ? 9 : 20, mainFuelT: critical ? 2.9 : 6.4, capacityT: 32, lowEpisode: low ? 'L1' : '', criticalEpisode: critical ? 'C1' : '' })
+  const jump = { state: 'active', episode: 'J1', currentRangeLY: 20, fullRangeLY: 30 }
+  const all = { ...jump, reserve: reserve(true, true) }
+  assert.equal(choice.chooseFuelWarning(all, prefs()), 'critical')
+  assert.equal(choice.chooseFuelWarning({ ...jump, reserve: reserve(true, false) }, prefs()), 'jump', 'insufficient fuel before the 25 % warning')
+  assert.equal(choice.chooseFuelWarning({ state: 'clear', reserve: reserve(true, false) }, prefs()), 'low')
+  assert.equal(choice.chooseFuelWarning({ state: 'unavailable', reserve: reserve(true, true) }, prefs()), 'critical', 'the reserve does not need the range calculation')
+  assert.equal(choice.chooseFuelWarning(all, prefs({ notifications: { master: false } })), null)
+  assert.equal(choice.chooseFuelWarning(all, prefs({ notifications: { critical: false } })), 'jump', 'each type has its own switch')
+  assert.equal(choice.chooseFuelWarning({ state: 'clear', reserve: { ...reserve(true, false), capacityT: 0 } }, prefs()), null, 'no capacity, no warning')
+  // Dismissing the 25 % warning never suppresses the 10 % one.
+  let p = choice.dismissFuelWarning('low', { state: 'clear', reserve: reserve(true, false) }, prefs())
+  assert.equal(p.lowDismissed, 'L1')
+  assert.equal(choice.chooseFuelWarning({ state: 'clear', reserve: reserve(true, true) }, p), 'critical')
+  // Dismissing the critical warning also dismisses the lower ones active now
+  // (no stacking); a new occurrence of any of them shows.
+  p = choice.dismissFuelWarning('critical', all, prefs())
+  assert.deepEqual([p.criticalDismissed, p.fuelDismissed, p.lowDismissed], ['C1', 'J1', 'L1'])
+  assert.equal(choice.chooseFuelWarning(all, p), null)
+  assert.equal(choice.chooseFuelWarning({ ...all, episode: 'J2' }, p), 'jump', 're-armed')
+  // Dismissing insufficient fuel keeps the critical warning's own state.
+  p = choice.dismissFuelWarning('jump', { ...jump, reserve: reserve(true, false) }, prefs())
+  assert.deepEqual([p.criticalDismissed, p.fuelDismissed, p.lowDismissed], ['', 'J1', 'L1'])
+})
+
+test('fuel reserve switches default on and keep earlier saved notification settings', () => {
+  const site = origin()
+  const a = open(site)
+  assert.deepEqual(a.prefs.readPrefs().notifications, { master: true, fuel: true, low: true, critical: true })
+  site.local.setItem(a.prefs.displayStorage.key('prefs'), JSON.stringify({ notifications: { master: false, fuel: false } }))
+  const b = open(site, { session: a.session })
+  assert.deepEqual(b.prefs.readPrefs().notifications, { master: false, fuel: false, low: true, critical: true })
+  b.prefs.updatePrefs(p => ({ ...p, notifications: { ...p.notifications, low: false }, lowDismissed: 'x-low-1', criticalDismissed: 'x'.repeat(65) }))
+  const c = open(site, { session: a.session })
+  assert.equal(c.prefs.readPrefs().notifications.low, false)
+  assert.equal(c.prefs.readPrefs().lowDismissed, 'x-low-1')
+  assert.equal(c.prefs.readPrefs().criticalDismissed, '', 'an invalid dismissal is dropped')
+  // Named displays keep their own.
+  const named = open(site, { search: '?display=helm' })
+  assert.equal(named.prefs.readPrefs().notifications.low, true)
 })

@@ -60,9 +60,11 @@ const LEGACY_PAGE_PREFIX = 'daedalus:lastPage:'
 
 const DEFAULTS = Object.freeze({
   version: 1,
-  notifications: Object.freeze({ master: true, fuel: true }),
+  notifications: Object.freeze({ master: true, fuel: true, low: true, critical: true }),
   hiddenTabs: Object.freeze([]),
   fuelDismissed: '',
+  lowDismissed: '',
+  criticalDismissed: '',
   lastPath: '',
   pages: Object.freeze({})
 })
@@ -275,11 +277,17 @@ export function validate (raw) {
       if (validPath(section) && validPath(page) && sectionPath(page) === section) pages[section] = page
     }
   }
+  const episode = value => typeof value === 'string' && value.length <= 64 ? value : ''
   return {
     version: 1,
-    notifications: { master: n.master !== false, fuel: n.fuel !== false },
+    // 17 December: the fuel reserve warnings (low 25 %, critical 10 %) are
+    // on unless this display switched them off; earlier saved switches keep
+    // their values.
+    notifications: { master: n.master !== false, fuel: n.fuel !== false, low: n.low !== false, critical: n.critical !== false },
     hiddenTabs: hidden,
-    fuelDismissed: typeof v.fuelDismissed === 'string' && v.fuelDismissed.length <= 64 ? v.fuelDismissed : '',
+    fuelDismissed: episode(v.fuelDismissed),
+    lowDismissed: episode(v.lowDismissed),
+    criticalDismissed: episode(v.criticalDismissed),
     lastPath: validPath(v.lastPath) ? v.lastPath : '',
     pages
   }

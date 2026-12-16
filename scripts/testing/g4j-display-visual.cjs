@@ -136,9 +136,31 @@ async function main () {
     assert.equal(await a.evaluate('!' + fuel), true, 'cargo alone never warns')
     step('no false warning with cargo')
 
-    // Low fuel: the warning with real host values.
+    // 17 December: the fuel reserve warnings (main tank share of the fitted
+    // 32 t tank). 8 t is 25 %: the low reserve warning, nothing else.
+    const kind = `${fuel}?.dataset.fuelKind`
+    const reserveShown = () => a.evaluate(`(() => { const s = ${fuel}; return { kind: s.dataset.fuelKind, title: s.querySelector('h1').textContent, percent: s.querySelector('.g4j-fuel__percent')?.textContent, tonnes: s.querySelector('[data-fuel-tonnes]')?.textContent, hint: s.querySelector('.g4j-fuel__hint').textContent, extra: s.querySelector('.g4j-fuel__extra')?.textContent || '', border: getComputedStyle(s).borderTopColor, gauge: s.querySelector('.g4j-fuel__tank span')?.style.width } })()`)
+    command('g4j-fuel-8-7')
+    await a.wait(`${kind} === 'low'`, 'the 25 % warning')
+    report.reserveLow = await reserveShown()
+    assert.deepEqual([report.reserveLow.title.toUpperCase(), report.reserveLow.percent, report.reserveLow.tonnes, report.reserveLow.hint, report.reserveLow.extra, report.reserveLow.gauge], ['LOW FUEL RESERVES', '25%', '8.00 / 32.00 t', 'Refuel at the next opportunity.', '', '25%'])
+    await delay(800)
+    await a.shot('fuel-reserve-25')
+    // 2 t is 6 %: the critical warning first, in the danger colour, with the
+    // insufficient-fuel condition named.
     command('g4j-fuel-2-7')
-    await a.wait('!!' + fuel, 'fuel warning').catch(async error => {
+    await a.wait(`${kind} === 'critical'`, 'the 10 % warning')
+    report.reserveCritical = await reserveShown()
+    assert.deepEqual([report.reserveCritical.title.toUpperCase(), report.reserveCritical.percent, report.reserveCritical.tonnes, report.reserveCritical.hint, report.reserveCritical.extra], ['CRITICAL FUEL', '6%', '2.00 / 32.00 t', 'Refuel as soon as possible.', 'Insufficient fuel for a full jump.'])
+    assert.equal(report.reserveCritical.border, 'rgb(252, 72, 72)', 'the danger colour')
+    await delay(800)
+    await a.shot('fuel-reserve-10')
+    step('fuel reserve warnings')
+
+    // 4 t is 12.5 %: the critical warning has ended (its margin is two
+    // points); insufficient fuel for a full jump (5 t) comes before 25 %.
+    command('g4j-fuel-4-7')
+    await a.wait(`${kind} === 'jump'`, 'fuel warning').catch(async error => {
       report.diagnostics = {
         marker: await a.evaluate('(() => { const m = document.querySelector("[data-fuel-warning-state]"); return m ? { state: m.dataset.fuelWarningState, reason: m.dataset.fuelWarningReason } : null })()').catch(e => e.message),
         host: await a.evaluate('new Promise(resolve => { const w = new WebSocket(location.origin.replace("http:", "ws:") + "/?compat=g4a"); const t = setTimeout(() => resolve("timeout"), 5000); w.onopen = () => w.send(JSON.stringify({ requestId: "d", name: "getGoFuelWarning", message: {} })); w.onmessage = e => { const r = JSON.parse(e.data); if (r.requestId === "d") { clearTimeout(t); w.close(); resolve(r) } } })').catch(e => e.message)
@@ -153,7 +175,7 @@ async function main () {
     assert.equal(shown.title.toUpperCase(), 'INSUFFICIENT FUEL')
     assert.ok(shown.current > 0 && shown.current < shown.full, 'available range below the range with sufficient fuel: ' + JSON.stringify(shown))
     assert.ok(Math.abs(shown.share - shown.current / shown.full * 100) < 0.2, 'the bar is the ratio of the two ranges')
-    assert.match(shown.tonnes, /^2\.00 \/ \d+\.\d\d t$/)
+    assert.equal(shown.tonnes, '4.00 / 5.00 t')
     assert.equal(shown.hint, 'Refuel to restore full jump capability.')
     assert.ok(shown.layerTop >= shown.headerBottom - 1 && shown.navUsable && shown.inViewport, 'the header and navigation stay usable: ' + JSON.stringify(shown))
     report.fuel = shown
@@ -166,12 +188,12 @@ async function main () {
     // Status together.
     await a.wait(`Number(document.querySelector('[data-current-jump-range]')?.dataset.currentJumpRange) === ${shown.current}`, 'Ship Status range equals the warning\'s')
     report.shipWhileLow = await shipShown(a)
-    assert.match(report.shipWhileLow.fuel || '', /Fuel 2\/32/, 'fuel shown with the range: ' + JSON.stringify(report.shipWhileLow))
+    assert.match(report.shipWhileLow.fuel || '', /Fuel 4\/32/, 'fuel shown with the range: ' + JSON.stringify(report.shipWhileLow))
     step('Ship Status consistent with the warning')
 
     // Status updates during the condition keep it without reopening it.
-    command('g4j-fuel-1.8-7')
-    await a.wait(`${fuel}?.querySelector('[data-fuel-tonnes]')?.textContent.startsWith('1.80')`, 'updated values')
+    command('g4j-fuel-4.2-7')
+    await a.wait(`${fuel}?.querySelector('[data-fuel-tonnes]')?.textContent.startsWith('4.20')`, 'updated values')
     assert.equal(await a.evaluate(fuel + '.dataset.fuelEpisode'), shown.episode)
 
     // LandingPad has priority: the fuel warning waits and returns afterwards.
@@ -185,10 +207,11 @@ async function main () {
     command('g4f-landing-cancel')
     step('LandingPad priority')
 
-    // Dismiss: not reopened by further Status updates, nor after a reload.
+    // Dismiss: not reopened by further Status updates, nor after a reload;
+    // the 25 % warning active at the same time is not stacked after it.
     await a.evaluate(fuel + '.querySelector(".g4j-fuel__dismiss").click()')
     await a.wait('!' + fuel, 'dismissed')
-    command('g4j-fuel-1.5-7')
+    command('g4j-fuel-4.4-7')
     await delay(2500)
     assert.equal(await a.evaluate('!' + fuel), true, 'a Status update does not reopen a dismissed warning')
     await a.visit('/ship/status')
@@ -208,15 +231,15 @@ async function main () {
     assert.ok(Number.isFinite(refuelled.range) && plan?.currentRange <= refuelled.range && refuelled.range - plan.currentRange < 0.011, 'Ship Status and Spansh: ' + JSON.stringify(report.refuelled))
     assert.ok(refuelled.range < shown.full, 'a full tank is heavier than the fuel for one jump')
     step('Ship Status consistent with Spansh after refuelling')
-    command('g4j-fuel-2.5-7')
-    await a.wait('!!' + fuel, 're-armed warning')
+    command('g4j-fuel-4.5-7')
+    await a.wait(`${kind} === 'jump'`, 're-armed warning')
     assert.notEqual(await a.evaluate(fuel + '.dataset.fuelEpisode'), shown.episode)
     step('refuel and re-arm')
 
     // In the SRV the warning is suppressed; back in the ship it returns.
     command('g4j-srv')
     await a.wait('!' + fuel, 'SRV suppresses')
-    command('g4j-fuel-2.5-7')
+    command('g4j-fuel-4.5-7')
     await a.wait('!!' + fuel, 'back in the ship')
     step('SRV suppression')
 
@@ -228,17 +251,22 @@ async function main () {
     await a.wait('!!' + fuel, 'master on re-evaluates')
     step('master switch')
 
-    // Terminal Settings › Notifications: the per-display fuel checkbox.
+    // Terminal Settings › Notifications: three independent fuel types.
     await settingsPanel(a, 1)
     await a.wait('!!document.querySelector("[data-g4j-notification-settings]")', 'notifications page')
     assert.equal(await a.evaluate('!' + fuel), true, 'the warning waits while Settings is open')
-    assert.equal(await a.evaluate('document.querySelector("[data-g4j-notification-settings] input[name=notification-fuel]").checked'), true)
-    assert.match(await a.evaluate('document.querySelector("[data-g4j-notification-settings]").innerText'), /Insufficient fuel for a full jump/)
+    const box = name => 'document.querySelector("[data-g4j-notification-settings] input[name=notification-' + name + ']")'
+    assert.deepEqual(await a.evaluate(`[${box('low')}.checked, ${box('critical')}.checked, ${box('fuel')}.checked]`), [true, true, true])
+    assert.match(await a.evaluate('document.querySelector("[data-g4j-notification-settings]").innerText'), /Low fuel reserve — 25%[\s\S]*Critical fuel reserve — 10%[\s\S]*Insufficient fuel for a full jump/)
     await a.shot('notifications-settings')
-    await a.evaluate('document.querySelector("[data-g4j-notification-settings] input[name=notification-fuel]").click()')
+    await a.evaluate(box('fuel') + '.click()')
+    await closeSettings(a)
+    await a.wait(`${kind} === 'low'`, 'with insufficient fuel switched off, the 25 % warning shows')
+    await settingsPanel(a, 1)
+    await a.evaluate(box('low') + '.click()')
     await closeSettings(a)
     await delay(800)
-    assert.equal(await a.evaluate('!' + fuel), true, 'the fuel notification switched off on this display')
+    assert.equal(await a.evaluate('!' + fuel), true, 'the fuel notifications switched off on this display')
     step('notification preference')
 
     // A second window of the same browser profile is its own display.

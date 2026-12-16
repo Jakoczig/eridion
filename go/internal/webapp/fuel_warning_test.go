@@ -396,3 +396,137 @@ func TestShipTelemetryMatchesFuelWarningAndSpansh(t *testing.T) {
 		t.Fatalf("ship identity %q then %q", before.Ship, after.Ship)
 	}
 }
+
+// 17 December: the reserve warnings need only verified main tank fuel and
+// the current ship's fitted capacity (not the FSD calculation); anything
+// missing or inconsistent is unknown, never zero.
+func TestFuelReserveEvidence(t *testing.T) {
+	ok := evaluateReserve(caspianView(32, 0))
+	if !ok.valid || ok.fuel != 32 || ok.capacity != 128 {
+		t.Fatalf("%+v", ok)
+	}
+	unknownDrive := caspianView(20, 0)
+	unknownDrive.Modules[0].Item = "int_hyperdrive_size9_class9"
+	if r := evaluateReserve(unknownDrive); !r.valid {
+		t.Fatal("the reserve depends on the jump range calculation")
+	}
+	for name, change := range map[string]func(*paritystate.View){
+		"no fuel":          func(v *paritystate.View) { v.Status.FuelMainT = nil },
+		"no capacity":      func(v *paritystate.View) { v.Ship.FuelCapacityT = nil },
+		"zero capacity":    func(v *paritystate.View) { z := 0.0; v.Ship.FuelCapacityT = &z },
+		"another ship's":   func(v *paritystate.View) { f := 200.0; v.Status.FuelMainT = &f },
+		"stale status":     func(v *paritystate.View) { v.Status.State = "stale_source" },
+		"in the SRV":       func(v *paritystate.View) { v.Status.Flags = &paritystate.StatusFlags{InSRV: true} },
+		"on foot":          func(v *paritystate.View) { v.Status.Flags2 = &paritystate.StatusFlags2{OnFoot: true} },
+		"piloting a Nomad": func(v *paritystate.View) { v.Ship.Controlled = "vessel" },
+	} {
+		v := caspianView(10, 0)
+		change(&v)
+		if r := evaluateReserve(v); r.valid {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+}
+
+// Each reserve warning has its own occurrence: it starts at or below its
+// threshold, survives fluctuations up to two points above it, re-arms as a
+// new occurrence after that, and resets on a ship, commander or session
+// change. The 10 % warning is independent of the 25 % one.
+func TestFuelReserveLifecycle(t *testing.T) {
+	w := newFuelWatch()
+	at := func(key string, fuel float64) *fuelReserveView {
+		t.Helper()
+		w.observe(key, fuelReading{}, "", reserveReading{valid: true, fuel: fuel, capacity: 100})
+		v, _ := w.current()
+		return v.Reserve
+	}
+	if r := at("A/s/1", 25.5); r != nil {
+		t.Fatalf("above 25 %%: %+v", r)
+	}
+	low := at("A/s/1", 25)
+	if low == nil || low.LowEpisode == "" || low.CriticalEpisode != "" || low.Percent != 25 || low.CapacityT != 100 {
+		t.Fatalf("at 25 %%: %+v", low)
+	}
+	for _, fuel := range []float64{25.4, 26.9, 24} {
+		if r := at("A/s/1", fuel); r == nil || r.LowEpisode != low.LowEpisode {
+			t.Fatalf("%v: a fluctuation repeated or ended the warning: %+v", fuel, r)
+		}
+	}
+	critical := at("A/s/1", 9.5)
+	if critical.CriticalEpisode == "" || critical.LowEpisode != low.LowEpisode {
+		t.Fatalf("at 9.5 %%: %+v", critical)
+	}
+	if r := at("A/s/1", 11.9); r.CriticalEpisode != critical.CriticalEpisode {
+		t.Fatal("the critical warning ended within its margin")
+	}
+	if r := at("A/s/1", 12); r.CriticalEpisode != "" || r.LowEpisode != low.LowEpisode {
+		t.Fatalf("12 %%: %+v", r)
+	}
+	again := at("A/s/1", 10)
+	if again.CriticalEpisode == "" || again.CriticalEpisode == critical.CriticalEpisode {
+		t.Fatalf("not re-armed: %+v", again)
+	}
+	// Telemetry loss: nothing shown, the occurrences kept.
+	w.observe("A/s/1", fuelReading{}, "Waiting for the game's ship status", reserveReading{})
+	if v, _ := w.current(); v.Reserve != nil {
+		t.Fatal("shown without valid telemetry")
+	}
+	if r := at("A/s/1", 10); r.CriticalEpisode != again.CriticalEpisode {
+		t.Fatal("a telemetry loss re-armed the warning")
+	}
+	if r := at("A/s/1", 27); r != nil {
+		t.Fatalf("refuelled: %+v", r)
+	}
+	// Another ship: new occurrences although the fuel stays low.
+	at("A/s/1", 20)
+	before, _ := w.current()
+	if r := at("A/s/2", 20); r == nil || r.LowEpisode == before.Reserve.LowEpisode {
+		t.Fatalf("ship change: %+v", r)
+	}
+}
+
+// On a live host the three conditions are evaluated together from the same
+// Status: 25 % alone, then 10 % with insufficient fuel for a full jump and
+// the 25 % warning, then a refuel clears them all.
+func TestFuelReserveOnALiveHost(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Now().Add(-5 * time.Second)
+	writeGameEvent(t, dir, `{"event":"Fileheader","timestamp":"`+stamp(base)+`","part":1}`)
+	writeGameEvent(t, dir, `{"event":"LoadGame","timestamp":"`+stamp(base)+`","FID":"SYNTHETIC-A","Commander":"Fixture","Ship":"asp","ShipID":7}`)
+	writeGameEvent(t, dir, `{"event":"Location","timestamp":"`+stamp(base.Add(time.Second))+`","StarSystem":"Fixture Alpha","SystemAddress":9007199254740993,"StarPos":[0,0,0]}`)
+	writeGameEvent(t, dir, `{"event":"Loadout","timestamp":"`+stamp(base.Add(2*time.Second))+`","Ship":"asp","ShipID":7,"ShipName":"","UnladenMass":350.0,"CargoCapacity":64,"MaxJumpRange":31.5,"FuelCapacity":{"Main":32.0,"Reserve":0.63},"Modules":[{"Slot":"FrameShiftDrive","Item":"int_hyperdrive_size5_class5","On":true,"Priority":0,"Health":1.0}]}`)
+	s, _, _, _, _ := startGameFixture(t, dir, true, "Fixture Alpha", true, true, true)
+	deadline := time.Now().Add(15 * time.Second)
+	until := func(what string, ok func(fuelWarningView) bool) fuelWarningView {
+		t.Helper()
+		for {
+			v, _ := s.fuel.current()
+			if ok(v) {
+				return v
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %+v %+v", what, v, v.Reserve)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	until("live", func(fuelWarningView) bool {
+		v := s.game.Snapshot()
+		return !v.ImportInProgress && v.SourceState == "live"
+	})
+	writeGameEvent(t, dir, `{"event":"Music","timestamp":"`+stamp(time.Now())+`","MusicTrack":"NoTrack"}`)
+	writeFuelStatus(t, dir, 0x01000000, 0, 32, 0)
+	until("full", func(v fuelWarningView) bool { return v.State == "clear" && v.Reserve == nil })
+	writeFuelStatus(t, dir, 0x01000000, 0, 8, 0)
+	low := until("25 %", func(v fuelWarningView) bool { return v.Reserve != nil && v.Reserve.LowEpisode != "" })
+	if low.State != "clear" || low.Reserve.CriticalEpisode != "" || low.Reserve.Percent != 25 || low.Reserve.CapacityT != 32 {
+		t.Fatalf("8 of 32 t: %+v %+v", low, low.Reserve)
+	}
+	writeFuelStatus(t, dir, 0x01000000, 0, 3, 0)
+	all := until("10 %", func(v fuelWarningView) bool { return v.Reserve != nil && v.Reserve.CriticalEpisode != "" })
+	if all.State != "active" || all.Reserve.LowEpisode != low.Reserve.LowEpisode || all.Reserve.MainFuelT != 3 {
+		t.Fatalf("3 of 32 t: %+v %+v", all, all.Reserve)
+	}
+	writeFuelStatus(t, dir, 0x01000000, 0, 32, 0)
+	until("refuelled", func(v fuelWarningView) bool { return v.State == "clear" && v.Reserve == nil })
+}

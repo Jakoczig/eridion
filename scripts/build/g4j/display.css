@@ -47,6 +47,37 @@
   .g4j-fuel__data strong { font-size: .85rem; }
 }
 
+/* Fuel reserve warnings (17 December, approved prototype): the low (25 %)
+   warning in the terminal's warning colour, the critical (10 %) one in its
+   danger colour; the main tank's share on a gauge with both marks. */
+.g4j-fuel--reserve { --g4j-warn: var(--color-primary); }
+.g4j-fuel--critical { --g4j-warn: var(--color-danger); border-top-color: var(--color-danger); background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .07) 0 1px, transparent 1px 5px), linear-gradient(145deg, rgb(50, 16, 12), rgb(16, 9, 8) 58%); }
+.g4j-fuel--critical::before, .g4j-fuel--critical::after { border-color: var(--color-danger); opacity: .65; }
+.g4j-fuel--reserve .g4j-fuel__kicker, .g4j-fuel--reserve h1 { color: var(--g4j-warn); }
+.g4j-fuel--reserve h1 { margin-bottom: 1.2rem; }
+.g4j-fuel__percent { color: var(--g4j-warn); font-size: clamp(3.4rem, 8vw, 5.1rem); font-weight: 500; line-height: 1.04; letter-spacing: .015em; }
+.g4j-fuel__percent span { font-size: .46em; margin-left: .06em; }
+.g4j-fuel__subtitle { margin-top: .3rem; color: var(--color-info); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
+.g4j-fuel__gauge { margin: 1.55rem 0 .6rem; text-align: left; }
+.g4j-fuel__tank { position: relative; height: 1rem; border: 1px solid var(--color-primary-dark); background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(var(--color-primary-dark-r), var(--color-primary-dark-g), var(--color-primary-dark-b), .8) calc(10% - 1px) 10%), rgba(0, 0, 0, .35); }
+.g4j-fuel__tank span { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--g4j-warn) 0 calc(12% - 2px), rgba(0, 0, 0, .55) calc(12% - 2px) 12%); }
+.g4j-fuel__mark { position: absolute; top: -.3rem; height: 1.5rem; width: 2px; background: var(--color-info); opacity: .8; }
+.g4j-fuel__mark--critical { background: var(--color-danger); opacity: 1; }
+.g4j-fuel__ticks { position: relative; height: 1.5rem; margin-top: .55rem; color: var(--color-info); opacity: .8; font-size: .8rem; }
+.g4j-fuel__ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.g4j-fuel__ticks span:first-child { left: 0; transform: none; }
+.g4j-fuel__ticks span:last-child { right: 0; transform: none; }
+.g4j-fuel__ticks .g4j-fuel__tick--critical { color: var(--color-danger); }
+.g4j-fuel--reserve .g4j-fuel__data { margin-top: .5rem; }
+.g4j-fuel__extra { color: var(--g4j-warn); font-size: .85rem; margin: 1rem 0 -.4rem; }
+.g4j-fuel--reserve .g4j-fuel__dismiss { border-color: var(--g4j-warn); color: var(--g4j-warn); }
+.g4j-settings__level { color: var(--color-primary); font-size: 1.45rem; font-weight: 600; letter-spacing: .035em; white-space: nowrap; }
+.g4j-settings__level--critical { color: var(--color-danger); }
+@media only screen and (max-width: 500px) {
+  .g4j-fuel__percent { font-size: 3.6rem; }
+  .g4j-fuel__ticks { font-size: .65rem; }
+}
+
 /* Settings: Notifications and Visible tabs */
 .g4j-settings__status { color: var(--color-info); }
 .g4j-settings__status b { color: var(--color-secondary); font-weight: 500; }

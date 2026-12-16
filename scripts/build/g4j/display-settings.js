@@ -17,13 +17,24 @@ export function useDisplayPrefs () {
 
 // Switching notifications (or one type) on evaluates the live state again:
 // a warning dismissed earlier shows if its condition still holds.
+const DISMISSED = { fuel: 'fuelDismissed', low: 'lowDismissed', critical: 'criticalDismissed' }
 export function setNotification (key, on) {
-  updatePrefs(p => ({ ...p, fuelDismissed: on ? '' : p.fuelDismissed, notifications: { ...p.notifications, [key]: on } }))
+  updatePrefs(p => {
+    const next = { ...p, notifications: { ...p.notifications, [key]: on } }
+    if (on) {
+      for (const [type, field] of Object.entries(DISMISSED)) {
+        if (key === 'master' || key === type) next[field] = ''
+      }
+    }
+    return next
+  })
 }
 
-// The notification types a display can receive. Only the fuel warning
-// exists; a later type adds a row here and its own preference key.
+// The notification types a display can receive (approved prototype of
+// 17 December); a later type adds a row here and its own preference key.
 export const NOTIFICATION_TYPES = [
+  { key: 'low', label: 'Low fuel reserve — 25%', help: 'Early warning when the main tank is at or below 25% of its capacity.', level: '25%' },
+  { key: 'critical', label: 'Critical fuel reserve — 10%', help: 'Urgent warning when the main tank is at or below 10% of its capacity.', level: '10%', critical: true },
   { key: 'fuel', label: 'Insufficient fuel for a full jump', help: 'Warn when remaining fuel reduces your available jump range.' }
 ]
 
@@ -48,7 +59,7 @@ export function NotificationSettings () {
             </label>
             <p className='g4j-settings__help'>{type.help}</p>
           </div>
-          {warningIcon}
+          {type.level ? <span className={'g4j-settings__level' + (type.critical ? ' g4j-settings__level--critical' : '')}>{type.level}</span> : warningIcon}
         </div>
       ))}
       <p className='g4j-settings__help'>Saved on this display. The Notifications button in the status bar switches every notification on this display on or off.</p>
