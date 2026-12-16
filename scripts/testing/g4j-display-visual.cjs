@@ -38,12 +38,17 @@ async function main () {
       await page.shot('failure-timeout').catch(() => {})
       throw Error('Timed out: ' + what + ' (' + error.message + ')')
     })
+    // Two windows share the browser: the one acted on is brought to the
+    // front, since a background tab pauses its CSS transitions.
+    page.front = () => client.call('Page.bringToFront').catch(() => {})
     page.shot = async name => {
+      await page.front()
       const pic = await client.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
       await fs.writeFile(path.join(output, name + '.png'), Buffer.from(pic.data, 'base64'))
     }
     page.size = (width, height, mobile = false) => client.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
     page.visit = async (pathname, expect = pathname) => {
+      await page.front()
       await client.call('Page.navigate', { url: host.url + pathname })
       await page.wait(`location.pathname.startsWith(${JSON.stringify(expect)}) && document.readyState === 'complete' && !!document.querySelector('#primaryNavigation') && (!document.getElementById('loader') || Number(getComputedStyle(document.getElementById('loader')).opacity) < .05)`, 'page ' + pathname)
       await delay(300)
@@ -78,6 +83,7 @@ async function main () {
   const navNames = navButtons + '.map(b => b.dataset.section)'
   const step = name => report.steps.push(name)
   const settingsPanel = async (page, index) => {
+    await page.front()
     if (!await page.evaluate('getComputedStyle(document.querySelector(".modal-dialog")).visibility === "visible"')) {
       await page.evaluate('document.querySelector(\'header [data-tooltip="Settings"]\').click()')
       await page.wait('getComputedStyle(document.querySelector(".modal-dialog")).visibility === "visible"', 'settings open')
