@@ -299,6 +299,12 @@ const patches = [
   ['components/panels/ship/ship-modules-panel.js', [
     ['  if (ship.type === UNKNOWN_VALUE && ship.name === UNKNOWN_VALUE && ship.ident === UNKNOWN_VALUE) {', '  // 17 December: name and identifier are empty when the ship has none.\n  if (ship.type === UNKNOWN_VALUE && !ship.name && !ship.ident) {']
   ]],
+  // 19 December: the Galaxy Map subpage is hidden while the host has the
+  // map turned off (lib/g4j-galaxy.js).
+  ['components/panel-navigation.js', [
+    ["import { useRouter } from 'next/router'", "import { useRouter } from 'next/router'\nimport { isGalaxyItem, useGalaxyAvailable } from 'lib/g4j-galaxy'"],
+    ['  const navigationItems = items.filter(item => !item.type)', '  const galaxy = useGalaxyAvailable()\n  const navigationItems = items.filter(item => !item.type && (galaxy || !isGalaxyItem(item)))']
+  ]],
   ['css/main.css', [[{ append: true }, null]]]
 ]
 
@@ -325,6 +331,7 @@ async function stageDisplay (original) {
   await fs.copyFile(path.join(from, 'fuel-warning.js'), path.join(client, 'components/g4j-fuel-warning.js'))
   await fs.copyFile(path.join(from, 'live-ship.js'), path.join(client, 'lib/g4j-live-ship.js'))
   await fs.copyFile(path.join(from, 'fuel-choice.js'), path.join(client, 'lib/g4j-fuel-choice.js'))
+  await fs.copyFile(path.join(from, 'galaxy.js'), path.join(client, 'lib/g4j-galaxy.js'))
   const css = await fs.readFile(path.join(from, 'display.css'), 'utf8')
   for (const [file, list] of patches) {
     const target = path.join(client, file)

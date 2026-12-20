@@ -1423,7 +1423,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				_ = send(response)
 			}()
 			return true
-		case "getGoSpatialView", "getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial":
+		case "getGoSpatialView", "getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial", "checkGoSpatial", "updateGoSpatial", "startGoSpatialOffline", "stopGoSpatialOffline", "clearGoSpatial":
 			if request.Name == "getGoSpatialView" {
 				spatialRequested.Store(true)
 			}
@@ -1432,7 +1432,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getGoAtlasView", "getGoAtlasStatus", "configureGoAtlas", "checkGoAtlas", "installGoAtlas", "rollbackGoAtlas", "clearGoAtlasDetails", "clearGoAtlas":
+		case "getGoAtlasView", "getGoAtlasStatus", "configureGoAtlas", "checkGoAtlas", "installGoAtlas", "updateGoAtlas", "rollbackGoAtlas", "clearGoAtlasDetails", "clearGoAtlas":
 			if value, err := s.atlasRPC(readCtx, request.Name, request.Message, true); err != nil {
 				response["error"] = err.Error()
 			} else {

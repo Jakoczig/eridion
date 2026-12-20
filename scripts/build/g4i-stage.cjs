@@ -63,23 +63,25 @@ const settingsPatches = [
         {activeSettingsPanel === 'Integrations' && <IntegrationsSettings visible={visible} />}
 `, `        {activeSettingsPanel === 'Navigation' && <NavigationSettings />}
 `],
-  ['src/client/components/settings.js', "import { sendEvent, eventListener } from 'lib/socket'", "import { sendEvent, eventListener, socketOptions, setSocketOption } from 'lib/socket'"],
+  ['src/client/components/settings.js', "import { sendEvent, eventListener } from 'lib/socket'", "import { sendEvent, eventListener, socketOptions, setSocketOption } from 'lib/socket'\nimport { useGalaxyAvailable } from 'lib/g4j-galaxy'"],
   ['src/client/components/settings.js', 'function ThemeSettings () {', `// G4I final refinement: this display's FSD map preferences, subordinate to
 // the header's Auto-switch exploration pages control and stored with it.
 function NavigationSettings () {
   const read = () => ({ auto: socketOptions.explorationAutoSwitch === true, map: socketOptions.galaxyMapDuringFSD === true, restore: socketOptions.galaxyMapRestore !== false })
   const [prefs, setPrefs] = useState(read)
+  // 19 December: greyed out (and kept) while the Galaxy Map is turned off.
+  const galaxy = useGalaxyAvailable()
   useEffect(() => eventListener('socketOptionChanged', () => setPrefs(read())), [])
   const set = (key, value) => { setSocketOption(key, value); setPrefs(read()) }
   return (
-    <div className='modal-dialog__panel modal-dialog__panel--with-navigation scrollable' data-g4i-navigation-settings>
+    <div className='modal-dialog__panel modal-dialog__panel--with-navigation scrollable' data-g4i-navigation-settings data-galaxy-available={galaxy}>
       <h3 className='text-primary'>Navigation</h3>
-      <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer' }} title='Needs Auto-switch exploration pages in the top bar'>
-        <input type='checkbox' checked={prefs.map} disabled={!prefs.auto} onChange={e => set('galaxyMapDuringFSD', e.target.checked)} />
+      <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer', opacity: galaxy ? 1 : 0.5 }} title={galaxy ? 'Needs Auto-switch exploration pages in the top bar' : 'The Galaxy Map is turned off in the ERIDION launcher'}>
+        <input type='checkbox' checked={prefs.map} disabled={!galaxy || !prefs.auto} onChange={e => set('galaxyMapDuringFSD', e.target.checked)} />
         Show Map During FSD
       </label>
-      <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer' }} title='Return to Route on arrival; otherwise stay on the map until the next exploration change'>
-        <input type='checkbox' checked={prefs.restore} disabled={!prefs.auto || !prefs.map} onChange={e => set('galaxyMapRestore', e.target.checked)} />
+      <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer', opacity: galaxy ? 1 : 0.5 }} title={galaxy ? 'Return to Route on arrival; otherwise stay on the map until the next exploration change' : 'The Galaxy Map is turned off in the ERIDION launcher'}>
+        <input type='checkbox' checked={prefs.restore} disabled={!galaxy || !prefs.auto || !prefs.map} onChange={e => set('galaxyMapRestore', e.target.checked)} />
         Return After Jump
       </label>
     </div>

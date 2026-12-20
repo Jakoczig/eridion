@@ -28,8 +28,14 @@ var spatialReleasePath = regexp.MustCompile(`^releases/[0-9a-f]{24}/(distributio
 type SpatialPreferences struct {
 	Downloads bool `json:"downloads"`
 	Automatic bool `json:"automatic"`
-	Offline   bool `json:"offline"`
-	Metered   bool `json:"metered"`
+	// Offline is the old network-blocking mode; since 19 December it is
+	// migrated to Metered (see migrateLegacyOffline) and the full offline
+	// atlas is a separate, confirmed download (spatial_offline.go).
+	Offline bool `json:"offline"`
+	Metered bool `json:"metered"`
+	// CacheMiB is the regional cache limit (64, 128, 256, 512 or 1024 MiB;
+	// 0 is the 64 MiB default).
+	CacheMiB int `json:"cacheMiB,omitempty"`
 }
 type spatialState struct {
 	SpatialPreferences
@@ -39,6 +45,11 @@ type spatialState struct {
 	LastCheck     time.Time `json:"lastCheck"`
 	Issued        time.Time `json:"issued"`
 	ETag          string    `json:"etag"`
+	// The full offline atlas (19 December): wanted after the owner's
+	// confirmation; OfflineRelease is set only when every index and block of
+	// that release is stored (atomic activation).
+	OfflineWanted  bool   `json:"offlineWanted,omitempty"`
+	OfflineRelease string `json:"offlineRelease,omitempty"`
 }
 type SpatialStatus struct {
 	SpatialPreferences
@@ -57,6 +68,22 @@ type SpatialStatus struct {
 	Downloaded      int64     `json:"downloaded"`
 	Error           string    `json:"error"`
 	LastCheck       time.Time `json:"lastCheck"`
+	// 19 December: checked release, sizes from the signed metadata, and the
+	// full offline atlas.
+	Available        string `json:"available,omitempty"`
+	UpdateAvailable  bool   `json:"updateAvailable"`
+	MetadataBytes    int64  `json:"metadataBytes"`
+	BubbleDiskBytes  int64  `json:"bubbleDiskBytes"`
+	OfflineWanted    bool   `json:"offlineWanted"`
+	OfflineComplete  bool   `json:"offlineComplete"`
+	OfflineRunning   bool   `json:"offlineRunning"`
+	OfflineBytes     int64  `json:"offlineBytes"`
+	OfflineTotal     int64  `json:"offlineTotal"`
+	OfflineRoots     int    `json:"offlineRoots"`
+	OfflineRootsDone int    `json:"offlineRootsDone"`
+	OfflineError     string `json:"offlineError,omitempty"`
+	OfflineNeeded    int64  `json:"offlineNeeded"`
+	DiskFree         int64  `json:"diskFree"`
 }
 type SpatialManager struct {
 	mu               sync.Mutex
@@ -90,6 +117,8 @@ type SpatialManager struct {
 	slots            chan struct{}
 	rateMu           sync.Mutex
 	nextRequest      time.Time
+	available        *spatialDistribution // the latest checked release (not installed)
+	offline          offlineJob
 	revision         atomic.Uint64
 }
 
@@ -140,9 +169,13 @@ func newSpatial(ctx context.Context, root string, client *http.Client, key []byt
 			}
 		}
 	}
-	if m.state.Automatic && m.allowed() {
-		_ = m.StartUpdate(false, true)
+	m.migrateLegacyOffline()
+	// 19 December: a startup check only checks; installing is the host's
+	// initial install or the owner's Update now.
+	if m.state.Automatic && m.allowed() && m.current != nil {
+		_ = m.StartCheck(true)
 	}
+	m.resumeOffline()
 	return m
 }
 func (m *SpatialManager) allowed() bool {
@@ -153,6 +186,21 @@ func (m *SpatialManager) save(s spatialState) error {
 	return privatefs.Write(m.root, "state.json", b)
 }
 func (m *SpatialManager) Configure(p SpatialPreferences) error {
+	if !validCacheMiB(p.CacheMiB) {
+		return errors.New("Choose a regional cache limit of 64, 128, 256 or 512 MiB, or 1 GiB")
+	}
+	if e := m.configure(p); e != nil {
+		return e
+	}
+	// A lower limit applies at once; the full offline download resumes when
+	// downloads are allowed again.
+	m.ioMu.Lock()
+	m.evict()
+	m.ioMu.Unlock()
+	m.resumeOffline()
+	return nil
+}
+func (m *SpatialManager) configure(p SpatialPreferences) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -195,7 +243,7 @@ func (m *SpatialManager) Status() SpatialStatus {
 	defer m.ioMu.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := SpatialStatus{SpatialPreferences: m.state.SpatialPreferences, Installed: m.state.Installed, Previous: m.state.Previous, Busy: m.busy, Pending: m.pending, CacheBudget: spatialCacheBudget, Downloaded: m.downloaded, Error: m.lastError, LastCheck: m.state.LastCheck}
+	s := SpatialStatus{SpatialPreferences: m.state.SpatialPreferences, Installed: m.state.Installed, Previous: m.state.Previous, Busy: m.busy, Pending: m.pending, CacheBudget: m.cacheBudgetLocked(), Downloaded: m.downloaded, Error: m.lastError, LastCheck: m.state.LastCheck}
 	if m.current == nil {
 		s.Installed = ""
 	}
@@ -211,6 +259,7 @@ func (m *SpatialManager) Status() SpatialStatus {
 		s.BubbleUpdate = filepath.Base(m.bubble.file.Name()) != m.distributionData.Bubble.SHA256+".zip"
 	}
 	s.CacheBytes = m.diskBytes()
+	m.offlineStatusLocked(&s)
 	return s
 }
 func (m *SpatialManager) fetch(ctx context.Context, path string, limit int64, tag string) ([]byte, string, bool, error) {
@@ -460,6 +509,16 @@ func (m *SpatialManager) update(ctx context.Context, bubble bool, expected *spat
 	}
 	m.pruneMetadata()
 	m.revision.Add(1)
+	m.available = nil
+	// A new release: the full offline atlas continues with the files the new
+	// release does not share with the stored one.
+	if m.offline.cancel != nil && m.offline.release != p.ID {
+		m.offline.cancel()
+	}
+	if m.state.OfflineWanted {
+		m.wg.Add(1)
+		go func() { defer m.wg.Done(); m.waitOffline(); m.resumeOffline() }()
+	}
 	return nil
 }
 func (m *SpatialManager) installBubble(ctx context.Context, d spatialDistribution) error {

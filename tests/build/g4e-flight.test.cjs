@@ -168,6 +168,28 @@ test('Show Map During FSD: the map replaces Route; Return After Jump decides the
   const disabled = fixture('/ship/status', on({ mapDuringFSD: true }))
   disabled.sw.accept({ ...frame('charge'), policy: { galaxyMap: false, localAtlas: false } })
   assert.equal(disabled.router.asPath, route, 'without map renderers the Route page is used')
+  // 19 December (maintainer request): with Enable Galaxy Map off the map
+  // never opens, even when the detailed local atlas flag is still set.
+  const off = fixture('/ship/status', on({ mapDuringFSD: true }))
+  off.sw.accept({ ...frame('charge'), policy: { galaxyMap: false, localAtlas: true } })
+  assert.equal(off.router.asPath, route, 'the Galaxy Map is off')
+})
+
+// 19 December: the availability helper used by Navigation, the galaxy page
+// and Terminal Settings (lib/g4j-galaxy).
+test('Galaxy Map availability follows the host policy and recognises its subpage', () => {
+  const file = path.join(work, 'scripts/build/g4j/galaxy.js')
+  const galaxy = new Module(file, module)
+  galaxy.require = name => name === 'lib/socket' ? { eventListener: () => () => {}, getFlightNavigationContext: () => null } : name === 'react' ? { useEffect () {}, useState: v => [v, () => {}] } : require(name)
+  galaxy._compile(transformSync(readFileSync(file, 'utf8'), { babelrc: false, configFile: false, plugins: [require('next/dist/compiled/babel/plugin-transform-modules-commonjs')] }).code, file)
+  const { galaxyAvailable, isGalaxyItem } = galaxy.exports
+  assert.equal(galaxyAvailable(null), true, 'unknown until the first context: nothing hidden on a guess')
+  assert.equal(galaxyAvailable({ policy: { galaxyMap: true } }), true)
+  assert.equal(galaxyAvailable({ policy: { galaxyMap: false, localAtlas: true } }), false)
+  assert.equal(isGalaxyItem({ url: '/nav/galaxy' }), true)
+  assert.equal(isGalaxyItem({ url: { pathname: '/nav/galaxy', query: {} } }), true)
+  assert.equal(isGalaxyItem({ url: { pathname: '/nav/map' } }), false)
+  assert.equal(isGalaxyItem({ type: 'SEARCH' }), false)
 })
 
 // 16 December: a section this display hides is never opened automatically;

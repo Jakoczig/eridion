@@ -23,7 +23,10 @@ type Options struct {
 	// FixtureCommander (synthetic fixtures only): a replayed fixture journal
 	// has no live LoadGame, so the host activates the witnessed commander's
 	// provider permissions itself, as opening provider settings would.
-	FixtureCommander  bool
+	FixtureCommander bool
+	// AutoInstallMaps (desktop build only): the Galaxy Map installs its map
+	// data itself (galaxy_map.go).
+	AutoInstallMaps   bool
 	ProviderOptions   providers.Options
 	OpenAuthorization func(string) error
 	DesktopAction     func(string) error

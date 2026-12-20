@@ -28,8 +28,10 @@ const positive = n => Number.isFinite(n) && n > 0
 //   biological signals found while there   -> Biologicals
 //   leave that body                        -> System
 const defaultPreferences = () => ({ autoSwitch: false, mapDuringFSD: false, restore: true })
+// 19 December: the map opens only while the host offers the Galaxy Map
+// (Enable Galaxy Map); the detailed local atlas alone no longer counts.
 export const mapEnabled = (policy, preferences) => preferences?.autoSwitch === true && preferences.mapDuringFSD === true &&
-  (policy?.galaxyMap !== false || policy?.localAtlas !== false)
+  policy?.galaxyMap !== false
 
 export function createFlightSwitch (router, publish, resetLegacy, now = Date.now, preferences = defaultPreferences, options = {}) {
   let context = null

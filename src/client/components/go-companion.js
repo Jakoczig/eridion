@@ -3,7 +3,7 @@ import { SpatialSettings } from './go-spatial'
 import { useEffect, useState } from 'react'
 import GoAccounts from './go-accounts'
 import LauncherServices, { journalLabel } from './go-launcher-status'
-import { AtlasSettings } from './go-atlas'
+import { AtlasSettings, mapSize } from './go-atlas'
 import GoCredits from './go-credits'
 import dynamic from 'next/dynamic'
 import useGoProjection from './go-projection'
@@ -13,13 +13,55 @@ const Providers = dynamic(() => import('./go-provider-settings'), { ssr: false }
 const GameControlSettings = dynamic(() => import('./go-game-control-settings'), { ssr: false })
 const Diagnostics = dynamic(() => import('./go-diagnostics'), { ssr: false })
 const PublicationSession = dynamic(() => import('./go-publication-session'), { ssr: false })
+// 19 December (maintainer request and approved prototype): Enable Galaxy
+// Map and Enable detailed local atlas decide the map data; each terminal
+// keeps its own map behaviour (Terminal Settings › Navigation). The former
+// launcher rules (Show Map During FSD, Return, Open local dashboard, LAN and
+// paired displays) are gone; their stored values stay in the profile and
+// reach no display. Turning the map off stops every map download first and
+// then offers to delete the downloaded map data, naming what it holds.
+export function mapDataSizes (atlas, spatial) {
+  const galaxy = atlas?.installed ? atlas.cacheBytes || 0 : 0
+  const local = (spatial?.bubbleInstalled ? spatial.bubbleDiskBytes || 0 : 0) + (spatial?.cacheBytes || 0) + (spatial?.offlineBytes || 0) + (spatial?.installed ? spatial.metadataBytes || 0 : 0)
+  return { galaxy, local, total: galaxy + local }
+}
+function GalaxyMapSettings (props) {
+  const { config: c, save, sendEvent } = props
+  const [notice, setNotice] = useState('')
+  const galaxy = c.galaxyMap !== false; const local = c.localAtlas !== false
+  const turnOff = async () => {
+    setNotice('')
+    await save({ ...c, galaxyMap: false })
+    let atlas, spatial
+    try { [atlas, spatial] = await Promise.all([sendEvent('getGoAtlasStatus'), sendEvent('getGoSpatialStatus')]) } catch { return }
+    const size = mapDataSizes(atlas, spatial)
+    if (!size.total) return
+    if (!window.confirm(`Galaxy Map turned off.\n\nAlso delete the downloaded map data?\nGalaxy atlas: ${mapSize(size.galaxy)}\nSpatial atlas (Bubble, regional cache, offline atlas): ${mapSize(size.local)}\n\nJournal history, settings and all other data are kept. Cancel keeps the map data on disk.`)) return
+    try {
+      await sendEvent('clearGoAtlas', { confirm: true })
+      await sendEvent('clearGoSpatial', { confirm: true })
+      setNotice('Map data deleted. It installs again when you turn the Galaxy Map on.')
+      window.dispatchEvent(new Event('eridion-atlas-changed'))
+    } catch (e) { setNotice(e.message || 'Some map data could not be deleted; the map stays off.') }
+  }
+  return (
+    <>
+      <h3>Galaxy Map</h3>
+      <label className='go-setting-row'><input type='checkbox' checked={galaxy} onChange={e => e.target.checked ? save({ ...c, galaxyMap: true }) : turnOff()} /> Enable Galaxy Map</label>
+      <label className='go-setting-row' aria-disabled={!galaxy}><input type='checkbox' disabled={!galaxy} checked={galaxy && local} onChange={e => save({ ...c, localAtlas: e.target.checked })} /> Enable detailed local atlas</label>
+      {notice && <p role='status'>{notice}</p>}
+      <AtlasSettings {...props} enabled={galaxy} />
+      <SpatialSettings {...props} enabled={galaxy && local} />
+    </>
+  )
+}
 export function CompanionSettings (props) {
   const [category, setCategory] = useState('')
   const [value, setValue] = useState(null); const [error, setError] = useState('')
   useEffect(() => { props.sendEvent('getGoLauncher').then(setValue).catch(() => setError('Owner settings unavailable')) }, [props.sendEvent])
   const save = async config => { try { setValue(await props.sendEvent('setGoCompanion', config)); setError('') } catch { setError('Settings could not be saved') } }
   const c = value?.config
-  return <section className='go-companion-settings'>{['General', 'Journal & Commander', 'External Services', 'Galaxy Map', 'Advanced', 'Credits'].map(name => <button key={name} aria-expanded={category === name} aria-controls='launcher-settings-content' onClick={() => setCategory(category === name ? '' : name)}>{name}</button>)}<div id='launcher-settings-content'>{category === 'Advanced' && <Diagnostics {...props} />}{category === 'General' && <><h3>General</h3>{c && <><label className='go-setting-row'>Launcher close behavior <select value={c.closeMode} onChange={e => save({ ...c, closeMode: e.target.value })}><option value='tray'>Minimize to tray (keep service running)</option><option value='quit'>Quit service and disconnect displays</option></select></label><label className='go-setting-row'><input type='checkbox' checked={!!c.lowLatency} onChange={e => save({ ...c, lowLatency: e.target.checked })} /> Low latency: keep views ready</label><p className='go-setting-help'>Off (recommended): gameplay views are prepared only while a display shows them; journals, routes, samples and FSD tracking always continue. On: a bounded set of views stays prepared even when every display is hidden, for faster switching, at some extra CPU and memory. Never starts extra provider requests or map downloads.</p><p className='go-setting-help'>Each ERIDION terminal decides its own screen changes: the top bar's Auto-switch exploration pages control, with Show Map During FSD in the terminal's Settings.</p></>}{value?.notice && <p role='status'>{value.notice}</p>}{error && <p role='alert'>{error}</p>}<GameControlSettings {...props} /></>}{category === 'Journal & Commander' && <><JournalSettings {...props} settingsOnly /><GoAccounts {...props} launcher={props.launcher === true} /></>}{category === 'External Services' && <Providers {...props} onChange={() => props.onProvidersChange?.()} />}{category === 'Galaxy Map' && <><h3>Galaxy Map</h3>{c && [['galaxyMap', 'Enable Galaxy Map'], ['localAtlas', 'Enable Local Atlas'], ['mapDuringFSD', 'Show Map During FSD']].map(([key, label]) => <label key={key} className='go-setting-row'><input type='checkbox' checked={key === 'mapDuringFSD' ? !!c[key] : c[key] !== false} onChange={e => save({ ...c, [key]: e.target.checked })} /> {label}</label>)}<p className='go-setting-help'>Show Map During FSD and its display choices below apply to the experimental terminal only.</p>{c?.mapDuringFSD && <div className='go-setting-group' role='group' aria-label='Show Map During FSD options'>{[['restore', 'Return to the previous screen after arrival or cancel'], ['owner', 'Open local dashboard'], ['allViewers', value?.lan ? 'LAN displays' : 'All paired displays']].map(([key, label]) => <label key={key} className='go-setting-row'><input type='checkbox' checked={!!c[key]} onChange={e => save({ ...c, [key]: e.target.checked })} /> {label}</label>)}{!value?.lan && value?.devices?.map(d => <label key={d.id} className='go-setting-row'><input type='checkbox' checked={c.devices?.includes(d.id) || false} onChange={e => save({ ...c, devices: e.target.checked ? [...(c.devices || []), d.id] : c.devices.filter(id => id !== d.id) })} /> {d.name}</label>)}{!c.owner && !c.allViewers && !c.devices?.length && <p className='go-setting-help'>Choose at least one display.</p>}</div>}<details><summary>Advanced map management</summary><AtlasSettings {...props} /><SpatialSettings {...props} /></details></>}{category === 'Credits' && <GoCredits />}</div></section>
+  return <section className='go-companion-settings'>{['General', 'Journal & Commander', 'External Services', 'Galaxy Map', 'Advanced', 'Credits'].map(name => <button key={name} aria-expanded={category === name} aria-controls='launcher-settings-content' onClick={() => setCategory(category === name ? '' : name)}>{name}</button>)}<div id='launcher-settings-content'>{category === 'Advanced' && <Diagnostics {...props} />}{category === 'General' && <><h3>General</h3>{c && <><label className='go-setting-row'>Launcher close behavior <select value={c.closeMode} onChange={e => save({ ...c, closeMode: e.target.value })}><option value='tray'>Minimize to tray (keep service running)</option><option value='quit'>Quit service and disconnect displays</option></select></label><label className='go-setting-row'><input type='checkbox' checked={!!c.lowLatency} onChange={e => save({ ...c, lowLatency: e.target.checked })} /> Low latency: keep views ready</label><p className='go-setting-help'>Off (recommended): gameplay views are prepared only while a display shows them; journals, routes, samples and FSD tracking always continue. On: a bounded set of views stays prepared even when every display is hidden, for faster switching, at some extra CPU and memory. Never starts extra provider requests or map downloads.</p><p className='go-setting-help'>Each ERIDION terminal decides its own screen changes: the top bar's Auto-switch exploration pages control, with Show Map During FSD in the terminal's Settings.</p></>}{value?.notice && <p role='status'>{value.notice}</p>}{error && <p role='alert'>{error}</p>}<GameControlSettings {...props} /></>}{category === 'Journal & Commander' && <><JournalSettings {...props} settingsOnly /><GoAccounts {...props} launcher={props.launcher === true} /></>}{category === 'External Services' && <Providers {...props} onChange={() => props.onProvidersChange?.()} />}{category === 'Galaxy Map' && c && <GalaxyMapSettings {...props} config={c} save={save} />}{category === 'Credits' && <GoCredits />}</div></section>
 }
 // Launcher control states (G4H follow-up). A pressed button or panel summary
 // is highlighted for about 500 ms; a persistent highlight comes only from an

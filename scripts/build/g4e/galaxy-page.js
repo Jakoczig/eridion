@@ -7,6 +7,7 @@ import GoGalaxy from 'components/go-unified-galaxy'
 import { useRead } from 'components/panels/g4d/shared'
 import { NavPanelNavItems } from 'lib/navigation-items'
 import styles from './g4e-galaxy.module.css'
+import { galaxyAvailable } from 'lib/g4j-galaxy'
 
 // 12 December: Navigation Search is the one search, as on the other
 // Navigation pages; the map no longer has its own.
@@ -41,6 +42,12 @@ export default function NavGalaxyPage () {
     const offAccount = eventListener('accountEpoch', next => syncAccount(next?.epoch))
     return () => { offContext(); offAccount() }
   }, [connected])
+
+  // 19 December: with the Galaxy Map turned off this display leaves the
+  // page (it is hidden from Navigation and never opened automatically).
+  const available = galaxyAvailable(flight)
+  useEffect(() => { if (!available) router.replace('/nav/map') }, [available])
+  if (!available) return <Layout connected={connected} active={active} ready={ready}><Panel className={styles.panel} navigation={navigation} layout='full-width' search={search} /></Layout>
 
   return (
     <Layout connected={connected} active={active} ready={ready}>

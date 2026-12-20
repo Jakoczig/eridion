@@ -70,6 +70,14 @@ func TestDeferredEDSMCheckWaitsForIdleLookupsAndTheBudget(t *testing.T) {
 	// start sufficed, with a separate "community" check.
 	earlier := start()
 	activateFixtureCommander(t, earlier)
+	// The commander is stored once the journal import finished.
+	ready := time.Now().Add(fixtureReadyTimeout)
+	for v := earlier.game.Snapshot(); v.ImportInProgress || v.CurrentSystem == ""; v = earlier.game.Snapshot() {
+		if time.Now().After(ready) {
+			t.Fatal("journal import not finished")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	if err := earlier.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}

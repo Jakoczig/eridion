@@ -81,13 +81,89 @@ export function SpatialCanvas ({ points, axes, frame, width, height }) {
   }, [points, axes, frameKey])
   return <foreignObject x='0' y='0' width={width} height={height} pointerEvents='none' data-spatial-projection={axes}><canvas ref={ref} style={{ width: '100%', height: '100%', display: 'block' }} aria-label='Verified EDSM XYZ positions; overlapping pixels aggregated' /></foreignObject>
 }
-const mib = n => `${((n || 0) / 1048576).toFixed(2)} MiB`
-export function SpatialSettings ({ role, sendEvent, onChange }) {
-  const [value, setValue] = useState(null); const [error, setError] = useState(''); const [refresh, setRefresh] = useState(0)
-  useEffect(() => { if (role !== 'owner') return; let active = true; let timer; const load = () => sendEvent('getGoSpatialStatus').then(v => { if (!active) return; setValue(v); if (v.busy) timer = setTimeout(load, 800); else { onChange?.(); window.dispatchEvent(new Event('eridion-spatial-changed')) } }).catch(() => { if (active) setError('Spatial status unavailable') }); load(); return () => { active = false; clearTimeout(timer) } }, [role, sendEvent, refresh])
+const mapSize = v => { const n = Math.max(0, v || 0) / 1048576; return n >= 1024 ? (n / 1024).toFixed(2) + ' GiB' : n.toFixed(2) + ' MiB' }
+export const SPATIAL_CACHE_LIMITS = [64, 128, 256, 512, 1024]
+const limitLabel = n => n >= 1024 ? n / 1024 + ' GiB' : n + ' MiB'
+// Free space kept beyond the offline download (as the host checks it).
+export const offlineRequirement = need => need + Math.floor(need / 10) + 256 * 1048576
+export function spatialState (v, enabled) {
+  if (!enabled) return 'Off'
+  if (!v) return ''
+  if (v.offlineRunning) return `Downloading offline atlas · ${v.offlineTotal ? Math.min(99, Math.floor(100 * v.offlineBytes / v.offlineTotal)) : 0}%`
+  if (v.busy) return 'Working…'
+  if (v.offlineComplete) return 'Offline atlas complete'
+  if (v.updateAvailable) return 'Update available'
+  if (v.bubbleInstalled) return 'Bubble available offline'
+  if (v.metered) return 'Paused on metered connection'
+  return v.error ? 'Not installed' : 'Installing soon'
+}
+// 19 December (maintainer request and approved prototype): the index,
+// metadata and the 350 LY Bubble install without a separate step while the
+// detailed local atlas is on; other regions download as needed into the
+// regional cache (limit chosen here). Offline mode keeps the whole published
+// atlas locally after a confirmation with its signed size and the disk check.
+export function SpatialSettings ({ role, sendEvent, onChange, enabled = true }) {
+  const [value, setValue] = useState(null); const [error, setError] = useState(''); const [working, setWorking] = useState(false); const [checked, setChecked] = useState(''); const [refresh, setRefresh] = useState(0)
+  useEffect(() => {
+    if (role !== 'owner') return
+    let active = true; let timer
+    const load = () => sendEvent('getGoSpatialStatus').then(v => {
+      if (!active) return
+      setValue(v)
+      const moving = v.busy || v.offlineRunning
+      timer = setTimeout(load, moving ? 1000 : 10000)
+      if (!moving) { onChange?.(); window.dispatchEvent(new Event('eridion-spatial-changed')) }
+    }).catch(() => { if (active) setError('Spatial status unavailable') })
+    load()
+    return () => { active = false; clearTimeout(timer) }
+  }, [role, sendEvent, refresh])
   if (role !== 'owner') return null
-  const action = async (name, message = {}) => { setError(''); try { setValue(await sendEvent(name, message)); setRefresh(v => v + 1) } catch (e) { setError(e.message || 'Spatial operation failed; verified cache retained') } }
-  const configure = (key, v) => action('configureGoSpatial', { downloads: !!value?.downloads, automatic: !!value?.automatic, metered: !!value?.metered, offline: !!value?.offline, [key]: v })
-  const enabled = value?.downloads && !value?.offline && !value?.metered
-  return <section className='go-spatial-settings' aria-label='Spatial Atlas settings'><h3>Spatial Atlas · actual XYZ</h3><p>Requests reveal approximate requested regions to eridion.fitoserver.org. No commander identity, journal, credentials or tokens are sent. Downloads are disabled by default. Two downloads maximum; regional disk cache {mib(value?.cacheBytes)} / 64 MiB. Density retains its independent 128 MiB policy.</p>{[['downloads', 'Permit selective spatial downloads'], ['automatic', 'Update signed spatial index daily at startup'], ['offline', 'Offline mode'], ['metered', 'Pause on metered connection']].map(([key, label]) => <label key={key}><input type='checkbox' checked={!!value?.[key]} disabled={!value} onChange={e => configure(key, e.target.checked)} />{label}</label>)}<div className='go-toolbar'><button disabled={!enabled || value?.busy} onClick={() => action('installGoSpatial')}>Check and install signed spatial index</button><button disabled={!enabled || value?.busy || !value?.bubbleBytes} onClick={() => action('installGoBubble', { sha256: value.bubbleHash, bytes: value.bubbleBytes })}>Install permanent 350 LY Bubble ({mib(value?.bubbleBytes)})</button><button disabled={value?.busy || !value?.previous} onClick={() => action('rollbackGoSpatial')}>Restore previous spatial index</button><button disabled={value?.busy || !value?.bubbleInstalled} onClick={() => { if (window.confirm('Remove the permanent offline Bubble? Density and regional cache remain.')) action('removeGoBubble', { confirm: true }) }}>Remove offline Bubble…</button></div><p role='status'>{value?.busy ? 'Downloading and verifying; startup remains available.' : value?.installed ? `Verified release ${value.installed}` : 'Not installed; first install the signed spatial index to inspect exact Bubble size.'} · Bubble {value?.bubbleInstalled ? `available offline · ${value.bubbleSystems} positions · ${value.bubbleSource}` : 'not installed'} · {value?.bubbleUpdate ? 'New Bubble available; owner confirmation required.' : ''} · received {mib(value?.downloaded)}</p>{(error || value?.error) && <p role='alert'>{error || value.error}</p>}</section>
+  const action = async (name, message = {}) => { setWorking(true); setError(''); try { const v = await sendEvent(name, message); setValue(v); setRefresh(n => n + 1); return v } catch (e) { setError(e.message || 'Spatial operation failed; the installed data is kept.') } finally { setWorking(false) } }
+  const configure = (key, v) => action('configureGoSpatial', { downloads: !!value?.downloads, automatic: !!value?.automatic, metered: !!value?.metered, offline: false, cacheMiB: value?.cacheMiB || 0, [key]: v })
+  const busy = working || !!value?.busy
+  const limit = value?.cacheBudget ? Math.round(value.cacheBudget / 1048576) : 64
+  const check = async () => { setChecked(''); const v = await action('checkGoSpatial'); if (v) setChecked('Checking for a newer verified release…') }
+  const offline = async on => {
+    if (on) {
+      const need = value.offlineNeeded || 0
+      if (!value.offlineTotal) { setError('Install the spatial atlas first; the full size comes from its verified release.'); return }
+      if (!window.confirm(`Keep the whole spatial atlas on this computer?\n\nDownload: ${mapSize(need)} (full atlas ${mapSize(value.offlineTotal)}, from the verified release)\nFree disk space needed: ${mapSize(offlineRequirement(need))} · available: ${mapSize(value.diskFree)}\n\nThe download runs in the background, can be cancelled and continues where it stopped. Afterwards the map needs no regional downloads.`)) return
+      await action('startGoSpatialOffline', { bytes: value.offlineTotal })
+    } else {
+      const remove = (value.offlineBytes || 0) > 0 && window.confirm(`Turn off offline mode.\n\nAlso delete the stored offline atlas (${mapSize(value.offlineBytes)})? OK deletes it; Cancel keeps it on disk.`)
+      await action('stopGoSpatialOffline', { remove })
+    }
+  }
+  const cacheShare = value ? Math.min(100, 100 * (value.cacheBytes || 0) / (value.cacheBudget || 1)) : 0
+  return (
+    <section className='go-map-section' aria-label='Spatial atlas' aria-disabled={!enabled}>
+      <div className='go-map-section__head'><h3>Spatial atlas</h3><small data-spatial-state>{spatialState(value, enabled)}</small></div>
+      <p>Actual EDSM-derived star positions for detailed local regions.</p>
+      <fieldset disabled={!enabled || !value}>
+        <div className='go-map-storage'><span>Permanent Bubble package</span><b>{value?.bubbleInstalled ? mapSize(value.bubbleDiskBytes || value.bubbleBytes) : value?.bubbleBytes ? 'Download ' + mapSize(value.bubbleBytes) : 'Not installed'}</b></div>
+        <div className='go-map-storage'><span>Regional cache</span><b data-spatial-cache>{(value ? ((value.cacheBytes || 0) / 1048576).toFixed(2) : '0.00') + ' / ' + limitLabel(limit)}</b></div>
+        <div className='go-map-meter'><span style={{ width: cacheShare + '%' }} /></div>
+        <label className='go-map-cache'>Maximum regional cache
+          <select value={limit} onChange={e => configure('cacheMiB', Number(e.target.value))}>
+            {(SPATIAL_CACHE_LIMITS.includes(limit) ? SPATIAL_CACHE_LIMITS : [...SPATIAL_CACHE_LIMITS, limit]).map(n => <option key={n} value={n}>{limitLabel(n)}</option>)}
+          </select>
+        </label>
+        <div className='go-map-options'>
+          <label><input type='checkbox' checked={!!value?.automatic} onChange={e => configure('automatic', e.target.checked)} /> Check for updates at startup</label>
+          <label><input type='checkbox' checked={!!value?.metered} onChange={e => configure('metered', e.target.checked)} /> Pause on metered connection</label>
+        </div>
+        <div className='go-map-actions'><button disabled={busy || value?.offlineRunning} onClick={check}>Check for updates</button><button disabled={busy || value?.offlineRunning} onClick={() => action('updateGoSpatial')}>Update now</button></div>
+        <div className='go-map-offline'>
+          <label><input type='checkbox' checked={!!value?.offlineWanted} disabled={busy} onChange={e => offline(e.target.checked)} /> Offline mode</label>
+          <p>Keep all published star positions locally. The full download size comes from the verified release before installation.</p>
+          <div className='go-map-storage'><span>Full spatial atlas</span><b data-spatial-offline>{value?.offlineTotal ? `${mapSize(value.offlineBytes)} / ${mapSize(value.offlineTotal)}` : 'Size not yet checked'}</b></div>
+          {value?.offlineRunning && <div className='go-map-meter'><span style={{ width: Math.min(100, 100 * value.offlineBytes / (value.offlineTotal || 1)) + '%' }} /></div>}
+          {value?.offlineWanted && !value.offlineComplete && <div className='go-map-actions'>{value.offlineRunning ? <button onClick={() => action('stopGoSpatialOffline', { remove: false })}>Cancel download</button> : <button disabled={busy} onClick={() => action('startGoSpatialOffline', { bytes: value.offlineTotal })}>Resume download</button>}</div>}
+          <p className='go-map-notice'>The permanent atlas is separate from the regional cache limit.</p>
+        </div>
+      </fieldset>
+      {(checked || value?.updateAvailable) && <p className='go-map-notice' role='status'>{value?.updateAvailable ? 'A newer verified release is available.' : value?.busy ? checked : 'The installed release is up to date.'}</p>}
+      {(error || (enabled && (value?.offlineError || value?.error))) && <p role='alert'>{error || value.offlineError || value.error}</p>}
+    </section>
+  )
 }

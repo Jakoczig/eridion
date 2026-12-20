@@ -54,7 +54,8 @@ var launcherRPC = setOf(
 	"getGoBuiltinModules", "setGoBuiltinModule", "setGoCommunityEnabled", "getG4FAstronomyCache", "setG4FAstronomyCache",
 	"backfillGoOperationsSource", "getGoSourceFacts", "getGoDataStatus", "queryGoHistory", "backupGoHistory", "exportGoHistory", "stageGoRestore", "rebuildGoHistory", "reimportGoSource", "getGoPublicationPolicy",
 	"getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial",
-	"getGoAtlasStatus", "configureGoAtlas", "checkGoAtlas", "installGoAtlas", "rollbackGoAtlas", "clearGoAtlasDetails", "clearGoAtlas",
+	"checkGoSpatial", "updateGoSpatial", "startGoSpatialOffline", "stopGoSpatialOffline", "clearGoSpatial",
+	"getGoAtlasStatus", "configureGoAtlas", "checkGoAtlas", "installGoAtlas", "updateGoAtlas", "rollbackGoAtlas", "clearGoAtlasDetails", "clearGoAtlas",
 )
 
 func setOf(names ...string) map[string]bool {

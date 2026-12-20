@@ -92,13 +92,19 @@ func (s *Server) displayPolicy(p socketPrincipal) map[string]any {
 	s.companion.mu.Lock()
 	c := s.companion.config
 	s.companion.mu.Unlock()
-	galaxyMap, localAtlas := c.GalaxyMap == nil || *c.GalaxyMap, c.LocalAtlas == nil || *c.LocalAtlas
-	if p.canonical {
+	// 19 December: Enable Galaxy Map is the master switch; the detailed
+	// local atlas is available only with the map.
+	galaxyMap := c.GalaxyMap == nil || *c.GalaxyMap
+	localAtlas := galaxyMap && (c.LocalAtlas == nil || *c.LocalAtlas)
+	if p.canonical || s.legacyTrial {
 		// G4I item 1: the ERIDION terminal's own preferences (header Auto
 		// Switch, Galaxy Map › Show map during FSD) decide navigation. The
 		// host publishes which renderers are available, never a decision,
 		// so stored launcher rules (display selection, charge, jump, map
-		// during FSD, restore) cannot switch its screens.
+		// during FSD, restore) cannot switch its screens. 19 December: the
+		// launcher no longer shows those rules, so in the desktop build they
+		// reach no display at all (also not the experimental terminal); the
+		// stored values stay in the profile unchanged.
 		return map[string]any{"galaxyMap": galaxyMap, "localAtlas": localAtlas}
 	}
 	selected := c.Owner

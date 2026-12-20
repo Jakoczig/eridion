@@ -117,3 +117,24 @@ html:has(.go-launcher){zoom:1}
 .go-launcher .go-target-timings input[type=number]{width:6.5rem}
 .go-launcher .go-target-timings small{opacity:.7}
 @media (max-width:640px){.go-launcher .go-target-timings .go-setting-row{grid-template-columns:1fr 6rem}.go-launcher .go-target-timings small{grid-column:1/-1}}
+
+/* 19 December (approved prototype): Galaxy Map settings sections. */
+.go-launcher .go-map-section{border-top:1px solid var(--color-primary-dark);padding:.9rem 0 .8rem}
+.go-launcher .go-map-section[aria-disabled=true]{opacity:.5}
+.go-launcher .go-setting-row[aria-disabled=true]{opacity:.5}
+.go-launcher .go-map-section__head{display:flex;align-items:center;justify-content:space-between;gap:.8rem}
+.go-launcher .go-map-section__head h3{margin:0}
+.go-launcher .go-map-section__head small{color:var(--color-success);font-size:.8rem;letter-spacing:.05em;text-transform:uppercase;text-align:right}
+.go-launcher .go-map-section fieldset{border:0;margin:0;padding:0;min-width:0}
+.go-launcher .go-map-section p{margin:.35rem 0 .7rem;font-size:.9rem}
+.go-launcher .go-map-storage{display:flex;justify-content:space-between;align-items:baseline;gap:.9rem;padding:.45rem 0;border-bottom:1px solid var(--color-primary-dark);font-size:.9rem}
+.go-launcher .go-map-storage b{font-weight:500;color:var(--color-info);text-align:right}
+.go-launcher .go-map-meter{height:.5rem;border:1px solid var(--color-primary-dark);background:rgba(0,0,0,.3);margin-top:.5rem}
+.go-launcher .go-map-meter span{display:block;height:100%;background:var(--color-primary)}
+.go-launcher .go-map-cache{display:flex;justify-content:space-between;align-items:center;gap:.9rem;margin:.7rem 0;font-size:.9rem}
+.go-launcher .go-map-cache select{max-width:50%}
+.go-launcher .go-map-options{display:flex;flex-wrap:wrap;gap:.6rem 1.5rem;margin:.8rem 0}
+.go-launcher .go-map-options label,.go-launcher .go-map-offline>label{display:flex;align-items:center;gap:.6rem;font-size:.9rem}
+.go-launcher .go-map-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
+.go-launcher .go-map-offline{border-top:1px solid var(--color-primary-dark);margin-top:.75rem;padding-top:.75rem}
+.go-launcher .go-map-notice{font-size:.8rem;opacity:.8}

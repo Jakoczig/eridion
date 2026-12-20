@@ -40,7 +40,10 @@ async function main () {
           await waitFor(() => evaluate('document.querySelectorAll(".go-provider-expanded").length===1'))
           if (await evaluate('document.querySelector(".go-provider-settings").textContent.includes("Read profile")')) throw Error('Raw provider actions retained')
         }
-        if (category === 'Galaxy Map') { await evaluate('document.querySelector(".go-companion-settings details").open=true'); await waitFor(() => evaluate('document.body.textContent.includes("Enable Galaxy Atlas")&&document.body.textContent.includes("Clear map data")')) }
+        // 19 December (maintainer request, approved prototype): two switches and the Galaxy and Spatial atlas
+        // sections directly, without Advanced map management, the second atlas switch or Clear map data
+        // (previously expected here), and without the launcher's FSD display rules.
+        if (category === 'Galaxy Map') { await waitFor(() => evaluate('["Enable Galaxy Map","Enable detailed local atlas","Galaxy atlas","Spatial atlas","Offline mode"].every(t=>document.body.textContent.includes(t))&&!["Advanced map management","Enable Galaxy Atlas","Clear map data","Show Map During FSD","Open local dashboard","Restore previous"].some(t=>document.querySelector(".go-companion-settings").textContent.includes(t))')) }
         if (category === 'Credits') {
           await evaluate('document.querySelector("[aria-label=Credits] a:last-of-type")?.focus()')
           await evaluate('(()=>{const a=Array.from(document.querySelectorAll("[aria-label=Credits] a")).at(-1);a.focus()})()')

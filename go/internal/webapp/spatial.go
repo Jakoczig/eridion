@@ -48,6 +48,48 @@ func (s *Server) spatialRPC(ctx context.Context, name string, raw json.RawMessag
 		if e := s.spatial.StartUpdate(name == "installGoBubble", false); e != nil {
 			return nil, e
 		}
+	// 19 December: Check only checks; Update now installs the index,
+	// metadata and Bubble of the newest release; the full offline atlas
+	// starts with the confirmed signed size; Clear deletes every downloaded
+	// spatial file after the owner confirmed it.
+	case "checkGoSpatial":
+		if e := s.spatial.StartCheck(false); e != nil {
+			return nil, e
+		}
+	case "updateGoSpatial":
+		if e := s.spatial.StartUpdate(true, false); e != nil {
+			return nil, e
+		}
+	case "startGoSpatialOffline":
+		var q struct {
+			Bytes int64 `json:"bytes"`
+		}
+		if strictDecode(raw, &q) != nil {
+			return nil, errors.New("Confirm the full download size")
+		}
+		if e := s.spatial.StartOffline(q.Bytes); e != nil {
+			return nil, e
+		}
+	case "stopGoSpatialOffline":
+		var q struct {
+			Remove bool `json:"remove"`
+		}
+		if strictDecode(raw, &q) != nil {
+			return nil, errors.New("Invalid offline mode change")
+		}
+		if e := s.spatial.StopOffline(q.Remove); e != nil {
+			return nil, e
+		}
+	case "clearGoSpatial":
+		var q struct {
+			Confirm bool `json:"confirm"`
+		}
+		if strictDecode(raw, &q) != nil || !q.Confirm {
+			return nil, errors.New("Confirm deletion of downloaded spatial data")
+		}
+		if e := s.spatial.Clear(); e != nil {
+			return nil, e
+		}
 	case "rollbackGoSpatial":
 		if e := s.spatial.Rollback(); e != nil {
 			return nil, e

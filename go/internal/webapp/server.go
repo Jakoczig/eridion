@@ -57,6 +57,7 @@ type Server struct {
 	community                 *community.Manager
 	edsmDB                    atomic.Pointer[history.Store] // set once the EDSM permission merge is recorded
 	fixtureCommander          bool
+	autoInstallMaps           bool
 	routeEnrichment           *routeEnrichment
 	http                      *http.Server
 	url                       string
@@ -155,6 +156,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 			}
 			server.openAuthorization = opts.OpenAuthorization
 			server.fixtureCommander = opts.FixtureCommander
+			server.autoInstallMaps = opts.AutoInstallMaps
 		}
 		server.round.quiet, server.round.poll = opts.ServiceCheckQuiet, opts.ServiceCheckPoll
 		server.initServiceRound()
@@ -162,6 +164,9 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 		if server.g2e {
 			server.initCompanion(opts)
 			server.initGameControls(opts)
+			if server.atlas != nil || server.spatial != nil {
+				go server.watchGalaxyMap(ctx)
+			}
 			if server.community != nil && (opts.LANRemote || opts.FixtureWholeRoute) {
 				if opts.LANRemote && server.providers != nil {
 					server.community.SetPreferredAstronomy(server.providers.ReadSpanshAstronomy)

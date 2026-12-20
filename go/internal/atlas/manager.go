@@ -85,6 +85,9 @@ type Status struct {
 	DetailBudgetBytes    int64     `json:"detailBudgetBytes"`
 	WorkingSetLimitBytes int64     `json:"workingSetLimitBytes"`
 	Error                string    `json:"error"`
+	// UpdateAvailable (19 December): a checked, signed atlas newer than the
+	// installed one; checking never installs it.
+	UpdateAvailable bool `json:"updateAvailable"`
 }
 type Manager struct {
 	clearing              bool
@@ -234,6 +237,7 @@ func (m *Manager) Status() Status {
 	v := Status{Preferences: m.state.Preferences, Available: m.state.Available, Previous: m.state.Previous, LastCheck: m.state.LastSuccess, Busy: m.busy || m.viewPending, Downloaded: m.downloaded, Estimated: m.estimated, Error: m.lastError}
 	if m.current != nil {
 		v.Installed = m.current.index.ID
+		v.UpdateAvailable = m.state.Available != "" && m.state.Available != v.Installed
 		v.Source = sourceURL
 		v.Generated = m.current.meta.Generated()
 		if v.Estimated == 0 {
@@ -439,6 +443,43 @@ func (m *Manager) StartInstall() error {
 	m.wg.Add(1)
 	m.mu.Unlock()
 	go func() { defer m.wg.Done(); _ = m.Install(m.ctx); m.mu.Lock(); m.busy = false; m.mu.Unlock() }()
+	return nil
+}
+
+// StartUpdateNow (19 December, "Update now"): checks for the signed atlas
+// and installs it when it is newer than the installed one, or when none is
+// installed (the map's initial install). Checking alone never installs.
+func (m *Manager) StartUpdateNow() error {
+	m.mu.Lock()
+	if m.ctx.Err() != nil || m.clearing {
+		m.mu.Unlock()
+		return errors.New("Atlas service stopped")
+	}
+	if m.state.Disabled {
+		m.mu.Unlock()
+		return errors.New("Turn on the Galaxy Map first")
+	}
+	if m.busy {
+		m.mu.Unlock()
+		return errors.New("Atlas installation already running")
+	}
+	m.busy = true
+	m.wg.Add(1)
+	m.mu.Unlock()
+	go func() {
+		defer m.wg.Done()
+		if m.Check(m.ctx, false) == nil {
+			m.mu.Lock()
+			newer := m.current == nil || m.state.Available != m.current.index.ID
+			m.mu.Unlock()
+			if newer {
+				_ = m.Install(m.ctx)
+			}
+		}
+		m.mu.Lock()
+		m.busy = false
+		m.mu.Unlock()
+	}()
 	return nil
 }
 func (m *Manager) Install(ctx context.Context) error {

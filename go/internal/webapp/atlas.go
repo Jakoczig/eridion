@@ -44,6 +44,11 @@ func (s *Server) atlasRPC(ctx context.Context, name string, raw json.RawMessage,
 		if e := s.atlas.StartInstall(); e != nil {
 			return nil, e
 		}
+	case "updateGoAtlas":
+		// 19 December: Update now checks and installs a newer atlas.
+		if e := s.atlas.StartUpdateNow(); e != nil {
+			return nil, e
+		}
 	case "rollbackGoAtlas":
 		if e := s.atlas.Rollback(); e != nil {
 			return nil, e
