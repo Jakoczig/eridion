@@ -416,18 +416,21 @@ const routeCode = transformSync(readFileSync(path.join(__dirname, '../../scripts
 const routeLayout = (() => { const exports = {}; new Function('exports', 'require', routeCode)(exports, () => ({ useEffect () {}, useRef: v => ({ current: v }), useState: v => [v, () => {}] })); return exports })() // eslint-disable-line no-new-func
 
 test('the Route list fits between the measured header and summary in every case', () => {
-  const box = more => routeLayout.routeBox({ separatorBottom: 176, contentLeft: 80, contentRight: 1350, summaryTop: 700, viewportWidth: 1366, viewportHeight: 768, ...more })
-  // The original layout's own case: the same numbers as top 11rem.
-  assert.deepEqual(box().list, { position: 'fixed', top: '176px', bottom: '68px', left: '80px', right: '16px' })
-  assert.deepEqual(box().summary, { position: 'fixed', bottom: '.8rem', left: '80px', right: '16px' })
+  const box = more => routeLayout.routeBox({ separatorBottom: 176, contentLeft: 80, contentRight: 1350, viewportHeight: 768, summaryHeight: 44, summaryGap: 20.8, ...more })
+  // Unscaled: the list spans from the separator to the summary's top.
+  assert.deepEqual(box().list, { position: 'fixed', top: '176px', left: '80px', width: '1270px', height: '527.2px' })
+  assert.deepEqual(box().summary, { position: 'fixed', top: '703.2px', left: '80px', width: '1270px' })
   // A taller header (planned route, wrapped names): the list starts below it.
   assert.equal(box({ separatorBottom: 312 }).list.top, '312px')
-  // Narrow screen with a different content edge.
-  assert.deepEqual(box({ contentLeft: 0, contentRight: 360, viewportWidth: 360, viewportHeight: 640, summaryTop: 572 }).list, { position: 'fixed', top: '176px', bottom: '68px', left: '0px', right: '0px' })
+  // A scaled and offset containing block (CI: zoom on a container): style
+  // pixels are rendered pixels minus the origin, divided by the scale.
+  const scaled = box({ separatorBottom: 313, contentLeft: 64, contentRight: 1353, origin: [0, 0], scale: [1.285, 1.285] }).list
+  assert.equal(scaled.top, Math.round(313 / 1.285 * 100) / 100 + 'px')
+  assert.equal(box({ contentLeft: 64, origin: [31.4, 0], scale: [1, 1] }).list.left, '32.6px')
   // Too little height for a usable list: page flow, the panel scrolls.
-  const tight = box({ separatorBottom: 620 })
+  const tight = box({ separatorBottom: 650 })
   assert.equal(tight.flow, true)
   assert.deepEqual(tight.list, { position: 'static' })
   assert.deepEqual(tight.summary, { position: 'static' })
-  assert.equal(box({ separatorBottom: 700 - routeLayout.ROUTE_MIN_LIST }).flow, false, 'exactly the minimum stays fitted')
+  assert.equal(box({ separatorBottom: 768 - 20.8 - 44 - routeLayout.ROUTE_MIN_LIST }).flow, false, 'exactly the minimum stays fitted')
 })

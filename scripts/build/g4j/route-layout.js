@@ -8,23 +8,46 @@ import { useEffect, useRef, useState } from 'react'
 // follow the measured header separator, content edges and summary. When too
 // little height is left for a usable list, both return to the page flow and
 // the panel scrolls as a whole.
+//
+// The terminal scales and offsets its content (a zoomed or transformed
+// ancestor is the containing block of fixed elements), so the placement is
+// computed in rendered pixels and converted with the measured origin and
+// scale of that containing block.
 
-export const ROUTE_MIN_LIST = 96 // px of list height kept usable in place
+export const ROUTE_MIN_LIST = 96 // rendered px of list height kept usable in place
 const ORIGINAL = { position: 'fixed', top: '11rem', bottom: '4.5rem', left: '5rem', right: '1rem' }
 
-// routeBox computes the list and summary placement from measured edges in
-// CSS pixels (pure; tested).
-export function routeBox ({ separatorBottom, contentLeft, contentRight, summaryTop, viewportWidth, viewportHeight }) {
-  const left = Math.max(0, contentLeft)
-  const right = Math.max(0, viewportWidth - contentRight)
-  const bottom = Math.max(0, viewportHeight - summaryTop)
-  const flow = viewportHeight - separatorBottom - bottom < ROUTE_MIN_LIST
-  if (flow) return { flow: true, list: { position: 'static' }, summary: { position: 'static' } }
+// routeBox (pure; tested): edges in rendered pixels, the containing block's
+// origin and scale, and the summary's rendered height and bottom gap.
+export function routeBox ({ separatorBottom, contentLeft, contentRight, viewportHeight, summaryHeight, summaryGap, origin = [0, 0], scale = [1, 1] }) {
+  const summaryTop = viewportHeight - summaryGap - summaryHeight
+  if (summaryTop - separatorBottom < ROUTE_MIN_LIST) return { flow: true, list: { position: 'static' }, summary: { position: 'static' } }
+  const x = v => Math.round((v - origin[0]) / scale[0] * 100) / 100 + 'px'
+  const y = v => Math.round((v - origin[1]) / scale[1] * 100) / 100 + 'px'
+  const w = v => Math.round(v / scale[0] * 100) / 100 + 'px'
+  const h = v => Math.round(v / scale[1] * 100) / 100 + 'px'
   return {
     flow: false,
-    list: { position: 'fixed', top: separatorBottom + 'px', bottom: bottom + 'px', left: left + 'px', right: right + 'px' },
-    summary: { position: 'fixed', bottom: '.8rem', left: left + 'px', right: right + 'px' }
+    list: { position: 'fixed', top: y(separatorBottom), left: x(contentLeft), width: w(contentRight - contentLeft), height: h(summaryTop - separatorBottom) },
+    summary: { position: 'fixed', top: y(summaryTop), left: x(contentLeft), width: w(contentRight - contentLeft) }
   }
+}
+
+// containingBlock measures where a fixed element inside host is drawn:
+// origin and scale per axis, from two probes.
+function containingBlock (host) {
+  const probe = (left, top) => {
+    const p = document.createElement('div')
+    p.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:0;height:0;visibility:hidden;pointer-events:none`
+    host.appendChild(p)
+    const r = p.getBoundingClientRect()
+    host.removeChild(p)
+    return [r.left, r.top]
+  }
+  const a = probe(0, 0)
+  const b = probe(100, 100)
+  const scale = [(b[0] - a[0]) / 100 || 1, (b[1] - a[1]) / 100 || 1]
+  return { origin: a, scale }
 }
 
 export function useRouteLayout (deps = []) {
@@ -37,31 +60,21 @@ export function useRouteLayout (deps = []) {
     const measure = () => {
       frame = 0
       const hr = separator.current
-      if (!hr) return
-      // The terminal scales its content (CSS zoom on a container, not
-      // always <html>). A fixed probe in the list's own container gives the
-      // factor between measured pixels and style pixels.
-      const host = hr.parentElement
-      const probe = document.createElement('div')
-      probe.style.cssText = 'position:fixed;left:0;top:100px;width:100px;height:0;visibility:hidden;pointer-events:none'
-      host.appendChild(probe)
-      const scale = (probe.getBoundingClientRect().top / 100) || 1
-      host.removeChild(probe)
+      if (!hr || !hr.parentElement) return
+      const { origin, scale } = containingBlock(hr.parentElement)
       const r = hr.getBoundingClientRect()
       const foot = summary.current
-      // The summary's own top in the page flow is not its fixed position;
-      // its fixed edge sits .8rem plus its height above the viewport bottom.
       const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16
-      const height = foot ? foot.getBoundingClientRect().height / scale : 2.75 * rem
       const marginBottom = foot ? parseFloat(window.getComputedStyle(foot).marginBottom) || 0 : 0
-      const viewportHeight = window.innerHeight / scale
       const next = routeBox({
-        separatorBottom: r.bottom / scale,
-        contentLeft: r.left / scale,
-        contentRight: r.right / scale,
-        summaryTop: viewportHeight - 0.8 * rem - marginBottom - height,
-        viewportWidth: window.innerWidth / scale,
-        viewportHeight
+        separatorBottom: r.bottom,
+        contentLeft: r.left,
+        contentRight: r.right,
+        viewportHeight: window.innerHeight,
+        summaryHeight: foot ? foot.getBoundingClientRect().height : 2.75 * rem * scale[1],
+        summaryGap: (0.8 * rem + marginBottom) * scale[1],
+        origin,
+        scale
       })
       setBox(old => JSON.stringify(old) === JSON.stringify(next) ? old : next)
     }
