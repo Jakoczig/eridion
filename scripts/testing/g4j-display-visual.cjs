@@ -415,6 +415,8 @@ async function main () {
     // and its summary follow the measured header, content edges and summary
     // in every case; the original fixed offsets (top 11rem, left 5rem,
     // bottom 4.5rem) are reproduced on the same page for the before image.
+    // A full tank, so no fuel notification covers the page.
+    command('g4j-fuel-32-0')
     const route = await open()
     const geometry = `(() => {
       const list = document.querySelector('[data-g4j-route-list]')
@@ -451,9 +453,16 @@ async function main () {
     }
     await route.size(1366, 768)
     await route.visit('/nav/route')
+    await route.wait('!document.querySelector(".g4j-fuel")', 'no fuel notification over the Route page')
     const sizes = [[1366, 768, false], [1024, 600, false], [768, 1024, false], [480, 800, true], [360, 640, true], [1366, 420, false]]
     for (const [stops, length] of [[2, 13], [40, 24], [12, 72], [1, 13]]) {
+      // The page reads the route when it opens.
       command('g4j-route-' + stops + '-' + length)
+      await route.size(1366, 768)
+      await waitFor(async () => {
+        await route.visit('/nav/route')
+        return route.evaluate('document.querySelectorAll("[data-g4j-route-list] tbody tr").length === ' + stops)
+      }, 20000)
       for (const [width, height, mobile] of sizes) {
         await route.size(width, height, mobile)
         await checkRoute(stops + ' stops, ' + length + '-character names, ' + width + '×' + height, stops)

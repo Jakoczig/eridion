@@ -38,23 +38,29 @@ export function useRouteLayout (deps = []) {
       frame = 0
       const hr = separator.current
       if (!hr) return
-      // The terminal zooms the document (CSS zoom on <html>): measured
-      // rectangles are zoomed pixels, style offsets are not.
-      const zoom = Number(window.getComputedStyle(document.documentElement).zoom) || 1
+      // The terminal scales its content (CSS zoom on a container, not
+      // always <html>). A fixed probe in the list's own container gives the
+      // factor between measured pixels and style pixels.
+      const host = hr.parentElement
+      const probe = document.createElement('div')
+      probe.style.cssText = 'position:fixed;left:0;top:100px;width:100px;height:0;visibility:hidden;pointer-events:none'
+      host.appendChild(probe)
+      const scale = (probe.getBoundingClientRect().top / 100) || 1
+      host.removeChild(probe)
       const r = hr.getBoundingClientRect()
       const foot = summary.current
       // The summary's own top in the page flow is not its fixed position;
       // its fixed edge sits .8rem plus its height above the viewport bottom.
       const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16
-      const height = foot ? foot.getBoundingClientRect().height / zoom : 2.75 * rem
+      const height = foot ? foot.getBoundingClientRect().height / scale : 2.75 * rem
       const marginBottom = foot ? parseFloat(window.getComputedStyle(foot).marginBottom) || 0 : 0
-      const viewportHeight = window.innerHeight / zoom
+      const viewportHeight = window.innerHeight / scale
       const next = routeBox({
-        separatorBottom: r.bottom / zoom,
-        contentLeft: r.left / zoom,
-        contentRight: r.right / zoom,
+        separatorBottom: r.bottom / scale,
+        contentLeft: r.left / scale,
+        contentRight: r.right / scale,
         summaryTop: viewportHeight - 0.8 * rem - marginBottom - height,
-        viewportWidth: window.innerWidth / zoom,
+        viewportWidth: window.innerWidth / scale,
         viewportHeight
       })
       setBox(old => JSON.stringify(old) === JSON.stringify(next) ? old : next)
