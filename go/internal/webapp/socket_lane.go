@@ -136,6 +136,10 @@ type rpcStat struct {
 	Errors  int64 `json:"errors"`
 	MaxMs   int64 `json:"maxMs"`
 	TotalMs int64 `json:"totalMs"`
+	// LastError (19 December, prerelease diagnostics): the latest error
+	// message, redacted and at most 160 characters, with its time.
+	LastError   string `json:"lastError,omitempty"`
+	LastErrorAt string `json:"lastErrorAt,omitempty"`
 }
 
 var rpcStats = struct {
@@ -164,6 +168,11 @@ func observeRPC(name, display string, took time.Duration, response map[string]an
 	}
 	if failed {
 		st.Errors++
+		message := diaglog.RedactText(fmt.Sprint(response["error"]))
+		if len(message) > 160 {
+			message = message[:160]
+		}
+		st.LastError, st.LastErrorAt = message, time.Now().UTC().Format(time.RFC3339)
 	}
 	if took >= slowRPC {
 		st.Slow++

@@ -132,6 +132,9 @@ func (s *Server) startGame(ctx context.Context, opts Options) {
 			s.providers.ObserveSidecar(c)
 		}
 	}, ProviderEvent: func(e journal.Event, p journal.Phase) {
+		if p == journal.Live {
+			liveEvents.observe(e.Type)
+		}
 		if s.providers != nil {
 			s.providers.Observe(e, p)
 		}

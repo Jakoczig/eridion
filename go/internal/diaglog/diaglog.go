@@ -264,6 +264,14 @@ var bearer = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`)
 var queryParam = regexp.MustCompile(`(?i)([?&](?:api[-_]?key|apikey|key|token|access_token|refresh_token|code|code_verifier|state|secret|password)=)[^&\s"']+`)
 var longHex = regexp.MustCompile(`\b[A-Fa-f0-9]{32,}\b`)
 
+// keyValue: a credential written as key=value or key: value in free text
+// (19 December: found by the prerelease export's regression test).
+var keyValue = regexp.MustCompile(`(?i)\b(api[-_]?key|apikey|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|password|passwd|authorization|session[-_]?id|client[-_]?secret)(\s*[=:]\s*)["']?[^\s"'&;,]+`)
+
+// homeUser matches the account name in home-directory paths (19 December,
+// prerelease diagnostics): C:\Users\<name>, /home/<name>, /Users/<name>.
+var homeUser = regexp.MustCompile(`(?i)(\b[A-Z]:[\\/]+Users[\\/]+)[^\\/"'\n]+|((?:^|[\s"'=(])/(?:home|Users)/)[^/\s"']+`)
+
 // RedactText removes credentials embedded in free text and URLs.
 func RedactText(v string) string {
 	if v == "" {
@@ -272,6 +280,8 @@ func RedactText(v string) string {
 	v = bearer.ReplaceAllString(v, "$1 [REDACTED]")
 	v = queryParam.ReplaceAllString(v, "${1}[REDACTED]")
 	v = longHex.ReplaceAllString(v, "[REDACTED]")
+	v = homeUser.ReplaceAllString(v, "${1}${2}[USER]")
+	v = keyValue.ReplaceAllString(v, "${1}${2}[REDACTED]")
 	if len(v) > maxValue {
 		v = v[:maxValue] + "…"
 	}

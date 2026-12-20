@@ -110,3 +110,46 @@ func (m *Manager) WaitFrontierRead(ctx context.Context, fid string) error {
 		}
 	}
 }
+
+// CommunityGoalsState describes the global goals for diagnostics: fresh or
+// stale with the time of the read, not read yet, or why they cannot be read
+// (19 December). Nothing identifying is included.
+func (m *Manager) CommunityGoalsState(fid string) string {
+	now := m.opts.Now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.states["frontier"]
+	if s == nil || !s.config.Read || s.config.Paused {
+		return "unavailable (Frontier reads not allowed)"
+	}
+	if c := m.secrets["frontier"]; c.AccessToken == "" && c.RefreshToken == "" {
+		return "sign-in needed (Frontier not connected)"
+	}
+	if now.Before(s.backoff) {
+		return "waiting (Frontier asked ERIDION to wait)"
+	}
+	g := m.gameplayGoals
+	if g == nil || m.gameplayGoalsKey.fid != fid {
+		if !m.goalsAttempt.IsZero() {
+			return "not read yet (last attempt " + now.Sub(m.goalsAttempt).Round(time.Second).String() + " ago)"
+		}
+		return "not read yet"
+	}
+	fetched, err := time.Parse(time.RFC3339, g.FetchedAt)
+	if err != nil {
+		return "missing (read time unknown)"
+	}
+	ago := now.Sub(fetched).Round(time.Second).String() + " ago"
+	if now.Sub(fetched) >= communityGoalsMaxAge {
+		return "stale (read " + ago + ")"
+	}
+	return "fresh (read " + ago + ")"
+}
+
+// GameVersion is the game version and build from the latest journal file
+// header, for diagnostics ("" when no header was read yet).
+func (m *Manager) GameVersion() (version, build string, odyssey bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.gameVersion, m.gameBuild, m.odyssey
+}

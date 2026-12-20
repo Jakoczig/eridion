@@ -301,6 +301,7 @@ func (s *Server) diagnosticsSummary() string {
 		fmt.Fprintf(&b, "Spansh targeting timings (ms): %s\n", s.gameControls.TargetTiming().Millis())
 	}
 	b.WriteString(s.runtimeSummary())
+	b.WriteString(s.prereleaseSummary())
 	b.WriteString("\nServices\n")
 	admission := map[string]string{}
 	if s.providers != nil {
@@ -336,7 +337,7 @@ func (s *Server) diagnosticsSummary() string {
 		b.WriteString(diaglog.RedactText(line) + "\n")
 	}
 	if v.Community != nil {
-		line := fmt.Sprintf("- community (EDSM system information): enabled=%v", v.Community.Enabled)
+		line := fmt.Sprintf("- community (EDSM system map lookups; follow edsm-reference read): enabled=%v", v.Community.Enabled)
 		if v.Community.LastTest != nil {
 			line += fmt.Sprintf(" lastTest=%s (%s)", v.Community.LastTest.Status, v.Community.LastTest.Message)
 		}
