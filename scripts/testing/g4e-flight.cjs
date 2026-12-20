@@ -150,8 +150,12 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
     command('cancel-charge')
     await waitFor(async () => (await rpc('getGoWorkspace')).parity?.status?.flags?.fsdCharging === false)
     await setPolicy({ galaxyMap: false, localAtlas: false })
-    await goto(map)
-    await waitFor(() => evaluate('document.querySelector("[data-g4e-galaxy] .go-galaxy")?.innerText.includes("Map renderers disabled")'))
+    // 19 December (maintainer request): with the Galaxy Map off the display
+    // leaves the map page (previously it stayed and showed "Map renderers
+    // disabled") and Navigation no longer lists it; no atlas request is made.
+    await c.call('Page.navigate', { url: host.url + map })
+    await ready('/nav/map')
+    await waitFor(() => evaluate('location.pathname === "/nav/map" && !Array.from(document.querySelectorAll("#secondaryNavigation button")).some(b => /Galaxy Map/i.test(b.textContent))'))
     assert.equal(await evaluate('window.g4e.calls.length'), 0)
     await goto(explorationPage)
     const disabled = await phase('idle')
@@ -177,7 +181,7 @@ async function verifyFlightSwitch ({ host, c, evaluate, ready, screenshot, rpc, 
       explicitReturnWhenAutoRestoreIsDisabled: true,
       autoSwitchOffIgnoresLauncherRules: true,
       hostPublishesCapabilitiesOnly: true,
-      disabledRenderersIssueNoAtlasRequests: true,
+      disabledMapLeavesThePageAndIssuesNoAtlasRequests: true,
       originalSwitchWithBothMapRenderersDisabled: true
     }
   } finally {

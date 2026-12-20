@@ -328,7 +328,9 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 		if acquired {
 			m.states["spansh"].busy = false
 		}
-		m.spanshPlan = nil
+		if m.spanshPlan == run {
+			m.spanshPlan = nil
+		}
 	}()
 	finish := func(state, reason string) bool {
 		m.mu.Lock()
@@ -348,6 +350,14 @@ func (m *Manager) runSpanshPlan(ctx context.Context, run *spanshPlanRun, j histo
 		}
 		if !planPending(state) {
 			diaglog.Info("spansh.plan", "Calculation finished", "mode", j.Family, "state", state, "reason", reason, "resultBytes", len(j.Result))
+			// 20 December: the finished calculation no longer blocks a new
+			// one; a calculation started at once was refused as "already
+			// running" between this state and the end of the run (seen
+			// under the race detector). A new one waits for the request
+			// slot as usual.
+			if m.spanshPlan == run {
+				m.spanshPlan = nil
+			}
 		}
 		return planPending(state)
 	}
