@@ -621,3 +621,182 @@ The targeting sequence, timing defaults, Spansh recalculation, notification desi
 1. **Ship › Status.** Burn fuel, scoop and refuel: the fuel figure and Jump range change together and match the fuel warning and the Spansh planner's current range.
 2. **Named display.** Open a display as `…/nav/route?display=bridge`, change its tabs, navigate and reload: it stays the named display. Reopen it from the same address.
 
+
+## Final functional round of 19 December: bindings, fuel reserve, Ship Status, Community Goals, launcher, Galaxy Map, Route, diagnostics
+
+Continues from `a86cc89`. Accepted behaviour is unchanged:
+
+- targeting sequence, timings, cooldown and verification;
+- Spansh recalculation and the unknown-endpoint fallback;
+- current jump range and live Ship Status range;
+- display configurations, preferences and visible tabs;
+- the insufficient-fuel notification, LandingPad and publication.
+
+All results are from automated tests with synthetic data and mocked transports; no physical acceptance is claimed.
+
+### Spansh targeting bindings
+
+- **Setup.** UI navigation (up, down, left, right) goes on the arrow keys. They go into a free slot, or a keyboard slot whose key no other Galaxy Map control uses. Camera translation, UI Select, controller and joystick slots stay.
+- **Compatibility and conflicts.** Compatible configurations are ready without setup. An arrow used by another Galaxy Map control is reported by name.
+- **Migration.** Runs only in an explicit setup. It returns ERIDION's earlier camera-translation changes only where they still match, keeps the original pre-ERIDION values, and never overwrites later player changes. Updating ERIDION edits no file.
+- **Safeguards and launcher.** Authorization, the game-closed requirement, backups, atomic writes and Restore are unchanged. The visible Cancel active game action button is gone; the function remains.
+- **Physical suite.** It now expects the arrow keys. The fixture names them.
+
+### Fuel reserve notifications
+
+- **Levels.** 25 % (warning colour) and 10 % (danger colour) of the fitted main tank, from main-tank fuel only. This is independent of the jump range. Missing telemetry is never zero.
+- **Lifecycle.**
+  - Separate occurrences, re-armed with 2 % hysteresis. Dismissing 25 % does not suppress 10 %.
+  - One at a time: critical, then insufficient fuel, then 25 %. LandingPad stays on top.
+- **Settings and display.** Three independent per-display notification types (the new ones default on), under the master switch. Layout as in the approved prototype.
+
+### Ship Status
+
+- Total mass and Fuel reservoir are gone without gaps.
+- **Targeting mode** shows Analysis or Combat from a known Status (`hudInAnalysisMode`), and a dash when unknown.
+- **Heading.** The ship's own name and identifier (same ship only); the model is the heading when there is no name. No "Unknown" placeholders.
+
+### Community Goals
+
+- **Cause.** Global goals were read only on Refresh. That press was refused at once when the startup profile read had used the shared one-minute Frontier budget.
+- **Host reads.** The host now reads `/communitygoals` itself:
+  - when the goals are older than 30 minutes;
+  - only with Frontier read consent and a stored authorization;
+  - at most once per 10 minutes after an attempt;
+  - never during a wait Frontier asked for.
+- **Refresh.** Waits up to 70 s for ERIDION's own spacing.
+- **Deadlines.** `YYYY-MM-DD HH:MM:SS` deadlines are read as UTC; an unknown deadline is not shown as active.
+- **Empty page.** It says "No active community goals" only after a fresh check; otherwise "not checked yet" or "out of date · last checked …".
+- **Inara.** `getCommunityGoalsRecent` stays a reference read (documented as the possible fallback).
+- **Endpoints.** No undocumented endpoint and no scraping.
+
+### Launcher
+
+- **Live Services.** No sentence while uploads wait for a game session.
+- **One EDSM permission.** EDSM public reference's Read permission (per commander) now controls the system map's EDSM lookups; the separate switch is gone.
+  - The one-time migration never widens a permission. Read stays on only where the map switch was also on, and EDSM public reference says so once.
+  - Budgets were already shared. The startup round, Test all and diagnostics check EDSM once.
+- **Status dots.** They follow the host's service round:
+  - green: verified in this run;
+  - amber: checking, deferred, rate limited or waiting;
+  - red: unavailable, sign-in or account details missing, or failed;
+  - grey: disabled.
+
+  The tooltip gives the state, reason and time. Opening the panel starts no check.
+- **Spansh.** The expanded Spansh settings show the system information cache as "used / limit · systems", with limits of 1, 5, 20 GB or Unlimited. The journal database is not shown as its usage.
+
+### Galaxy Map
+
+- **Switches.** Two: Enable Galaxy Map, and Enable detailed local atlas. The detailed local atlas is greyed out and inactive while the map is off.
+- **Removed launcher rules.** Show Map During FSD, Return, Open local dashboard and the LAN or paired-display rules are gone from the launcher. Their stored values stay in the profile and reach no display in the desktop build; this includes the experimental terminal, which keeps them only in a build without the canonical terminal.
+- **Map off.** Every terminal:
+  - hides the Galaxy Map subpage and leaves it;
+  - never opens it automatically;
+  - greys out Show Map During FSD and Return After Jump (their values are kept).
+
+  The host also stops every map download and check. The launcher then offers to delete the downloaded map data, naming the Galaxy atlas and the Spatial atlas parts. Cancel keeps it; other data is never touched.
+- **Galaxy atlas.**
+  - Installed without a separate step while the map is on (desktop build only; tests and fixtures never install).
+  - Check for updates only checks; Update now installs a newer verified atlas.
+  - The second enable switch, Clear, Restore previous, Clear unused tiles and technical details are gone from the launcher.
+  - High-resolution tiles follow the detailed local atlas. They are bounded by the 128 MiB working-set target and its fixed maximum, and fetched only for the visible area; the launcher says so while the target is exceeded.
+- **Spatial atlas.**
+  - Index, metadata and the 350 LY Bubble install automatically; regional data downloads on demand.
+  - Regional cache limit: 64 MiB (default), 128, 256 or 512 MiB, or 1 GiB.
+  - A check is separate from Update now.
+  - The old network-blocking Offline mode becomes the metered pause, without a download.
+- **Offline mode (new).** Confirmed with the signed `assets_total_bytes` and a free-space check (download plus 10 % plus 256 MiB). It downloads every index and block of the installed release into a separate permanent store.
+  - Two requests at a time, with the shared spacing and retries with backoff.
+  - Progress, Cancel and Resume.
+  - Every file is verified against its signed hash, and a damaged file is fetched again.
+  - Activated only when complete; afterwards no regional request is made.
+  - A new release downloads only new files. Indexes are read one root at a time.
+- **Deletion and security.** Turning offline mode off asks whether to delete its files. Signature verification, pinned hosts, path checks and redirect rules are unchanged.
+
+### Verified map storage and download requirements (production, 20 December)
+
+Spatial release `6f40e0f6b974821ec9bd7a32` (pointer issued 2 December, valid to 2 February), signed metadata only:
+
+| Item | Size |
+| --- | --- |
+| Spatial manifest (index of 38,346 roots; hash matches) | 4,590,089 bytes |
+| Root indexes | 8,009,940 bytes |
+| 350 LY Bubble (248,265 systems) | 3,145,059 bytes |
+| Blocks | 50,314 |
+| `assets_total_bytes` (full offline download as published) | 711,101,231 bytes (678.2 MiB) |
+| Free space checked before offline mode | download + 10 % + 256 MiB (≈ 1.0 GiB from empty) |
+
+- **Requests.** About 88,660 requests from empty, limited by ERIDION's spacing.
+- **Bubble.** Whether `assets_total_bytes` includes the Bubble is not stated by the protocol; it is presented as the full download.
+- **Galaxy atlas.** The size comes from the signed index at install time; the overview was about 13.9 MiB.
+- **CI.** Tests use only the bounded synthetic signed fixture (four roots, four blocks).
+
+### Route
+
+- **Cause.** Navigation › Route placed its stop list at fixed offsets (top 11rem, left 5rem, bottom 4.5rem). ERIDION's planned-route header, wrapped long names, narrow screens and zoom made the header taller, so the list covered it.
+- **Correction.** The list and summary now follow the measured header separator, content edges and summary. With too little height, they return to the page flow.
+- **Test.** The display suite checks four routes (1, 2, 12 and 40 stops; names of 13–72 characters) at six sizes, including a phone and a 420 px-high window. It keeps `route-before` (the old offsets reproduced) and `route-after` images.
+
+### Diagnostics
+
+- **Export contents.** The sanitized export adds:
+  - game version, journal and Status handling with live event types, and session;
+  - ship type and tank capacity, telemetry, and the fuel notifications;
+  - targeting setup state;
+  - map switches, both atlases, offline state and downloads;
+  - the system cache;
+  - the service round as shown, and the Community Goals state;
+  - the latest Trade, Mining and Missions request errors.
+- **Value kinds.** Every value is either a real value (zero included) or marked as missing, unavailable, failed, sign-in needed or stale. Lists are bounded.
+- **Redaction.** It now also removes key=value credentials in free text and the account name in home-directory paths. The regression test found the first case.
+- **Privacy.** No commander, ship name, identifier, path or preset name is exported. The export is owner-only and nothing is uploaded.
+
+### Decisions made without explicit guidance
+
+1. **EDSM migration.** Both permissions end off where only one was on; the launcher says so once. Enabling Read restores both.
+2. **Detail tiles.** The removed high-resolution option now follows the detailed local atlas, which defaults on (previously opt-in).
+3. **Initial installs.** They respect the metered pause. Update now works as the first install too.
+4. **Cache limit choices.** Regional cache choices follow the written specification (up to 1 GiB). The prototype also showed 4 GiB.
+5. **Offline file handling.** Turning offline mode off keeps the files unless deletion is confirmed. Kept files are still used while they match the installed release.
+6. **Community Goals source.** The source stays Frontier. Inara is documented, not wired.
+7. **Hidden FSD rules.** In the desktop build, hidden launcher FSD rules reach no display, also not the experimental terminal.
+
+### Tests changed by mandate (noted in place)
+
+- **Visual suites.**
+  - g4d: Community Goals empty-state wording.
+  - g2e: EDSM switch now Read.
+  - g2h: EDSM Read expected checked in the community fixture.
+  - g2o and g2p: Galaxy Map launcher; atlas detail default.
+  - g4i physical: arrow keys.
+- **Go tests.**
+  - G3D renderer independence.
+  - G4I experimental policy.
+  - Diagnostics queue: no separate community check.
+  - Deferred EDSM check: edsm-reference, a cached commander, the fake clock advanced between runs.
+  - Route and enrichment fixtures: seed the merged permission.
+- **JS tests.** Launcher `providerHealth` was replaced by the service round; the Galaxy atlas heading follows the prototype.
+
+### Carried forward
+
+- **Frontier's automation policy** for desktop CAPI clients (the embedded public client identifier) remains an unresolved public-distribution consideration.
+- **Earlier review findings** in this handoff and on PR #43 remain as stated there.
+- **Scope.** Trade, Mining and Missions were not expanded.
+- **Manual workload probe.** `scripts/testing/g4i-workload-probe.cjs` still seeds only the old map switch, so its EDSM lookups stay off after the merge.
+
+### Physical acceptance additions
+
+1. **Targeting.** Set up with a preset that used the old camera-key setup: the camera keys return, UI navigation is on the arrows, and Route to next stop works. Set up again: nothing changes. Restore gives the original file.
+2. **Fuel reserve.** Burn below 25 % and 10 %: one notification at a time, in the right colour. Dismissing 25 % still shows 10 %; refuelling above 27 % re-arms.
+3. **Ship Status.** Toggle the HUD mode: Targeting mode follows. A named and an unnamed ship show the correct heading.
+4. **Community Goals.** With Frontier connected, the page lists the active goals within a minute of starting, without Refresh.
+5. **Launcher.**
+   - EDSM public reference Read turns the system map's EDSM data on and off.
+   - The dots match the service round tooltip.
+   - The Spansh cache shows its usage and limit.
+6. **Galaxy Map.**
+   - Turn it off: the subpage disappears on every display, nothing downloads, and the deletion offer names the sizes.
+   - Turn it on: both atlases install by themselves.
+   - Offline mode: confirm, cancel, resume, finish; then no regional download.
+7. **Route.** Plot a long route with long names on a phone and a desktop display: the list never covers the header.
+8. **Diagnostics.** Export: the context is present, and no commander or ship name, key or user path appears.
