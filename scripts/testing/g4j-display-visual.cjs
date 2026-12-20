@@ -411,6 +411,73 @@ async function main () {
     assert.equal(await a2.evaluate(navButtons + '.length'), 9, 'the numbered display is unchanged')
     step('named display persistence')
 
+    // 19 December (maintainer report): Navigation › Route. The stop list
+    // and its summary follow the measured header, content edges and summary
+    // in every case; the original fixed offsets (top 11rem, left 5rem,
+    // bottom 4.5rem) are reproduced on the same page for the before image.
+    const route = await open()
+    const geometry = `(() => {
+      const list = document.querySelector('[data-g4j-route-list]')
+      const summary = document.querySelector('[data-g4j-route-summary]')
+      if (!list || !summary) return null
+      const hr = list.previousElementSibling
+      const box = e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right } }
+      const rows = list.querySelectorAll('tbody tr')
+      const heading = document.querySelector('.navigation-panel__route-heading')
+      let covered = false
+      if (heading) { const h = heading.getBoundingClientRect(); const at = document.elementFromPoint(h.left + 4, h.top + h.height / 2); covered = !!at && list.contains(at) }
+      return { mode: list.dataset.g4jRouteList, hr: hr && hr.tagName === 'HR' ? box(hr) : null, list: box(list), summary: box(summary), rows: rows.length, last: rows.length ? box(rows[rows.length - 1]) : null, scroll: list.scrollHeight > list.clientHeight, pageOverflow: document.documentElement.scrollWidth - innerWidth, covered }
+    })()`
+    const checkRoute = async (label, stops) => {
+      await route.wait('document.querySelectorAll("[data-g4j-route-list] tbody tr").length === ' + stops, label + ': ' + stops + ' stops shown')
+      await delay(200)
+      const g = await route.evaluate(geometry)
+      assert.ok(g && g.hr, label + ': layout measured')
+      assert.ok(g.list.top >= g.hr.bottom - 1, label + ': the list starts below the header ' + JSON.stringify(g))
+      assert.ok(g.list.left >= g.hr.left - 1 && g.list.right <= g.hr.right + 1, label + ': the list stays within the content edges')
+      assert.ok(g.pageOverflow <= 1, label + ': no horizontal page scroll')
+      assert.equal(g.covered, false, label + ': the header heading is not covered')
+      if (g.mode === 'fitted') {
+        assert.ok(g.list.bottom <= g.summary.top + 1, label + ': the list ends above the summary')
+        await route.evaluate('(() => { const l = document.querySelector("[data-g4j-route-list]"); l.scrollTop = l.scrollHeight })()')
+        await delay(100)
+        const end = await route.evaluate(geometry)
+        assert.ok(end.last.bottom <= end.list.bottom + 1, label + ': the last stop can be scrolled into view')
+      } else {
+        assert.ok(g.summary.top >= g.list.bottom - 1, label + ': in the page flow the summary follows the list')
+      }
+      report.route = report.route || []
+      report.route.push({ label, mode: g.mode, header: Math.round(g.hr.bottom), listTop: Math.round(g.list.top) })
+    }
+    await route.size(1366, 768)
+    await route.visit('/nav/route')
+    const sizes = [[1366, 768, false], [1024, 600, false], [768, 1024, false], [480, 800, true], [360, 640, true], [1366, 420, false]]
+    for (const [stops, length] of [[2, 13], [40, 24], [12, 72], [1, 13]]) {
+      command('g4j-route-' + stops + '-' + length)
+      for (const [width, height, mobile] of sizes) {
+        await route.size(width, height, mobile)
+        await checkRoute(stops + ' stops, ' + length + '-character names, ' + width + '×' + height, stops)
+      }
+      if (stops === 12) {
+        await route.size(1366, 768)
+        await delay(300)
+        await route.shot('route-after')
+        const fixed = await route.evaluate(`(() => {
+          const list = document.querySelector('[data-g4j-route-list]')
+          list.setAttribute('style', 'position: fixed; top: 11rem; bottom: 4.5rem; left: 5rem; right: 1rem')
+          document.querySelector('[data-g4j-route-summary]').setAttribute('style', 'height: 2.75rem; font-size: 1.5rem; position: fixed; bottom: .8rem; left: 5rem; right: 1rem; margin-bottom: .5rem')
+          return { list: list.getBoundingClientRect().top, header: list.previousElementSibling.getBoundingClientRect().bottom }
+        })()`)
+        await delay(200)
+        await route.shot('route-before')
+        report.routeBefore = fixed
+        assert.ok(fixed.list < fixed.header, 'the original fixed offsets put the list over the header ' + JSON.stringify(fixed))
+        await route.visit('/nav/route')
+      }
+    }
+    await close(route)
+    step('route layout')
+
     assert.deepEqual(report.errors, [])
     report.passed = true
   } finally {

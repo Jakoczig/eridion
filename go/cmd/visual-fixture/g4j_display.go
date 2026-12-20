@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,6 +18,9 @@ import (
 func writeDisplayFixture(dir, command string) bool {
 	if !strings.HasPrefix(command, "g4j-") {
 		return false
+	}
+	if strings.HasPrefix(command, "g4j-route-") {
+		return writeRouteCase(dir, strings.TrimPrefix(command, "g4j-route-"))
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	status := map[string]any{"event": "Status", "timestamp": now, "Flags2": 0, "Pips": []int{4, 4, 4}, "GuiFocus": 0}
@@ -56,5 +60,44 @@ func writeDisplayFixture(dir, command string) bool {
 	if err := os.WriteFile(filepath.Join(dir, "Status.json"), raw, 0600); err != nil {
 		panic(err)
 	}
+	return true
+}
+
+// writeRouteCase (19 December, Route layout): g4j-route-<stops>-<name length>
+// plots a synthetic route from the current system (Fixture Alpha) through
+// <stops> systems whose names are <name length> characters long.
+func writeRouteCase(dir, spec string) bool {
+	parts := strings.Split(spec, "-")
+	if len(parts) != 2 {
+		return false
+	}
+	stops, err1 := strconv.Atoi(parts[0])
+	length, err2 := strconv.Atoi(parts[1])
+	if err1 != nil || err2 != nil || stops < 1 || stops > 200 || length < 3 || length > 120 {
+		return false
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	classes := []string{"G", "M", "K", "F", "DA", "N", "A"}
+	route := []map[string]any{{"StarSystem": "Fixture Alpha", "SystemAddress": uint64(9007199254740993), "StarPos": []float64{0, 0, 0}, "StarClass": "G"}}
+	for i := 1; i < stops; i++ {
+		name := fmt.Sprintf("Fixture Route %03d ", i)
+		for len(name) < length {
+			name += "Sector "
+		}
+		route = append(route, map[string]any{"StarSystem": strings.TrimSpace(name[:length]), "SystemAddress": uint64(9007199254750000 + i), "StarPos": []float64{float64(i) * 7.5, float64(i % 5), float64(i % 3)}, "StarClass": classes[i%len(classes)]})
+	}
+	event := map[string]any{"timestamp": now, "event": "NavRoute", "Route": route}
+	raw, _ := json.Marshal(event)
+	if err := os.WriteFile(filepath.Join(dir, "NavRoute.json"), raw, 0600); err != nil {
+		panic(err)
+	}
+	file, err := os.OpenFile(filepath.Join(dir, "Journal.20260101.01.log"), os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		panic(err)
+	}
+	if err := json.NewEncoder(file).Encode(map[string]any{"timestamp": now, "event": "NavRoute"}); err != nil {
+		panic(err)
+	}
+	_ = file.Close()
 	return true
 }

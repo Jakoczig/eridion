@@ -305,6 +305,15 @@ const patches = [
     ["import { useRouter } from 'next/router'", "import { useRouter } from 'next/router'\nimport { isGalaxyItem, useGalaxyAvailable } from 'lib/g4j-galaxy'"],
     ['  const navigationItems = items.filter(item => !item.type)', '  const galaxy = useGalaxyAvailable()\n  const navigationItems = items.filter(item => !item.type && (galaxy || !isGalaxyItem(item)))']
   ]],
+  // 19 December: the Route list and summary follow the measured header,
+  // content edges and summary instead of fixed offsets (lib/g4j-route-layout).
+  ['pages/nav/route.js', [
+    ["import CopyOnClick from 'components/copy-on-click'", "import CopyOnClick from 'components/copy-on-click'\nimport { useRouteLayout } from 'lib/g4j-route-layout'"],
+    ['  const currentSystemRef = useRef(null)\n', '  const currentSystemRef = useRef(null)\n  const routeLayout = useRouteLayout([navRoute])\n'],
+    ['        <hr style={{ marginBottom: 0 }} />\n', '        <hr ref={routeLayout.separator} style={{ marginBottom: 0 }} />\n'],
+    ["            <div className='scrollable' style={{ position: 'fixed', top: '11rem', bottom: '4.5rem', left: '5rem', right: '1rem' }}>", "            <div className='scrollable' data-g4j-route-list={routeLayout.flow ? 'flow' : 'fitted'} style={routeLayout.list}>"],
+    ["          <div className='text-primary text-uppercase text-center' style={{height: '2.75rem', fontSize: '1.5rem', position: 'fixed', bottom: '.8rem', left: '5rem', right: '1rem', marginBottom: '.5rem' }}>", "          <div ref={routeLayout.summary} data-g4j-route-summary className='text-primary text-uppercase text-center' style={{ height: '2.75rem', fontSize: '1.5rem', marginBottom: '.5rem', ...routeLayout.summaryStyle }}>"]
+  ]],
   ['css/main.css', [[{ append: true }, null]]]
 ]
 
@@ -332,6 +341,7 @@ async function stageDisplay (original) {
   await fs.copyFile(path.join(from, 'live-ship.js'), path.join(client, 'lib/g4j-live-ship.js'))
   await fs.copyFile(path.join(from, 'fuel-choice.js'), path.join(client, 'lib/g4j-fuel-choice.js'))
   await fs.copyFile(path.join(from, 'galaxy.js'), path.join(client, 'lib/g4j-galaxy.js'))
+  await fs.copyFile(path.join(from, 'route-layout.js'), path.join(client, 'lib/g4j-route-layout.js'))
   const css = await fs.readFile(path.join(from, 'display.css'), 'utf8')
   for (const [file, list] of patches) {
     const target = path.join(client, file)

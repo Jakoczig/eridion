@@ -404,3 +404,30 @@ test('fuel reserve switches default on and keep earlier saved notification setti
   const named = open(site, { search: '?display=helm' })
   assert.equal(named.prefs.readPrefs().notifications.low, true)
 })
+
+// 19 December (maintainer report): the Route list follows the measured
+// header separator, content edges and summary (lib/g4j-route-layout), and
+// falls back to the page flow when too little height is left.
+const routeCode = transformSync(readFileSync(path.join(__dirname, '../../scripts/build/g4j/route-layout.js'), 'utf8'), {
+  babelrc: false,
+  configFile: false,
+  plugins: [require('next/dist/compiled/babel/plugin-transform-modules-commonjs')]
+}).code
+const routeLayout = (() => { const exports = {}; new Function('exports', 'require', routeCode)(exports, () => ({ useEffect () {}, useRef: v => ({ current: v }), useState: v => [v, () => {}] })); return exports })() // eslint-disable-line no-new-func
+
+test('the Route list fits between the measured header and summary in every case', () => {
+  const box = more => routeLayout.routeBox({ separatorBottom: 176, contentLeft: 80, contentRight: 1350, summaryTop: 700, viewportWidth: 1366, viewportHeight: 768, ...more })
+  // The original layout's own case: the same numbers as top 11rem.
+  assert.deepEqual(box().list, { position: 'fixed', top: '176px', bottom: '68px', left: '80px', right: '16px' })
+  assert.deepEqual(box().summary, { position: 'fixed', bottom: '.8rem', left: '80px', right: '16px' })
+  // A taller header (planned route, wrapped names): the list starts below it.
+  assert.equal(box({ separatorBottom: 312 }).list.top, '312px')
+  // Narrow screen with a different content edge.
+  assert.deepEqual(box({ contentLeft: 0, contentRight: 360, viewportWidth: 360, viewportHeight: 640, summaryTop: 572 }).list, { position: 'fixed', top: '176px', bottom: '68px', left: '0px', right: '0px' })
+  // Too little height for a usable list: page flow, the panel scrolls.
+  const tight = box({ separatorBottom: 620 })
+  assert.equal(tight.flow, true)
+  assert.deepEqual(tight.list, { position: 'static' })
+  assert.deepEqual(tight.summary, { position: 'static' })
+  assert.equal(box({ separatorBottom: 700 - routeLayout.ROUTE_MIN_LIST }).flow, false, 'exactly the minimum stays fitted')
+})
