@@ -81,8 +81,11 @@ func TestDeferredEDSMCheckWaitsForIdleLookupsAndTheBudget(t *testing.T) {
 	if err := earlier.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	// A lookup of the first run used the one-per-minute EDSM budget at the
+	// fake time; the second run starts after it.
 	mu.Lock()
 	order = nil
+	now = now.Add(2 * time.Minute)
 	mu.Unlock()
 	s := start()
 	t.Cleanup(func() { s.Close(context.Background()) })

@@ -73,7 +73,10 @@ async function main () {
     for (let k = 0; k < providerIds.length; k++) {
       await evaluate('document.querySelectorAll(\'[aria-label="External Services"] .go-provider-heading\')[' + k + '].click()')
       await waitFor(() => evaluate('!!document.querySelector(\'[aria-label="External Services"] .go-provider-expanded\')'))
-      if (!await evaluate('Array.from(document.querySelectorAll(\'[aria-label="External Services"] .go-provider-expanded input[type="checkbox"]\')).every(e=>!e.checked)&&!document.body.innerText.includes(\'application approval required\')')) throw new Error('Provider defaults/gates missing: ' + providerIds[k])
+      // 19 December (EDSM merge): this fixture turns the system map's EDSM lookups on, which since the merge
+      // is EDSM public reference's Read permission; that one box is expected checked (previously every box).
+      const allowed = /EDSM public reference/.test(providerIds[k]) ? 'e=>!e.checked||e.parentElement.textContent.trim()==="Read"' : 'e=>!e.checked'
+      if (!await evaluate('Array.from(document.querySelectorAll(\'[aria-label="External Services"] .go-provider-expanded input[type="checkbox"]\')).every(' + allowed + ')&&!document.body.innerText.includes(\'application approval required\')')) throw new Error('Provider defaults/gates missing: ' + providerIds[k])
       if (/EDDN/i.test(providerIds[k]) && !await evaluate('document.querySelector(\'[aria-label="External Services"] .go-provider-expanded\').innerText.includes(\'Uploads are sent only during a game session you share from the launcher\')')) throw new Error('Upload session notice missing')
     }
     report.providerDefaults = { newReadsOff: true, uploadsOff: true, approvalGatesVisible: true }; await screenshot('providers-defaults')
