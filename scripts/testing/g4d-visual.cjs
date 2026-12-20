@@ -119,7 +119,11 @@ async function main () {
     // goal ended in January 2026. Refresh appears once Frontier reads are
     // allowed; its provenance line is gone. This previously expected the
     // goal, a disabled refresh button and the text "Frontier snapshot".
-    await enter('cmdr/community-goals', 'No active community goals')
+    // 19 December (maintainer request: tell unavailable data from a
+    // confirmed absence): before any Frontier read the page says the global
+    // goals are not checked; this previously expected "No active community
+    // goals" here, which only a fresh check confirms (asserted after Refresh).
+    await enter('cmdr/community-goals', 'Global goals not checked yet')
     const refresh = byText('button', 'Refresh')
     assert.equal(await evaluate('!!(' + refresh + ')'), false)
     await waitFor(async () => (await rpc('getGoAccounts')).settings?.defaultFID === 'SYNTHETIC-G2B')
@@ -128,6 +132,7 @@ async function main () {
     const membership = JSON.stringify((await rpc('getGoOperations', { kind: 'goals' })).goalMembership)
     host.child.stdin.write('frontier-tick\n')
     await click('button', 'Refresh')
+    await contains('No active community goals')
     assert.equal(JSON.stringify((await rpc('getGoOperations', { kind: 'goals' })).goalMembership), membership)
     await record('Consent gates refresh. Mock Frontier data leaves journal membership intact.')
 
@@ -237,7 +242,11 @@ async function main () {
     // the past-rewards section left the page. The fixture goal ended on
     // 8 January 2026, so it is not shown. This step previously expected the
     // goal and opened the past participation by touch.
-    await enter('cmdr/community-goals', 'No active community goals')
+    // 19 December: a Frontier check is fresh for five minutes; Refresh first
+    // so the confirmed-absence line does not depend on the suite's pace.
+    await enter('cmdr/community-goals', 'Refresh')
+    await click('button', 'Refresh')
+    await contains('No active community goals')
     assert.equal(await evaluate(panel + '.scrollWidth - ' + panel + '.clientWidth <= 2'), true)
     assert.equal(await evaluate('document.body.innerText.toUpperCase().includes("FIXTURE COMMUNITY GOAL")'), false)
     await shot('community-goals-compact')

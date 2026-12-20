@@ -1144,7 +1144,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 		case "refreshGoCommunityGoals":
 			if s.providers == nil || s.game == nil {
 				response["error"] = "Consented Frontier connection required"
-			} else if _, err := s.providers.ReadGameplay(readCtx, display, s.game.FieldCommander(), "frontier", "communitygoals", ""); err != nil {
+			} else if _, err := s.readCommunityGoals(readCtx, display); err != nil {
 				response["error"] = err.Error()
 			} else if value, err := s.operationsRPC(readCtx, "getGoOperations", json.RawMessage(`{"kind":"goals","limit":30}`)); err != nil {
 				response["error"] = err.Error()

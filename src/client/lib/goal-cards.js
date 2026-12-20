@@ -23,7 +23,23 @@ export function goalCards (page) {
 // that ended. The stored records are unchanged.
 export function activeGoalCards (page, now = Date.now()) {
   return goalCards(page).filter(goal => {
-    const ends = Date.parse(goal.expiry)
+    const ends = goalDeadline(goal.expiry)
     return Number.isFinite(ends) && ends > now && goal.complete !== true
   })
+}
+
+// Deadlines (19 December): RFC 3339 from the host; a stored Frontier time in
+// the form "2026-12-24 12:00:00" is UTC, never left to the browser's guess.
+export function goalDeadline (value) {
+  if (typeof value !== 'string') return NaN
+  const text = value.trim()
+  return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? text.replace(' ', 'T') + 'Z' : text)
+}
+
+// goalSource tells a confirmed absence of active goals (a fresh Frontier
+// check) apart from goals not checked yet and from an expired check.
+export function goalSource (page) {
+  const source = (page?.reference || []).filter(f => f.field === 'communityGoals').flatMap(f => [f, ...(f.alternatives || [])]).find(f => f.source === 'frontier')
+  if (!source) return { state: 'none' }
+  return { state: source.stale || source.eligible === false ? 'stale' : 'fresh', fetched: source.fetchedAt }
 }

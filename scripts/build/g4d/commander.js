@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { activeGoalCards } from 'lib/goal-cards'
+import { activeGoalCards, goalSource } from 'lib/goal-cards'
 import { Card, Copy, Facts, Notice, Pager, Table, date, details, show, styles, useAction, useRead, words } from './shared'
 import { percent, pilotCategories, rankLevel, rankName } from './ranks'
 
@@ -200,6 +200,15 @@ export function SessionSummary () {
 
 // 12 December: only goals that are still running. Stored records, older
 // snapshots and past rewards stay in history.
+// 19 December: no card means no active goal only after a fresh Frontier
+// check; otherwise the line says the goals are not checked or out of date.
+function goalsEmpty (data) {
+  const source = goalSource(data)
+  if (source.state === 'fresh') return 'No active community goals'
+  if (source.state === 'stale') return 'Global goals out of date · last checked ' + date(source.fetched)
+  return 'Global goals not checked yet'
+}
+
 export function CommunityGoals () {
   const page = useRead('getGoOperations', { kind: 'goals', limit: 30 })
   const providers = useRead('getGoProviderGameplay')
@@ -213,7 +222,7 @@ export function CommunityGoals () {
           <button type='button' disabled={action.busy} onClick={() => action.run('refreshGoCommunityGoals', {}, '')}>Refresh</button>
         </div>
       )}
-      <Notice value={page} empty='No active community goals' hasData={cards.length} />
+      <Notice value={page} empty={goalsEmpty(page.data)} hasData={cards.length} />
       {cards.map(goal => (
         <Card key={goal.id} title={goal.title}>
           <p className='text-info'>{[goal.system, goal.station].filter(Boolean).join(' · ') || '—'}</p>

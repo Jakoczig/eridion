@@ -167,6 +167,9 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 			if server.game != nil {
 				server.startAutoCopy(server.gameContext)
 				go server.watchFuel(server.gameContext)
+				if server.providers != nil {
+					go server.watchCommunityGoals(server.gameContext)
+				}
 			}
 		}
 		// Normal mode with no display: prepare no view-only projections.

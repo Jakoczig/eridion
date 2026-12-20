@@ -33,6 +33,7 @@ type Manager struct {
 	gameplayWaiters           map[gameplayDisplayKey]bool
 	gameplayGoals             *Snapshot
 	gameplayGoalsKey          gameplayReadKey
+	goalsAttempt              time.Time // the host's last scheduled global goals read
 	galnet                    galnetCache
 	accountFID, pinnedAccount string
 	// blocked is the explicit "no commander chosen yet" state: no account

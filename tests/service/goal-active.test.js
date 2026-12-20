@@ -37,3 +37,24 @@ test('only goals with a future deadline that are not complete are active', () =>
     assert.deepEqual(h.exports.activeGoalCards(page, Date.parse('2026-12-30T00:00:00Z')), [])
   } finally { h.unmount() }
 })
+
+// 19 December: a stored Frontier time "2026-12-24 12:00:00" is UTC (not the
+// browser's local time), and the Frontier record tells a fresh check (a
+// confirmed absence of active goals) from a stale or missing one.
+test('Frontier deadlines are UTC and the check state is told apart', () => {
+  const h = harness('../lib/goal-cards')
+  try {
+    const { goalDeadline, goalSource, activeGoalCards } = h.exports
+    assert.equal(goalDeadline('2026-12-24 12:00:00'), Date.parse('2026-12-24T12:00:00Z'))
+    assert.equal(goalDeadline('2026-12-24T12:00:00Z'), Date.parse('2026-12-24T12:00:00Z'))
+    assert.ok(Number.isNaN(goalDeadline('')))
+    assert.ok(Number.isNaN(goalDeadline(undefined)))
+    const page = fresh => ({ reference: [{ field: 'communityGoals', source: 'frontier', stale: !fresh, fetchedAt: '2026-12-19T12:00:00Z', value: { global: [{ id: '9', title: 'Spaced deadline', expiry: '2026-12-24 12:00:00' }] } }] })
+    assert.deepEqual(activeGoalCards(page(true), Date.parse('2026-12-24T11:59:00Z')).map(g => g.title), ['Spaced deadline'])
+    assert.deepEqual(activeGoalCards(page(true), Date.parse('2026-12-24T12:01:00Z')), [])
+    assert.deepEqual(goalSource(page(true)), { state: 'fresh', fetched: '2026-12-19T12:00:00Z' })
+    assert.equal(goalSource(page(false)).state, 'stale')
+    assert.equal(goalSource({ reference: [] }).state, 'none')
+    assert.equal(goalSource(undefined).state, 'none')
+  } finally { h.unmount() }
+})

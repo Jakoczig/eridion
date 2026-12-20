@@ -62,7 +62,8 @@ Required properties are marked `*`, as marked in red on the official page.
 2. **`commanderFrontierID`** is optional and not sent. The journal provides the FID; whether to share it is a privacy decision for the maintainer.
 3. **`isBeingDeveloped`.** Resolved 13 December: the publishing build sends `false` (global events are skipped while it is `true`).
 4. **Optional FSD jump fields.** `jumpDistance`, `shipType` and `shipGameID` are documented for `addCommanderTravelFSDJump` and available in the journal, but not sent.
-5. **Consistent with the documentation:**
+5. **Community Goals source (19 December).** `getCommunityGoalsRecent` is documented and read under its own consent, but ERIDION keeps its result as a reference summary only. The global goal cards come from Frontier `/communitygoals`; wiring Inara in as a fallback for owners without Frontier is left for a later round (it needs a mapping from `goalExpiry`, `isCompleted` and `lastUpdate` to the card fields, and a precedence rule).
+6. **Consistent with the documentation:**
    - exact-name profile verification;
    - the diagnostic's own-profile read without `searchName`;
    - Live-only uploads;

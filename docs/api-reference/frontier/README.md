@@ -35,6 +35,8 @@ From the Developer Zone at <https://user.frontierstore.net/developer/docs>, a si
   - It reads `profile` first, and requires it to match the journal-verified commander before any other endpoint.
 - **[ERIDION]** See [service contracts](../../integrations/service-contracts.md#frontier-companion-api) and the [website return protocol](../../protocols/eridion-frontier-website-return.md).
 - **[Observed]** Sanitised structural fixtures are in `go/internal/providers/testdata/`.
+- **[ERIDION]** Global Community Goals (19 December): the host reads `/communitygoals` itself when the last read for the commander is older than 30 minutes, only with Frontier read consent and a stored authorization, within the shared one-minute Frontier budget, and at most once per 10 minutes after an attempt. A display's Refresh waits (at most 70 seconds) for ERIDION's own spacing instead of failing at once; a wait Frontier asked for is reported, not waited out. Displays tell a fresh check with no running goal ("No active community goals") from goals not checked yet or out of date.
+- **[Undocumented]** The format of `activeCommunityGoals[].expiry` is not in the vendored documents. ERIDION reads RFC 3339 and `YYYY-MM-DD HH:MM:SS`, treating the latter as UTC, and keeps any other text unchanged (such a goal is not shown as active, because its deadline is unknown). Confirm against a live response.
 
 ## Findings for future development
 
