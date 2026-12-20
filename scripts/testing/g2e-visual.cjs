@@ -155,9 +155,16 @@ async function main () {
     // 13 December (maintainer): the community EDSM lookups switch is under
     // External Services (previously Advanced › Maintenance tools).
     await inLauncher('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => inLauncher('!!document.querySelector(".go-companion-settings")')); await inLauncher('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="External Services").click()')
-    await waitFor(() => inLauncher('document.querySelector(\'[aria-label="Optional EDSM enrichment"]\')?.textContent.includes(\'Disable EDSM lookups\')'))
-    await inLauncher('Array.from(document.querySelectorAll(\'[aria-label="Optional EDSM enrichment"] button\')).find(b=>b.textContent===\'Disable EDSM lookups\').click()')
-    await waitFor(() => inLauncher('Array.from(document.querySelectorAll(\'[aria-label="Optional EDSM enrichment"] button\')).some(b=>b.textContent.includes(\'Enable\'))'))
+    // 19 December (maintainer request): the separate "Optional EDSM
+    // enrichment" section (Disable EDSM lookups) merged into EDSM public
+    // reference, whose Read permission now controls the map's EDSM lookups.
+    const reference = 'Array.from(document.querySelectorAll(".go-provider-heading")).find(b=>b.textContent.startsWith("EDSM public reference"))'
+    await waitFor(() => inLauncher('!!' + reference))
+    await inLauncher(reference + '.click()')
+    const read = 'document.querySelector(".go-provider-expanded input[type=checkbox]")'
+    await waitFor(() => inLauncher(read + '?.checked===true&&!document.querySelector(\'[aria-label="Optional EDSM enrichment"]\')'))
+    await inLauncher(read + '.click()')
+    await waitFor(() => inLauncher(read + '?.checked===false'))
     const disabledAt = Date.now()
     await waitFor(() => evaluate("!document.querySelector('[aria-label=\"Inspect Fixture Community Planet\"]')&&!document.querySelector('.go-station-inspector,.go-chart__stations')"), 5000)
     report.liveInvalidationMs = Date.now() - disabledAt

@@ -7,6 +7,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
+	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 	"io/fs"
 	"net"
@@ -54,6 +55,8 @@ type Server struct {
 	launcherReady             chan struct{}
 	launcherOnce              sync.Once
 	community                 *community.Manager
+	edsmDB                    atomic.Pointer[history.Store] // set once the EDSM permission merge is recorded
+	fixtureCommander          bool
 	routeEnrichment           *routeEnrichment
 	http                      *http.Server
 	url                       string
@@ -151,6 +154,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 				server.community.RequireHistory()
 			}
 			server.openAuthorization = opts.OpenAuthorization
+			server.fixtureCommander = opts.FixtureCommander
 		}
 		server.round.quiet, server.round.poll = opts.ServiceCheckQuiet, opts.ServiceCheckPoll
 		server.initServiceRound()

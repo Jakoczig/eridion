@@ -15,10 +15,10 @@ import (
 )
 
 type View struct {
-	ShipName            string   `json:"-"`
+	ShipName string `json:"-"`
 	// ShipIdent is the player's ship identifier (Loadout ShipIdent,
 	// SetUserShipName UserShipId), for this ship only (17 December).
-	ShipIdent string `json:"-"`
+	ShipIdent           string   `json:"-"`
 	LoadoutAt           string   `json:"loadoutAt"`
 	RebuyCredits        *float64 `json:"rebuyCredits"`
 	HullValueCredits    *float64 `json:"hullValueCredits"`

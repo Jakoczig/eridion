@@ -15,6 +15,7 @@ func capiText(v any, limit int) string {
 	}
 	return s
 }
+
 // capiTime gives a CAPI timestamp as RFC 3339 UTC when it is one of the
 // forms CAPI uses ("2006-01-02 15:04:05", which is UTC, or ISO 8601), and
 // the text unchanged otherwise, so that a goal's deadline is never lost to

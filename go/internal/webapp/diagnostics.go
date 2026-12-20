@@ -365,9 +365,8 @@ func (s *Server) diagnosticsRPC(ctx context.Context, name string, message json.R
 			}
 			ids = append(ids, q.ID)
 		} else {
-			if s.community != nil {
-				ids = append(ids, "community")
-			}
+			// The system map's EDSM lookups are tested as EDSM public
+			// reference, whose Read permission controls them (19 December).
 			if s.providers != nil {
 				for _, d := range s.providers.Diagnostics() {
 					ids = append(ids, d.ID)

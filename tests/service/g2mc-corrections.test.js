@@ -57,15 +57,18 @@ test('successful Frontier read wording separates observed success from fixture e
   } finally { h.unmount() }
 })
 
+// 19 December (maintainer request): the separate EDSM settings section
+// (go-community's default export, which this test exercised) merged into EDSM
+// public reference, whose expanded settings show the same cache metadata.
 test('owner EDSM settings follow shared cache metadata without refreshing the provider', async () => {
   const originalSet = global.setInterval; const originalClear = global.clearInterval
   let poll; let cleared = false; let cached = false
   global.setInterval = (fn, ms) => { assert.equal(ms, 15000); poll = fn; return 71 }
   global.clearInterval = id => { assert.equal(id, 71); cleared = true }
-  const h = harness('go-community', () => ({ enabled: true, status: cached ? 'cached' : 'waiting_for_journal', fetchedAt: cached ? '2026-11-19T10:00:00Z' : '', expiresAt: cached ? '2026-11-19T16:00:00Z' : '' }))
+  const h = harness('go-provider-settings', () => ({ enabled: true, status: cached ? 'cached' : 'waiting_for_journal', fetchedAt: cached ? '2026-11-19T10:00:00Z' : '', expiresAt: cached ? '2026-11-19T16:00:00Z' : '' }), 'EDSMMapStatus')
   try {
-    h.html(); await h.flush(); assert.match(h.html(), /waiting_for_journal/)
-    cached = true; await poll(); assert.match(h.html(), /Cache: cached/); assert.match(h.html(), /2026-11-19T16:00:00Z/)
+    h.html(); await h.flush(); assert.match(h.html(), /waiting for a system/)
+    cached = true; await poll(); assert.match(h.html(), /System map · cached · fetched/)
     assert.deepEqual(h.calls, ['getGoCommunity', 'getGoCommunity'])
   } finally { h.unmount(); global.setInterval = originalSet; global.clearInterval = originalClear }
   assert.equal(cleared, true)

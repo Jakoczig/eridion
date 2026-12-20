@@ -52,13 +52,18 @@ type ServiceRoundView struct {
 }
 
 // ServiceRoundItem: State is checking, online, unavailable, rate_limited,
-// authentication_required, disabled, deferred, or unverified (an upload-only
+// authentication_required, not_connected (read allowed, no account details
+// or sign-in stored), disabled, deferred, or unverified (an upload-only
 // service before a confirmed delivery in this run).
 type ServiceRoundItem struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
+	// Reason and At (19 December): the latest check's message and time in
+	// this process, for the launcher's status tooltips.
+	Reason string `json:"reason,omitempty"`
+	At     string `json:"at,omitempty"`
 }
 
 func (s *Server) initServiceRound() {
@@ -112,7 +117,10 @@ func (s *Server) openServiceGate(reason string) {
 	})
 }
 
-// roundIDs: the services the owner enabled for reading. A check never takes
+// roundIDs: the services the owner enabled for reading. Since the EDSM merge
+// (19 December) the system map's EDSM lookups follow EDSM public reference's
+// Read permission and are checked once, as EDSM public reference; the
+// separate "EDSM system information" check is gone. A check never takes
 // a request slot gameplay needs: while EDSM system information is on, its
 // one-request-per-minute EDSM budget belongs to system lookups, so it and
 // the services sharing that budget (EDSM account, EDSM public reference)
@@ -123,9 +131,6 @@ func (s *Server) roundIDs() (now, deferred []string) {
 	communityOn := false
 	if s.community != nil {
 		_, communityOn = s.community.Revision()
-	}
-	if communityOn {
-		deferred = append(deferred, "community")
 	}
 	if s.providers != nil {
 		for _, d := range s.providers.Diagnostics() {
@@ -238,11 +243,6 @@ func (s *Server) serviceRoundView() ServiceRoundView {
 	for id, job := range s.diagJobs {
 		jobs[id] = *job
 	}
-	var communityTest *providers.ServiceTest
-	if s.communityTest != nil {
-		t := s.communityTest
-		communityTest = &providers.ServiceTest{ID: "community", Status: t.Status, Reason: t.Reason, Message: t.Message, RetryAt: t.RetryAt, At: t.At}
-	}
 	s.diagMu.Unlock()
 	item := func(id string, enabled bool, last *providers.ServiceTest) ServiceRoundItem {
 		it := ServiceRoundItem{ID: id, Name: serviceName(id), State: "disabled"}
@@ -266,14 +266,11 @@ func (s *Server) serviceRoundView() ServiceRoundView {
 			return it
 		}
 		it.State = roundState(last.Status)
+		it.Reason, it.At = last.Message, last.At
 		if it.State == "rate_limited" {
 			it.Detail = last.RetryAt
 		}
 		return it
-	}
-	if s.community != nil {
-		_, enabled := s.community.Revision()
-		v.Services = append(v.Services, item("community", enabled, communityTest))
 	}
 	if s.providers != nil {
 		for _, d := range s.providers.Diagnostics() {
@@ -317,7 +314,11 @@ func roundState(status string) string {
 		return "authentication_required"
 	case providers.TestUploadOnly:
 		return "unverified"
-	case providers.TestNotConfigured, providers.TestDisabled, providers.TestMissingConsent, providers.TestPublicationUnavailable:
+	case providers.TestNotConfigured:
+		// Read is allowed but the account details or the sign-in are
+		// missing: not a disabled service (19 December).
+		return "not_connected"
+	case providers.TestDisabled, providers.TestMissingConsent, providers.TestPublicationUnavailable:
 		return "disabled"
 	}
 	return "unavailable"

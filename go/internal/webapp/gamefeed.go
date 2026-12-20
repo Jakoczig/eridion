@@ -20,6 +20,10 @@ type Options struct {
 	LegacyTrial       bool
 	LANRemote         bool
 	FixtureWholeRoute bool
+	// FixtureCommander (synthetic fixtures only): a replayed fixture journal
+	// has no live LoadGame, so the host activates the witnessed commander's
+	// provider permissions itself, as opening provider settings would.
+	FixtureCommander  bool
 	ProviderOptions   providers.Options
 	OpenAuthorization func(string) error
 	DesktopAction     func(string) error
@@ -117,6 +121,7 @@ func (s *Server) startGame(ctx context.Context, opts Options) {
 		if s.community != nil {
 			_ = s.community.AttachHistory(db)
 		}
+		s.mergeEDSMConsent(s.gameContext, db)
 		// Consent is known now: the process's one startup check round.
 		s.startServiceRound()
 	}, ProviderSidecar: func(c sidecar.Change) {

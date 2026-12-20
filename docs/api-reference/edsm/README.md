@@ -79,6 +79,7 @@ Written from the official pages saved manually on 2026-12-05 (`manual` copies; r
 - **[Observed]** `api-system-v1/bodies` replies carry `discovery.commander` and `isMainStar` on bodies, which the saved documentation example does not show. ERIDION uses the main star's discoverer only when present.
 - **[ERIDION]** Endpoints used: `api-v1/system`, `api-v1/systems` (route metadata), `api-system-v1/bodies` and `stations` for community information; `api-v1/sphere-systems` (radius 1–100) and the `stations/*` reference reads; `api-logs-v1/get-logs` (24-hour window; the diagnostic uses one minute); and `api-journal-v1` uploads, sent only during a game session the owner shares (publication trust model, option B).
 - **[ERIDION]** All of them share one durable budget of one request per minute. See [service contracts](../../integrations/service-contracts.md#edsm).
+- **[ERIDION]** One public permission (19 December): the system map's community lookups (`api-v1/system`, `api-v1/systems`, `api-system-v1/bodies`, `stations`) and the public reference reads are controlled by EDSM public reference's Read permission, per commander; the separate map switch is gone. The one-time migration never widens a permission: Read stays on only where the map switch was also on, and the launcher says so once where it turned something off. The startup service round and Test all check EDSM public reference once (no separate "EDSM system information" check).
 
 ## Findings for future development
 

@@ -33,7 +33,8 @@ type Manager struct {
 	gameplayWaiters           map[gameplayDisplayKey]bool
 	gameplayGoals             *Snapshot
 	gameplayGoalsKey          gameplayReadKey
-	goalsAttempt              time.Time // the host's last scheduled global goals read
+	goalsAttempt              time.Time         // the host's last scheduled global goals read
+	consentNotice             map[string]string // one-line notices until the permission changes (EDSM merge)
 	galnet                    galnetCache
 	accountFID, pinnedAccount string
 	// blocked is the explicit "no commander chosen yet" state: no account
@@ -272,6 +273,7 @@ func (m *Manager) Configure(id string, c Config) error {
 	default:
 	}
 	s.snapshot = nil
+	delete(m.consentNotice, id)
 	if id == "edastro" && !c.Read {
 		m.layers = Layers{}
 	}
@@ -410,7 +412,7 @@ func (m *Manager) Status() []Status {
 		} else if len(m.cap(id).Upload) > 0 {
 			notice = m.sessionNoticeLocked()
 		}
-		out = append(out, Status{PublicationAvailable: publication, PublicationNotice: notice, Capability: m.cap(id), Config: cfg, State: state, CredentialStored: m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "", Queue: len(s.queue), Sent: s.sent, NoNewObservations: s.noNewObservations, Dropped: s.dropped, LastSuccess: s.lastSuccess, LastError: strings.TrimSpace(m.notice + " " + s.lastError), RetryAt: retry, Counts: counts, Snapshot: snapshot})
+		out = append(out, Status{PublicationAvailable: publication, PublicationNotice: notice, ConsentNotice: m.consentNotice[id], Capability: m.cap(id), Config: cfg, State: state, CredentialStored: m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "", Queue: len(s.queue), Sent: s.sent, NoNewObservations: s.noNewObservations, Dropped: s.dropped, LastSuccess: s.lastSuccess, LastError: strings.TrimSpace(m.notice + " " + s.lastError), RetryAt: retry, Counts: counts, Snapshot: snapshot})
 	}
 	return out
 }

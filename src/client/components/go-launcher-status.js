@@ -6,17 +6,32 @@ export function journalLabel (v) {
   const labels = { waiting_game: 'Waiting for game to start', waiting: 'Waiting for journal files', permission_error: 'Journal permission denied', source_error: 'Journal directory unavailable', db_error: 'Journal history unavailable', partial: 'Waiting for journal record', parse_warning: 'Journal connected · some records unreadable', stopped: 'Journal monitoring stopped' }
   return labels[v.sourceState] || (v.cached ? 'Cached journal history' : v.sourceState === 'live' ? 'Journal connected' : 'Journal status unavailable')
 }
-export function providerHealth (v, since) {
-  if ((!v.config?.read && !v.config?.upload) || v.config?.paused || v.capability?.gate) return 'disabled'
-  // Upload alone does nothing while this build has publication unavailable.
-  if (!v.config?.read && v.publicationAvailable === false) return 'disabled'
-  if (v.lastError) return 'error'
-  return Date.parse(v.lastSuccess) >= since ? 'verified' : 'unverified'
+// 19 December (maintainer request): the External Services dots show the
+// host's authoritative service round (getGoServiceRound), not a comparison
+// with the time the panel opened. Green: verified in this run. Amber:
+// checking, deferred, rate limited or waiting. Red: unavailable, sign-in or
+// account details needed, or a confirmed failure. Grey: disabled.
+const DOTS = { online: 'verified', checking: 'pending', deferred: 'pending', rate_limited: 'pending', waiting_session: 'pending', unverified: 'pending', uncertain: 'pending', unavailable: 'error', authentication_required: 'error', not_connected: 'error', delivery_failed: 'error' }
+export function serviceDot (item) {
+  return DOTS[item?.state] || 'disabled'
+}
+const clock = value => {
+  const at = Date.parse(value || '')
+  return Number.isFinite(at) ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+}
+export function serviceTooltip (item) {
+  if (!item || item.state === 'disabled') return 'Disabled'
+  const label = LABELS[item.state] || item.state.replaceAll('_', ' ')
+  const parts = [label.charAt(0).toUpperCase() + label.slice(1)]
+  if (item.reason) parts.push(item.reason)
+  if (['rate_limited', 'deferred'].includes(item.state) && clock(item.detail)) parts.push('Next attempt ' + clock(item.detail))
+  else if (clock(item.at || item.detail)) parts.push('Checked ' + clock(item.at || item.detail))
+  return parts.join(' · ')
 }
 // 12 December (final round): the launcher shows the process's startup
 // service checks as they answer (go/internal/webapp/service_round.go). It
 // reads their status only; it never starts a check or a provider request.
-const LABELS = { online: 'online', unavailable: 'unavailable', rate_limited: 'rate limited', authentication_required: 'authentication required', delivery_failed: 'delivery failed', uncertain: 'delivery uncertain', waiting_session: 'waiting for sharing', unverified: 'no uploads yet', deferred: 'deferred', checking: 'checking' }
+const LABELS = { online: 'online', unavailable: 'unavailable', rate_limited: 'rate limited', authentication_required: 'authentication required', not_connected: 'not connected', delivery_failed: 'delivery failed', uncertain: 'delivery uncertain', waiting_session: 'waiting for sharing', unverified: 'no uploads yet', deferred: 'deferred', checking: 'checking' }
 export function roundSummary (round) {
   if (!round) return 'Checking services'
   const active = (round.services || []).filter(s => s.state !== 'disabled')

@@ -5,6 +5,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -145,6 +147,7 @@ func main() {
 		if err = privatefs.Write(filepath.Join(root, "profile"), "community.json", []byte(`{"enabled":true}`)); err != nil {
 			panic(err)
 		}
+		seedEDSMReference(filepath.Join(root, "profile"))
 	}
 	var providerOptions providers.Options
 	var frontierClock atomic.Int64
@@ -178,6 +181,7 @@ func main() {
 		if err := privatefs.Write(filepath.Join(root, "profile"), "community.json", []byte(`{"enabled":true}`)); err != nil {
 			panic(err)
 		}
+		seedEDSMReference(filepath.Join(root, "profile"))
 	}
 	// Game update 4.5: a Copperhead session for the main and paired displays.
 	update45 := *stage == "G2E" && filepath.Base(*fixture) == "update45"
@@ -204,7 +208,7 @@ func main() {
 	_ = diaglog.Init(filepath.Join(root, "profile"), false)
 	defer diaglog.Close()
 	diaglog.Info("app.start", "Synthetic visual fixture starting", "stage", *stage)
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, FixtureCommander: *communityFixture || g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
 	}
@@ -406,6 +410,20 @@ func main() {
 	closeCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
 	if err := server.Close(closeCtx); err != nil {
+		panic(err)
+	}
+}
+
+// seedEDSMReference: since 19 December the system map's EDSM lookups follow
+// EDSM public reference's Read permission, which belongs to a commander. The
+// EDSM fixtures give it to their commander (SYNTHETIC-G2B), chosen as the
+// default, beside the old map switch (community.json) they always wrote.
+func seedEDSMReference(profile string) {
+	account := sha256.Sum256([]byte("SYNTHETIC-G2B"))
+	if err := privatefs.Write(profile, "accounts-v1.json", []byte(`{"version":2,"multiple":false,"selected":"","defaultFID":"SYNTHETIC-G2B"}`)); err != nil {
+		panic(err)
+	}
+	if err := privatefs.Write(profile, "providers.json", []byte(`{"activeAccount":"`+hex.EncodeToString(account[:])+`","providers":{"edsm-reference":{"read":true}}}`)); err != nil {
 		panic(err)
 	}
 }

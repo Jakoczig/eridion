@@ -15,7 +15,6 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/journal"
-	"github.com/Jakoczig/eridion/go/internal/privatefs"
 )
 
 // g4iStops is an 8-stop route: the current system, recorded systems, one
@@ -110,6 +109,7 @@ func startG4IRouteServer(t *testing.T, dir, profile string, client *http.Client)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+	activateFixtureCommander(t, s)
 	return s
 }
 
@@ -143,9 +143,7 @@ func TestRouteEveryWaypointCheckedAutomaticallyAcrossReplacementAndRestart(t *te
 			t.Fatal(err)
 		}
 	}
-	if err := privatefs.Write(profile, "community.json", []byte(`{"enabled":true}`)); err != nil {
-		t.Fatal(err)
-	}
+	seedEDSMLookups(t, profile)
 	fake := &g4iEDSM{calls: map[string]int{}}
 	routeAt := time.Now()
 	setRoute := func(stops []int) {
@@ -295,9 +293,7 @@ func TestRouteProgressAlong200StopsKeepsWorkAndResults(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := privatefs.Write(profile, "community.json", []byte(`{"enabled":true}`)); err != nil {
-		t.Fatal(err)
-	}
+	seedEDSMLookups(t, profile)
 	const stops = 200
 	name := func(i int) string { return fmt.Sprintf("Fixture W%03d", i) }
 	address := func(i int) string { return fmt.Sprint(9007199254742000 + i) }

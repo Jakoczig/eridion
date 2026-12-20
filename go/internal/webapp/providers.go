@@ -118,6 +118,9 @@ func (s *Server) providerRPC(ctx context.Context, name string, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
+	if req.ID == providers.EDSMReferenceID && (name == "configureGoProvider" || name == "disconnectGoProvider") {
+		s.edsmReferenceChanged()
+	}
 	return s.providers.Status(), nil
 }
 func (s *Server) frontierCallback(w http.ResponseWriter, r *http.Request) {

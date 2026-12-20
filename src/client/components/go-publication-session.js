@@ -20,6 +20,9 @@ export default function PublicationSession (props) {
     return () => { active = false; stop() }
   }, [props.sendEvent])
   if (!session?.uploads || session.state === 'unavailable') return null
+  // 19 December (maintainer request): no sentence while uploads wait for a
+  // game session; the Share button appears when there is one to share.
+  if (session.state === 'waiting' && !session.ended && !error) return null
   const act = async (name, args) => {
     setBusy(true)
     setError('')
@@ -29,7 +32,6 @@ export default function PublicationSession (props) {
     <div className='go-publication-session' data-publication-session={session.state}>
       {session.state === 'sharing' && <><span role='status'>Sharing this game session{session.commander ? ' · CMDR ' + session.commander : ''}</span> <button disabled={busy} onClick={() => act('stopGoPublicationSession', {})}>Stop sharing</button></>}
       {session.state === 'offered' && <button disabled={busy} onClick={() => { if (window.confirm(RISK)) act('shareGoPublicationSession', { id: session.id, confirm: true }) }}>Share this game session</button>}
-      {session.state === 'waiting' && <span>Uploads wait for a game session to share</span>}
       {session.state !== 'sharing' && session.ended && <small role='status'> · Sharing ended: {session.ended}{session.state === 'offered' ? '. This new game session needs your confirmation before anything is sent.' : ''}</small>}
 
       {error && <small role='alert'> {error}</small>}

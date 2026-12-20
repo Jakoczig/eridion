@@ -1542,10 +1542,17 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 					response["error"] = "Expected explicit enabled setting"
 					break
 				}
-				if err := s.community.SetEnabled(*value.Enabled); err != nil {
+				// 19 December: the map's EDSM lookups follow EDSM public
+				// reference's Read permission; this sets that permission.
+				if s.providers == nil {
+					response["error"] = "EDSM public reference unavailable"
+					break
+				}
+				if err := s.providers.SetReadConsent("edsm-reference", *value.Enabled); err != nil {
 					response["error"] = err.Error()
 					break
 				}
+				s.edsmReferenceChanged()
 			}
 			name, address := s.game.SystemIdentity()
 			if request.Name == "refreshGoCommunity" {

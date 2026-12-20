@@ -201,7 +201,9 @@ export default function GoDiagnostics ({ sendEvent }) {
   if (!view) return <section className='go-diagnostics'><h3>Diagnostics</h3><p role='status'>{notice || 'Loading diagnostics…'}</p></section>
   const jobs = Object.fromEntries((view.queue || []).map(job => [job.id, job]))
   const busy = (view.queue || []).length > 0
-  const rows = [...(view.community ? [{ id: 'community', detail: view.community.enabled ? 'Community system information on' : 'Community system information off', test: view.community.lastTest }] : []),
+  // 19 December: the system map's EDSM lookups are tested as EDSM public
+  // reference (one permission); no separate "EDSM system information" row.
+  const rows = [
     ...view.services.map(s => ({ id: s.id, detail: capability(s), test: s.lastTest, service: s }))]
   const records = (view.recent || []).filter(r => level === 'all' || (level === 'info' ? r.level !== 'debug' : r.level === 'warn' || r.level === 'error')).slice(-150).reverse()
   const copy = async () => act('copyGoDiagnostics', {}, async r => {

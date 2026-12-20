@@ -88,6 +88,9 @@ type Status struct {
 	// notice explains it wherever the provider offers upload categories.
 	PublicationAvailable bool   `json:"publicationAvailable"`
 	PublicationNotice    string `json:"publicationNotice,omitempty"`
+	// ConsentNotice: a one-line notice about a permission change ERIDION
+	// made (the EDSM merge), shown until the owner changes it.
+	ConsentNotice string `json:"consentNotice,omitempty"`
 }
 type Point struct {
 	SystemName  string     `json:"systemName,omitempty"`

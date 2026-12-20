@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/journal"
-	"github.com/Jakoczig/eridion/go/internal/privatefs"
 )
 
 // G4I route enrichment on the canonical server path with production
@@ -35,9 +34,7 @@ func TestRouteEnrichmentEveryStopAutomaticAndRetry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := privatefs.Write(profile, "community.json", []byte(`{"enabled":true}`)); err != nil {
-		t.Fatal(err)
-	}
+	seedEDSMLookups(t, profile)
 	var clock atomic.Int64
 	clock.Store(time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC).Unix())
 	now := func() time.Time { return time.Unix(clock.Load(), 0).UTC() }
@@ -71,6 +68,7 @@ func TestRouteEnrichmentEveryStopAutomaticAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close(context.Background()) })
+	activateFixtureCommander(t, s)
 	if s.routeEnrichment == nil {
 		t.Fatal("route enrichment not running")
 	}

@@ -12,12 +12,11 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/journal"
-	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 )
 
 // 12 December (final round, review): while EDSM system information is on,
-// its startup check is deferred, not dropped. It runs through the same test
+// its startup check (since 19 December, EDSM public reference's) is deferred, not dropped. It runs through the same test
 // queue once terminals may open, after a quiet period, only while no system
 // lookup is running or waiting, and only when the shared EDSM budget has a
 // slot: a gameplay lookup goes first and is never delayed by it. Mocked
@@ -33,9 +32,7 @@ func TestDeferredEDSMCheckWaitsForIdleLookupsAndTheBudget(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := privatefs.Write(profile, "community.json", []byte(`{"enabled":true}`)); err != nil {
-		t.Fatal(err)
-	}
+	seedEDSMLookups(t, profile)
 	var mu sync.Mutex
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
@@ -56,17 +53,34 @@ func TestDeferredEDSMCheckWaitsForIdleLookupsAndTheBudget(t *testing.T) {
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	const quiet = 300 * time.Millisecond
-	s, err := StartLocalWithOptions(context.Background(), fixtureFS(), Options{StorageDir: profile, JournalDir: dir, EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: true, EnableParity: true,
-		CommunityClient: &http.Client{Transport: transport}, CommunityNow: clock, Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond,
-		ServiceCheckQuiet: quiet, ServiceCheckPoll: 10 * time.Millisecond,
-		ProviderOptions: providers.Options{Vault: &accountTestVault{}, Manual: true, Now: clock, Client: &http.Client{Transport: transport}}})
-	if err != nil {
+	start := func() *Server {
+		s, err := StartLocalWithOptions(context.Background(), fixtureFS(), Options{StorageDir: profile, JournalDir: dir, EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: true, EnableParity: true,
+			CommunityClient: &http.Client{Transport: transport}, CommunityNow: clock, Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond,
+			ServiceCheckQuiet: quiet, ServiceCheckPoll: 10 * time.Millisecond,
+			ProviderOptions: providers.Options{Vault: &accountTestVault{}, Manual: true, Now: clock, Client: &http.Client{Transport: transport}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	// 19 December (EDSM merge): the system map's EDSM lookups follow EDSM
+	// public reference's Read permission, which belongs to a commander. As on
+	// a real profile, the commander is known from an earlier run, so the
+	// permission is active when the startup round is planned. Previously one
+	// start sufficed, with a separate "community" check.
+	earlier := start()
+	activateFixtureCommander(t, earlier)
+	if err := earlier.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	mu.Lock()
+	order = nil
+	mu.Unlock()
+	s := start()
 	t.Cleanup(func() { s.Close(context.Background()) })
 	state := func() string {
 		for _, item := range s.serviceRoundView().Services {
-			if item.ID == "community" {
+			if item.ID == "edsm-reference" {
 				return item.State
 			}
 		}
@@ -124,7 +138,9 @@ func TestDeferredEDSMCheckWaitsForIdleLookupsAndTheBudget(t *testing.T) {
 		t.Fatalf("order %v", order)
 	}
 	// Advanced diagnostics show the same result.
-	if v := s.diagnosticsSnapshot(); v.Community == nil || v.Community.LastTest == nil || v.Community.LastTest.Status != "success" {
-		t.Fatalf("diagnostics: %+v", v.Community)
+	for _, d := range s.diagnosticsSnapshot().Services {
+		if d.ID == "edsm-reference" && (d.LastTest == nil || d.LastTest.Status != "success") {
+			t.Fatalf("diagnostics: %+v", d.LastTest)
+		}
 	}
 }
