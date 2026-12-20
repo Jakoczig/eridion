@@ -47,7 +47,15 @@ var fixtureAccount = func() string { x := sha256.Sum256([]byte("SYNTHETIC-G2B"))
 func activateFixtureCommander(t *testing.T, s *Server) {
 	t.Helper()
 	deadline := time.Now().Add(fixtureReadyTimeout)
-	for s.game.FieldCommander() == "" || s.edsmDB.Load() == nil {
+	planned := func() bool {
+		s.round.mu.Lock()
+		defer s.round.mu.Unlock()
+		return !s.round.started.IsZero()
+	}
+	// After the startup round was planned, as when the owner opens the
+	// provider settings of a new profile (activating earlier raced with the
+	// round's planning on slow runners).
+	for s.game.FieldCommander() == "" || s.edsmDB.Load() == nil || !planned() {
 		if time.Now().After(deadline) {
 			t.Fatal("fixture commander not witnessed")
 		}

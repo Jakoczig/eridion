@@ -210,7 +210,10 @@ async function main () {
     await wait(viewer, '(' + routeButton + ')?.getAttribute("data-route-state")==="ready"', 'ready after setup')
     await evaluate(viewer, '(' + routeButton + ').click()')
     const done = await waitFor(async () => { const g = await simulated(); return g.keys?.length === 18 && g.gui === 0 && g }, 30000)
-    assert.deepEqual(done.keys, ['Key_F8', 'Key_W', 'Key_Space', 'Delete', 'Ctrl+V', 'Key_S', 'Key_Space', 'Key_E', 'Key_D', 'Key_S', 'Key_S', 'Key_S', 'Key_S', 'Key_S', 'Key_S', 'Key_S', 'Key_Space', 'Key_F8'])
+    // 17 December binding repair (maintainer request): UI navigation is on
+    // the arrow keys; the same sequence previously pressed the camera keys
+    // W, S and D that the earlier setup had put on UI navigation.
+    assert.deepEqual(done.keys, ['Key_F8', 'Key_UpArrow', 'Key_Space', 'Delete', 'Ctrl+V', 'Key_DownArrow', 'Key_Space', 'Key_E', 'Key_RightArrow', 'Key_DownArrow', 'Key_DownArrow', 'Key_DownArrow', 'Key_DownArrow', 'Key_DownArrow', 'Key_DownArrow', 'Key_DownArrow', 'Key_Space', 'Key_F8'])
     assert.equal(done.copied, 'Fixture Waypoint')
     assert.equal(done.pasted, 'Fixture Waypoint')
     await has(owner, 'Fixture Waypoint')

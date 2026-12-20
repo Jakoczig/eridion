@@ -40,7 +40,9 @@ type physicalGame struct {
 
 // inputName names a received key for the report.
 func inputName(scan uint16) string {
-	for _, name := range []string{"Key_F8", "Key_W", "Key_S", "Key_D", "Key_E", "Key_Space", "Key_Insert", "Key_N", "Key_L", "Key_Home", "Key_U"} {
+	// The arrow keys carry UI navigation since the binding repair of
+	// 17 December.
+	for _, name := range []string{"Key_F8", "Key_W", "Key_S", "Key_D", "Key_E", "Key_Space", "Key_Insert", "Key_N", "Key_L", "Key_Home", "Key_U", "Key_UpArrow", "Key_DownArrow", "Key_LeftArrow", "Key_RightArrow"} {
 		if gamecontrol.NavigationScanCode(name) == scan {
 			return name
 		}
