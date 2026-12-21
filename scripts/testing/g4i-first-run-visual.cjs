@@ -23,7 +23,8 @@ async function main () {
   const wait = async (expression, what) => {
     try { return await waitFor(() => evaluate(expression), 15000) } catch (error) { throw Error((what || expression) + ': ' + error.message) }
   }
-  const has = value => wait('document.body?.innerText.includes(' + JSON.stringify(value) + ')', 'text ' + value)
+  // Headings are upper-cased by the launcher's style, which innerText reflects.
+  const has = value => wait('document.body?.innerText.toUpperCase().includes(' + JSON.stringify(value.toUpperCase()) + ')', 'text ' + value)
   const button = label => 'Array.from(document.querySelectorAll("button")).find(n=>n.textContent.trim()===' + JSON.stringify(label) + ')'
   const press = async label => {
     await wait('!!(' + button(label) + ') && !(' + button(label) + ').disabled', 'button ' + label)
@@ -79,7 +80,7 @@ async function main () {
     await shot('first-run-finished')
     await open()
     await wait('!!(' + button('Settings') + ')', 'usual launcher after reload')
-    assert.equal(await evaluate('document.body.innerText.includes("Welcome to ERIDION")'), false)
+    assert.equal(await evaluate('document.body.innerText.toUpperCase().includes("WELCOME TO ERIDION")'), false)
     assert.deepEqual(report.external, [])
     assert.deepEqual(report.exceptions, [])
     report.passed = true
