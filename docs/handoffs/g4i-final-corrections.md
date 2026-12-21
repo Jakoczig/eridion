@@ -983,6 +983,12 @@ On the Status.json clock: the clock difference is now measured against the file'
   - The launcher's labels, preselection, refresh, bind error and bound address.
 - **Diagnostics.** Stale versus running Status clocks; the new report sections; the LAN lines before and after binding.
 
+### Found by CI in this round
+
+- **Startup round deferral.** `TestStartupServiceRoundTimings` failed under the race detector. It fails the same way on `2888e2e`, so the fault predates this round.
+  - The round deferred the EDSM checks only after the system map had followed EDSM public reference's Read permission, and that follow-up is asynchronous. A round started just after consent therefore checked EDSM at once.
+  - The permission itself now decides. The test is unchanged and passes in repeated race runs.
+
 ### Tests changed by mandate (noted in place)
 
 - The diagnostics export test also requires the new sections.
