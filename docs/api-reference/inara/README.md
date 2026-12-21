@@ -55,6 +55,7 @@ Required properties are marked `*`, as marked in red on the official page.
 
 - **[ERIDION]** The header sends `appName` `ERIDION`, `appVersion`, `isBeingDeveloped: false` and `APIkey`, plus `commanderName` when known. Uploads batch up to 16 events at least 60 s apart, only during a game session the owner shares (publication trust model, option B).
 - **[ERIDION]** Only 200/202 confirm an event; 204 and 400 do not. A header 400 is an authentication rejection. Profile reads require an exact `commanderName` match. See [service contracts](../../integrations/service-contracts.md#inara).
+- **[ERIDION]** Clock comparison before sharing a session (23 December): with Inara Write as the only usable service, ERIDION sends a bodiless `GET https://inara.cz/inapi/v1/`. Only the reply's `Date` header is read; no data is sent, and the reply to this request is not a documented contract.
 
 ## Findings for future development
 

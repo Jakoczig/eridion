@@ -43,6 +43,7 @@ type sessionRig struct {
 	now     *time.Time
 	mu      sync.Mutex
 	uploads []string
+	hosts   []string      // the host of each POST that reached the default answer
 	skew    time.Duration // provider clock minus host clock
 	// retryAfter, when set, is sent as the recipient's Retry-After.
 	retryAfter string
@@ -82,6 +83,7 @@ func newSessionRig(t *testing.T, dir string, now *time.Time) *sessionRig {
 		}
 		body, _ := io.ReadAll(req.Body)
 		r.uploads = append(r.uploads, string(body))
+		r.hosts = append(r.hosts, req.URL.Host)
 		if r.fail != nil {
 			status, err := r.fail(len(r.uploads))
 			if err != nil {

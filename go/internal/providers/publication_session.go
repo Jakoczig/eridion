@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -345,28 +346,60 @@ func logicalKey(provider, account string, raw []byte) string {
 }
 
 // CheckPublicationClock compares this PC's clock with a service the owner
-// already uses for uploads, when no recent comparison exists. It is called
-// only by the owner's Share action. A consenting service's own connection
-// test is used; EDDN, which has no read, is asked for its upload address
-// without a body (no data is sent; any reply carries the Date header).
+// already uses, when no recent comparison exists. It is called only by the
+// owner's Share action. EDDN is asked for its upload address without a body
+// and EDSM for its documented discard list (no data is sent; any reply
+// carries the Date header); otherwise a service with Read allowed runs its
+// own connection test; otherwise a Write-only EDAstro or Inara is asked for
+// its upload address without a body. Only the reply's Date header is used;
+// what these addresses answer to a GET is not a documented contract.
+//
+// 23 December (first-run acceptance): Read and Write are independent. The
+// check used the first uploading service's read test, which a Write-only
+// EDAstro or EDSM refuses without sending anything, so the clock was never
+// compared and the session could not be shared.
 func (m *Manager) CheckPublicationClock(ctx context.Context) {
 	m.mu.Lock()
 	if m.clockStateLocked() == "verified" {
 		m.mu.Unlock()
 		return
 	}
+	usable := func(id string) *providerState {
+		if s := m.states[id]; s != nil && !s.config.Paused && m.cap(id).Gate == "" {
+			return s
+		}
+		return nil
+	}
 	pick, name := "", m.name
-	for _, id := range []string{"edastro", "edsm", "inara", "eddn"} {
-		if s := m.states[id]; s != nil && s.config.Upload && !s.config.Paused && m.cap(id).Gate == "" {
-			pick = id
-			break
+	switch {
+	case usable("eddn") != nil && usable("eddn").config.Upload:
+		pick = "eddn"
+	case usable("edsm") != nil && usable("edsm").config.Upload:
+		pick = "edsm-discard"
+	default:
+		for _, id := range []string{"edastro", "edsm", "inara", "spansh", "edsm-reference", "elitebgs"} {
+			if s := usable(id); s != nil && s.config.Read && len(m.cap(id).Read) > 0 && !m.blocked {
+				pick = id
+				break
+			}
+		}
+		// A Write-only service: its upload address, without a body.
+		for _, id := range []string{"edastro", "inara"} {
+			if s := usable(id); pick == "" && s != nil && s.config.Upload {
+				pick = "upload-address:" + id
+			}
 		}
 	}
 	m.mu.Unlock()
-	switch pick {
-	case "":
-	case "eddn":
+	switch {
+	case pick == "":
+	case pick == "eddn":
 		_, _, _ = m.request(withRequestTag(ctx, "eddn", "clock", false), "GET", m.cap("eddn").Endpoint, "", nil, "")
+	case strings.HasPrefix(pick, "upload-address:"):
+		id := strings.TrimPrefix(pick, "upload-address:")
+		_, _, _ = m.request(withRequestTag(ctx, id, "clock", false), "GET", m.cap(id).Endpoint, "", nil, "")
+	case pick == "edsm-discard":
+		_, _, _ = m.request(withRequestTag(ctx, "edsm", "clock", false), "GET", "https://www.edsm.net/api-journal-v1/discard", "", nil, "")
 	default:
 		m.TestService(ctx, pick, name)
 	}

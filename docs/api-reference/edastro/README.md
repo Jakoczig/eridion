@@ -11,6 +11,7 @@ Labels: **[Official]** provider documentation · **[Community]** community-maint
 - **[Official] Submission** (API information page, cached): `POST https://edastro.com/api/journal` for the low-volume journal events the API lists as wanted (carriers, codex, organic scans). Clients send only the requested event types.
 - **[Community]** EDMC's `plugins/edastro_core.py` is a reference uploader.
 - **[ERIDION]** ERIDION sends single-system `starsystem` lookups and reads the GEC rare layer with a 24-hour cache. Uploads happen only during a game session the owner shares (publication trust model, option B).
+- **[ERIDION]** Clock comparison before sharing a session (23 December): with EDAstro Write allowed and Read not allowed, and no EDDN or EDSM uploads, ERIDION sends a bodiless `GET https://edastro.com/api/journal`. Only the reply's `Date` header is read; no data is sent, and the reply to this request is not a documented contract.
 
 ## Documents and coverage
 
