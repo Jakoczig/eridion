@@ -250,13 +250,11 @@ func (m *Manager) Configure(id string, c Config) error {
 		return err
 	}
 	if c.Upload {
-		if m.accountFID != "" && m.accountFID != m.fid {
-			return errors.New("Selected account differs from live journal; upload consent cannot be changed here")
+		identity, err := m.consentIdentityLocked()
+		if err != nil {
+			return err
 		}
-		if m.identity == "" {
-			return errors.New("Start the game and witness a commander before consenting to uploads")
-		}
-		c.CommanderHash = m.identity
+		c.CommanderHash = identity
 	}
 	selectedFID := m.accountFID
 	if selectedFID == "" {
