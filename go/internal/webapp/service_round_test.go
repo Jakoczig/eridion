@@ -19,6 +19,11 @@ import (
 // limit, waiting checks continue as Deferred, and no upload or test of a
 // disabled service is made. Transports are mocks with synthetic latencies;
 // the limit is shortened from 15 s to keep the test quick.
+// 21 December (review finding 6): EDSM public reference's Read permission
+// turns the system map's EDSM lookups on at once (no longer after the
+// periodic follow-up this test raced with), and while they are on the
+// startup round defers the EDSM check to them (12 December design); the
+// cases previously expected an immediate EDSM check.
 func TestStartupServiceRoundTimings(t *testing.T) {
 	const limit = 1500 * time.Millisecond
 	type behaviour struct {
@@ -36,15 +41,15 @@ func TestStartupServiceRoundTimings(t *testing.T) {
 		minGate  time.Duration
 	}{
 		{"all online", map[string]behaviour{"spansh.co.uk": {delay: 120 * time.Millisecond, status: 200}, "www.edsm.net": {delay: 80 * time.Millisecond, status: 200}}, false,
-			map[string]string{"spansh": "online", "edsm-reference": "online", "edastro": "disabled"}, 800 * time.Millisecond, 0},
+			map[string]string{"spansh": "online", "edsm-reference": "deferred", "edastro": "disabled"}, 800 * time.Millisecond, 0},
 		{"offline", map[string]behaviour{"spansh.co.uk": {err: errors.New("dial tcp: connection refused")}, "www.edsm.net": {err: errors.New("dial tcp: connection refused")}}, false,
-			map[string]string{"spansh": "unavailable", "edsm-reference": "unavailable"}, 800 * time.Millisecond, 0},
+			map[string]string{"spansh": "unavailable", "edsm-reference": "deferred"}, 800 * time.Millisecond, 0},
 		{"timeout", map[string]behaviour{"spansh.co.uk": {hang: true}, "www.edsm.net": {status: 200}}, false,
-			map[string]string{"spansh": "checking", "edsm-reference": "online"}, limit + 600*time.Millisecond, limit - 100*time.Millisecond},
+			map[string]string{"spansh": "checking", "edsm-reference": "deferred"}, limit + 600*time.Millisecond, limit - 100*time.Millisecond},
 		{"cooldown", map[string]behaviour{"spansh.co.uk": {status: 200}, "www.edsm.net": {status: 200}}, true,
-			map[string]string{"spansh": "deferred", "edsm-reference": "online"}, 800 * time.Millisecond, 0},
+			map[string]string{"spansh": "deferred", "edsm-reference": "deferred"}, 800 * time.Millisecond, 0},
 		{"partial", map[string]behaviour{"spansh.co.uk": {status: 503}, "www.edsm.net": {status: 200}}, false,
-			map[string]string{"spansh": "unavailable", "edsm-reference": "online"}, 800 * time.Millisecond, 0},
+			map[string]string{"spansh": "unavailable", "edsm-reference": "deferred"}, 800 * time.Millisecond, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var mu sync.Mutex

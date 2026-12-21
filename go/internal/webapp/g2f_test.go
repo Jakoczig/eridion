@@ -37,7 +37,7 @@ func TestG2FViewersCannotEnableOrTriggerProvider(t *testing.T) {
 		calls.Add(1)
 		return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 	})})
-	s.community.SetEnabled(true)
+	grantEDSMLookups(t, s) // 21 December: EDSM public reference's Read permission (previously only SetEnabled)
 	c := pairedSocket(t, v, u)
 	defer c.CloseNow()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

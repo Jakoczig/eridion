@@ -134,9 +134,7 @@ func TestSpanshNearestKnownSystemForAnUnknownEndpoint(t *testing.T) {
 	if _, err := find(map[string]string{"destination": "Fixture Edsm"}); err == nil || !strings.Contains(err.Error(), "cannot be determined") {
 		t.Fatalf("without consent: %v", err)
 	}
-	if err := s.community.SetEnabled(true); err != nil {
-		t.Fatal(err)
-	}
+	grantEDSMLookups(t, s) // 21 December: EDSM public reference's Read permission (previously only SetEnabled)
 	got, err := find(map[string]string{"destination": "Fixture Edsm"})
 	if err != nil || got["positionFrom"] != "EDSM" || last() != "5.00000,6.00000,7.00000" || got["intended"] != "Fixture Edsm" || got["endpoint"] != "destination" {
 		t.Fatalf("EDSM coordinates: %v %v", got, err)

@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
@@ -100,6 +101,10 @@ type Manager struct {
 	route map[string]string
 	// summaries memoises RouteSummaries per record fetch time.
 	summaries map[string]routeSummaryEntry
+	// gate, consentKey and onOutcome: consent.go (21 December).
+	gate       ConsentGate
+	consentKey string
+	onOutcome  func(status int, message string)
 }
 
 type edsmPresence struct {
@@ -520,6 +525,10 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 		m.mu.Unlock()
 		return v
 	}
+	if !m.consentAllowsLocked() {
+		m.mu.Unlock()
+		return v
+	}
 	if m.busy || m.now().Before(m.next) {
 		v.Notice = "Lookup cooling down; cached/offline data remains available."
 		m.mu.Unlock()
@@ -545,6 +554,7 @@ func (m *Manager) refresh(ctx context.Context, name, address string, resolve boo
 	}
 	gen := m.generation
 	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx = withConsentGeneration(ctx, gen)
 	m.cancel = cancel
 	m.mu.Unlock()
 	started := m.now()
@@ -724,6 +734,9 @@ func (m *Manager) getParams(ctx context.Context, path string, params url.Values,
 	if err := checkLookup(ctx); err != nil {
 		return err
 	}
+	if err := m.requestAllowed(ctx); err != nil {
+		return err
+	}
 	_, astronomy := ctx.Value(astronomyOnlyKey{}).(astronomyQuery)
 	account, _ := ctx.Value(lookupRequestsKey{}).(*lookupRequests)
 	if astronomy && account != nil && account.db != nil && !account.admitted {
@@ -774,11 +787,19 @@ func (m *Manager) getParams(ctx context.Context, path string, params url.Values,
 			return err
 		}
 	}
+	// 21 December: the consent is checked again just before sending.
+	if err := m.requestAllowed(ctx); err != nil {
+		return err
+	}
 	res, err := m.client.Do(req)
 	if err != nil {
+		if ctx.Err() == nil {
+			m.reportOutcome(0, "system map lookup: no reply")
+		}
 		return err
 	}
 	defer res.Body.Close()
+	m.reportOutcome(res.StatusCode, fmt.Sprintf("system map lookup: HTTP %d", res.StatusCode))
 	if res.StatusCode != http.StatusOK {
 		retry := retryAfter(res.Header.Get("Retry-After"), m.now())
 		if res.StatusCode == http.StatusTooManyRequests {

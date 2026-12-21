@@ -244,7 +244,7 @@ func (s *Server) serviceRoundView() ServiceRoundView {
 		jobs[id] = *job
 	}
 	s.diagMu.Unlock()
-	item := func(id string, enabled bool, last *providers.ServiceTest) ServiceRoundItem {
+	item := func(id string, enabled bool, last *providers.ServiceTest, outcome *roundOutcome) ServiceRoundItem {
 		it := ServiceRoundItem{ID: id, Name: serviceName(id), State: "disabled"}
 		if !enabled {
 			return it
@@ -254,6 +254,15 @@ func (s *Server) serviceRoundView() ServiceRoundView {
 			if job.State == "waiting" && finished {
 				it.State, it.Detail = "deferred", job.Until
 			}
+			return it
+		}
+		// 21 December (review): the newest verified outcome of this run,
+		// a gameplay request or a check, decides; a later failure or
+		// reconnection shows without another manual test. Checks record
+		// their outcome too, so a check is never overruled by an older
+		// request.
+		if outcome != nil {
+			it.State, it.Reason, it.At = outcome.state, outcome.message, outcome.at
 			return it
 		}
 		if last == nil || !tested[id] {
@@ -298,7 +307,7 @@ func (s *Server) serviceRoundView() ServiceRoundView {
 				v.Services = append(v.Services, it)
 				continue
 			}
-			v.Services = append(v.Services, item(d.ID, d.ReadConsent && !d.Paused && d.Gate == "", d.LastTest))
+			v.Services = append(v.Services, item(d.ID, d.ReadConsent && !d.Paused && d.Gate == "", d.LastTest, newestOutcome(d)))
 		}
 	}
 	return v
@@ -428,4 +437,34 @@ func (s *Server) answeredThisRound(id string) bool {
 	s.diagMu.Lock()
 	defer s.diagMu.Unlock()
 	return s.tested[id]
+}
+
+// roundOutcome is a recorded request outcome as a service round state.
+type roundOutcome struct{ state, message, at string }
+
+// newestOutcome is the newest verified request outcome of this run for d.
+func newestOutcome(d providers.ServiceDiagnostics) *roundOutcome {
+	o := d.LastSuccess
+	if f := d.LastFailure; f != nil && (o == nil || f.Seq > o.Seq) {
+		o = f
+	}
+	if o == nil {
+		return nil
+	}
+	state := "unavailable"
+	switch o.Class {
+	case providers.TestSuccess:
+		state = "online"
+	case providers.TestRateLimited, providers.TestLocalCooldown:
+		state = "rate_limited"
+	case providers.TestAuthRejected:
+		state = "authentication_required"
+	case "identity_mismatch", providers.TestNotConfigured:
+		state = "not_connected"
+	}
+	message := o.Message
+	if o.Operation != "" {
+		message = o.Operation + ": " + message
+	}
+	return &roundOutcome{state: state, message: message, at: o.At}
 }

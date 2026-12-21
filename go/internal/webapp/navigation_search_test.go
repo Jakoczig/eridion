@@ -47,9 +47,7 @@ func searchServer(t *testing.T, starPos bool, id64 string) (*Server, *atomic.Int
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if err := s.community.SetEnabled(true); err != nil {
-		t.Fatal(err)
-	}
+	grantEDSMLookups(t, s) // 21 December: EDSM public reference's Read permission (previously only SetEnabled)
 	return s, &calls
 }
 
@@ -121,25 +119,47 @@ func TestAuditCommunityConsentChangeReachesOpenDisplays(t *testing.T) {
 	if r := rpcWithMessage(t, ctx, main, "getGoCommunity", map[string]any{}); len(r["error"]) != 0 {
 		t.Fatal(string(r["error"]))
 	}
-	if err := s.community.SetEnabled(false); err != nil {
+	// 21 December (review finding 6): the consent is EDSM public
+	// reference's Read permission; withdrawing it (as the launcher does)
+	// turns the lookups off at once. This previously switched the map flag
+	// directly, which the host now restores to match the permission. A
+	// notice from granting it earlier may still arrive first.
+	if err := s.providers.SetReadConsent(providers.EDSMReferenceID, false); err != nil {
 		t.Fatal(err)
 	}
-	for {
+	type frameView struct {
+		Name    string `json:"name"`
+		Message struct {
+			Enabled bool `json:"enabled"`
+		} `json:"message"`
+	}
+	read := func(ctx context.Context) (frameView, error) {
 		_, raw, err := main.Read(ctx)
+		var frame frameView
+		if err == nil {
+			_ = json.Unmarshal(raw, &frame)
+		}
+		return frame, err
+	}
+	for {
+		frame, err := read(ctx)
 		if err != nil {
 			t.Fatal("no goCommunityChanged after the consent change:", err)
 		}
-		var frame struct {
-			Name    string `json:"name"`
-			Message struct {
-				Enabled bool `json:"enabled"`
-			} `json:"message"`
+		if frame.Name == "goCommunityChanged" && !frame.Message.Enabled {
+			break
 		}
-		if json.Unmarshal(raw, &frame) == nil && frame.Name == "goCommunityChanged" {
-			if frame.Message.Enabled {
-				t.Fatal("change reported as enabled")
-			}
+	}
+	// It stays off: no later notice turns the lookups on again.
+	quiet, stop := context.WithTimeout(ctx, 400*time.Millisecond)
+	defer stop()
+	for {
+		frame, err := read(quiet)
+		if err != nil {
 			return
+		}
+		if frame.Name == "goCommunityChanged" && frame.Message.Enabled {
+			t.Fatal("change reported as enabled")
 		}
 	}
 }
@@ -244,9 +264,7 @@ func TestG4ECanonicalSystemSearchSharesScheduledLookup(t *testing.T) {
 	if r := rpcMessage(t, ctx, viewer, "lookupGoSystem", query); len(r["error"]) != 0 || calls.Load() != 0 {
 		t.Fatalf("looked up without consent: %s (%d requests)", r["error"], calls.Load())
 	}
-	if err := server.community.SetEnabled(true); err != nil {
-		t.Fatal(err)
-	}
+	grantEDSMLookups(t, server) // 21 December: EDSM public reference's Read permission (previously only SetEnabled)
 	if r := rpcMessage(t, ctx, viewer, "getGoSystem", query); len(r["error"]) != 0 || calls.Load() != 0 {
 		t.Fatalf("passive cache read requested provider data: %s (%d requests)", r["error"], calls.Load())
 	}

@@ -108,6 +108,7 @@ func (m *Manager) ActivateAccount(fid string, adoptLegacy bool) error {
 // Stage the destination namespace and consent before publishing either. Cancelled
 // generations and upload candidates are intentionally never rolled back.
 func (m *Manager) activateAccountLocked(fid string, adoptLegacy bool) error {
+	defer m.consentChangedLocked()
 	accounts := map[string]map[string]storedConfig{}
 	for k, v := range m.accountConfigs {
 		accounts[k] = v
@@ -207,6 +208,7 @@ func (m *Manager) activateAccountLocked(fid string, adoptLegacy bool) error {
 func (m *Manager) PinAccount(fid string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer m.consentChangedLocked()
 	if m.pinnedAccount != fid || (fid == "") != m.blocked {
 		m.oauth = nil
 		m.cancelPublicationLocked()

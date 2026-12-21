@@ -35,6 +35,9 @@ type Manager struct {
 	gameplayGoalsKey          gameplayReadKey
 	goalsAttempt              time.Time         // the host's last scheduled global goals read
 	consentNotice             map[string]string // one-line notices until the permission changes (EDSM merge)
+	outcomeSeq                uint64            // orders service outcomes of this run
+	consentEpoch              uint64            // changes with every permission or commander change
+	onConsent                 func()
 	galnet                    galnetCache
 	accountFID, pinnedAccount string
 	// blocked is the explicit "no commander chosen yet" state: no account
@@ -235,6 +238,7 @@ func (m *Manager) persistConsentLocked(b []byte) error {
 func (m *Manager) Configure(id string, c Config) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer m.consentChangedLocked() // also after a persistence failure
 	if m.closed || (m.opts.RequireHistory && m.history == nil) {
 		return errors.New("Provider service or database consent unavailable")
 	}

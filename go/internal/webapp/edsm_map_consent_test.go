@@ -147,3 +147,37 @@ func TestEDSMMapSwitchMergesIntoPublicReference(t *testing.T) {
 		t.Fatal("map lookups stayed on without the Read permission")
 	}
 }
+
+// grantEDSMLookups gives the fixture's commander EDSM public reference's
+// Read permission as the owner would (choose the commander, allow Read),
+// which since 21 December is required for every system map lookup, and
+// turns the lookups on. Tests that previously only called
+// community.SetEnabled(true) use it.
+func grantEDSMLookups(t *testing.T, s *Server) {
+	t.Helper()
+	deadline := time.Now().Add(fixtureReadyTimeout)
+	for s.game.FieldCommander() == "" || s.edsmDB.Load() == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("fixture commander not witnessed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := s.providers.SetReadConsent(providers.EDSMReferenceID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.providers.ReadConsentKey(providers.EDSMReferenceID); !ok {
+		// No commander chosen yet: choose the fixture's, then allow Read.
+		fid := s.game.FieldCommander()
+		s.providers.PinAccount(fid)
+		if err := s.providers.ActivateAccount(fid, false); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.providers.SetReadConsent(providers.EDSMReferenceID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.community.ConsentChanged()
+	if err := s.community.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+}

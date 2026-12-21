@@ -136,7 +136,10 @@ func TestDeferredEDSMCheckWaitsForIdleLookupsAndTheBudget(t *testing.T) {
 	mu.Lock()
 	now = now.Add(61 * time.Second)
 	mu.Unlock()
-	for state() != "online" {
+	// 21 December (review finding 5): the lookup's own verified outcome
+	// already shows the service online; the test therefore waits for the
+	// deferred check's request itself (it previously waited for "online").
+	for sol() < 1 || state() != "online" {
 		if time.Now().After(deadline.Add(10 * time.Second)) {
 			t.Fatalf("the deferred check never ran: %s %v", state(), order)
 		}

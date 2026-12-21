@@ -415,9 +415,7 @@ func TestLegacyPairedDisplayCanFillSharedVerifiedRouteCache(t *testing.T) {
 	if calls.Load() != 0 {
 		t.Fatal("paired display initiated a lookup without consent")
 	}
-	if err := server.community.SetEnabled(true); err != nil {
-		t.Fatal(err)
-	}
+	grantEDSMLookups(t, server) // 21 December: EDSM public reference's Read permission (previously only SetEnabled)
 	if got := rpcMessage(t, ctx, viewer, "getSystem", query); !strings.Contains(string(got["message"]), "Fixture Beta A") {
 		t.Fatalf("paired lookup returned no verified community body: %s (%d outbound requests)", got["message"], calls.Load())
 	}

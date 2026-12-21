@@ -154,6 +154,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 			if opts.EnableJournal {
 				server.community.RequireHistory()
 			}
+			server.wireEDSMConsent()
 			server.openAuthorization = opts.OpenAuthorization
 			server.fixtureCommander = opts.FixtureCommander
 			server.autoInstallMaps = opts.AutoInstallMaps

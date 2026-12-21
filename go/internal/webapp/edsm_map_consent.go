@@ -114,3 +114,26 @@ func (s *Server) followEDSMReference(ctx context.Context) {
 		}
 	}
 }
+
+// wireEDSMConsent (21 December, review): the system map's EDSM lookups ask
+// EDSM public reference's Read permission of the active commander when a
+// lookup is admitted and again before each request (community/consent.go),
+// so no queued or new lookup runs under a withdrawn permission, another
+// commander's permission or a permission whose saving failed. A change is
+// also pushed at once (not only the periodic follow-up), and every lookup's
+// outcome counts for EDSM public reference's service status.
+func (s *Server) wireEDSMConsent() {
+	if s.providers == nil || s.community == nil {
+		return
+	}
+	s.community.SetConsentGate(func() (string, bool) { return s.providers.ReadConsentKey(providers.EDSMReferenceID) })
+	s.community.SetOutcomeListener(func(status int, message string) {
+		s.providers.RecordGameplayOutcome(providers.EDSMReferenceID, "system map", status, message)
+	})
+	s.providers.OnConsentChange(func() {
+		s.community.ConsentChanged()
+		if s.edsmDB.Load() != nil {
+			s.syncEDSMMap()
+		}
+	})
+}

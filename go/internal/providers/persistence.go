@@ -13,6 +13,7 @@ func (m *Manager) AttachHistory(db *history.Store, seed history.ProviderSeed) er
 	defer m.vaultMu.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer m.consentChangedLocked()
 	raw, _ := m.saveDiskLocked()
 	raw, err := db.LoadProviderConsent(raw)
 	if err != nil {

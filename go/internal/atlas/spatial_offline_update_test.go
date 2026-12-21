@@ -279,7 +279,9 @@ func TestSpatialOfflineUpdateWithoutSpaceKeepsThePreviousRelease(t *testing.T) {
 	if e := m.Update(context.Background(), true); e != nil {
 		t.Fatal(e)
 	}
-	s := waitSpatial(t, m, "update refused", func(s SpatialStatus) bool { return !s.OfflineRunning && strings.Contains(s.OfflineError, "free disk space") })
+	s := waitSpatial(t, m, "update refused", func(s SpatialStatus) bool {
+		return !s.OfflineRunning && strings.Contains(s.OfflineError, "free disk space")
+	})
 	if s.Installed != a || !s.OfflineComplete || server.assetCalls() != before {
 		t.Fatalf("an update without space changed A or downloaded: %+v", s)
 	}
@@ -486,4 +488,3 @@ func TestOfflineEstimateForTheProductionRelease(t *testing.T) {
 		t.Fatalf("estimate %d s", s)
 	}
 }
-

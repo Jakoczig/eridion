@@ -96,6 +96,11 @@ type serviceOutcome struct {
 	At        string `json:"at"`
 	Operation string `json:"operation,omitempty"`
 	Message   string `json:"message"`
+	// Class (21 December): success, auth_rejected, rate_limited,
+	// provider_error, network_unavailable or identity_mismatch; Seq orders
+	// outcomes of this run (the newest decides the service round state).
+	Class string `json:"class,omitempty"`
+	Seq   uint64 `json:"-"`
 }
 
 type ServiceDiagnostics struct {
@@ -243,7 +248,7 @@ var testHosts = map[string]string{"edsm": "www.edsm.net", "edsm-reference": "www
 	"elitebgs": "elitebgs.app", "canonn": canonnHost, "raven": ravenHost, "edastro": "edastro.com"}
 
 // recordRequestLocked keeps the newest success and failure per service.
-func (m *Manager) recordRequestLocked(service, operation string, ok bool, message string) {
+func (m *Manager) recordRequestLocked(service, operation, class, message string) {
 	if m.outcomes == nil {
 		m.outcomes = map[string]*[2]*serviceOutcome{}
 	}
@@ -252,18 +257,37 @@ func (m *Manager) recordRequestLocked(service, operation string, ok bool, messag
 		entry = &[2]*serviceOutcome{}
 		m.outcomes[service] = entry
 	}
-	o := &serviceOutcome{At: m.opts.Now().UTC().Format(time.RFC3339), Operation: operation, Message: message}
-	if ok {
+	m.outcomeSeq++
+	o := &serviceOutcome{At: m.opts.Now().UTC().Format(time.RFC3339), Operation: operation, Message: message, Class: class, Seq: m.outcomeSeq}
+	if class == TestSuccess {
 		entry[0] = o
 	} else {
 		entry[1] = o
 	}
 }
 
-func (m *Manager) recordOutcome(service, operation string, ok bool, message string) {
+func (m *Manager) recordOutcome(service, operation, class, message string) {
 	m.mu.Lock()
-	m.recordRequestLocked(service, operation, ok, message)
+	m.recordRequestLocked(service, operation, class, message)
 	m.mu.Unlock()
+}
+
+// RecordGameplayOutcome records a verified outcome of a gameplay request
+// made outside this manager (the system map's EDSM lookups, which belong to
+// EDSM public reference): status is the HTTP status, 0 for no reply.
+func (m *Manager) RecordGameplayOutcome(service, operation string, status int, message string) {
+	class := TestSuccess
+	switch {
+	case status == 0:
+		class = TestNetworkUnavailable
+	case status == http.StatusTooManyRequests:
+		class = TestRateLimited
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		class = TestAuthRejected
+	case status >= 400 || status < 200:
+		class = TestProviderError
+	}
+	m.recordOutcome(service, operation, class, message)
 }
 
 // providerBackoff records a wait the provider asked for, in memory and in the
@@ -292,7 +316,7 @@ func (m *Manager) logRequest(req *http.Request, status int, started time.Time, f
 	tag := tagFor(req)
 	latency := m.opts.Now().Sub(started)
 	if failure != nil {
-		m.recordOutcome(tag.service, tag.operation, false, "No reply: "+failure.detail)
+		m.recordOutcome(tag.service, tag.operation, TestNetworkUnavailable, "No reply: "+failure.detail)
 		diaglog.Warn("provider.request", "Provider request failed", "provider", tag.service, "operation", tag.operation, "method", req.Method, "endpoint", diaglog.Endpoint(req.URL.String()), "class", failure.class, "reason", failure.reason, "detail", failure.detail, "latency", latency)
 		return
 	}
@@ -302,11 +326,14 @@ func (m *Manager) logRequest(req *http.Request, status int, started time.Time, f
 		class = TestRateLimited
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		class = TestAuthRejected
+	case tag.operation == "token" && status == http.StatusBadRequest:
+		// Frontier refuses an expired or revoked refresh token with 400.
+		class = TestAuthRejected
 	case status >= 400 || status < 200:
 		class = TestProviderError
 	}
 	if class != TestSuccess || !tag.semantic {
-		m.recordOutcome(tag.service, tag.operation, class == TestSuccess, fmt.Sprintf("HTTP %d", status))
+		m.recordOutcome(tag.service, tag.operation, class, fmt.Sprintf("HTTP %d", status))
 	}
 	if class == TestSuccess {
 		diaglog.Debug("provider.request", "Provider request completed", "provider", tag.service, "operation", tag.operation, "method", req.Method, "endpoint", diaglog.Endpoint(req.URL.String()), "status", status, "latency", latency)
@@ -519,11 +546,11 @@ func (m *Manager) testService(ctx context.Context, id, localCommander string) Se
 	result := func(t ServiceTest) ServiceTest {
 		t.Operation, t.LatencyMS = plan.operation, latency
 		if t.Status == TestSuccess {
-			m.recordOutcome(id, plan.operation, true, "Connection test succeeded")
+			m.recordOutcome(id, plan.operation, TestSuccess, "Connection test succeeded")
 		} else if t.HTTPCode == http.StatusOK || (t.HTTPCode == 0 && t.Reason == ReasonMalformed) {
 			// Replies that arrived but were not accepted. Transport and
 			// HTTP-status failures were recorded with the request.
-			m.recordOutcome(id, plan.operation, false, t.Message)
+			m.recordOutcome(id, plan.operation, t.Status, t.Message)
 		}
 		return t
 	}

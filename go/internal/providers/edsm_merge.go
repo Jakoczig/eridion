@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"errors"
+	"strconv"
 )
 
 // One EDSM public permission (19 December, maintainer request). The system
@@ -50,6 +51,7 @@ func (m *Manager) SetReadConsent(id string, read bool) error {
 func (m *Manager) MergeEDSMMapConsent(mapEnabled bool) (changed bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer m.consentChangedLocked()
 	if m.closed {
 		return false, errors.New("Provider service closed")
 	}
@@ -108,5 +110,34 @@ func (m *Manager) SetConsentNotice(id, text string) {
 		delete(m.consentNotice, id)
 	} else {
 		m.consentNotice[id] = text
+	}
+}
+
+// ReadConsentKey reports whether id may be read now for the active
+// commander, and a key that changes with every permission or commander
+// change (21 December, review). The system map's EDSM lookups check it when
+// a lookup is admitted and again before each request, so a lookup admitted
+// under an earlier permission or commander never sends anything.
+func (m *Manager) ReadConsentKey(id string) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.states[id]
+	ok := !m.closed && !m.blocked && s != nil && s.config.Read && !s.config.Paused
+	return strconv.FormatUint(m.consentEpoch, 10), ok
+}
+
+// OnConsentChange is told (asynchronously) after every permission or
+// commander change, so dependent lookups are re-admitted at once.
+func (m *Manager) OnConsentChange(f func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onConsent = f
+}
+
+// consentChangedLocked (caller holds mu): a new consent epoch.
+func (m *Manager) consentChangedLocked() {
+	m.consentEpoch++
+	if f := m.onConsent; f != nil {
+		go f()
 	}
 }
