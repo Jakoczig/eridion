@@ -800,3 +800,71 @@ Spatial release `6f40e0f6b974821ec9bd7a32` (pointer issued 2 December, valid to 
    - Offline mode: confirm, cancel, resume, finish; then no regional download.
 7. **Route.** Plot a long route with long names on a phone and a desktop display: the list never covers the header.
 8. **Diagnostics.** Export: the context is present, and no commander or ship name, key or user path appears.
+
+## Review corrections of 21 December: offline atlas, service status and EDSM consent
+
+Continues from `c8a9044`. The accepted gameplay behaviour and the approved designs are unchanged. All results come from automated tests with synthetic data and mocked transports.
+
+### Offline atlas
+
+- **Atomic updates.**
+  - While a complete offline release is active, a newer release becomes *pending*. Its metadata, Bubble, indexes and blocks are stored beside the active files; the store is content-addressed, and nothing of the active release is removed.
+  - One state save switches the installed release, the Bubble and the offline release together, and only after every file has been verified.
+  - A failed, cancelled or interrupted update, or a restart, keeps the previous release complete and active, with no regional requests. The update resumes from the files already stored. Turning offline mode off drops the pending update.
+- **Storage requirement.**
+  - The requirement counts only the target release's own stored files. Indexes are hash-verified when planning. Blocks count by exact size, since only verified bytes are ever written to the store, and the installer re-hashes each block before relying on it.
+  - Blocks of indexes not stored yet count as needed: the signed total minus everything known.
+  - The requirement adds one 4 KiB allocation unit per new file, two files in staging and a margin (10 % plus 256 MiB). Nothing is assumed freed before the switch.
+  - It is checked on start, resume and update, and every 256 roots during the download.
+- **Missing files.**
+  - A missing, truncated or damaged file of the active release ends its completion when it is read.
+  - After a restart, a presence check of every index and block (by size) finds deleted or truncated files.
+  - The owner's offline authorization repairs them; during the metered pause the repair waits.
+- **Downloads.**
+  - Every spatial request (regional cache, installs, Bubble, offline) honours Retry-After and a service-wide wait. The defaults are 60 s for 429 and 30 s for 503, capped at one hour; nothing is sent while the wait lasts.
+  - The offline installer waits out up to 15 minutes. A longer wait stops it, and it continues afterwards by itself.
+  - Two requests at a time with ERIDION's 50 ms spacing; cancellation stops it before the next request.
+- **Duration.**
+  - The nominal estimate is 12 requests and 4 MiB per second. For the production release (88,660 files, 711,101,231 bytes) that is about 2 hours 6 minutes.
+  - The hard floor is 74 minutes, set by the 20 requests per second the spacing allows.
+  - While running, the estimate uses the measured rate. The confirmation shows the estimate and the file count.
+- **Future option (not done).** A consolidated distribution package (for example per-region archives, or one signed archive with a manifest of member hashes) would replace the roughly 88,660 requests with a few hundred. That needs a publisher change and is left for a later round.
+
+### Service status
+
+- The service round now shows the newest verified outcome of this run, whether from a gameplay request or a check. Checks record their outcome too, so a check is never overruled by an older request.
+- **States:**
+  - success → online;
+  - 401 or 403, a rejected key, or a refused Frontier refresh (400 on the token endpoint) → sign-in needed;
+  - a profile of another commander → account details missing;
+  - 429 → rate limited;
+  - other failures → unavailable.
+- The system map's EDSM lookups count for EDSM public reference.
+
+### EDSM consent
+
+- **Gate.** The map lookups check EDSM public reference's Read permission of the active commander twice: when a lookup is admitted, and again just before every request (before taking the budget slot and before sending). The check is against a consent key that changes with every permission change, commander change and failed save.
+- **Stale lookups.** A queued or in-flight lookup from an earlier consent never sends a request, independent of when the change notification arrives.
+- **Change notification.** The notification drops queued lookups and turns the map flag, so the periodic follow-up is no longer what keeps lookups safe.
+- **Failed saves.** A permission whose saving fails is not in force: the provider is disabled in memory.
+
+### Tests
+
+- **Offline atlas.**
+  - A second release with a genuinely changed root (new index, new block, two systems instead of one).
+  - A failed and an interrupted update keep the previous release offline and switch only when complete.
+  - An update without space, and a cancelled update.
+  - Files deleted or truncated while closed (including during the metered pause) and while running.
+  - The storage plan, including an unrelated file in the store.
+  - Retry-After, peak concurrency of two, and cancellation.
+  - The production estimate.
+- **Service status:** 401, 503 and 200 gameplay reads after the startup round, without a manual test; outcome classes.
+- **EDSM consent:** withdrawal, commander change and save failure during a lookup, using a real provider manager.
+
+### Tests changed by mandate (noted in place)
+
+- The offline failure fixture uses HTTP 500, because 503 is now a requested wait.
+- Tests that enabled the lookups without the permission grant it as the owner would.
+- The round timings expect the deferred EDSM check, because the lookups now turn on at once.
+- The deferred check test waits for the check's own request.
+- The consent-change test withdraws the permission instead of switching the map flag.
