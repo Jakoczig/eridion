@@ -16,7 +16,10 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    # 21 December: the Windows job took 32.5 minutes on 20 December and hit
+    # the former 35-minute limit in the motion suite on 21 December (runner
+    # variance plus the new offline, consent and service-status tests).
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
