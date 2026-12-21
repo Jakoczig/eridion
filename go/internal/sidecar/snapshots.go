@@ -30,6 +30,11 @@ type Change struct {
 	// in progress), "malformed" (not one JSON object) or "rejected" (valid
 	// JSON with the wrong event or timestamp).
 	Detail string
+	// Written is the file's modification time on this PC's clock (zero
+	// when the file was not read). 21 December (clean installation): a Status left by a closed
+	// game keeps an old timestamp; comparing it with the write time, not
+	// with the present, separates a stale file from a clock difference.
+	Written time.Time
 }
 type Reader struct {
 	stationData bool
@@ -174,8 +179,11 @@ func (r *Reader) read(kind string) (Change, [32]byte, bool) {
 		c.State = "changing"
 		return c, hash, false
 	}
+	c.Written = after.ModTime()
 	if v, ok := r.verified[kind]; ok && v.hash == hash {
-		return v.change, hash, true
+		reused := v.change
+		reused.Written = c.Written
+		return reused, hash, true
 	}
 	defer func() { r.verified[kind] = verifiedRead{hash: hash, change: clone(c)} }()
 	trimmed := bytes.TrimSpace(raw)

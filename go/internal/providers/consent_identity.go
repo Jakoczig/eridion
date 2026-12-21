@@ -1,9 +1,14 @@
 package providers
 
-import "errors"
+import (
+	"errors"
+	"time"
 
-// Configuration identity versus live publication identity (23 December,
-// physical acceptance: Write permissions failed with "Selected account
+	"github.com/Jakoczig/eridion/go/internal/diaglog"
+)
+
+// Configuration identity versus live publication identity (21 December
+// clean-installation physical test: Write permissions failed with "Selected account
 // differs from live journal" while the game was closed, because the live
 // commander is cleared by Shutdown).
 //
@@ -29,16 +34,34 @@ var errIdentityMismatch = errors.New("The game is running with another commander
 // consentIdentityLocked is the commander identity upload consent is stored
 // for (caller holds mu).
 func (m *Manager) consentIdentityLocked() (string, error) {
-	switch m.publicationIdentityLocked() {
+	state := m.publicationIdentityLocked()
+	switch state {
 	case IdentityNoSelected:
 		if m.identity != "" && !m.blocked {
 			return m.identity, nil // no selection: the verified live commander
 		}
+		m.noteIdentityRefusalLocked(state)
 		return "", errors.New("Choose your commander in the launcher before allowing uploads")
 	case IdentityMismatch:
+		m.noteIdentityRefusalLocked(state)
 		return "", errIdentityMismatch
 	}
 	return hash(m.accountFID), nil
+}
+
+// noteIdentityRefusalLocked keeps why upload consent was last refused, for
+// the diagnostics (no commander chosen, or a genuine mismatch).
+func (m *Manager) noteIdentityRefusalLocked(reason string) {
+	m.identityRefusal, m.identityRefusalAt = reason, m.opts.Now().UTC().Format(time.RFC3339)
+	diaglog.Info("providers.consent", "Upload permission refused for the commander identity", "reason", reason)
+}
+
+// LastIdentityRefusal is the reason and time of the last refused upload
+// permission in this run ("" when none).
+func (m *Manager) LastIdentityRefusal() (string, string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.identityRefusal, m.identityRefusalAt
 }
 
 func (m *Manager) publicationIdentityLocked() string {
@@ -54,7 +77,7 @@ func (m *Manager) publicationIdentityLocked() string {
 }
 
 // PublicationIdentity reports whether uploads could be admitted for the
-// selected commander now, and if not, why (diagnostics, 23 December).
+// selected commander now, and if not, why (diagnostics, 21 December clean installation).
 func (m *Manager) PublicationIdentity() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()

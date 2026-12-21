@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
+	"github.com/Jakoczig/eridion/go/internal/providers"
 )
 
 // Prerelease diagnostics (19 December, maintainer request). The export adds
@@ -127,10 +128,42 @@ func (s *Server) prereleaseSummary() string {
 		parity := s.game.Workspace().Parity
 		st := parity.Status
 		line("- Status.json: state=%s observed=%s fuelMain=%s reservoir=%s cargo=%s", orMissing(st.State), age(st.ObservedAt, now), evidence(st.FuelMainT, " t"), evidence(st.FuelReservoirT, " t"), evidence(st.CargoT, " t"))
+		// 21 December (clean installation): a stale file (left by a closed game) is not a clock
+		// difference; the difference is measured at the file's write time.
+		if c := s.game.StatusClock(); !c.Known {
+			line("- Status.json clock: no accepted Status yet")
+		} else if c.Stale {
+			line("- Status.json clock: stale, written %s (the game is probably not running; no clock comparison)", age(c.Written.UTC().Format(time.RFC3339), now))
+		} else {
+			line("- Status.json clock: written %s, game clock minus PC clock %+d s", age(c.Written.UTC().Format(time.RFC3339), now), c.SkewSec)
+		}
 		ship := parity.Ship
 		line("- ship: type=%s loadout=%s modules=%d (%s) mainTankCapacity=%s", orMissing(ship.ShipType), age(ship.LoadoutAt, now), len(parity.Modules), orMissing(parity.ModulesState), evidence(ship.FuelCapacityT, " t"))
 	} else {
 		line("- journal: unavailable (journal service off)")
+	}
+
+	// First-run setup and the publication identity (21 December, clean installation).
+	if s.profile != "" {
+		st := s.setupStatus()
+		line("- first-run setup: completed=%v at=%s profile=%v journalConfirmed=%v commanderConfirmed=%v notice=%s", st["completed"], orMissing(fmt.Sprint(orBlank(st["completedAt"]))), st["profile"], st["journalConfirmed"] == true, st["commanderConfirmed"] == true, orNone(fmt.Sprint(orBlank(st["notice"]))))
+	}
+	if s.providers != nil {
+		reason, at := s.providers.LastIdentityRefusal()
+		refusal := "none in this run"
+		if reason != "" {
+			refusal = identityText(reason) + " at " + at
+		}
+		line("- publication identity: %s; last refused upload permission: %s", identityText(s.providers.PublicationIdentity()), refusal)
+	}
+	if s.remote != nil && s.remote.lan {
+		for i, text := range s.remote.lanDiagnostics() {
+			if i == 0 {
+				line("- LAN display server: %s", text)
+			} else {
+				line("  - %s", text)
+			}
+		}
 	}
 
 	// Live telemetry and the fuel notifications.
@@ -222,6 +255,28 @@ func (s *Server) prereleaseSummary() string {
 		b.WriteString("- trade, mining and missions errors: none in this run\n")
 	}
 	return b.String()
+}
+
+func orBlank(v any) any {
+	if v == nil {
+		return ""
+	}
+	return v
+}
+
+// identityText explains a publication identity state.
+func identityText(state string) string {
+	switch state {
+	case providers.IdentityMatching:
+		return "matching (the selected commander is in game)"
+	case providers.IdentityNoLive:
+		return "no live commander (game closed or no commander loaded; permissions can be set, uploads wait)"
+	case providers.IdentityMismatch:
+		return "mismatch (another commander is in game)"
+	case providers.IdentityNoSelected:
+		return "no selected commander"
+	}
+	return orMissing(state)
 }
 
 func orMissing(v string) string {

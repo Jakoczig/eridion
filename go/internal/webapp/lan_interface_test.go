@@ -34,7 +34,7 @@ func realLANAddress(t *testing.T) string {
 	return ""
 }
 
-// windowsAdapters models the maintainer's gaming PC (23 December physical
+// windowsAdapters models the maintainer's gaming PC (21 December clean-installation physical
 // acceptance) around a real address of this machine: Get-NetIPConfiguration
 // listed vEthernet (Default Switch) 172.28.64.1 first and Wi-Fi with the
 // default gateway second. The Wi-Fi entry carries the real address so the
@@ -151,11 +151,22 @@ func TestLANInterfaceSelectionOnTheGamingPC(t *testing.T) {
 		t.Fatalf("bind error not reported: %+v", status)
 	}
 
+	// The diagnostics name the adapters and the bind error (21 December, clean installation).
+	report := s.prereleaseSummary()
+	for _, want := range []string{"- LAN display server: off; saved adapter=missing", "bind error: Port " + strconv.Itoa(busyPort) + " is already in use", "adapters: Wi-Fi (wifi, " + address + "/24, gateway=true recommended); vEthernet (Default Switch) (virtual, 172.28.64.1/20, gateway=false)"} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("diagnostics lack %q:\n%s", want, report)
+		}
+	}
+
 	port := freePort(t, address)
 	decode(ownerAction(t, s, owner, map[string]any{"action": "enable", "interface": "Wi-Fi", "address": address, "port": port}))
 	if !status.Listening || status.BindError != "" || status.Bound.Interface != "Wi-Fi" || status.Bound.Address != address || status.Bound.Port != port || status.Bound.Subnet == "" ||
 		status.URL != "http://"+net.JoinHostPort(address, strconv.Itoa(port)) {
 		t.Fatalf("bound: %+v", status)
+	}
+	if report := s.prereleaseSummary(); !strings.Contains(report, "- LAN display server: listening on Wi-Fi (wifi) "+address+" port "+strconv.Itoa(port)) || !strings.Contains(report, "bind error: none") {
+		t.Fatalf("diagnostics after binding:\n%s", report)
 	}
 	// Only the chosen address listens: never all interfaces.
 	if conn, err := net.Dial("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port))); err == nil {

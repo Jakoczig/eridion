@@ -31,7 +31,7 @@ type lanRemoteSettings struct {
 	// commander like an HTTPS display grant.
 	Account string   `json:"account,omitempty"`
 	Devices []device `json:"devices,omitempty"`
-	// 23 December (physical acceptance): the adapter's friendly name, so
+	// 21 December (clean-installation physical test): the adapter's friendly name, so
 	// the choice follows a DHCP address change and an older saved address
 	// of a virtual adapter is not reused silently. Optional in version 3.
 	Interface string `json:"interface,omitempty"`
@@ -114,7 +114,7 @@ func privateLAN(address string) (*net.IPNet, error) {
 }
 
 // validInterfaceName accepts an adapter's friendly name as Windows and
-// Linux report it (empty for settings saved before 23 December).
+// Linux report it (empty for settings saved before the 21 December clean-installation round).
 func validInterfaceName(name string) bool {
 	if len(name) > 256 || !utf8.ValidString(name) {
 		return false
@@ -211,7 +211,7 @@ func (m *remoteManager) enableLANLocked(name, address string, port int) error {
 
 // restartLANLocked starts the server enabled in the previous run on the
 // saved adapter, following its address if DHCP changed it. A saved address
-// of a virtual or VPN adapter from a version before 23 December, or a
+// of a virtual or VPN adapter from a version before the 21 December clean-installation round, or a
 // missing adapter, is not started: the owner chooses again.
 func (m *remoteManager) restartLANLocked() error {
 	it, notice, ok := lannet.Choose(lanInterfaces(), m.state.Interface, m.state.Address)
@@ -371,4 +371,41 @@ func (m *remoteManager) serveLAN(epoch uint64, subnet *net.IPNet, w http.Respons
 	default:
 		m.assets.ServeHTTP(w, r)
 	}
+}
+
+// lanDiagnostics summarises the LAN display server for the diagnostics
+// report (21 December, clean installation): the chosen adapter, the listener and the last bind
+// error, and the adapters this PC offers.
+func (m *remoteManager) lanDiagnostics() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := lanInterfaces()
+	adapters := make([]string, 0, len(list))
+	for i, it := range list {
+		if i >= 8 {
+			adapters = append(adapters, fmt.Sprintf("… %d more", len(list)-i))
+			break
+		}
+		mark := ""
+		if it.Recommended {
+			mark = " recommended"
+		}
+		adapters = append(adapters, fmt.Sprintf("%s (%s, %s/%d, gateway=%v%s)", it.Name, it.Kind, it.Address, it.Prefix, it.Gateway, mark))
+	}
+	out := []string{}
+	if m.http != nil && !m.fault {
+		out = append(out, fmt.Sprintf("listening on %s (%s) %s port %d, subnet %s", m.bound.Name, m.bound.Kind, m.bound.Address, m.state.Port, m.subnet))
+	} else {
+		state := "off"
+		if m.fault {
+			state = "repair required"
+		}
+		out = append(out, fmt.Sprintf("%s; saved adapter=%s address=%s port=%d enabled=%v", state, orMissing(m.state.Interface), orMissing(m.state.Address), m.state.Port, m.state.Enabled))
+	}
+	out = append(out, "bind error: "+orNone(m.bindError))
+	if m.notice != "" {
+		out = append(out, "notice: "+m.notice)
+	}
+	out = append(out, "adapters: "+orNone(strings.Join(adapters, "; ")))
+	return out
 }

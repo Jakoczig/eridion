@@ -86,7 +86,9 @@ func TestDiagnosticsExportKeepsSecretsAndIdentityOut(t *testing.T) {
 			t.Errorf("the export contains %q: …%s…", value, text[max(0, i-120):min(len(text), i+40)])
 		}
 	}
-	for _, section := range []string{"Prerelease context", "- journal: state=", "- game: version=", "- game session:", "- Status.json: state=", "- ship: type=", "- telemetry: state=", "- fuel notifications:", "- galaxy map: enabled=", "- galaxy atlas:", "- spatial atlas:", "- offline atlas:", "- service round:", "- community goals: ", "trade, mining and missions errors", "getTradeRoutes: errors=1", "getMiningStatus: errors=1"} {
+	for _, section := range []string{"Prerelease context", "- journal: state=", "- game: version=", "- game session:", "- Status.json: state=", "- ship: type=", "- telemetry: state=", "- fuel notifications:", "- galaxy map: enabled=", "- galaxy atlas:", "- spatial atlas:", "- offline atlas:", "- service round:", "- community goals: ", "trade, mining and missions errors", "getTradeRoutes: errors=1", "getMiningStatus: errors=1",
+		// 21 December (clean-installation physical test): added sections.
+		"- Status.json clock: ", "- first-run setup: completed=false", "profile=existing", "- publication identity: ", "last refused upload permission: none in this run"} {
 		if !strings.Contains(text, section) {
 			t.Errorf("the export lacks %q", section)
 		}

@@ -58,6 +58,7 @@ type Manager struct {
 	sourceFile                                     string
 	sourceSequence                                 uint64
 	client                                         *http.Client
+	identityRefusal, identityRefusalAt             string
 	mu                                             sync.Mutex
 	ctx                                            context.Context
 	cancel                                         context.CancelFunc
