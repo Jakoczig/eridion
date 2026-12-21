@@ -294,11 +294,15 @@ func (m *SpatialManager) offlineStatusLocked(s *SpatialStatus) {
 	if free, e := freeDisk(m.root); e == nil {
 		s.DiskFree = free
 	}
-	if p := m.offline.plan; p != nil && p.Release == m.offlineTargetLocked() {
+	// 22 December (review): the confirmation needs the plan of the exact
+	// target release (a pending update, otherwise the installed release);
+	// until it is ready nothing about the download is reported.
+	s.OfflineTarget = m.offlineTargetLocked()
+	s.OfflinePaused = m.state.OfflinePaused
+	if p := m.offline.plan; p != nil && p.Release == s.OfflineTarget {
+		s.OfflinePlanReady = true
+		s.OfflineTargetTotal = p.Total
 		s.OfflineNeeded, s.OfflineRequired, s.OfflineFiles = p.Needed, p.Required, p.Files
-		if p.Total > 0 {
-			s.OfflineTotal = p.Total
-		}
 		s.OfflineEstimateSeconds = m.offlineEstimateLocked()
 	} else if !m.offline.planning && !m.closed && m.current != nil && (!s.OfflineComplete || s.OfflinePending != "") {
 		// Planned in the background: it reads the stored indexes.
@@ -457,16 +461,29 @@ func (m *SpatialManager) Check(ctx context.Context) error {
 
 // StartOffline starts the full offline atlas after the owner confirmed the
 // signed download size (total) of the installed release.
-func (m *SpatialManager) StartOffline(total int64) error {
+//
+// 22 December (review): the confirmation names the release it was given for
+// (the target: a pending update, otherwise the installed release), that
+// release's signed total and the download size the owner saw. A different
+// target, a different signed total or a larger download than confirmed is
+// refused, and the owner confirms the new values. It also resumes a paused
+// pending update.
+func (m *SpatialManager) StartOffline(release string, total, needed int64) error {
 	m.mu.Lock()
 	if m.current == nil {
 		m.mu.Unlock()
 		return errors.New("Install the spatial atlas first")
 	}
-	d := m.distributionData
 	allowed := m.allowed()
 	target := m.offlineTargetLocked()
 	m.mu.Unlock()
+	if release == "" || release != target {
+		return errors.New("The release to download changed; check the new download size and confirm again")
+	}
+	_, d, _, e := m.readRelease(target)
+	if e != nil {
+		return e
+	}
 	if d.Total <= 0 || total != d.Total {
 		return errors.New("The full download size changed; check again and confirm the new size")
 	}
@@ -477,12 +494,23 @@ func (m *SpatialManager) StartOffline(total int64) error {
 	if e != nil {
 		return e
 	}
+	if p.Needed > needed {
+		m.mu.Lock()
+		m.offline.plan = &p
+		m.mu.Unlock()
+		return errors.New("The download is larger than confirmed; check the new download size and confirm again")
+	}
 	if e = spaceFor(m.root, p); e != nil {
 		return errors.New(strings.ToUpper(e.Error()[:1]) + e.Error()[1:])
 	}
 	m.mu.Lock()
+	if m.offlineTargetLocked() != target {
+		m.mu.Unlock()
+		return errors.New("The release to download changed; check the new download size and confirm again")
+	}
 	s := m.state
 	s.OfflineWanted = true
+	s.OfflinePaused = false
 	if e = m.save(s); e != nil {
 		m.mu.Unlock()
 		return e
@@ -492,6 +520,33 @@ func (m *SpatialManager) StartOffline(total int64) error {
 	m.offline.plan = &p
 	m.mu.Unlock()
 	m.resumeOffline()
+	return nil
+}
+
+// PauseOfflineUpdate (22 December, review) stops the download of a pending
+// update and keeps it pending and paused: the installed offline atlas stays
+// complete and in use, offline mode stays on, and StartOffline resumes it.
+func (m *SpatialManager) PauseOfflineUpdate() error {
+	m.mu.Lock()
+	if m.state.OfflinePending == "" {
+		m.mu.Unlock()
+		return errors.New("No offline atlas update is pending")
+	}
+	s := m.state
+	s.OfflinePaused = true
+	if e := m.save(s); e != nil {
+		m.mu.Unlock()
+		return e
+	}
+	m.state = s
+	if m.offline.cancel != nil {
+		m.offline.cancel()
+	}
+	if m.offline.resume != nil {
+		m.offline.resume.Stop()
+	}
+	m.mu.Unlock()
+	m.waitOffline()
 	return nil
 }
 
@@ -509,6 +564,7 @@ func (m *SpatialManager) StopOffline(remove bool) error {
 	s := m.state
 	s.OfflineWanted = false
 	s.OfflinePending = ""
+	s.OfflinePaused = false
 	if remove {
 		s.OfflineRelease = ""
 	}
@@ -556,7 +612,7 @@ func (m *SpatialManager) resumeOffline() {
 	defer m.mu.Unlock()
 	target := m.offlineTargetLocked()
 	if m.closed || !m.state.OfflineWanted || m.current == nil || !m.allowed() || m.offline.running || target == "" ||
-		(m.state.OfflinePending == "" && m.offlineCompleteLocked()) {
+		(m.state.OfflinePending == "" && m.offlineCompleteLocked()) || (m.state.OfflinePending != "" && m.state.OfflinePaused) {
 		return
 	}
 	if m.offline.resume != nil {
@@ -720,7 +776,7 @@ func (m *SpatialManager) activateOffline(ctx context.Context, target string, d s
 	next := m.state
 	next.OfflineRelease = target
 	if pending {
-		next.Previous, next.Installed, next.BubbleRelease, next.OfflinePending = next.Installed, target, target, ""
+		next.Previous, next.Installed, next.BubbleRelease, next.OfflinePending, next.OfflinePaused = next.Installed, target, target, "", false
 	}
 	if e := m.save(next); e != nil {
 		if z != nil {
@@ -922,6 +978,7 @@ func (m *SpatialManager) Clear() error {
 	defer m.mu.Unlock()
 	s := m.state
 	s.Installed, s.Previous, s.BubbleRelease, s.OfflineRelease, s.OfflinePending, s.OfflineWanted, s.ETag, s.Issued = "", "", "", "", "", false, "", time.Time{}
+	s.OfflinePaused = false
 	if e := m.save(s); e != nil {
 		return e
 	}

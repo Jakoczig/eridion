@@ -159,7 +159,7 @@ func completeOffline(t *testing.T, m *SpatialManager) {
 	if e := m.Update(context.Background(), true); e != nil {
 		t.Fatal(e)
 	}
-	if e := m.StartOffline(m.Status().OfflineTotal); e != nil {
+	if e := startOffline(m, m.Status().OfflineTotal); e != nil {
 		t.Fatal(e)
 	}
 	waitSpatial(t, m, "offline complete", func(s SpatialStatus) bool { return s.OfflineComplete && !s.OfflineRunning })
@@ -297,7 +297,7 @@ func TestSpatialOfflineUpdateWithoutSpaceKeepsThePreviousRelease(t *testing.T) {
 	}
 	// With space and offline mode on again, a new update completes.
 	atomic.StoreInt64(free, 1<<40)
-	if e := m.StartOffline(m.Status().OfflineTotal); e != nil {
+	if e := startOffline(m, m.Status().OfflineTotal); e != nil {
 		t.Fatal(e)
 	}
 	if e := m.Update(context.Background(), true); e != nil {
@@ -464,7 +464,7 @@ func TestSpatialOfflineDownloadsHonourRetryAfterConcurrencyAndCancel(t *testing.
 	server.hold = func(string) { time.Sleep(200 * time.Millisecond) }
 	server.mu.Unlock()
 	mu.Unlock()
-	if e := m.StartOffline(m.Status().OfflineTotal); e != nil {
+	if e := startOffline(m, m.Status().OfflineTotal); e != nil {
 		t.Fatal(e)
 	}
 	waitSpatial(t, m, "running", func(s SpatialStatus) bool { return s.OfflineRunning })
@@ -487,4 +487,80 @@ func TestOfflineEstimateForTheProductionRelease(t *testing.T) {
 	if s < 6600 || s > 8400 {
 		t.Fatalf("estimate %d s", s)
 	}
+}
+
+// 22 December (review): a confirmation is bound to the target release (a
+// pending update), its signed total and the download size the owner saw; a
+// pending update pauses and resumes without touching the installed offline
+// atlas, also across a restart.
+func TestSpatialOfflineConfirmationIsBoundToTheTarget(t *testing.T) {
+	server, dir, key, _ := offlineTestSetup(t)
+	m := newSpatial(context.Background(), dir, server.client(), key, time.Now)
+	defer func() { m.Close() }()
+	completeOffline(t, m)
+	a, b := strings.Repeat("a", 24), strings.Repeat("b", 24)
+	totalA := m.Status().OfflineTotal
+	filesB, _ := releaseB(t, time.Now().UTC().Add(-time.Minute))
+	publish(server, filesB)
+	release := make(chan struct{})
+	server.mu.Lock()
+	server.hold = func(p string) {
+		if strings.HasPrefix(p, "assets/blocks/") {
+			<-release
+		}
+	}
+	server.mu.Unlock()
+	if e := m.Update(context.Background(), true); e != nil {
+		t.Fatal(e)
+	}
+	s := waitSpatial(t, m, "pending update planned and running", func(s SpatialStatus) bool {
+		return s.OfflinePending == b && s.OfflineTarget == b && s.OfflinePlanReady && s.OfflineRunning
+	})
+	if s.OfflineTargetTotal == totalA || !s.OfflineComplete || s.Installed != a {
+		t.Fatalf("pending B: %+v (A total %d)", s, totalA)
+	}
+	// Pause: the download stops, A stays complete, offline mode stays on.
+	if e := m.PauseOfflineUpdate(); e != nil {
+		t.Fatal(e)
+	}
+	close(release)
+	s = waitSpatial(t, m, "paused", func(s SpatialStatus) bool { return !s.OfflineRunning })
+	if !s.OfflinePaused || !s.OfflineWanted || s.OfflinePending != b || !s.OfflineComplete || s.Installed != a {
+		t.Fatalf("after pausing: %+v", s)
+	}
+	// It stays paused after a restart.
+	m.Close()
+	server.mu.Lock()
+	server.hold = nil
+	server.mu.Unlock()
+	m = newSpatial(context.Background(), dir, server.client(), key, time.Now)
+	time.Sleep(100 * time.Millisecond)
+	if s = m.Status(); s.OfflineRunning || !s.OfflinePaused || s.Installed != a || !s.OfflineComplete {
+		t.Fatalf("after a restart: %+v", s)
+	}
+	s = waitSpatial(t, m, "plan for B", func(s SpatialStatus) bool { return s.OfflinePlanReady && s.OfflineTarget == b })
+	// Confirmations for the wrong release, its total or a smaller download.
+	for _, c := range []struct {
+		release       string
+		total, needed int64
+		want          string
+	}{
+		{a, totalA, s.OfflineNeeded, "release to download changed"},
+		{b, totalA, s.OfflineNeeded, "size changed"},
+		{b, s.OfflineTargetTotal, s.OfflineNeeded - 1, "larger than confirmed"},
+	} {
+		if e := m.StartOffline(c.release, c.total, c.needed); e == nil || !strings.Contains(e.Error(), c.want) {
+			t.Fatalf("%+v: %v", c, e)
+		}
+		if st := m.Status(); st.OfflineRunning || st.Installed != a || !st.OfflineComplete {
+			t.Fatalf("a refused confirmation changed the state: %+v", st)
+		}
+	}
+	// The right confirmation resumes it and switches to B when complete.
+	if e := m.StartOffline(b, s.OfflineTargetTotal, s.OfflineNeeded); e != nil {
+		t.Fatal(e)
+	}
+	waitSpatial(t, m, "switched to B", func(s SpatialStatus) bool {
+		return s.Installed == b && s.OfflineComplete && !s.OfflineRunning && !s.OfflinePaused && s.OfflinePending == ""
+	})
 }

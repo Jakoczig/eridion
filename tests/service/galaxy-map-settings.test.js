@@ -19,14 +19,26 @@ test('Galaxy Map data sizes and section states', () => {
     assert.equal(atlasState({ installed: 'a', updateAvailable: true }, true), 'Update available')
     assert.equal(atlasState({ installed: 'a' }, true), 'Installed · offline ready')
     assert.equal(atlasState({ metered: true }, true), 'Paused on metered connection')
-    const { spatialState, offlineRequirement } = spatial.exports
+    const { spatialState, offlineConfirmation, offlineControls } = spatial.exports
     assert.equal(spatialState({ offlineRunning: true, offlineBytes: 50, offlineTotal: 100 }, true), 'Downloading offline atlas · 50%')
     assert.equal(spatialState({ offlineComplete: true, bubbleInstalled: true }, true), 'Offline atlas complete')
     assert.equal(spatialState({ bubbleInstalled: true }, true), 'Bubble available offline')
     assert.equal(spatialState({ bubbleInstalled: true }, false), 'Off')
-    assert.equal(offlineRequirement(1000 * 1048576), 1000 * 1048576 + 100 * 1048576 + 256 * 1048576)
+    // 22 December (review): no fallback requirement any more (this asserted
+    // offlineRequirement): confirmation waits for the host's plan of the
+    // exact target and carries its release, signed total and download size.
+    assert.equal(offlineConfirmation({ offlineTarget: 'a', offlineTargetTotal: 100 }), null, 'no plan yet')
+    assert.equal(offlineConfirmation({ offlinePlanReady: true, offlineTarget: 'a', offlineTargetTotal: 0, offlineRequired: 300 }), null, 'no signed total')
+    assert.deepEqual(offlineConfirmation({ offlinePlanReady: true, offlineTarget: 'b', offlineTargetTotal: 120, offlineNeeded: 40, offlineRequired: 300 }), { release: 'b', bytes: 120, needed: 40 })
+    // Controls: a pending update keeps its own Cancel and Resume while the
+    // installed offline atlas is complete.
+    assert.equal(offlineControls({ offlineWanted: true, offlineComplete: true }), null)
+    assert.deepEqual(offlineControls({ offlineWanted: true, offlineComplete: true, offlinePending: 'b', offlineRunning: true }), { kind: 'update', running: true, ready: false })
+    assert.deepEqual(offlineControls({ offlineWanted: true, offlineComplete: true, offlinePending: 'b', offlinePaused: true, offlinePlanReady: true, offlineTarget: 'b', offlineTargetTotal: 120, offlineRequired: 300 }), { kind: 'update', running: false, ready: true })
+    assert.deepEqual(offlineControls({ offlineWanted: true, offlineComplete: false, offlineRunning: false }), { kind: 'install', running: false, ready: false })
+    assert.equal(spatialState({ offlinePending: 'b', offlinePaused: true, offlineComplete: true }, true), 'Offline atlas complete · update paused')
     // 21 December: a pending update and the estimated duration.
-    assert.equal(spatialState({ offlineRunning: true, offlinePending: 'b', offlineBytes: 25, offlineTotal: 100 }, true), 'Updating offline atlas · 25%')
+    assert.equal(spatialState({ offlineRunning: true, offlinePending: 'b', offlineBytes: 25, offlineTotal: 999, offlineTargetTotal: 100 }, true), 'Updating offline atlas · 25%')
     const { duration } = spatial.exports
     assert.equal(duration(7600), 'about 2 hours')
     assert.equal(duration(600), 'about 10 minutes')

@@ -54,6 +54,8 @@ type spatialState struct {
 	// complete OfflineRelease stays active; it replaces it only when every
 	// file is verified.
 	OfflinePending string `json:"offlinePending,omitempty"`
+	// OfflinePaused (22 December): the owner paused the pending update.
+	OfflinePaused bool `json:"offlinePaused,omitempty"`
 }
 type SpatialStatus struct {
 	SpatialPreferences
@@ -96,6 +98,14 @@ type SpatialStatus struct {
 	OfflineFiles           int    `json:"offlineFiles"`
 	OfflineEstimateSeconds int64  `json:"offlineEstimateSeconds"`
 	BackoffUntil           string `json:"backoffUntil,omitempty"`
+	// 22 December: the release the offline download is for (a pending
+	// update, otherwise the installed release), its signed total, whether
+	// its storage plan is ready (confirmation waits for it) and whether a
+	// pending update is paused.
+	OfflineTarget      string `json:"offlineTarget,omitempty"`
+	OfflineTargetTotal int64  `json:"offlineTargetTotal"`
+	OfflinePlanReady   bool   `json:"offlinePlanReady"`
+	OfflinePaused      bool   `json:"offlinePaused"`
 }
 type SpatialManager struct {
 	mu               sync.Mutex
@@ -145,6 +155,14 @@ func NewSpatial(ctx context.Context, profile string) *SpatialManager {
 	tr.TLSHandshakeTimeout = 5 * time.Second
 	key, _ := hex.DecodeString(publicKeyHex)
 	return newSpatial(ctx, filepath.Join(profile, "galaxy-spatial-v1"), &http.Client{Transport: tr}, key, time.Now)
+}
+
+// NewSpatialWith builds a manager rooted at root with its own transport,
+// publisher key and clock: for tests and synthetic fixtures only (22
+// December). The desktop build uses NewSpatial (the pinned publisher key and
+// the ERIDION server).
+func NewSpatialWith(ctx context.Context, root string, client *http.Client, key []byte, now func() time.Time) *SpatialManager {
+	return newSpatial(ctx, root, client, key, now)
 }
 func newSpatial(ctx context.Context, root string, client *http.Client, key []byte, now func() time.Time) *SpatialManager {
 	ctx, cancel := context.WithCancel(ctx)
@@ -503,6 +521,7 @@ func (m *SpatialManager) update(ctx context.Context, bubble bool, expected *spat
 	if m.offlineCompleteLocked() && m.state.OfflineWanted && p.ID != m.state.Installed {
 		next := m.state
 		next.OfflinePending, next.Issued, next.ETag = p.ID, p.Issued, tag
+		next.OfflinePaused = false // Update now is the owner's request
 		if e = m.save(next); e != nil {
 			return e
 		}

@@ -61,13 +61,23 @@ func (s *Server) spatialRPC(ctx context.Context, name string, raw json.RawMessag
 			return nil, e
 		}
 	case "startGoSpatialOffline":
+		// 22 December: the confirmation names its release, that release's
+		// signed total and the download size the owner saw.
 		var q struct {
-			Bytes int64 `json:"bytes"`
+			Release string `json:"release"`
+			Bytes   int64  `json:"bytes"`
+			Needed  int64  `json:"needed"`
 		}
-		if strictDecode(raw, &q) != nil {
+		if strictDecode(raw, &q) != nil || q.Release == "" {
 			return nil, errors.New("Confirm the full download size")
 		}
-		if e := s.spatial.StartOffline(q.Bytes); e != nil {
+		if e := s.spatial.StartOffline(q.Release, q.Bytes, q.Needed); e != nil {
+			return nil, e
+		}
+	case "pauseGoSpatialOffline":
+		// 22 December: pauses a pending update; the installed offline atlas
+		// stays complete and in use.
+		if e := s.spatial.PauseOfflineUpdate(); e != nil {
 			return nil, e
 		}
 	case "stopGoSpatialOffline":

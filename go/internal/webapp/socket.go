@@ -1423,7 +1423,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				_ = send(response)
 			}()
 			return true
-		case "getGoSpatialView", "getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial", "checkGoSpatial", "updateGoSpatial", "startGoSpatialOffline", "stopGoSpatialOffline", "clearGoSpatial":
+		case "getGoSpatialView", "getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial", "checkGoSpatial", "updateGoSpatial", "startGoSpatialOffline", "pauseGoSpatialOffline", "stopGoSpatialOffline", "clearGoSpatial":
 			if request.Name == "getGoSpatialView" {
 				spatialRequested.Store(true)
 			}

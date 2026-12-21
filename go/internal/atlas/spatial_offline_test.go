@@ -150,7 +150,7 @@ func TestSpatialFullOfflineAtlas(t *testing.T) {
 	dir := t.TempDir()
 	m := newSpatial(context.Background(), dir, server.client(), key, time.Now)
 	defer func() { m.Close() }()
-	if e := m.StartOffline(10000); e == nil {
+	if e := startOffline(m, 10000); e == nil {
 		t.Fatal("offline atlas before the spatial atlas is installed")
 	}
 	if e := m.Configure(SpatialPreferences{Downloads: true}); e != nil {
@@ -163,18 +163,18 @@ func TestSpatialFullOfflineAtlas(t *testing.T) {
 	if s.OfflineTotal != 10000 || s.OfflineComplete || s.OfflineWanted || s.BubbleDiskBytes == 0 || s.MetadataBytes == 0 {
 		t.Fatalf("before: %+v", s)
 	}
-	if e := m.StartOffline(9999); e == nil || !strings.Contains(e.Error(), "size changed") {
+	if e := startOffline(m, 9999); e == nil || !strings.Contains(e.Error(), "size changed") {
 		t.Fatalf("unconfirmed size: %v", e)
 	}
 	free = 1 << 20
-	if e := m.StartOffline(10000); e == nil || !strings.Contains(e.Error(), "free disk space") {
+	if e := startOffline(m, 10000); e == nil || !strings.Contains(e.Error(), "free disk space") {
 		t.Fatalf("disk space: %v", e)
 	}
 	free = 1 << 40
 	// The first attempt fails on one regional block: progress is kept and
 	// the error is reported without activation.
 	server.fail = func(path string) bool { return strings.HasPrefix(path, "assets/blocks/") }
-	if e := m.StartOffline(10000); e != nil {
+	if e := startOffline(m, 10000); e != nil {
 		t.Fatal(e)
 	}
 	s = waitSpatial(t, m, "failed attempt", func(s SpatialStatus) bool { return !s.OfflineRunning && s.OfflineError != "" })
@@ -195,7 +195,7 @@ func TestSpatialFullOfflineAtlas(t *testing.T) {
 	server.fail = nil
 	server.calls = nil
 	server.mu.Unlock()
-	if e := m.StartOffline(10000); e != nil {
+	if e := startOffline(m, 10000); e != nil {
 		t.Fatal(e)
 	}
 	s = waitSpatial(t, m, "complete", func(s SpatialStatus) bool { return s.OfflineComplete && !s.OfflineRunning })
@@ -250,7 +250,7 @@ func TestSpatialFullOfflineAtlas(t *testing.T) {
 	if e := m.Configure(SpatialPreferences{Downloads: true, Metered: true}); e != nil {
 		t.Fatal(e)
 	}
-	if m.StartOffline(10000) == nil {
+	if startOffline(m, 10000) == nil {
 		t.Fatal("offline download on a metered connection")
 	}
 	if e := m.Configure(SpatialPreferences{Downloads: true}); e != nil {
@@ -344,4 +344,14 @@ func TestSpatialSettingsOfDecember19(t *testing.T) {
 	if _, e := os.Stat(filepath.Join(dir, "state.json")); errors.Is(e, os.ErrNotExist) {
 		t.Fatal("settings deleted")
 	}
+}
+
+// startOffline confirms total for the current target release, accepting any
+// download size (22 December; the confirmation rules themselves are tested in
+// TestSpatialOfflineConfirmationIsBoundToTheTarget).
+func startOffline(m *SpatialManager, total int64) error {
+	m.mu.Lock()
+	target := m.offlineTargetLocked()
+	m.mu.Unlock()
+	return m.StartOffline(target, total, 1<<62)
 }

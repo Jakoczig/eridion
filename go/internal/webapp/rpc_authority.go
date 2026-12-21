@@ -54,7 +54,7 @@ var launcherRPC = setOf(
 	"getGoBuiltinModules", "setGoBuiltinModule", "setGoCommunityEnabled", "getG4FAstronomyCache", "setG4FAstronomyCache",
 	"backfillGoOperationsSource", "getGoSourceFacts", "getGoDataStatus", "queryGoHistory", "backupGoHistory", "exportGoHistory", "stageGoRestore", "rebuildGoHistory", "reimportGoSource", "getGoPublicationPolicy",
 	"getGoSpatialStatus", "configureGoSpatial", "installGoSpatial", "installGoBubble", "removeGoBubble", "rollbackGoSpatial", "retryGoSpatial",
-	"checkGoSpatial", "updateGoSpatial", "startGoSpatialOffline", "stopGoSpatialOffline", "clearGoSpatial",
+	"checkGoSpatial", "updateGoSpatial", "startGoSpatialOffline", "pauseGoSpatialOffline", "stopGoSpatialOffline", "clearGoSpatial",
 	"getGoAtlasStatus", "configureGoAtlas", "checkGoAtlas", "installGoAtlas", "updateGoAtlas", "rollbackGoAtlas", "clearGoAtlasDetails", "clearGoAtlas",
 )
 

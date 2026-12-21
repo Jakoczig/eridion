@@ -84,13 +84,46 @@ export function SpatialCanvas ({ points, axes, frame, width, height }) {
 const mapSize = v => { const n = Math.max(0, v || 0) / 1048576; return n >= 1024 ? (n / 1024).toFixed(2) + ' GiB' : n.toFixed(2) + ' MiB' }
 export const SPATIAL_CACHE_LIMITS = [64, 128, 256, 512, 1024]
 const limitLabel = n => n >= 1024 ? n / 1024 + ' GiB' : n + ' MiB'
-// Free space kept beyond the offline download (as the host checks it).
 export const duration = seconds => seconds >= 5400 ? 'about ' + Math.round(seconds / 3600 * 2) / 2 + ' hours' : seconds >= 90 ? 'about ' + Math.round(seconds / 60) + ' minutes' : 'under 2 minutes'
-export const offlineRequirement = need => need + Math.floor(need / 10) + 256 * 1048576
+// 22 December (review): the confirmation is for the exact target release
+// (a pending update, otherwise the installed release) and only once the
+// host's storage plan for it is ready; it carries that release, its signed
+// total and the download size shown, which the host checks again. There is
+// no fallback estimate.
+export function offlineConfirmation (v) {
+  if (!v?.offlinePlanReady || !v.offlineTarget || !(v.offlineTargetTotal > 0) || !(v.offlineRequired > 0)) return null
+  return { release: v.offlineTarget, bytes: v.offlineTargetTotal, needed: v.offlineNeeded || 0 }
+}
+// The download controls: the first installation (Cancel turns offline mode
+// off, as before) or a pending update (Cancel pauses it; the installed
+// offline atlas stays complete and in use).
+export function offlineControls (v) {
+  if (!v?.offlineWanted) return null
+  if (v.offlinePending) return { kind: 'update', running: !!v.offlineRunning, ready: !!offlineConfirmation(v) }
+  if (!v.offlineComplete) return { kind: 'install', running: !!v.offlineRunning, ready: !!offlineConfirmation(v) }
+  return null
+}
+function OfflineControls ({ value, busy, action }) {
+  const controls = offlineControls(value)
+  if (!controls) return null
+  const update = controls.kind === 'update'
+  return (
+    <div className='go-map-actions' data-offline-controls={controls.kind}>
+      {controls.running
+        ? <button onClick={() => update ? action('pauseGoSpatialOffline') : action('stopGoSpatialOffline', { remove: false })}>{update ? 'Cancel update' : 'Cancel download'}</button>
+        : <button disabled={busy || !controls.ready} onClick={() => action('startGoSpatialOffline', offlineConfirmation(value))}>{update ? 'Resume update' : 'Resume download'}</button>}
+    </div>
+  )
+}
+const offlineShare = v => {
+  const total = v.offlinePending ? v.offlineTargetTotal : v.offlineTotal
+  return total ? Math.min(99, Math.floor(100 * v.offlineBytes / total)) : 0
+}
 export function spatialState (v, enabled) {
   if (!enabled) return 'Off'
   if (!v) return ''
-  if (v.offlineRunning) return `${v.offlinePending ? 'Updating' : 'Downloading'} offline atlas · ${v.offlineTotal ? Math.min(99, Math.floor(100 * v.offlineBytes / v.offlineTotal)) : 0}%`
+  if (v.offlineRunning) return `${v.offlinePending ? 'Updating' : 'Downloading'} offline atlas · ${offlineShare(v)}%`
+  if (v.offlinePending && v.offlinePaused && v.offlineComplete) return 'Offline atlas complete · update paused'
   if (v.busy) return 'Working…'
   if (v.offlineComplete) return 'Offline atlas complete'
   if (v.updateAvailable) return 'Update available'
@@ -126,14 +159,16 @@ export function SpatialSettings ({ role, sendEvent, onChange, enabled = true }) 
   const check = async () => { setChecked(''); const v = await action('checkGoSpatial'); if (v) setChecked('Checking for a newer verified release…') }
   const offline = async on => {
     if (on) {
-      const need = value.offlineNeeded || 0
-      if (!value.offlineTotal) { setError('Install the spatial atlas first; the full size comes from its verified release.'); return }
-      // 21 December: the requirement and the estimate come from the host's
-      // plan of the release's own files (allocation, staging and margin).
-      const required = value.offlineRequired || offlineRequirement(need)
+      // 21–22 December: the download, the requirement and the estimate come
+      // from the host's plan of the target release's own files; without it
+      // nothing is confirmed (no zero or fallback figures).
+      const confirmation = offlineConfirmation(value)
+      if (!confirmation) { setError('The download size is still being calculated; try again in a moment.'); return }
       const time = value.offlineEstimateSeconds ? `\nEstimated time: ${duration(value.offlineEstimateSeconds)} (${(value.offlineFiles || 0).toLocaleString('en-US')} files)` : ''
-      if (!window.confirm(`Keep the whole spatial atlas on this computer?\n\nDownload: ${mapSize(need)} (full atlas ${mapSize(value.offlineTotal)}, from the verified release)\nFree disk space needed: ${mapSize(required)} · available: ${mapSize(value.diskFree)}${time}\n\nThe download runs in the background, can be cancelled and continues where it stopped. Afterwards the map needs no regional downloads.`)) return
-      await action('startGoSpatialOffline', { bytes: value.offlineTotal })
+      if (!window.confirm(`Keep the whole spatial atlas on this computer?\n\nDownload: ${mapSize(value.offlineNeeded)} (full atlas ${mapSize(value.offlineTargetTotal)}, from the verified release)\nFree disk space needed: ${mapSize(value.offlineRequired)} · available: ${mapSize(value.diskFree)}${time}\n\nThe download runs in the background, can be cancelled and continues where it stopped. Afterwards the map needs no regional downloads.`)) return
+      // The host refuses it if the release or its size changed meanwhile;
+      // the new size is then shown for a fresh confirmation.
+      await action('startGoSpatialOffline', confirmation)
     } else {
       const remove = (value.offlineBytes || 0) > 0 && window.confirm(`Turn off offline mode.\n\nAlso delete the stored offline atlas (${mapSize(value.offlineBytes)})? OK deletes it; Cancel keeps it on disk.`)
       await action('stopGoSpatialOffline', { remove })
@@ -159,11 +194,12 @@ export function SpatialSettings ({ role, sendEvent, onChange, enabled = true }) 
         </div>
         <div className='go-map-actions'><button disabled={busy || value?.offlineRunning} onClick={check}>Check for updates</button><button disabled={busy || value?.offlineRunning} onClick={() => action('updateGoSpatial')}>Update now</button></div>
         <div className='go-map-offline'>
-          <label><input type='checkbox' checked={!!value?.offlineWanted} disabled={busy} onChange={e => offline(e.target.checked)} /> Offline mode</label>
+          <label><input type='checkbox' checked={!!value?.offlineWanted} disabled={busy || (!value?.offlineWanted && !offlineConfirmation(value))} onChange={e => offline(e.target.checked)} /> Offline mode</label>
           <p>Keep all published star positions locally. The full download size comes from the verified release before installation.</p>
-          <div className='go-map-storage'><span>Full spatial atlas</span><b data-spatial-offline>{value?.offlineTotal ? `${mapSize(value.offlineBytes)} / ${mapSize(value.offlineTotal)}` : 'Size not yet checked'}</b></div>
-          {value?.offlineRunning && <div className='go-map-meter'><span style={{ width: Math.min(100, 100 * value.offlineBytes / (value.offlineTotal || 1)) + '%' }} /></div>}
-          {value?.offlineWanted && !value.offlineComplete && <div className='go-map-actions'>{value.offlineRunning ? <button onClick={() => action('stopGoSpatialOffline', { remove: false })}>Cancel download</button> : <button disabled={busy} onClick={() => action('startGoSpatialOffline', { bytes: value.offlineTotal })}>Resume download</button>}</div>}
+          <div className='go-map-storage'><span>Full spatial atlas</span><b data-spatial-offline>{value?.offlineTotal ? `${mapSize(value.offlineBytes)} / ${mapSize(value.offlinePending ? value.offlineTargetTotal : value.offlineTotal)}` : 'Size not yet checked'}</b></div>
+          {value?.installed && !value.offlineWanted && !value.offlinePlanReady && <p className='go-map-notice' role='status' data-offline-plan='pending'>Calculating the download size…</p>}
+          {value?.offlineRunning && <div className='go-map-meter'><span style={{ width: offlineShare(value) + '%' }} /></div>}
+          <OfflineControls value={value} busy={busy} action={action} />
           <p className='go-map-notice'>The permanent atlas is separate from the regional cache limit.</p>
         </div>
       </fieldset>
