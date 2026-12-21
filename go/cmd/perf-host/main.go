@@ -34,6 +34,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "perf-host: -journal and -profile are required")
 		os.Exit(2)
 	}
+	// 21 December (clean installation): measured like a returning player's launcher, not the
+	// first-run setup screen.
+	if err := webapp.RecordFixtureSetup(*profile); err != nil {
+		panic(err)
+	}
 	assets, err := frontend.FS()
 	if err != nil {
 		panic(err)

@@ -54,6 +54,7 @@ type Server struct {
 	companion                 *companionState
 	launcherReady             chan struct{}
 	launcherOnce              sync.Once
+	setupMu                   sync.Mutex
 	community                 *community.Manager
 	edsmDB                    atomic.Pointer[history.Store] // set once the EDSM permission merge is recorded
 	fixtureCommander          bool

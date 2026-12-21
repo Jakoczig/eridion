@@ -525,6 +525,8 @@ jobs:
         run: node scripts/testing/update45-visual.cjs
       - name: Exercise the 11 December physical findings on main and paired displays
         run: node scripts/testing/g4i-physical-visual.cjs
+      - name: Exercise the first-run setup on a new profile
+        run: node scripts/testing/g4i-first-run-visual.cjs
       - name: Exercise the terminal presentation round on main and paired displays
         run: node scripts/testing/g4i-presentation-visual.cjs
       - name: Exercise the approved ERIDION emblem on the launcher, main and paired displays
@@ -567,6 +569,8 @@ jobs:
             temp/update45-visual/*.json
             temp/g4i-physical-visual/*.png
             temp/g4i-physical-visual/*.json
+            temp/g4i-first-run-visual/*.png
+            temp/g4i-first-run-visual/*.json
             temp/g4i-presentation-visual/*.png
             temp/g4i-presentation-visual/*.json
             temp/g4i-branding-visual/*.png
@@ -639,6 +643,8 @@ jobs:
             temp/update45-visual/*.json
             temp/g4i-physical-visual/*.png
             temp/g4i-physical-visual/*.json
+            temp/g4i-first-run-visual/*.png
+            temp/g4i-first-run-visual/*.json
             temp/g4i-presentation-visual/*.png
             temp/g4i-presentation-visual/*.json
             temp/g4i-branding-visual/*.png

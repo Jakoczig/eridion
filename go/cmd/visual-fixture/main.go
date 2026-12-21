@@ -84,6 +84,7 @@ func main() {
 	communityFixture := flag.Bool("community-fixture", false, "explicit synthetic EDSM transport; never contacts provider")
 	frontierFixture := flag.Bool("frontier-fixture", false, "Explicit synthetic, fixed-transport CAPI reference; never contacts provider")
 	deferJournal := flag.Bool("defer-journal", false, "G2H synthetic startup without a known system")
+	firstRun := flag.Bool("first-run", false, "start without a completed first-run setup (the launcher shows the setup screen)")
 	flag.Parse()
 	if *deferJournal && filepath.Base(*fixture) != "g2h" {
 		panic("deferred journal requires G2H fixture")
@@ -203,6 +204,12 @@ func main() {
 		gameInput = func([]string) gamecontrol.Input { return game }
 		gameBindings, copyWaypoint = physicalBindings(*fixture, root), game.copy
 		gameRunning = func() (bool, error) { return false, nil }
+	}
+	// 21 December (clean installation): suites drive the launcher of a profile that is set up.
+	if !*firstRun {
+		if err := webapp.RecordFixtureSetup(filepath.Join(root, "profile")); err != nil {
+			panic(err)
+		}
 	}
 	// The diagnostic log behaves as in the native app (G4H).
 	_ = diaglog.Init(filepath.Join(root, "profile"), false)
