@@ -868,3 +868,27 @@ Continues from `c8a9044`. The accepted gameplay behaviour and the approved desig
 - The round timings expect the deferred EDSM check, because the lookups now turn on at once.
 - The deferred check test waits for the check's own request.
 - The consent-change test withdraws the permission instead of switching the map flag.
+
+## Review corrections of 22 December: offline atlas controls and confirmation
+
+Continues from `1c56b1e`. The atomic installation, signed asset verification, permissions, offline availability and rate-limit handling are unchanged.
+
+- **Pending update controls.**
+  - The launcher distinguishes the first installation from a pending update.
+  - A pending update has its own Cancel update and Resume update buttons. Cancel pauses it (persisted across restarts) while the installed offline atlas stays complete and in use, with offline mode on. Resume continues it.
+  - The first installation keeps its accepted controls: Cancel download turns offline mode off, Resume download continues.
+- **Confirmation bound to the target.**
+  - `startGoSpatialOffline` carries the release it confirms (`release`), that release's signed `assets_total_bytes` (`bytes`) and the download size shown (`needed`).
+  - The host refuses another target, another signed total or a larger download than confirmed. It plans again for the current target, and the owner confirms the new values.
+  - A pending update is always checked against its own signed total, never the installed release's.
+- **Confirmation readiness.**
+  - Status reports the target release, its signed total and whether its storage plan is ready.
+  - Offline mode and Resume are enabled only then, and the launcher shows no zero or fallback figures (the fallback requirement helper is removed).
+  - A plan for a previous target is never shown or used.
+- **Tests.**
+  - An update whose signed total differs from the installed release, through the owner's spatial RPC: pause, restart, stale confirmations (old release, old total, smaller download, missing release), resume and switch. An atlas-level counterpart covers the same steps.
+  - The launcher's confirmation and control helpers are tested too.
+  - `internal/atlas/atlastest` builds the bounded signed fixture releases for tests outside the atlas package, and `atlas.NewSpatialWith` constructs a manager with a test transport and key.
+- **Changed by mandate (noted in place).**
+  - The launcher test of the removed fallback requirement.
+  - The G2F test now uses the fixture's own EDSM client instead of replacing the started server's manager, which raced with consent notifications under the race detector.
