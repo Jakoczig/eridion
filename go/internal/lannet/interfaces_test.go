@@ -14,7 +14,7 @@ func win(name, description, platform, address string, gateway bool) Interface {
 	return Interface{Name: name, Description: description, Address: address, Prefix: 24, Gateway: gateway, Kind: adapterKind(name, description, platform)}
 }
 
-// 23 December (physical acceptance): Get-NetIPConfiguration on the
+// 21 December (clean-installation physical test): Get-NetIPConfiguration on the
 // maintainer's gaming PC listed vEthernet (Default Switch) 172.28.64.1 first,
 // Wi-Fi 192.168.1.203 with the default gateway, and a Bluetooth network at
 // 169.254.61.122. The Wi-Fi adapter is recommended; the Hyper-V switch is

@@ -14,7 +14,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/providers"
 )
 
-// 23 December (physical acceptance): with a clean profile and a historical
+// 21 December (clean-installation physical test): with a clean profile and a historical
 // journal ending in Shutdown, Write permission for EDSM, EDAstro, EDDN and
 // Inara is given for the verified selected commander while the game is
 // closed (it failed with "Selected account differs from live journal").

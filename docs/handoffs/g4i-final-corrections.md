@@ -892,3 +892,110 @@ Continues from `1c56b1e`. The atomic installation, signed asset verification, pe
 - **Changed by mandate (noted in place).**
   - The launcher test of the removed fallback requirement.
   - The G2F test now uses the fixture's own EDSM client instead of replacing the started server's manager, which raced with consent notifications under the race detector.
+
+## Clean installation acceptance blockers (21 December)
+
+Continues from `2888e2e`. A physical test with a partly reset AppData profile (diagnostics of 21 December, 19:26) found three blockers. All results below come from automated tests with synthetic journals, synthetic adapters and mocked transports. No real credentials, authenticated provider requests or uploads were used.
+
+### First-run setup
+
+- **The screen.**
+  - The launcher shows a setup screen in its own panel style until the host records a completed setup in `setup.json`.
+  - It confirms the detected journal folder (or lets the owner choose one) and the commander. Commander choice uses the existing Commander profiles control.
+  - It lists all ten external services with a short purpose and what each is allowed now.
+- **Service permissions.**
+  - Each service is set up with the same controls as External Services: separate Read and Write, the API key for EDSM and Inara, Frontier sign-in, and upload categories.
+  - A service left alone stays off. Services wait until the commander is confirmed, because permissions belong to the commander.
+- **Finishing.**
+  - Finish needs the journal folder and the commander confirmed. If neither was found yet, for example before the first game session, Finish is available and the choice is made later in the launcher.
+  - Finishing records the setup. The host then checks only the services the owner allowed; services left off send nothing.
+  - The usual launcher follows and stays after a restart.
+- **Upgrades and partial resets.**
+  - `setup.json` holds only the completion. The journal folder, commander choice and permissions stay in their own files.
+  - An upgraded profile, a partly reset one, or one with a damaged record shows the setup with its existing settings unchanged ("existing" profile), and the setup turns nothing on by itself.
+  - A damaged record is reported and replaced only when the owner finishes again.
+- **Host interface.** Two launcher-only RPCs: `getGoSetup` and `completeGoSetup` (`journalConfirmed`, `commanderConfirmed`; unknown fields refused).
+- **Test fixtures.** The synthetic visual and performance hosts start as set-up profiles (`webapp.RecordFixtureSetup`), so the existing launcher suites are unchanged. `--first-run` starts the visual fixture without the record.
+
+### Upload permission while the game is closed
+
+- **Cause.** `Configure` compared the selected account with the live commander, which `Shutdown` clears, so allowing Write reported a false account mismatch.
+- **Fix.**
+  - Upload consent is stored for the verified selected commander (`consentIdentityLocked`), also while the game is closed.
+  - A running game with another commander is still refused.
+  - Upload admission and the shared game session still require the matching live commander. Nothing is shared automatically, and journal history is never sent.
+- **Clock check for Write-only setups.**
+  - The clock comparison before sharing ran the first uploading service's read test. Write-only consent refuses that test, so a setup with only EDAstro or EDSM uploads could never be shared.
+  - EDDN and EDSM now use their bodiless or documented addresses (EDSM's discard list), and Read-enabled services use their own test.
+  - Otherwise a Write-only EDAstro or Inara is asked for its upload address without a body. The API reference records these requests as ERIDION decisions, not provider contracts.
+
+### LAN interface selection
+
+- **Cause.** The launcher preselected the first private address, which was the Hyper-V `vEthernet (Default Switch)` (172.28.64.1) instead of Wi-Fi (192.168.1.203).
+- **Enumeration (`internal/lannet`).**
+  - Windows adapters are read with `GetAdaptersAddresses`: friendly name, description, type, state and default gateway. Linux uses `/proc/net/route` and sysfs.
+  - Link-local and public addresses are left out.
+  - Ranking puts physical adapters with the default gateway first, then other physical, VPN and virtual adapters (Hyper-V, WSL, Docker, VMware, VirtualBox, Bluetooth, tunnels).
+  - Only a physical adapter with the default gateway is recommended and preselected. With none, nothing is preselected.
+- **Choice.**
+  - The launcher lists adapters as "name — address (kind, default gateway, recommended)", warns when a virtual or VPN adapter is chosen, and offers Refresh network adapters.
+  - The choice is saved by friendly name (`lan-remote.json`, optional `interface`) and follows a DHCP address change with a notice.
+  - A missing adapter is reported and the server stays off.
+  - An address saved by an earlier version on a virtual adapter is not restarted. The recommended adapter is preselected with an explanation, and the owner enables it explicitly.
+- **Binding.**
+  - The listener still binds only the chosen private address, and only peers in its subnet are served. It never binds all interfaces.
+  - The launcher shows the adapter, address, port and subnet it listens on, plus firewall and same-network advice.
+  - Bind failures give actionable messages: port in use, address no longer assigned, or a port reserved by Hyper-V/WSL (with the `netsh … excludedportrange` hint).
+
+### Diagnostics
+
+The prerelease report adds the following:
+
+- the first-run setup state (completed, when, new or existing profile, confirmations);
+- the publication identity:
+  - matching;
+  - no live commander (game closed);
+  - genuine mismatch;
+  - no selected commander;
+- the last refused upload permission and its reason;
+- the LAN display server: the listening adapter, address, port and subnet, or the saved choice, plus the last bind error, the notice and the ranked adapters;
+- the Status.json clock.
+
+On the Status.json clock: the clock difference is now measured against the file's write time on this PC. A Status.json written more than two minutes ago is reported as stale (the game is not running) and never as a clock difference. The physical log's "clock differs … -436284" came from a five-day-old file.
+
+### Tests
+
+- **First-run setup.**
+  - Host: a partly reset profile keeps its commander choice, and nothing is allowed by the setup. Only allowed services are checked, and only their host is contacted. The setup survives a restart, and a damaged record asks for review. A new profile is reported as new.
+  - Launcher: services, purposes and existing permissions; confirmations and finishing without enabling anything; gating of the usual launcher.
+  - Browser (CI, `g4i-first-run-visual.cjs`): a new profile at 1366 and 480 px wide, no horizontal scrolling, no external request, finish and reload.
+- **Upload permission.**
+  - Clean profile, historical journal ending in Shutdown, then a new game session. All four recipients are allowed while the game is closed. Nothing is sent from history or from an unshared session.
+  - Once the owner shares the session, EDDN, EDSM, Inara and EDAstro receive uploads. Another commander in game is refused.
+  - The same is tested through the host with a real journal. The Write-only clock check is tested for EDAstro, EDSM and EDDN.
+- **LAN.**
+  - The gaming PC's adapters: Wi-Fi is recommended over Hyper-V, and Bluetooth link-local is left out.
+  - Wired before Wi-Fi; VPN, VMware, VirtualBox, WSL and Docker are never chosen.
+  - Only a Hyper-V external switch: listed, but not chosen automatically.
+  - Address change, missing adapter, legacy virtual address, and two addresses on one adapter.
+  - Bind advice for the Windows and Linux error forms.
+  - Through the owner API: preselection, missing adapter, moved address, port in use, binding only the chosen address (loopback refused), and the saved name. Restart follows the adapter, reports a missing one, and does not restart a legacy virtual address.
+  - The launcher's labels, preselection, refresh, bind error and bound address.
+- **Diagnostics.** Stale versus running Status clocks; the new report sections; the LAN lines before and after binding.
+
+### Tests changed by mandate (noted in place)
+
+- The diagnostics export test also requires the new sections.
+
+### Physical checks for the maintainer
+
+1. **Clean profile.**
+   - Start with a new profile: the setup screen appears.
+   - Confirm the journal folder and the commander. Allow EDSM Write with a key and one category while the game is closed: no mismatch.
+   - Finish: only the allowed services are checked.
+   - Start the game and share the session: uploads begin.
+2. **Partial reset.** Delete only `setup.json`: the setup shows the existing permissions unchanged.
+3. **LAN.**
+   - Open Remote Display Server: Wi-Fi (192.168.1.203, default gateway, recommended) is preselected; vEthernet (Default Switch) is listed as virtual.
+   - Enable it and open the shown address from the phone.
+4. **Diagnostics.** With the game closed, export: Status.json clock says stale; publication identity says no live commander.

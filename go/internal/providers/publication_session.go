@@ -354,7 +354,7 @@ func logicalKey(provider, account string, raw []byte) string {
 // its upload address without a body. Only the reply's Date header is used;
 // what these addresses answer to a GET is not a documented contract.
 //
-// 23 December (first-run acceptance): Read and Write are independent. The
+// 21 December (clean-installation physical test): Read and Write are independent. The
 // check used the first uploading service's read test, which a Write-only
 // EDAstro or EDSM refuses without sending anything, so the clock was never
 // compared and the session could not be shared.

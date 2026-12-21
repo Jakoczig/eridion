@@ -9,7 +9,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/journal"
 )
 
-// 23 December (physical acceptance, clean profile): the journal read at
+// 21 December (clean-installation physical test): the journal read at
 // startup ended with Shutdown, so no commander was live, and allowing
 // uploads failed with a false account mismatch. Consent is stored for the
 // verified selected commander while the game is closed. Nothing is sent

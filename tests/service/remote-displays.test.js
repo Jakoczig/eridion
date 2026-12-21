@@ -71,7 +71,7 @@ test('ambiguous legacy grants remain visible with explicit re-pairing instructio
   assert.doesNotMatch(html, /Session expires/)
 })
 
-// 23 December (physical acceptance): the gaming PC listed vEthernet
+// 21 December (clean-installation physical test): the gaming PC listed vEthernet
 // (Default Switch) 172.28.64.1 first and the launcher preselected it. The
 // adapters are now named, the host's preselection (Wi-Fi with the default
 // gateway) is used, refresh is offered and the bound address is shown.

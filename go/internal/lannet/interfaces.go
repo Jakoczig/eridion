@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// LAN interface selection (23 December, physical acceptance: the launcher
+// LAN interface selection (21 December clean-installation physical test: the launcher
 // offered the Hyper-V "vEthernet (Default Switch)" address 172.28.64.1
 // first, so a secondary display could not connect to the gaming PC on its
 // Wi-Fi address).
@@ -140,7 +140,7 @@ func Choose(list []Interface, savedName, savedAddress string) (Interface, string
 			if it.Address != savedAddress {
 				continue
 			}
-			// Versions before 23 December saved only the address and
+			// Versions before the 21 December clean-installation round saved only the address and
 			// preselected the first private address, which was often a
 			// Hyper-V or WSL switch. A saved virtual or VPN address gives way
 			// to the recommended adapter; enabling stays explicit.
