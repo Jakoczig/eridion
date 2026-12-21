@@ -40,7 +40,7 @@ async function main () {
     await wait('document.readyState === "complete" && (!document.querySelector("#loader") || Number(getComputedStyle(document.querySelector("#loader")).opacity) < 0.05)', 'launcher')
   }
   try {
-    host = await fixture('G2E', '', path.resolve('tests/testdata/g2d'), false, { firstRun: true })
+    host = await fixture('G2E', '', path.resolve('tests/testdata/g2e'), false, { firstRun: true })
     owner = await browser(output)
     owner.client.on(event => {
       if (event.method === 'Runtime.exceptionThrown') report.exceptions.push(event.params.exceptionDetails?.exception?.description || event.params.exceptionDetails?.text)

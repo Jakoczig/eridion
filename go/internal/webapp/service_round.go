@@ -131,6 +131,13 @@ func (s *Server) roundIDs() (now, deferred []string) {
 	communityOn := false
 	if s.community != nil {
 		_, communityOn = s.community.Revision()
+		// The lookups follow EDSM public reference's Read permission, and
+		// that follow-up is asynchronous: the permission itself decides, so
+		// a round started just after it was given still defers (found by
+		// the race detector, 21 December).
+		if s.providers != nil && s.providers.ReadConsent(providers.EDSMReferenceID) {
+			communityOn = true
+		}
 	}
 	if s.providers != nil {
 		for _, d := range s.providers.Diagnostics() {
