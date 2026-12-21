@@ -186,9 +186,18 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 		server.recomputeDemand()
 		manager.mu.Lock()
 		if manager.state.Enabled {
-			if err := manager.enableLocked(manager.state.Address, manager.state.Port); err != nil {
+			var err error
+			if manager.lan {
+				err = manager.restartLANLocked()
+			} else {
+				err = manager.enableLocked("", manager.state.Address, manager.state.Port)
+			}
+			if err != nil {
 				if manager.lan {
-					manager.notice = "Remote startup failed. Check the selected private address and port, then enable again."
+					manager.notice = "The remote display server did not start. Check the network adapter and port, then enable it again."
+					if manager.bindError != "" {
+						manager.notice = "The remote display server did not start: " + manager.bindError
+					}
 				} else {
 					manager.notice = "Remote startup failed. Check the host address, port and certificate storage, then enable again."
 				}

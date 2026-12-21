@@ -33,6 +33,8 @@ type remoteState struct {
 	Address string   `json:"address"`
 	Port    int      `json:"port"`
 	Devices []device `json:"devices"`
+	// Interface is the LAN adapter's friendly name (lan-remote.json only).
+	Interface string `json:"-"`
 }
 type pairingCode struct {
 	Hash    string

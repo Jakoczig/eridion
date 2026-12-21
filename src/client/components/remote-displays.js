@@ -7,8 +7,36 @@ export async function remoteAction (action, values = {}) {
     headers: { 'Content-Type': 'application/json', 'X-Eridion-Scope': 'launcher' },
     body: JSON.stringify({ ...values, action })
   })
-  if (!response.ok) throw new Error('Remote display operation failed. Check the selected network address and port.')
+  if (!response.ok) {
+    // Only ERIDION's own owner messages (JSON {error}) are shown as they are.
+    if (response.status === 400 && /application\/json/.test(response.headers?.get?.('Content-Type') || '')) {
+      const body = await response.json().catch(() => null)
+      if (typeof body?.error === 'string' && body.error) throw new Error(body.error)
+    }
+    throw new Error('Remote display operation failed. Check the selected network adapter and port.')
+  }
   return response.json()
+}
+
+const KIND = { ethernet: 'wired', wifi: 'Wi-Fi', virtual: 'virtual', vpn: 'VPN', other: 'network' }
+
+// interfaceLabel names an adapter as Windows does, with its address.
+export function interfaceLabel (it) {
+  const details = [KIND[it.kind] || 'network']
+  if (it.gateway) details.push('default gateway')
+  if (it.recommended) details.push('recommended')
+  return `${it.name} — ${it.address} (${details.join(', ')})`
+}
+
+const interfaceKey = it => it ? `${it.name}\n${it.address}` : ''
+
+// preselect keeps the owner's current choice while it still exists, else
+// the host's preselection (the saved or recommended adapter), else none.
+export function preselect (state, current = '') {
+  const list = state?.interfaces || []
+  if (current && list.some(it => interfaceKey(it) === current)) return current
+  const selected = state?.selected
+  return selected && list.some(it => interfaceKey(it) === interfaceKey(selected)) ? interfaceKey(selected) : ''
 }
 
 export default function RemoteDisplays () {
@@ -18,11 +46,14 @@ export default function RemoteDisplays () {
   const [address, setAddress] = useState('')
   const [port, setPort] = useState('3443')
   const [pending, setPending] = useState(false)
+  const [lanChoice, setLanChoice] = useState(null)
   useEffect(() => {
     let active = true
     remoteAction('status').then(value => {
       if (!active) return
-      setState(value); setAddress(value.address || value.addresses?.[0] || ''); setPort(String(value.port || 3443))
+      setState(value); setPort(String(value.port || 3443))
+      if (value.lan) setLanChoice(preselect(value))
+      else setAddress(value.address || value.addresses?.[0] || '')
     }).catch(() => { if (active) setError('Remote settings unavailable. Restart the host after a private-storage error.') })
     return () => { active = false }
   }, [])
@@ -31,30 +62,48 @@ export default function RemoteDisplays () {
     try {
       const result = await remoteAction(action, values)
       if (action === 'pair') setPairing(result)
-      else { setState(result); if (action === 'disable') setPairing(null) }
-    } catch (error) { setError(error.message) } finally { setPending(false) }
+      else {
+        setState(result)
+        if (action === 'disable') setPairing(null)
+        if (result.lan) setLanChoice(current => preselect(result, current))
+      }
+    } catch (error) {
+      setError(error.message)
+      // The status carries the bind error and a refreshed adapter list.
+      if (action === 'enable' && state?.lan) remoteAction('status').then(value => setState(value)).catch(() => {})
+    } finally { setPending(false) }
   }
   if (state?.lan) {
+    const interfaces = state.interfaces || []
+    const choice = lanChoice ?? preselect(state)
+    const chosen = interfaces.find(it => interfaceKey(it) === choice)
+    const bound = state.bound
     return (
       <section aria-label='Remote display server'>
         {state.notice && <p role='status'>{state.notice}</p>}
+        {state.selectionNotice && <p role='status'>{state.selectionNotice}</p>}
         <p>Enable only on a trusted local network. Each display is paired once with a code. The connection is not encrypted: pairing keeps other devices out, but does not hide gameplay from someone watching the network.</p>
         {error && <p role='alert'>{error}</p>}
         {!state.enabled && !state.recoveryRequired && (
-          <form onSubmit={event => { event.preventDefault(); act('enable', { address, port: Number(port) }) }}>
-            <label>Private LAN interface
-              <select value={address} required onChange={event => setAddress(event.target.value)}>
-                <option value=''>Select interface</option>
-                {state.addresses.map(ip => <option key={ip} value={ip}>{ip}</option>)}
+          <form onSubmit={event => { event.preventDefault(); if (chosen) act('enable', { interface: chosen.name, address: chosen.address, port: Number(port) }) }}>
+            {state.bindError && <p role='alert'>{state.bindError}</p>}
+            <label>Network adapter
+              <select value={choice} required onChange={event => setLanChoice(event.target.value)}>
+                <option value=''>Choose the adapter your displays are connected to</option>
+                {interfaces.map(it => <option key={interfaceKey(it)} value={interfaceKey(it)}>{interfaceLabel(it)}</option>)}
               </select>
             </label>
+            <button type='button' disabled={pending} onClick={() => act('status')}>Refresh network adapters</button>
+            {chosen && (chosen.kind === 'virtual' || chosen.kind === 'vpn') && <p role='status'>{chosen.name} is a {KIND[chosen.kind]} adapter. Other devices on your home network usually cannot reach it; choose your Wi-Fi or wired adapter unless you know this one is right.</p>}
             <label>Port <input required type='number' min='1024' max='65535' value={port} onChange={event => setPort(event.target.value)} /></label>
-            <button disabled={pending}>Enable Remote Display Server</button>
+            <button disabled={pending || !chosen}>Enable Remote Display Server</button>
           </form>
         )}
         {state.enabled && (
           <>
+            {bound && <p>Listening only on {bound.interface} at {bound.address}, port {bound.port}; displays in {bound.subnet} can connect.</p>}
             <p>LAN address <a href={state.url} target='_blank' rel='noreferrer'>{state.url}</a></p>
+            <p>If a display cannot open this address: connect it to the same network as this PC (guest Wi-Fi often keeps devices apart), set this network to Private in Windows, and allow ERIDION through Windows Defender Firewall for private networks.</p>
             <button disabled={pending} onClick={() => act('pair')}>Pair a display</button>
             <button disabled={pending} onClick={() => act('disable')}>Disable Remote Display Server</button>
             {pairing && <p>Pairing code <output aria-label='Pairing code' style={{ display: 'block', fontFamily: 'monospace', fontSize: '2rem', letterSpacing: '.25em', userSelect: 'all' }}>{pairing.code}</output>Enter it on the display within 5 minutes.</p>}

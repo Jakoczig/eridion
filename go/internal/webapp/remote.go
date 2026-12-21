@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Jakoczig/eridion/go/internal/lannet"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"github.com/Jakoczig/eridion/go/internal/remotetls"
 	"github.com/coder/websocket"
@@ -39,6 +40,9 @@ type remoteManager struct {
 	legacyGrants  bool
 	lan           bool
 	notice        string
+	bindError     string
+	bound         lannet.Interface
+	subnet        string
 	attempts      int
 	attemptStart  time.Time
 }
@@ -71,18 +75,21 @@ func validAddress(address string) bool {
 	ip := net.ParseIP(address)
 	return ip != nil && ip.To4() != nil && (ip.IsPrivate() || ip.IsLoopback())
 }
-func (m *remoteManager) enableLocked(address string, port int) error {
+func (m *remoteManager) enableLocked(name, address string, port int) error {
 	if m.closed || m.fault {
 		return errors.New("remote service unavailable")
 	}
-	if !validAddress(address) || port < 0 || port > 65535 || (port < 1024 && !(port == 0 && net.ParseIP(address).IsLoopback())) {
-		return errors.New("select a local private IPv4 address and port 1024–65535")
-	}
 	if m.http != nil {
-		return errors.New("disable remote displays before changing the address")
+		return userError("Disable the remote display server before changing the network adapter.")
 	}
 	if m.lan {
-		return m.enableLANLocked(address, port)
+		if (address != "" && !validAddress(address)) || port < 1024 || port > 65535 || !validInterfaceName(name) {
+			return userError("Choose a private network adapter and a port from 1024 to 65535.")
+		}
+		return m.enableLANLocked(name, address, port)
+	}
+	if !validAddress(address) || port < 0 || port > 65535 || (port < 1024 && !(port == 0 && net.ParseIP(address).IsLoopback())) {
+		return errors.New("select a local private IPv4 address and port 1024–65535")
 	}
 	if m.state.Address != "" || len(m.bundle.CAPEM) > 0 {
 		if err := remotetls.ValidateStored(m.dir, m.now()); err != nil {
@@ -183,6 +190,7 @@ func (m *remoteManager) stopLocked() {
 		m.http = nil
 	}
 	m.url = ""
+	m.bound, m.subnet = lannet.Interface{}, ""
 }
 func (m *remoteManager) failLocked() {
 	m.fault = true
@@ -212,6 +220,18 @@ func (m *remoteManager) close() error {
 }
 
 func (m *remoteManager) statusLocked() map[string]any {
+	devices := make([]map[string]any, 0, len(m.state.Devices))
+	if m.lan {
+		for _, d := range m.state.Devices {
+			devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "active": d.Account == m.state.Account})
+		}
+		out := m.lanStatusLocked()
+		for k, v := range map[string]any{"lan": true, "enabled": m.http != nil && !m.fault, "recoveryRequired": m.fault, "url": m.url,
+			"address": m.state.Address, "port": m.state.Port, "notice": m.notice, "devices": devices} {
+			out[k] = v
+		}
+		return out
+	}
 	addresses := []string{}
 	if interfaces, err := net.Interfaces(); err == nil {
 		for _, iface := range interfaces {
@@ -227,14 +247,6 @@ func (m *remoteManager) statusLocked() map[string]any {
 			}
 		}
 	}
-	devices := make([]map[string]any, 0, len(m.state.Devices))
-	if m.lan {
-		for _, d := range m.state.Devices {
-			devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "active": d.Account == m.state.Account})
-		}
-		return map[string]any{"lan": true, "enabled": m.http != nil && !m.fault, "recoveryRequired": m.fault, "url": m.url,
-			"address": m.state.Address, "addresses": addresses, "port": m.state.Port, "notice": m.notice, "devices": devices}
-	}
 	for _, d := range m.state.Devices {
 		devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "expires": d.Expires, "active": d.Account == m.state.Account && !(m.legacyGrants && m.state.Account == ""), "requiresPairing": d.Account == "" && (m.legacyGrants || m.state.Account != "")})
 	}
@@ -246,11 +258,12 @@ func (s *Server) ownerRemote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var request struct {
-		Action   string `json:"action"`
-		Address  string `json:"address"`
-		Port     int    `json:"port"`
-		DeviceID string `json:"deviceId"`
-		Name     string `json:"name"`
+		Action    string `json:"action"`
+		Address   string `json:"address"`
+		Interface string `json:"interface"`
+		Port      int    `json:"port"`
+		DeviceID  string `json:"deviceId"`
+		Name      string `json:"name"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
@@ -277,7 +290,7 @@ func (s *Server) ownerRemote(w http.ResponseWriter, r *http.Request) {
 	switch request.Action {
 	case "status":
 	case "enable":
-		err = m.enableLocked(request.Address, request.Port)
+		err = m.enableLocked(request.Interface, request.Address, request.Port)
 	case "disable":
 		m.state.Enabled = false
 		m.state.Active = false
@@ -342,6 +355,16 @@ func (s *Server) ownerRemote(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("unknown owner operation")
 	}
 	if err != nil {
+		var message userError
+		if errors.As(err, &message) {
+			// Messages written by ERIDION for the owner (for example bind
+			// advice); the launcher shows them only from this JSON shape.
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": string(message)})
+			return
+		}
 		http.Error(w, "Remote settings operation failed", 400)
 		return
 	}

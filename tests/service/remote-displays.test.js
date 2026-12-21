@@ -70,3 +70,50 @@ test('ambiguous legacy grants remain visible with explicit re-pairing instructio
   assert.match(html, /Revoke/)
   assert.doesNotMatch(html, /Session expires/)
 })
+
+// 23 December (physical acceptance): the gaming PC listed vEthernet
+// (Default Switch) 172.28.64.1 first and the launcher preselected it. The
+// adapters are now named, the host's preselection (Wi-Fi with the default
+// gateway) is used, refresh is offered and the bound address is shown.
+const gamingPC = {
+  lan: true,
+  enabled: false,
+  devices: [],
+  interfaces: [
+    { name: 'Wi-Fi', address: '192.168.1.203', kind: 'wifi', gateway: true, recommended: true },
+    { name: 'vEthernet (Default Switch)', address: '172.28.64.1', kind: 'virtual', gateway: false, recommended: false }
+  ],
+  selected: { name: 'Wi-Fi', address: '192.168.1.203' },
+  port: 3443
+}
+
+test('LAN adapters are listed by name with the recommended adapter preselected', () => {
+  const mod = load(gamingPC)
+  const html = renderToStaticMarkup(React.createElement(mod.default))
+  assert.match(html, /<option selected="" value="Wi-Fi\n192.168.1.203">Wi-Fi — 192.168.1.203 \(Wi-Fi, default gateway, recommended\)<\/option>/)
+  assert.match(html, /vEthernet \(Default Switch\) — 172.28.64.1 \(virtual\)/)
+  assert.match(html, /Refresh network adapters/)
+  assert.match(html, /<button>Enable Remote Display Server<\/button>/)
+})
+
+test('without a recommended adapter nothing is preselected and enabling waits for a choice', () => {
+  const mod = load({ ...gamingPC, interfaces: [gamingPC.interfaces[1]], selected: null, selectionNotice: 'No connected physical network adapter with a default gateway was found. Choose the adapter your displays are connected to.' })
+  const html = renderToStaticMarkup(React.createElement(mod.default))
+  assert.match(html, /<option selected="" value="">Choose the adapter/)
+  assert.match(html, /<button disabled="">Enable Remote Display Server<\/button>/)
+  assert.match(html, /No connected physical network adapter/)
+  assert.equal(mod.preselect({ interfaces: gamingPC.interfaces, selected: null }, 'vEthernet (Default Switch)\n172.28.64.1'), 'vEthernet (Default Switch)\n172.28.64.1', 'an explicit choice is kept across refresh')
+  assert.equal(mod.preselect({ interfaces: [gamingPC.interfaces[0]], selected: gamingPC.selected }, 'Ethernet\n192.168.1.10'), 'Wi-Fi\n192.168.1.203', 'a vanished choice falls back to the host preselection')
+})
+
+test('bind errors and the bound address are shown', async () => {
+  const failed = renderToStaticMarkup(React.createElement(load({ ...gamingPC, bindError: 'Port 3443 is already in use on 192.168.1.203. Choose another port.' }).default))
+  assert.match(failed, /role="alert">Port 3443 is already in use on 192.168.1.203/)
+  const bound = renderToStaticMarkup(React.createElement(load({ ...gamingPC, enabled: true, url: 'http://192.168.1.203:3443', bound: { interface: 'Wi-Fi', address: '192.168.1.203', port: 3443, subnet: '192.168.1.0/24' } }).default))
+  assert.match(bound, /Listening only on Wi-Fi at 192.168.1.203, port 3443; displays in 192.168.1.0\/24 can connect/)
+  assert.match(bound, /Windows Defender Firewall/)
+  const mod = load({}, async () => ({ ok: false, status: 400, headers: { get: () => 'application/json' }, json: async () => ({ error: 'Port 3443 is already in use on 192.168.1.203.' }) }))
+  await assert.rejects(mod.remoteAction('enable'), /already in use on 192.168.1.203/)
+  const plain = load({}, async () => ({ ok: false, status: 400, headers: { get: () => 'text/plain' }, text: async () => 'internal detail' }))
+  await assert.rejects(plain.remoteAction('enable'), error => !error.message.includes('internal detail'))
+})
