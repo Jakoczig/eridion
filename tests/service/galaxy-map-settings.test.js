@@ -25,6 +25,11 @@ test('Galaxy Map data sizes and section states', () => {
     assert.equal(spatialState({ bubbleInstalled: true }, true), 'Bubble available offline')
     assert.equal(spatialState({ bubbleInstalled: true }, false), 'Off')
     assert.equal(offlineRequirement(1000 * 1048576), 1000 * 1048576 + 100 * 1048576 + 256 * 1048576)
+    // 21 December: a pending update and the estimated duration.
+    assert.equal(spatialState({ offlineRunning: true, offlinePending: 'b', offlineBytes: 25, offlineTotal: 100 }, true), 'Updating offline atlas · 25%')
+    const { duration } = spatial.exports
+    assert.equal(duration(7600), 'about 2 hours')
+    assert.equal(duration(600), 'about 10 minutes')
   } finally { h.unmount(); atlas.unmount(); spatial.unmount() }
 })
 

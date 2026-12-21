@@ -85,11 +85,12 @@ const mapSize = v => { const n = Math.max(0, v || 0) / 1048576; return n >= 1024
 export const SPATIAL_CACHE_LIMITS = [64, 128, 256, 512, 1024]
 const limitLabel = n => n >= 1024 ? n / 1024 + ' GiB' : n + ' MiB'
 // Free space kept beyond the offline download (as the host checks it).
+export const duration = seconds => seconds >= 5400 ? 'about ' + Math.round(seconds / 3600 * 2) / 2 + ' hours' : seconds >= 90 ? 'about ' + Math.round(seconds / 60) + ' minutes' : 'under 2 minutes'
 export const offlineRequirement = need => need + Math.floor(need / 10) + 256 * 1048576
 export function spatialState (v, enabled) {
   if (!enabled) return 'Off'
   if (!v) return ''
-  if (v.offlineRunning) return `Downloading offline atlas · ${v.offlineTotal ? Math.min(99, Math.floor(100 * v.offlineBytes / v.offlineTotal)) : 0}%`
+  if (v.offlineRunning) return `${v.offlinePending ? 'Updating' : 'Downloading'} offline atlas · ${v.offlineTotal ? Math.min(99, Math.floor(100 * v.offlineBytes / v.offlineTotal)) : 0}%`
   if (v.busy) return 'Working…'
   if (v.offlineComplete) return 'Offline atlas complete'
   if (v.updateAvailable) return 'Update available'
@@ -127,7 +128,11 @@ export function SpatialSettings ({ role, sendEvent, onChange, enabled = true }) 
     if (on) {
       const need = value.offlineNeeded || 0
       if (!value.offlineTotal) { setError('Install the spatial atlas first; the full size comes from its verified release.'); return }
-      if (!window.confirm(`Keep the whole spatial atlas on this computer?\n\nDownload: ${mapSize(need)} (full atlas ${mapSize(value.offlineTotal)}, from the verified release)\nFree disk space needed: ${mapSize(offlineRequirement(need))} · available: ${mapSize(value.diskFree)}\n\nThe download runs in the background, can be cancelled and continues where it stopped. Afterwards the map needs no regional downloads.`)) return
+      // 21 December: the requirement and the estimate come from the host's
+      // plan of the release's own files (allocation, staging and margin).
+      const required = value.offlineRequired || offlineRequirement(need)
+      const time = value.offlineEstimateSeconds ? `\nEstimated time: ${duration(value.offlineEstimateSeconds)} (${(value.offlineFiles || 0).toLocaleString('en-US')} files)` : ''
+      if (!window.confirm(`Keep the whole spatial atlas on this computer?\n\nDownload: ${mapSize(need)} (full atlas ${mapSize(value.offlineTotal)}, from the verified release)\nFree disk space needed: ${mapSize(required)} · available: ${mapSize(value.diskFree)}${time}\n\nThe download runs in the background, can be cancelled and continues where it stopped. Afterwards the map needs no regional downloads.`)) return
       await action('startGoSpatialOffline', { bytes: value.offlineTotal })
     } else {
       const remove = (value.offlineBytes || 0) > 0 && window.confirm(`Turn off offline mode.\n\nAlso delete the stored offline atlas (${mapSize(value.offlineBytes)})? OK deletes it; Cancel keeps it on disk.`)

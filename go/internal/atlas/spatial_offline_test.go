@@ -60,6 +60,10 @@ type spatialServer struct {
 	files map[string][]byte
 	calls []string
 	fail  func(path string) bool
+	// hold delays a reply; around may answer with a status and headers
+	// (21 December: waits, concurrency and cancellation).
+	hold   func(path string)
+	around func(path string) (int, http.Header)
 }
 
 func (s *spatialServer) client() *http.Client {
@@ -69,10 +73,23 @@ func (s *spatialServer) client() *http.Client {
 		s.calls = append(s.calls, path)
 		b, ok := s.files[path]
 		fail := s.fail != nil && s.fail(path)
+		hold, around := s.hold, s.around
 		s.mu.Unlock()
+		if hold != nil {
+			hold(path)
+		}
+		if around != nil {
+			if code, header := around(path); code != 0 {
+				return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader("")), Header: header}, nil
+			}
+		}
+		// 21 December: a failure is HTTP 500 (503 and 429 are now waits the
+		// server asks for, see spatial_backoff.go; this helper used 503).
 		code := 200
-		if !ok || fail {
-			code, b = 503, nil
+		if !ok {
+			code, b = 404, nil
+		} else if fail {
+			code, b = 500, nil
 		}
 		return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(string(b))), ContentLength: int64(len(b)), Header: http.Header{}}, nil
 	})}

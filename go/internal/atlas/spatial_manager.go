@@ -50,6 +50,10 @@ type spatialState struct {
 	// that release is stored (atomic activation).
 	OfflineWanted  bool   `json:"offlineWanted,omitempty"`
 	OfflineRelease string `json:"offlineRelease,omitempty"`
+	// OfflinePending (21 December): a newer release being stored while the
+	// complete OfflineRelease stays active; it replaces it only when every
+	// file is verified.
+	OfflinePending string `json:"offlinePending,omitempty"`
 }
 type SpatialStatus struct {
 	SpatialPreferences
@@ -84,6 +88,14 @@ type SpatialStatus struct {
 	OfflineError     string `json:"offlineError,omitempty"`
 	OfflineNeeded    int64  `json:"offlineNeeded"`
 	DiskFree         int64  `json:"diskFree"`
+	// 21 December: the pending offline update, the free space required for
+	// the download (allocation, staging and margin included), the files
+	// still to download, the estimated duration and a server-requested wait.
+	OfflinePending         string `json:"offlinePending,omitempty"`
+	OfflineRequired        int64  `json:"offlineRequired"`
+	OfflineFiles           int    `json:"offlineFiles"`
+	OfflineEstimateSeconds int64  `json:"offlineEstimateSeconds"`
+	BackoffUntil           string `json:"backoffUntil,omitempty"`
 }
 type SpatialManager struct {
 	mu               sync.Mutex
@@ -118,6 +130,7 @@ type SpatialManager struct {
 	rateMu           sync.Mutex
 	nextRequest      time.Time
 	available        *spatialDistribution // the latest checked release (not installed)
+	backoffUntil     time.Time            // service-wide wait the server asked for
 	offline          offlineJob
 	revision         atomic.Uint64
 }
@@ -170,6 +183,10 @@ func newSpatial(ctx context.Context, root string, client *http.Client, key []byt
 		}
 	}
 	m.migrateLegacyOffline()
+	// A complete offline release is checked for missing files after a
+	// restart (21 December).
+	m.wg.Add(1)
+	go func() { defer m.wg.Done(); m.checkOfflinePresence(m.ctx) }()
 	// 19 December: a startup check only checks; installing is the host's
 	// initial install or the owner's Update now.
 	if m.state.Automatic && m.allowed() && m.current != nil {
@@ -275,9 +292,13 @@ func (m *SpatialManager) fetch(ctx context.Context, path string, limit int64, ta
 	m.mu.Lock()
 	allowed := m.allowed()
 	network := m.network
+	wait := m.backoffLocked()
 	m.mu.Unlock()
 	if !allowed {
 		return nil, "", false, errors.New("Spatial downloads require owner consent and unmetered online mode")
+	}
+	if wait != nil {
+		return nil, "", false, wait
 	}
 	if e := m.throttle(ctx); e != nil {
 		return nil, "", false, e
@@ -299,6 +320,9 @@ func (m *SpatialManager) fetch(ctx context.Context, path string, limit int64, ta
 	defer resp.Body.Close()
 	if resp.StatusCode == 304 && tag != "" {
 		return nil, tag, true, nil
+	}
+	if wait := m.noteBackoff(resp); wait != nil {
+		return nil, "", false, wait
 	}
 	if resp.StatusCode != 200 || resp.ContentLength > limit || resp.Header.Get("Content-Encoding") != "" && resp.Header.Get("Content-Encoding") != "identity" {
 		return nil, "", false, errors.New("Invalid spatial HTTPS response")
@@ -474,6 +498,28 @@ func (m *SpatialManager) update(ctx context.Context, bubble bool, expected *spat
 	if !m.allowed() {
 		return context.Canceled
 	}
+	// 21 December: a complete offline release stays active; the new release
+	// is stored beside it and replaces it only when it is complete.
+	if m.offlineCompleteLocked() && m.state.OfflineWanted && p.ID != m.state.Installed {
+		next := m.state
+		next.OfflinePending, next.Issued, next.ETag = p.ID, p.Issued, tag
+		if e = m.save(next); e != nil {
+			return e
+		}
+		_ = writeFile(m.root, "latest.json", pb)
+		m.state = next
+		m.available = nil
+		m.lastError = ""
+		m.offline.plan = nil
+		m.pruneMetadata()
+		if m.offline.cancel != nil && m.offline.target != p.ID {
+			m.offline.cancel()
+		}
+		m.wg.Add(1)
+		go func() { defer m.wg.Done(); m.waitOffline(); m.resumeOffline() }()
+		m.revision.Add(1)
+		return nil
+	}
 	next := m.state
 	if next.Installed != p.ID {
 		next.Previous = next.Installed
@@ -512,7 +558,7 @@ func (m *SpatialManager) update(ctx context.Context, bubble bool, expected *spat
 	m.available = nil
 	// A new release: the full offline atlas continues with the files the new
 	// release does not share with the stored one.
-	if m.offline.cancel != nil && m.offline.release != p.ID {
+	if m.offline.cancel != nil && m.offline.target != p.ID {
 		m.offline.cancel()
 	}
 	if m.state.OfflineWanted {
@@ -538,9 +584,13 @@ func (m *SpatialManager) installBubble(ctx context.Context, d spatialDistributio
 	m.mu.Lock()
 	ok := m.allowed()
 	network := m.network
+	wait := m.backoffLocked()
 	m.mu.Unlock()
 	if !ok {
 		return context.Canceled
+	}
+	if wait != nil {
+		return wait
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
@@ -563,6 +613,9 @@ func (m *SpatialManager) installBubble(ctx context.Context, d spatialDistributio
 		return errors.New("Bubble HTTPS unavailable")
 	}
 	defer resp.Body.Close()
+	if wait := m.noteBackoff(resp); wait != nil {
+		return wait
+	}
 	if resp.StatusCode != 200 || resp.ContentLength >= 0 && resp.ContentLength != d.Bubble.Bytes || resp.Header.Get("Content-Encoding") != "" && resp.Header.Get("Content-Encoding") != "identity" {
 		return errSpatial
 	}
@@ -723,7 +776,7 @@ func (m *SpatialManager) throttle(ctx context.Context) error {
 // Keep current, previous and the manifest authenticating the permanent Bubble.
 // Delete only known metadata filenames; never recurse through an untrusted path.
 func (m *SpatialManager) pruneMetadata() {
-	keep := map[string]bool{m.state.Installed: true, m.state.Previous: true, m.state.BubbleRelease: true}
+	keep := map[string]bool{m.state.Installed: true, m.state.Previous: true, m.state.BubbleRelease: true, m.state.OfflinePending: true}
 	dir := filepath.Join(m.root, "releases")
 	es, _ := os.ReadDir(dir)
 	for _, e := range es {
