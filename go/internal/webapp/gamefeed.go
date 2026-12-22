@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
+	"github.com/Jakoczig/eridion/go/internal/gameinstall"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/journal"
+	"github.com/Jakoczig/eridion/go/internal/netcost"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 	"github.com/Jakoczig/eridion/go/internal/sidecar"
 )
@@ -26,16 +28,24 @@ type Options struct {
 	FixtureCommander bool
 	// AutoInstallMaps (desktop build only): the Galaxy Map installs its map
 	// data itself (galaxy_map.go).
-	AutoInstallMaps   bool
-	ProviderOptions   providers.Options
-	OpenAuthorization func(string) error
-	DesktopAction     func(string) error
-	CopyWaypoint      func(string) error
-	SaveFieldCSV      func(string, string) error
-	ChooseAvatar      func() ([]byte, error)
-	DesktopCloseMode  func(string)
-	DesktopWindows    func() map[string]bool
-	GameInput         func([]string) gamecontrol.Input
+	AutoInstallMaps bool
+	// NetworkCost reports the connection's cost (netcost.Current in the
+	// desktop build); nil leaves it unknown. DiscoverGame replaces the
+	// installation search and ChooseFolder is the native folder dialog ("" on
+	// cancel); both serve the first launch (22 December).
+	NetworkCost         func() netcost.State
+	NetworkCostInterval time.Duration
+	DiscoverGame        func(context.Context, gameinstall.Result) gameinstall.Result
+	ChooseFolder        func(title string) (string, error)
+	ProviderOptions     providers.Options
+	OpenAuthorization   func(string) error
+	DesktopAction       func(string) error
+	CopyWaypoint        func(string) error
+	SaveFieldCSV        func(string, string) error
+	ChooseAvatar        func() ([]byte, error)
+	DesktopCloseMode    func(string)
+	DesktopWindows      func() map[string]bool
+	GameInput           func([]string) gamecontrol.Input
 	// GameRunning reports whether Elite Dangerous runs (13 December: the
 	// auto-targeting setup never writes binding files while it does).
 	GameRunning func() (bool, error)
@@ -144,6 +154,10 @@ func (s *Server) startGame(ctx context.Context, opts Options) {
 	s.gameContext = gameCtx
 	s.gameDone = make(chan struct{})
 	s.profile = opts.StorageDir
+	s.journalOptions, s.chooseFolder, s.discoverGame = opts.Discovery, opts.ChooseFolder, opts.DiscoverGame
+	if s.discoverGame == nil {
+		s.discoverGame = gameinstall.Discover
+	}
 	go func() { defer close(s.gameDone); _ = s.game.Run(gameCtx) }()
 }
 func (s *Server) prototype() map[string]any {
@@ -208,6 +222,14 @@ func (s *Server) ownerJournal(w http.ResponseWriter, r *http.Request) {
 		if dir != "" {
 			if err := journal.ValidateDir(dir); err != nil {
 				http.Error(w, "Choose an existing readable absolute journal directory", 400)
+				return
+			}
+			// 22 December: a chosen folder must hold the game's journals.
+			if err := journal.VerifyDir(dir); err != nil {
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": journalFolderMessage(err)})
 				return
 			}
 		}

@@ -27,6 +27,9 @@ type displayConfig struct {
 	// VerboseLogging (G4H, default off) keeps debug records in the local
 	// diagnostic log.
 	VerboseLogging bool `json:"verboseLogging"`
+	// MapsUnknownCost (22 December): the owner lets map downloads run while
+	// the system does not say whether the connection is metered.
+	MapsUnknownCost bool `json:"mapsUnknownCost,omitempty"`
 }
 type companionState struct {
 	mu       sync.Mutex

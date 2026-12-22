@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Jakoczig/eridion/go/internal/netcost"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"io"
 	"net/http"
@@ -88,8 +89,13 @@ type Status struct {
 	// UpdateAvailable (19 December): a checked, signed atlas newer than the
 	// installed one; checking never installs it.
 	UpdateAvailable bool `json:"updateAvailable"`
+	// Connection is the cost the operating system reports; Paused: the
+	// metered pause holds downloads now (22 December).
+	Connection netcost.State `json:"connection"`
+	Paused     bool          `json:"paused"`
 }
 type Manager struct {
+	connection            connection
 	clearing              bool
 	networkCtx            context.Context
 	networkCancel         context.CancelFunc
@@ -177,6 +183,8 @@ func newManager(ctx context.Context, root string, client *http.Client, key []byt
 			}
 		}
 	}
+	// With the metered pause on, the check waits for the first connection
+	// reading (SetConnection).
 	if m.state.Automatic && !m.state.Metered && !m.state.Disabled {
 		m.wg.Add(1)
 		go func() { defer m.wg.Done(); _ = m.Check(ctx, true) }()
@@ -224,7 +232,7 @@ func (m *Manager) Configure(p Preferences) error {
 	if m.viewCancel != nil {
 		m.viewCancel()
 	}
-	if !p.Details || p.Metered {
+	if !p.Details || m.connection.paused(p.Metered) {
 		if m.viewCancel != nil {
 			m.viewCancel()
 		}
@@ -234,7 +242,7 @@ func (m *Manager) Configure(p Preferences) error {
 }
 func (m *Manager) Status() Status {
 	m.mu.Lock()
-	v := Status{Preferences: m.state.Preferences, Available: m.state.Available, Previous: m.state.Previous, LastCheck: m.state.LastSuccess, Busy: m.busy || m.viewPending, Downloaded: m.downloaded, Estimated: m.estimated, Error: m.lastError}
+	v := Status{Preferences: m.state.Preferences, Available: m.state.Available, Previous: m.state.Previous, LastCheck: m.state.LastSuccess, Busy: m.busy || m.viewPending, Downloaded: m.downloaded, Estimated: m.estimated, Error: m.lastError, Connection: m.connection.known(), Paused: m.connection.paused(m.state.Metered)}
 	if m.current != nil {
 		v.Installed = m.current.index.ID
 		v.UpdateAvailable = m.state.Available != "" && m.state.Available != v.Installed
@@ -336,7 +344,7 @@ func (m *Manager) Check(ctx context.Context, automatic bool) error {
 		m.mu.Unlock()
 		return errors.New("Atlas cache is being cleared")
 	}
-	if automatic && (!s.Automatic || s.Metered || s.Disabled || m.now().Sub(s.LastAttempt) < 24*time.Hour) {
+	if automatic && (!s.Automatic || m.connection.paused(s.Metered) || s.Disabled || m.now().Sub(s.LastAttempt) < 24*time.Hour) {
 		m.mu.Unlock()
 		return nil
 	}

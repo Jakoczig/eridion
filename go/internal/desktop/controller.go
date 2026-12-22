@@ -21,6 +21,7 @@ type Controller struct {
 	clipboard     func(string) bool
 	saveCSV       func(string, string) error
 	chooseAvatar  func() ([]byte, error)
+	chooseFolder  func(string) (string, error)
 	quitOnClose   atomic.Bool
 
 	windowState     func() map[string]bool
@@ -46,6 +47,24 @@ func (c *Controller) ChooseAvatar() ([]byte, error) {
 		return nil, errors.New("Use the native launcher to change portraits")
 	}
 	return f()
+}
+
+// BindFolder and ChooseFolder (22 December): the native folder dialog of the
+// first launch. "" means the player cancelled. The host verifies the folder;
+// nothing is read or written here.
+func (c *Controller) BindFolder(f func(string) (string, error)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.chooseFolder = f
+}
+func (c *Controller) ChooseFolder(title string) (string, error) {
+	c.mu.Lock()
+	f := c.chooseFolder
+	c.mu.Unlock()
+	if f == nil {
+		return "", errors.New("Use the native launcher to choose a folder")
+	}
+	return f(title)
 }
 
 func (c *Controller) BindCSV(f func(string, string) error) {

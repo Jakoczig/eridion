@@ -357,7 +357,14 @@ func TestBadJournalOverrideAndShutdownKeepOwnerSafe(t *testing.T) {
 	if status != 400 {
 		t.Fatal("invalid directory accepted")
 	}
+	// Changed by mandate (22 December): a chosen folder must hold a real
+	// journal; an empty one, accepted here before, is refused.
 	good := t.TempDir()
+	status, _, _ = remotePost(t, owner, s.URL()+"/owner/journal", s.URL(), map[string]any{"action": "selectDir", "directory": good})
+	if status != 400 {
+		t.Fatal("a folder without journals accepted")
+	}
+	writeGameEvent(t, good, `{"timestamp":"2026-12-16T10:00:00Z","event":"Fileheader","part":1}`)
 	status, _, _ = remotePost(t, owner, s.URL()+"/owner/journal", s.URL(), map[string]any{"action": "selectDir", "directory": good})
 	if status != 200 {
 		t.Fatal("valid source selection failed", status)

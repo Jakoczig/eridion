@@ -146,7 +146,16 @@ func (s *Server) prereleaseSummary() string {
 	// First-run setup and the publication identity (21 December, clean installation).
 	if s.profile != "" {
 		st := s.setupStatus()
-		line("- first-run setup: completed=%v at=%s profile=%v journalConfirmed=%v commanderConfirmed=%v notice=%s", st["completed"], orMissing(fmt.Sprint(orBlank(st["completedAt"]))), st["profile"], st["journalConfirmed"] == true, st["commanderConfirmed"] == true, orNone(fmt.Sprint(orBlank(st["notice"]))))
+		line("- first-run setup: completed=%v at=%s profile=%v step=%s notice=%s", st["completed"], orMissing(fmt.Sprint(orBlank(st["completedAt"]))), st["profile"], orNone(fmt.Sprint(st["step"])), orNone(fmt.Sprint(orBlank(st["notice"]))))
+		checks, _ := st["checks"].(map[string]any)
+		s.discovery.mu.Lock()
+		started := s.discovery.started
+		s.discovery.mu.Unlock()
+		if started {
+			line("  - checks: game=%v source=%s journal=%v commanders=%v", checks["game"], orNone(fmt.Sprint(checks["gameSource"])), checks["journal"], checks["commanders"])
+		} else {
+			line("  - checks: not run in this session; commanders=%v", checks["commanders"])
+		}
 	}
 	if s.providers != nil {
 		reason, at := s.providers.LastIdentityRefusal()
@@ -192,14 +201,14 @@ func (s *Server) prereleaseSummary() string {
 
 	// Galaxy Map configuration, map data and downloads.
 	galaxy, detailed := s.galaxySwitches()
-	line("- galaxy map: enabled=%v detailedLocalAtlas=%v autoInstall=%v", galaxy, detailed, s.autoInstallMaps)
+	line("- galaxy map: enabled=%v detailedLocalAtlas=%v autoInstall=%v awaitingChoice=%v connection=%s", galaxy, detailed, s.autoInstallMaps, s.mapsAwaitChoice(), s.connectionCost())
 	if s.atlas != nil {
 		a := s.atlas.Status()
-		line("- galaxy atlas: installed=%v busy=%v updateAvailable=%v checkAtStartup=%v metered=%v disk=%.2f MiB downloaded=%.2f MiB lastCheck=%s error=%s", a.Installed != "", a.Busy, a.UpdateAvailable, a.Automatic, a.Metered, mibF(a.CacheBytes), mibF(a.Downloaded), checkedAt(a.LastCheck), orNone(a.Error))
+		line("- galaxy atlas: installed=%v busy=%v updateAvailable=%v checkAtStartup=%v meteredPause=%v paused=%v disk=%.2f MiB downloaded=%.2f MiB lastCheck=%s error=%s", a.Installed != "", a.Busy, a.UpdateAvailable, a.Automatic, a.Metered, a.Paused, mibF(a.CacheBytes), mibF(a.Downloaded), checkedAt(a.LastCheck), orNone(a.Error))
 	}
 	if s.spatial != nil {
 		p := s.spatial.Status()
-		line("- spatial atlas: installed=%v bubble=%v busy=%v updateAvailable=%v regional=%.2f/%.0f MiB checkAtStartup=%v metered=%v downloaded=%.2f MiB error=%s", p.Installed != "", p.BubbleInstalled, p.Busy, p.UpdateAvailable, mibF(p.CacheBytes), mibF(p.CacheBudget), p.Automatic, p.Metered, mibF(p.Downloaded), orNone(p.Error))
+		line("- spatial atlas: installed=%v bubble=%v busy=%v updateAvailable=%v regional=%.2f/%.0f MiB checkAtStartup=%v meteredPause=%v paused=%v downloaded=%.2f MiB error=%s", p.Installed != "", p.BubbleInstalled, p.Busy, p.UpdateAvailable, mibF(p.CacheBytes), mibF(p.CacheBudget), p.Automatic, p.Metered, p.Paused, mibF(p.Downloaded), orNone(p.Error))
 		line("- offline atlas: wanted=%v complete=%v running=%v stored=%.2f/%.2f MiB roots=%d/%d error=%s", p.OfflineWanted, p.OfflineComplete, p.OfflineRunning, mibF(p.OfflineBytes), mibF(p.OfflineTotal), p.OfflineRootsDone, p.OfflineRoots, orNone(p.OfflineError))
 	}
 	if s.community != nil {

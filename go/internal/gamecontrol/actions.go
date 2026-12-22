@@ -303,6 +303,17 @@ func New(input Input, copyWaypoint func(string) error, observe func() Snapshot, 
 	}
 }
 
+// SetInput installs the native input once the installation is known (22
+// December: the first launch can locate it after the start). An input in use
+// is never replaced.
+func (s *Service) SetInput(input Input) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.input == nil && input != nil {
+		s.input = input
+	}
+}
+
 func (s *Service) capability() (bool, string) {
 	if s.input == nil {
 		if runtime.GOOS == "windows" {

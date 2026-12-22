@@ -34,11 +34,11 @@ import (
 // be nil. The caller closes them.
 type bindingSources func() (custom, builtIn *os.Root)
 
-func installedBindingSources() (custom, builtIn *os.Root) {
+func installedBindingSources(installations []string) (custom, builtIn *os.Root) {
 	if runtime.GOOS != "windows" || os.Getenv("ERIDION_VISUAL_G4A") == "1" {
 		return nil, nil
 	}
-	return openCustomBindings(), legacyBuiltInBindings(legacyGameInstallations())
+	return openCustomBindings(), legacyBuiltInBindings(installations)
 }
 
 // gameActions lists the supported actions with their config field and the

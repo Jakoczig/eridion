@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Jakoczig/eridion/go/internal/netcost"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"io"
 	"net/http"
@@ -106,8 +107,12 @@ type SpatialStatus struct {
 	OfflineTargetTotal int64  `json:"offlineTargetTotal"`
 	OfflinePlanReady   bool   `json:"offlinePlanReady"`
 	OfflinePaused      bool   `json:"offlinePaused"`
+	// 22 December: see Status.Connection.
+	Connection netcost.State `json:"connection"`
+	Paused     bool          `json:"paused"`
 }
 type SpatialManager struct {
+	connection       connection
 	mu               sync.Mutex
 	ioMu             sync.Mutex
 	operation        sync.Mutex
@@ -214,7 +219,7 @@ func newSpatial(ctx context.Context, root string, client *http.Client, key []byt
 	return m
 }
 func (m *SpatialManager) allowed() bool {
-	return m.state.Downloads && !m.state.Offline && !m.state.Metered && !m.closed
+	return m.state.Downloads && !m.state.Offline && !m.connection.paused(m.state.Metered) && !m.closed
 }
 func (m *SpatialManager) save(s spatialState) error {
 	b, _ := json.Marshal(s)
@@ -278,7 +283,7 @@ func (m *SpatialManager) Status() SpatialStatus {
 	defer m.ioMu.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := SpatialStatus{SpatialPreferences: m.state.SpatialPreferences, Installed: m.state.Installed, Previous: m.state.Previous, Busy: m.busy, Pending: m.pending, CacheBudget: m.cacheBudgetLocked(), Downloaded: m.downloaded, Error: m.lastError, LastCheck: m.state.LastCheck}
+	s := SpatialStatus{SpatialPreferences: m.state.SpatialPreferences, Installed: m.state.Installed, Previous: m.state.Previous, Busy: m.busy, Pending: m.pending, CacheBudget: m.cacheBudgetLocked(), Downloaded: m.downloaded, Error: m.lastError, LastCheck: m.state.LastCheck, Connection: m.connection.known(), Paused: m.connection.paused(m.state.Metered)}
 	if m.current == nil {
 		s.Installed = ""
 	}
@@ -313,7 +318,7 @@ func (m *SpatialManager) fetch(ctx context.Context, path string, limit int64, ta
 	wait := m.backoffLocked()
 	m.mu.Unlock()
 	if !allowed {
-		return nil, "", false, errors.New("Spatial downloads require owner consent and unmetered online mode")
+		return nil, "", false, errors.New("Spatial downloads are off or paused for this connection")
 	}
 	if wait != nil {
 		return nil, "", false, wait

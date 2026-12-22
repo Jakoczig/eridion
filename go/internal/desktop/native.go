@@ -93,6 +93,18 @@ func (h *nativeHost) Bind(c *Controller) {
 		}
 		return io.ReadAll(io.LimitReader(f, (512<<10)+1))
 	})
+	c.BindFolder(func(title string) (string, error) {
+		if !h.started.Load() || h.stopped.Load() || !h.launcher.IsFocused() {
+			return "", errors.New("Focus the native launcher before choosing a folder")
+		}
+		path, err := h.app.Dialog.OpenFile().SetTitle(title).CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection()
+		if err != nil {
+			// The dialog reports a cancelled choice as an error on some
+			// platforms; either way no folder was chosen.
+			return "", nil
+		}
+		return path, nil
+	})
 	c.BindClipboard(func(name string) bool {
 		if !h.started.Load() || h.stopped.Load() {
 			return false

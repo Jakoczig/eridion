@@ -6,8 +6,11 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/atlas"
 	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
+	"github.com/Jakoczig/eridion/go/internal/gameinstall"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/journal"
+	"github.com/Jakoczig/eridion/go/internal/netcost"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 	"io/fs"
 	"net"
@@ -36,25 +39,38 @@ type Server struct {
 	gameControls     *gamecontrol.Service
 	bindings         *gameBindings
 	// targeting: the Spansh auto-targeting setup (13 December).
-	targeting                 *targetingSetup
-	routeHide                 hiddenRoutes
-	saveFieldCSV              func(string, string) error
-	diagnostics               diagnosticsHooks
-	diagMu                    sync.Mutex
-	communityTest             *community.ConnectionTest
-	diagJobs                  map[string]*diagJob
-	diagOrder                 []string
-	diagWorkers               map[string]bool
-	diagSleep                 func(context.Context, time.Duration) error
-	round                     serviceRound    // startup service checks (service_round.go)
-	tested                    map[string]bool // services with a test result from this process (diagMu)
-	chooseAvatar              func() ([]byte, error)
-	providers                 *providers.Manager
-	openAuthorization         func(string) error
-	companion                 *companionState
-	launcherReady             chan struct{}
-	launcherOnce              sync.Once
-	setupMu                   sync.Mutex
+	targeting         *targetingSetup
+	routeHide         hiddenRoutes
+	saveFieldCSV      func(string, string) error
+	diagnostics       diagnosticsHooks
+	diagMu            sync.Mutex
+	communityTest     *community.ConnectionTest
+	diagJobs          map[string]*diagJob
+	diagOrder         []string
+	diagWorkers       map[string]bool
+	diagSleep         func(context.Context, time.Duration) error
+	round             serviceRound    // startup service checks (service_round.go)
+	tested            map[string]bool // services with a test result from this process (diagMu)
+	chooseAvatar      func() ([]byte, error)
+	providers         *providers.Manager
+	openAuthorization func(string) error
+	companion         *companionState
+	launcherReady     chan struct{}
+	launcherOnce      sync.Once
+	setupMu           sync.Mutex
+	discovery         setupDiscovery
+	// First-launch hooks: the installation search, the journal discovery
+	// options, the native folder dialog, and the native game input for an
+	// installation located later.
+	discoverGame   func(context.Context, gameinstall.Result) gameinstall.Result
+	journalOptions journal.DiscoveryOptions
+	chooseFolder   func(string) (string, error)
+	gameInput      func([]string) gamecontrol.Input
+	// readNetCost asks the system whether the connection is metered (nil:
+	// not known, as in tests and fixtures).
+	readNetCost               func() netcost.State
+	netCostInterval           time.Duration
+	netCost                   atomic.Value // netcost.State
 	community                 *community.Manager
 	edsmDB                    atomic.Pointer[history.Store] // set once the EDSM permission merge is recorded
 	fixtureCommander          bool
@@ -159,6 +175,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 			server.openAuthorization = opts.OpenAuthorization
 			server.fixtureCommander = opts.FixtureCommander
 			server.autoInstallMaps = opts.AutoInstallMaps
+			server.readNetCost, server.netCostInterval = opts.NetworkCost, opts.NetworkCostInterval
 		}
 		server.round.quiet, server.round.poll = opts.ServiceCheckQuiet, opts.ServiceCheckPoll
 		server.initServiceRound()

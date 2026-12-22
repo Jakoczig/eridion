@@ -62,12 +62,13 @@ func resolvedGameBindings(config gamecontrol.Config) gamecontrol.Bindings {
 func (s *Server) initGameControls(opts Options) {
 	var input gamecontrol.Input
 	if opts.GameInput != nil {
-		input = opts.GameInput(legacyGameInstallations())
+		s.gameInput = opts.GameInput
+		input = opts.GameInput(s.gameInstallations())
 	}
 	s.targeting = &targetingSetup{dir: opts.StorageDir, running: opts.GameRunning, now: time.Now}
 	s.bindings = &gameBindings{sources: opts.GameBindings, targeting: s.targeting}
 	if s.bindings.sources == nil {
-		s.bindings.sources = installedBindingSources
+		s.bindings.sources = func() (*os.Root, *os.Root) { return installedBindingSources(s.gameInstallations()) }
 	}
 	var config gamecontrol.Config
 	if raw, err := privatefs.Read(opts.StorageDir, gameControlsFile); err == nil {
@@ -235,9 +236,13 @@ func (s *Server) gameControlRPC(ctx context.Context, name string, raw json.RawMe
 		return s.gameControls.Start(ctx, request, authorized, verifyBinding)
 	case "getG4FTargetingSetup":
 		return s.targetingView(""), nil
+	case "previewG4FTargeting":
+		return s.previewTargeting(), nil
 	case "setupG4FTargeting", "restoreG4FTargeting":
 		var r struct {
 			Acknowledge bool `json:"acknowledge"`
+			// Preview: the digest of the changes the owner confirmed.
+			Preview string `json:"preview"`
 		}
 		if strictDecode(raw, &r) != nil || !r.Acknowledge {
 			return nil, errors.New("Confirm the change to the game's bindings first")
@@ -245,7 +250,7 @@ func (s *Server) gameControlRPC(ctx context.Context, name string, raw json.RawMe
 		if name == "restoreG4FTargeting" {
 			return s.restoreTargeting()
 		}
-		return s.setupTargeting()
+		return s.setupTargeting(r.Preview)
 	default:
 		return nil, errors.New("Unknown game control request")
 	}

@@ -1151,7 +1151,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getG4FGameControls", "runG4FGameAction", "getG4FGameSettings", "setG4FGameSettings", "cancelG4FGameAction", "getG4FTargetingSetup", "setupG4FTargeting", "restoreG4FTargeting", "getG4FTargetTiming", "setG4FTargetTiming":
+		case "getG4FGameControls", "runG4FGameAction", "getG4FGameSettings", "setG4FGameSettings", "cancelG4FGameAction", "getG4FTargetingSetup", "previewG4FTargeting", "setupG4FTargeting", "restoreG4FTargeting", "getG4FTargetTiming", "setG4FTargetTiming":
 			if value, err := s.gameControlRPC(readCtx, request.Name, request.Message, principal, epoch); err != nil {
 				response["error"] = err.Error()
 			} else {
@@ -1452,7 +1452,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getGoSetup", "completeGoSetup":
+		case "getGoSetup", "checkGoSetup", "chooseGoGameFolder", "chooseGoJournalFolder", "setGoSetupStep", "setGoSetupGalaxy", "completeGoSetup":
 			if value, err := s.setupRPC(request.Name, request.Message); err != nil {
 				response["error"] = err.Error()
 			} else {
