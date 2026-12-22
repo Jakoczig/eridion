@@ -144,6 +144,7 @@ async function main () {
     // ---- Discovery.
     await setup('game failed')
     await has('Check failed')
+    await delay(2400) // the emblem of this visit
     await shot('welcome-check-failed')
     await setup('game not_found')
     await press('Check again')
@@ -153,8 +154,16 @@ async function main () {
     await page('not-installed')
     assert.deepEqual(await evaluate('[...document.querySelectorAll(".efl button")].map(b=>b.textContent)'), ['Close'])
     await shot('game-not-installed')
-    await setup('game verified')
+    // Located by hand: a wrong folder is explained, the right one continues.
     await open()
+    await page('no-game')
+    await setup('folder empty')
+    await press('Locate game')
+    await has('was not found in this folder')
+    await shot('game-wrong-folder')
+    await setup('game verified')
+    await setup('install')
+    await press('Locate game')
     await page('no-journal')
     await shot('journal-question')
     await press('No')

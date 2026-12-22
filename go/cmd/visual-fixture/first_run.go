@@ -150,6 +150,15 @@ func (f *firstRunFixture) command(line string) bool {
 		if err := os.MkdirAll(f.folder, 0o700); err != nil {
 			panic(err)
 		}
+	case "install": // a folder that holds the game
+		product := filepath.Join(f.root, "Located", "Elite Dangerous", "Products", "elite-dangerous-odyssey-64")
+		if err := os.MkdirAll(product, 0o700); err != nil {
+			panic(err)
+		}
+		if err := os.WriteFile(filepath.Join(product, "EliteDangerous64.exe"), []byte("synthetic"), 0o600); err != nil {
+			panic(err)
+		}
+		f.folder = filepath.Join(f.root, "Located", "Elite Dangerous")
 	case "journal": // one record in the chosen folder's journal
 		file, err := os.OpenFile(filepath.Join(f.folder, "Journal.2026-12-16T100000.01.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
