@@ -16,6 +16,13 @@
   ```bat
   set ERIDION_SIGN_COMMAND=signtool sign /fd SHA256 /tr http://timestamp.example /td SHA256 /sha1 THUMBPRINT "%1"
   ```
+- On the signing computer, in a clean checkout of the candidate's commit, with both programs and `BUILD-IDENTITY.json` taken from the candidate's `.update.zip`:
+
+  ```bat
+  node scripts/release/assemble.cjs --identity BUILD-IDENTITY.json --app eridion.exe --launcher launcher\ERIDION.exe --release-tool eridion-release.exe --out signed
+  ```
+
+  This makes all Windows files again around the signed programs. It has not been tried with a real certificate.
 - `provenance-windows.json` says `signed by the maintainer's command` or `unsigned`, and the download page follows it.
 - No workflow knows the variable. A test keeps it that way: signing in ordinary CI would give the CI the publisher's authority.
 
