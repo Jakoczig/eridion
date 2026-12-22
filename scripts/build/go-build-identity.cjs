@@ -8,7 +8,9 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const SCHEMA = 'eridion-build-identity/1'
-const MILESTONE = /^g[0-9][a-z](-[a-z])?$/
+// A development milestone, or a release candidate. A final version number is
+// the maintainer's decision and cannot be built yet (docs/release/README.md).
+const MILESTONE = /^(g[0-9][a-z](-[a-z])?|rc\.[1-9][0-9]{0,3})$/
 const SHA = /^[0-9a-f]{40}$/
 const OS = { Windows: 'windows', Linux: 'linux', windows: 'windows', linux: 'linux' }
 const PKG = 'github.com/Jakoczig/eridion/go/internal/buildinfo'

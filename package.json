@@ -3,12 +3,11 @@
   "version": "2.2.0",
   "description": "DAEDALUS Terminal for Elite Dangerous",
   "scripts": {
-    "build": "npm run build:client && npm run build:app && npm run build:service && npm run build:verify && npm run build:package",
+    "build": "npm run build:client && npm run build:app && npm run build:service && npm run build:verify",
     "build:verify": "node scripts/build/build-verify.js",
     "build:client": "cd src/client && next build && next export -o ../../build/client",
     "build:app": "node scripts/build/build-app.js",
     "build:service": "node scripts/build/build-service.js",
-    "build:package": "node scripts/build/build-package.js",
     "build:standalone": "npm run build:client && node scripts/build/build-standalone.js",
     "build:clean": "node scripts/build/build-clean.js",
     "build:assets": "node scripts/build/build-assets.js && npm run build:data",

@@ -63,7 +63,7 @@ With the required build tools and dependencies installed (`npm install`) you can
 
 * `npm run build`
 
-This will output a standalone installer "DAEDALUS Setup.exe" in `dist/` directory.
+This builds the inherited DAEDALUS programs for reference. ERIDION's own installers and packages are described in [docs/release](docs/release/README.md).
 
 Intermediate builds can be found in `build/` directory. See `build/bin` for the final binaries, these can be run in place without having to run the installer. If you run "DAEDALUS Terminal.exe" it will start the "DAEDALUS Service.exe" automatically in the background (and shut it down again when the main Terminal window is closed).
 
@@ -72,7 +72,6 @@ You can also run each build step independently:
 * `npm run build:app` builds only the GUI app (DAEDALUS Terminal.exe)
 * `npm run build:service` builds only the service (DAEDALUS Service.exe)
 * `npm run build:client` builds only the web interface; required to build the service as is an embedded resource
-* `npm run build:package` builds only the Windows installer (DAEDALUS Setup.exe)
 * `npm run build:assets` builds assets (icons, fonts, etc) - e.g. used to update the icon font
 * `npm run build:clean` resets the build environment
 

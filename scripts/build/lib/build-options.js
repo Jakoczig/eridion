@@ -24,9 +24,6 @@ const RESOURCES_DIR = path.join(ROOT_DIR, 'resources')
 const ASSETS_DIR = path.join(RESOURCES_DIR, 'assets')
 const ICON = path.join(ASSETS_DIR, 'icon.ico')
 
-const PATH_TO_MAKENSIS = 'C:\\Program Files (x86)\\NSIS\\makensis.exe'
-const INSTALLER_NSI = path.join(RESOURCES_DIR, 'installer', 'installer.nsi') // Installer config
-const INSTALLER_EXE = path.join(DIST_DIR, 'DAEDALUS Setup.exe') // Should match INSTALLER_NAME in .nsi
 
 const APP_BINARY_NAME = 'DAEDALUS Terminal.exe'
 const APP_UNOPTIMIZED_BUILD = path.join(BUILD_DIR, `~UNOPT_${safeBinaryName(APP_BINARY_NAME)}`)
@@ -89,10 +86,7 @@ module.exports = {
   SERVICE_ICON,
   APP_VERSION_INFO,
   SERVICE_VERSION_INFO,
-  INSTALLER_NSI,
-  INSTALLER_EXE,
   PRODUCT_VERSION,
-  PATH_TO_MAKENSIS,
   PATH_TO_SIGNTOOL,
   SIGN_BUILD,
   SIGN_CERT_NAME,
