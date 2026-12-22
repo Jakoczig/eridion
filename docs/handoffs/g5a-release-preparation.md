@@ -44,3 +44,6 @@ Start with [docs/release](../release/README.md). Decisions and blockers: [blocke
 
 - `api-reference.test.cjs` checks the new workflows instead of `release.yml`.
 - The package tests of the DAEDALUS installer path went with it.
+- `emblem-trace.cjs` takes the length of a page transition from the document's changes instead of counted frames. A dropped frame made about 1000 ms look like 949 ms. The limit of 950 ms is unchanged.
+- `g4i-native-first-launch.cjs` accepts one physical pixel of difference in size, not in place, between the windows of two starts. Windows and Wails round it at 125 %; the accepted build does the same.
+- The first-launch test on a slow computer asks with growing pauses, because every 5 ms used up the session limit.

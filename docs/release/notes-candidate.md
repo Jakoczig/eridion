@@ -1,3 +1,3 @@
 - Release candidate for testing. It is not a public release.
 - ERIDION can be installed on Windows and Linux without administrator rights.
-- Launcher, Settings, General shows the installed version and looks for updates. Nothing is downloaded or installed without your approval.
+- Launcher, Settings, General shows the installed version. This candidate has no update source, so it does not look for updates.

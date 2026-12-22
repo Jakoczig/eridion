@@ -112,7 +112,12 @@ async function main () {
   // measured: when each star, the route and a wing light up.
   const fromFilm = (run, measured, name) => {
     const [x, y] = run.seen.geometry.client
-    assert.deepEqual(run.seen.geometry.client, measured.seen.geometry.client, name + ': both builds open the same window')
+    // Windows places a new window at a varying position, and at a fractional
+    // scale Wails rounds its size there, so two starts can differ by one
+    // physical pixel in size (seen on 22 December: 909 and 910). The place is
+    // the same, and the points below lie well inside what they measure.
+    const client = [run, measured].map(r => r.seen.geometry.client)
+    assert.ok(client[0].every((v, i) => Math.abs(v - client[1][i]) <= (i < 2 ? 0 : 1)), name + ': both builds open the same window: ' + JSON.stringify(client))
     const points = measured.value.points.map(([px, py]) => [Math.round(x + px * measured.value.scale), Math.round(y + py * measured.value.scale)].join())
     const r = spawnSync(probe, ['pixels', run.folder, ...points], { encoding: 'utf8', maxBuffer: 1 << 26 })
     assert.equal(r.status, 0, r.stderr)

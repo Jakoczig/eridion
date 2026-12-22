@@ -62,6 +62,7 @@ test('the site offers every file with its checksum, source and terms, and nothin
   const page = fs.readFileSync(path.join(out, 'releases/2.2.0-rc.3/index.html'), 'utf8')
   for (const f of r.files) assert.ok(page.includes(f.name) && page.includes(f.sha256), f.name)
   assert.ok(page.includes('First &lt;b&gt;note&lt;/b&gt;') && page.includes('Staging copy') && page.includes('no publisher signature') && page.includes('GNU General Public License') && page.includes('not affiliated'))
+  assert.ok(page.indexOf('>Installer<') < page.indexOf('>Portable<'), 'the installer is offered first')
   assert.ok(!page.includes('.update.zip'), 'update packages belong to the signed repository')
   assert.doesNotMatch(page, /<script|https?:\/\/(?!eridion)/)
   assert.throws(() => site({ files: from, notes: path.join(from, 'notes.md'), date: '2027-01-31', out }), /already published/)

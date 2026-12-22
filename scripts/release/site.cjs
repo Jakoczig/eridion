@@ -83,6 +83,8 @@ function site ({ files, notes, date, out, repository, staging }) {
     fs.writeFileSync(path.join(folder, name), data); sums.push(`${sha256}  ${name}\n`)
     if (kind) release.files.push({ name, group: kind[1], kind: kind[2], text: kind[3], bytes: data.length, sha256 })
   }
+  const order = ['Installer', 'Portable', 'ERIDION', 'Upstream interface', 'Libraries']
+  release.files.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
   for (const [, group, kind] of KINDS) if (!release.files.some(f => f.group === group && f.kind === kind)) throw new Error(`the ${group} ${kind} file is missing`)
   fs.writeFileSync(path.join(folder, 'SHA256SUMS'), sums.join(''))
   fs.writeFileSync(path.join(folder, 'release.json'), JSON.stringify(release, null, 2) + '\n')
