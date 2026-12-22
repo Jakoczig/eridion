@@ -219,7 +219,9 @@ func main() {
 		if os.Getenv("ERIDION_FIRST_RUN_CONTROLS") == "none" {
 			gameInput, gameBindings, gameRunning = nil, nil, nil
 		}
-		options.ChooseAvatar = func() ([]byte, error) { return os.ReadFile(filepath.Join("resources", "branding", "eridion-app-icon.png")) }
+		options.ChooseAvatar = func() ([]byte, error) {
+			return os.ReadFile(filepath.Join("resources", "branding", "eridion-app-icon.png"))
+		}
 		options.DiscoverGame, options.ChooseFolder, options.NetworkCost, options.OpenAuthorization = setup.discover, setup.chooseFolder, setup.connection, setup.openAuthorization
 	}
 	// 21 December (clean installation): suites drive the launcher of a profile that is set up.

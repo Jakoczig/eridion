@@ -401,7 +401,8 @@ async function fidelity ({ start, setup, open, page, press, evaluate, owner, rep
   const pages = [['boot', 'boot'], ['portrait', 'portrait'], ['services', 'services'], ['service:0', 'service:frontier'], ['service:1', 'service:edsm'], ['service:3', 'service:edastro'], ['routing', 'routing'], ['galaxy', 'galaxy']]
   const source = await fs.readFile('docs/design/first-launch/concept.html', 'utf8')
   assert.ok(source.includes('ERIDION — First launch concept'))
-  const settle = () => evaluate('document.fonts.ready.then(()=>new Promise(r=>setTimeout(()=>{for(const a of document.getAnimations()){try{a.finish()}catch{a.pause();a.currentTime=0}}r(true)},700)))')
+  // Without scrollbars on both sides: the application's is thinner.
+  const settle = () => evaluate('if(!document.getElementById("bare")){const s=document.createElement("style");s.id="bare";s.textContent="*{scrollbar-width:none!important}";document.head.append(s)};document.fonts.ready.then(()=>new Promise(r=>setTimeout(()=>{for(const a of document.getAnimations()){try{a.finish()}catch{a.pause();a.currentTime=0}}r(true)},700)))')
   for (const box of [WIDE, NARROW]) {
     await size(box)
     await owner.client.call('Page.navigate', { url: pathToFileURL(path.resolve('docs/design/first-launch/concept.html')).href })
