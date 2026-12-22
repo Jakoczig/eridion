@@ -1452,7 +1452,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getGoSetup", "checkGoSetup", "chooseGoGameFolder", "chooseGoJournalFolder", "setGoSetupStep", "setGoSetupGalaxy", "completeGoSetup":
+		case "getGoSetup", "checkGoSetup", "chooseGoGameFolder", "chooseGoJournalFolder", "setGoSetupStep", "setGoSetupGalaxy", "reportGoLauncherDisplay", "completeGoSetup":
 			if value, err := s.setupRPC(request.Name, request.Message); err != nil {
 				response["error"] = err.Error()
 			} else {

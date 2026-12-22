@@ -150,6 +150,7 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	server.account.init()
 	server.http = &http.Server{Handler: server.handler(NewStaticHandler(assets)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	if dir != "" {
+		fresh := freshProfile(dir)
 		manager, err := newRemote(server, assets, dir, opts.LANRemote)
 		if err != nil {
 			listener.Close()
@@ -180,6 +181,9 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 		server.round.quiet, server.round.poll = opts.ServiceCheckQuiet, opts.ServiceCheckPoll
 		server.initServiceRound()
 		server.startGame(ctx, opts)
+		if fresh && server.profile != "" {
+			server.beginSetup()
+		}
 		if server.g2e {
 			server.initCompanion(opts)
 			server.initGameControls(opts)

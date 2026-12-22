@@ -7,8 +7,10 @@ import { journalAction } from './go-journal-status'
 // question; the layout, wording and styles are the concept's
 // (css/panels/go-first-launch.css). The host decides what is true (checks,
 // verified commander, completion) and every choice goes through the same
-// requests as Settings, when the player continues from its page. Nothing is
-// on by default. API keys live in this component's memory until the page is
+// requests as Settings, when the player continues from its page. On a new
+// profile the host proposes the services (proposalOf): their page shows
+// everything preselected, and nothing is allowed until the player continues
+// from it. API keys live in this component's memory until the page is
 // left, never in browser storage.
 
 const STAGES = ['Checks', 'Commander', 'Services', 'Routing', 'Galaxy', 'Finish']
@@ -31,11 +33,37 @@ const CATEGORY = { loadout: 'Ship loadout', carrier: 'Carrier data', carrier_des
 const keyLabel = v => v ? v.charAt(0).toUpperCase() + v.slice(1) : 'Empty'
 const categoryLabel = id => CATEGORY[id] || (id.charAt(0).toUpperCase() + id.slice(1).replaceAll('_', ' '))
 
-// The boot composition stays until the ignition has finished (about 2 s);
+// The boot composition stays until the ignition has finished (about 2 s),
+// counted from when it became visible;
 // the checks themselves are shown as they are, whenever they finish.
 const BOOT_MS = 3200
 const BOOT_REDUCED_MS = 1200
 const COMPLETE_MS = 2600
+
+// whenVisible calls back once the player can see the page: the document is
+// visible (the native window shows its web view only after loading), it has
+// painted twice, and a moment has passed for the window itself to appear. A
+// web view that never reports this does not hold up the setup.
+const SETTLE_MS = 250
+const NEVER_VISIBLE_MS = 10000
+export function whenVisible (callback, env = typeof document === 'undefined' ? null : { document, frame: f => window.requestAnimationFrame(f) }) {
+  if (!env) { callback(); return () => {} }
+  const { document: doc, frame } = env
+  let over = false; let attempt = 0; let settle
+  const finish = () => { if (!over) { stop(); callback() } }
+  const begin = () => {
+    const mine = ++attempt // hidden again meanwhile: start over
+    clearTimeout(settle)
+    if (doc.visibilityState === 'hidden') return
+    const current = f => () => { if (!over && mine === attempt) f() }
+    frame(current(() => frame(current(() => { settle = setTimeout(finish, SETTLE_MS) }))))
+  }
+  const limit = setTimeout(finish, NEVER_VISIBLE_MS)
+  const stop = () => { over = true; clearTimeout(limit); clearTimeout(settle); doc.removeEventListener('visibilitychange', begin) }
+  doc.addEventListener('visibilitychange', begin)
+  begin()
+  return stop
+}
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -90,6 +118,12 @@ export function previous (screen, { services, several }) {
 export function draftOf (config = {}) {
   const on = !config.paused
   return { read: !!config.read && on, upload: !!config.upload && on, categories: config.upload && on ? [...(config.categories || [])] : [] }
+}
+
+// proposalOf: what the page of a service preselects on a new profile, which
+// is everything the service supports.
+export function proposalOf (capability = {}) {
+  return { read: !!capability.read?.length, upload: !!capability.upload?.length, categories: [...(capability.upload || [])] }
 }
 
 export function sameDraft (a, b) {
@@ -237,6 +271,7 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
   const [galaxy, setGalaxy] = useState(null)
   const [path, setPath] = useState('')
   const [chosen, setChosen] = useState('')
+  const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const mounted = useRef(true)
@@ -278,7 +313,18 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
   const loadAccounts = async () => { const v = await ask('getGoAccounts'); if (mounted.current) setAccounts(v); return v }
   const loadProviders = async () => { const v = await ask('getGoProviders'); if (mounted.current) setProviders(v); return v }
 
-  useEffect(() => { mounted.current = true; started.current = Date.now(); return () => { mounted.current = false } }, [])
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  // The welcome animation begins when the window shows it, and its time
+  // counts from there. What the window reports goes to the local log.
+  useEffect(() => {
+    const opened = Date.now()
+    return whenVisible(() => {
+      started.current = Date.now()
+      setVisible(true)
+      if (typeof document === 'undefined') return
+      ask('reportGoLauncherDisplay', { reducedMotion: reducedMotion(), width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio || 1, waitedMs: started.current - opened }).catch(() => {})
+    })
+  }, [])
   useEffect(() => {
     if (typeof window === 'undefined') return
     main.current?.focus?.({ preventScroll: true })
@@ -296,7 +342,7 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
         setHost(v)
         const a = v.checks?.commanders === 'found' ? await loadAccounts() : null
         const next = afterChecks(v.checks, a)
-        const left = (reducedMotion() ? BOOT_REDUCED_MS : BOOT_MS) - (Date.now() - started.current)
+        const left = (reducedMotion() ? BOOT_REDUCED_MS : BOOT_MS) - (started.current ? Date.now() - started.current : 0)
         if (next && left <= 0) {
           const list = next === 'commander' || next === 'portrait' ? await loadProviders() : []
           if (active) go(resumeAt(v.step, next, SERVICES.filter(s => list.some(p => p.capability.id === s.id))))
@@ -356,6 +402,7 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
     // Permissions belong to the commander: read the selected one's own.
     setDrafts({}); setAccount({}); entry.current = {}
     await loadProviders()
+    setHost(await ask('getGoSetup'))
     go('portrait')
   })
   const changePortrait = remove => run(async () => {
@@ -364,8 +411,17 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
     setPortrait(v?.avatar || '')
   })
 
-  const draftFor = id => drafts[id] || draftOf(providerOf(id)?.config)
-  const edit = (id, change) => { if (!entry.current[id]) entry.current[id] = providerOf(id)?.config || {}; setDrafts(d => ({ ...d, [id]: { ...draftFor(id), ...change } })) }
+  const proposed = id => !!host.proposals?.includes(id)
+  const draftFor = id => drafts[id] || (proposed(id) ? proposalOf(providerOf(id)?.capability) : draftOf(providerOf(id)?.config))
+  const remember = id => { if (!entry.current[id]) entry.current[id] = providerOf(id)?.config || {} }
+  // decide records that the player answered this page, before the answer is
+  // stored: from then on nothing is proposed for the service again.
+  const decide = async id => {
+    if (!proposed(id)) return
+    await ask('setGoSetupStep', { step: 'service:' + id, decided: true })
+    setHost(h => ({ ...h, proposals: h.proposals.filter(x => x !== id) }))
+  }
+  const edit = (id, change) => { remember(id); setDrafts(d => ({ ...d, [id]: { ...draftFor(id), ...change } })) }
   // saveService stores the page's permission, and only when it changed: an
   // unchanged service causes no request at all.
   const saveService = async (id, draft) => {
@@ -377,16 +433,20 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
   const forget = id => setDrafts(d => { const next = { ...d }; delete next[id]; return next })
   const nextService = id => { const i = services.findIndex(s => s.id === id); return i + 1 < services.length ? 'service:' + services[i + 1].id : 'routing' }
   const continueService = id => run(async () => {
-    await saveService(id, draftFor(id))
+    const draft = draftFor(id)
+    setDrafts(d => ({ ...d, [id]: draft })) // kept if storing it fails
+    await decide(id)
+    await saveService(id, draft)
     forget(id)
     go(nextService(id))
   })
   // Skip leaves the service as it was before this page: off, or an earlier
   // permission. A key that was entered here and refused is not kept.
   const skipService = id => run(async () => {
-    const before = entry.current[id] || providerOf(id)?.config || {}
+    const before = entry.current[id]
+    await decide(id)
     if (entered.current[id] && account[id] !== 'accepted') await ask('disconnectGoProvider', { id, remove: true })
-    await ask('configureGoProvider', { id, config: before })
+    if (before) await ask('configureGoProvider', { id, config: before })
     await loadProviders()
     delete entered.current[id]
     forget(id); setAccount(a => ({ ...a, [id]: undefined }))
@@ -409,19 +469,24 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
       await wait(1000)
     }
   }
+  // Only Read is stored for the check; Write waits for Continue.
+  const allowRead = id => saveService(id, { ...draftOf(providerOf(id)?.config), read: true })
   const saveKey = id => run(async () => {
     const draft = draftFor(id)
+    remember(id)
+    setDrafts(d => ({ ...d, [id]: draft }))
     await ask('setGoProviderCredential', { id, credential: { apiKey: key.apiKey.trim(), commander: (key.commander ?? commander?.name ?? '').trim() } })
     entered.current[id] = true
     await loadProviders()
     setEditing(false)
     if (!draft.read) { setAccount(a => ({ ...a, [id]: 'saved' })); return }
-    await saveService(id, { ...draft, upload: draft.upload && draft.categories.length > 0 })
+    await allowRead(id)
     checkKey(id).catch(() => { if (mounted.current) setAccount(a => ({ ...a, [id]: 'saved' })) })
   })
   const connect = () => run(async () => {
     const id = 'frontier'
-    await saveService(id, { ...draftFor(id), read: true })
+    remember(id)
+    await allowRead(id)
     setAccount(a => ({ ...a, [id]: 'pending' })); setEditing(false)
     try { await ask('connectGoFrontier') } catch (e) { setAccount(a => ({ ...a, [id]: 'declined' })); return }
     ;(async () => {
@@ -508,12 +573,12 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
     const checks = host.checks
     const failed = checks?.game === 'failed' || checks?.journal === 'failed' || checks?.commanders === 'failed'
     return (
-      <main className='efl-boot-shell' ref={main} tabIndex={-1}>
+      <main className={'efl-boot-shell' + (visible ? '' : ' efl-boot-held')} ref={main} tabIndex={-1}>
         <div className='efl-boot-block'>
           <div className='efl-emblem-wrap'><div className='efl-boot-ring' /><BootEmblem still={revisited.current} /></div>
           <div className='efl-boot-title' role='heading' aria-level={1}><span>Welcome to</span><strong>Eridion</strong>Terminal</div>
           <div className='efl-boot-checks' aria-live='polite'>
-            {bootLines(checks).map(([label, kind, reply]) => <div key={label} className={'efl-boot-line efl-' + kind}><i className='efl-indicator' /><span>{label}</span><span className='efl-result'>{reply}</span></div>)}
+            <div className='efl-boot-lines'>{bootLines(checks).map(([label, kind, reply]) => <div key={label} className={'efl-boot-line efl-' + kind}><i className='efl-indicator' /><span>{label}</span><span className='efl-result'>{reply}</span></div>)}</div>
             <div className='efl-boot-meter'><span style={{ width: bootProgress(checks) + '%' }} /></div>
             {failed && <div className='efl-center-actions'>{btn('Check again', recheck)}{checks.game === 'failed' && btn('Locate game', locate, 'ghost')}</div>}
             {alert(error)}
@@ -552,6 +617,7 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
     const connected = !!value.credentialStored && !editing && state !== 'pending'
     const rejected = state === 'rejected'
     const ready = serviceReady(id, draft, { connected, rejected })
+    const skip = connected && !rejected ? null : btn('Skip service', () => skipService(id), 'subtle')
     const setDraft = change => edit(id, change)
     const saved = { checking: 'Checking the key…', waiting: 'Credentials saved. The key is checked when the service allows the next request.', accepted: '✓ Credentials accepted' }[state] || '✓ Credentials saved'
     return split(
@@ -573,7 +639,7 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
         )}
         {needs && id === 'frontier' && (
           <div className='efl-credential-panel'>
-            <h3>Frontier sign-in</h3>
+            <div className='efl-credential-head'><h3>Frontier sign-in</h3>{skip}</div>
             {connected
               ? <><p className='efl-credential-state'>✓ Account connected</p>{btn('Change', () => setEditing(true), 'subtle')}</>
               : <>{btn(state === 'pending' ? 'Open the browser again ↗' : 'Connect Frontier ↗', connect, 'ghost')}<p className='efl-small efl-muted' style={{ marginTop: '8px' }} role='status'>{state === 'pending' ? 'Waiting for your sign-in in the browser…' : 'Opens your system browser.'}</p></>}
@@ -581,7 +647,7 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
         )}
         {needs && id !== 'frontier' && (
           <div className='efl-credential-panel'>
-            <h3>Account credentials</h3>
+            <div className='efl-credential-head'><h3>Account credentials</h3>{skip}</div>
             {connected && !rejected
               ? <><p className='efl-credential-state' role='status'>{saved}</p>{btn('Change', () => setEditing(true), 'subtle', state === 'checking')}</>
               : (
@@ -742,6 +808,7 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
         <p className='efl-eyebrow'>External services</p>
         <h1>Connect to the community.</h1>
         <p className='efl-lead'>ERIDION combines your journal with online references. Connections are optional; you decide which services to use.</p>
+        {host.proposals?.length > 0 && <div className='efl-notice'>Every available permission is preselected. A service is allowed only when you continue from its page.</div>}
         {alert(error)}
       </>,
       <div className='efl-terminal-frame efl-intro-visual'>

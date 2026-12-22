@@ -117,7 +117,11 @@ async function main () {
     await shot(owner, 'launcher-key-controls')
     await press(owner, 'Advanced')
     // 13 December (maintainer): Advanced is diagnostics only (this
-    // previously found Maintenance tools here).
+    // previously found Maintenance tools here). 22 December (maintainer):
+    // its tools appear with verbose logging.
+    await has(owner, 'Verbose logging')
+    assert.equal(await evaluate(owner, 'document.body.innerText.toUpperCase().includes("TEST ALL SERVICES")'), false, 'only the switch while verbose logging is off')
+    await evaluate(owner, 'document.querySelector("[aria-label=Diagnostics] input[type=checkbox]").click()')
     await has(owner, 'Test all services')
     assert.equal(await evaluate(owner, 'document.body.innerText.includes("Maintenance tools")'), false, 'Maintenance tools removed')
     assert.equal(await evaluate(owner, 'document.body.textContent.includes("Key Controls")'), false, 'the old location is gone')

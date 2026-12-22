@@ -72,10 +72,12 @@ func Init(profile string, verbose bool) error {
 	if profile != "" {
 		s.dir = filepath.Join(profile, "logs")
 		if err := os.MkdirAll(s.dir, 0o700); err != nil {
+			s.failed.Store(true) // the launcher says so
 			current.Store(s)
 			return err
 		}
 		if err := s.openLocked(); err != nil {
+			s.failed.Store(true)
 			current.Store(s)
 			return err
 		}

@@ -198,7 +198,7 @@ export default function GoDiagnostics ({ sendEvent }) {
     setNotice('')
     try { const result = await sendEvent(name, message); if (done) await done(result); await refresh() } catch (e) { setNotice(e.message || 'Action failed') }
   }
-  if (!view) return <section className='go-diagnostics'><h3>Diagnostics</h3><p role='status'>{notice || 'Loading diagnostics…'}</p></section>
+  if (!view) return <section className='go-diagnostics'><p role='status'>{notice || 'Loading…'}</p></section>
   const jobs = Object.fromEntries((view.queue || []).map(job => [job.id, job]))
   const busy = (view.queue || []).length > 0
   // 19 December: the system map's EDSM lookups are tested as EDSM public
@@ -219,21 +219,20 @@ export default function GoDiagnostics ({ sendEvent }) {
     setTimeout(() => URL.revokeObjectURL(link.href), 5000)
     setNotice('Downloaded ' + r.filename + '.')
   })
-  return (
-    <section className='go-diagnostics' aria-label='Diagnostics'>
+  // 22 December (maintainer): only the switch is shown while verbose logging
+  // is off. The tools are hidden, not changed: saved timings, the log itself
+  // and running service checks continue as they are.
+  const verbose = !!view.logging?.verbose
+  const tools = () => (
+    <>
       <h3>Diagnostics</h3>
-      {!view.publication?.available && <p className='go-diagnostics__notice' role='status'><strong>Uploads are unavailable.</strong> {view.publication.notice}</p>}
+      {!view.publication?.available && <p className='go-diagnostics__notice' role='status'><strong>Uploads are unavailable.</strong> {view.publication?.notice}</p>}
       <div className='go-diagnostics__actions'>
         <button disabled={busy} onClick={() => act('testGoServices', {})}>{busy ? 'Testing services…' : 'Test all services'}</button>
         <button onClick={copy}>Copy diagnostics</button>
         <button onClick={exportLog}>Export sanitized log</button>
         {view.native?.openFolder && <button onClick={() => act('openGoLogFolder', {})}>Open log folder</button>}
       </div>
-      <label className='go-setting-row'><input type='checkbox' checked={!!view.logging?.verbose} onChange={e => act('setGoVerboseLogging', { enabled: e.target.checked })} /> Verbose logging</label>
-      <p className='go-setting-help'>Records more detail for troubleshooting. Keys, tokens and passwords are never logged; the log stays on this computer.</p>
-      {view.logging?.verbose && <TargetTimings sendEvent={sendEvent} />}
-      {view.logging?.writeFailing && <p role='alert'>The log file cannot be written; recent entries are kept in memory only.</p>}
-      {notice && <p role='status'>{notice}</p>}
       <div className='go-diagnostics__services' role='list' aria-label='Service connection tests'>
         {rows.map(r => <ServiceRow key={r.id} id={r.id} detail={[r.detail, r.service?.lastSuccess && 'last success ' + outcomeText(r.service.lastSuccess), r.service?.lastFailure && 'last failure ' + outcomeText(r.service.lastFailure)].filter(Boolean).join(' · ')} test={r.test} job={jobs[r.id]} onTest={id => act('testGoService', { id })} />)}
       </div>
@@ -245,6 +244,16 @@ export default function GoDiagnostics ({ sendEvent }) {
           {records.length === 0 && <li className='text-muted'>No entries at this level.</li>}
         </ol>
       </details>
+    </>
+  )
+  return (
+    <section className='go-diagnostics' aria-label='Diagnostics'>
+      <label className='go-setting-row'><input type='checkbox' checked={verbose} onChange={e => act('setGoVerboseLogging', { enabled: e.target.checked })} /> Verbose logging</label>
+      <p className='go-setting-help'>Shows the diagnostic tools and records more detail for troubleshooting. Keys, tokens and passwords are never logged; the log stays on this computer.</p>
+      {verbose && <TargetTimings sendEvent={sendEvent} />}
+      {view.logging?.writeFailing && <p role='alert'>The log file cannot be written; recent entries are kept in memory only.</p>}
+      {notice && <p role='status'>{notice}</p>}
+      {verbose && tools()}
     </section>
   )
 }

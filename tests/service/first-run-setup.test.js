@@ -28,6 +28,7 @@ function rig (t, options = {}) {
     step: '',
     accounts: structuredClone(ONE),
     configs: {},
+    proposals: [], // a used profile; new ones: NEW
     stored: {},
     gates: {},
     authorization: '',
@@ -46,8 +47,9 @@ function rig (t, options = {}) {
   const providers = () => ORDER.map(id => ({ capability: { id, read: CAPS[id][0], upload: CAPS[id][1], gate: host.gates[id] || '' }, config: host.configs[id] || {}, credentialStored: !!host.stored[id], authorization: id === 'frontier' ? host.authorization : undefined }))
   const answer = (name, message) => {
     switch (name) {
-      case 'getGoSetup': return { completed: false, profile: 'new', step: host.step, checks: { ...host.checks } }
+      case 'getGoSetup': return { completed: false, profile: 'new', step: host.step, proposals: [...host.proposals], checks: { ...host.checks } }
       case 'checkGoSetup': return { completed: false, checks: { ...host.checks } }
+      case 'setGoSetupStep': if (message.decided) host.proposals = host.proposals.filter(id => 'service:' + id !== message.step); return { saved: true }
       case 'getGoAccounts': return structuredClone(host.accounts)
       case 'setGoAccounts': host.accounts.cards.forEach(c => { c.default = c.fid === message.default }); host.accounts.settings.defaultFID = message.default; host.accounts.defaultRequired = false; return structuredClone(host.accounts)
       case 'getGoProviders': return providers()
@@ -67,7 +69,7 @@ function rig (t, options = {}) {
     }
     return {}
   }
-  global.window = { fetch: async (url, o) => host.journalReply(JSON.parse(o.body)), addEventListener () {}, removeEventListener () {}, dispatchEvent () {}, matchMedia: () => ({ matches: false }) }
+  global.window = { fetch: async (url, o) => host.journalReply(JSON.parse(o.body)), addEventListener () {}, removeEventListener () {}, dispatchEvent () {}, matchMedia: () => ({ matches: false }), requestAnimationFrame: f => f() }
   const h = harness('go-first-run')
   h.props.sendEvent = async (name, message) => { sent.push([name, message]); return answer(name, message) }
   h.props.setup = { completed: false }
@@ -79,9 +81,11 @@ function rig (t, options = {}) {
   const where = () => /data-first-launch="([^"]+)"/.exec(h.html())[1]
   const choose = async (permission, value) => { const g = h.elements('div').find(d => d.props['aria-label'] === permission + ' permission'); g.props.children[value ? 1 : 0].props.onClick(); return settle() }
   t.after(() => { h.unmount(); delete global.window })
-  return { h, host, sent, settle, press, button, where, choose, boot: () => settle(6000), names: () => sent.map(([n]) => n) }
+  return { h, host, sent, settle, press, button, where, choose, boot: async () => { await settle(6000); return settle(3000) }, names: () => sent.map(([n]) => n) }
 }
-const changes = sent => sent.filter(([n]) => !/^get|^previewG4F|^setGoSetupStep$/.test(n))
+// rig2 starts the launcher again on the same host.
+const rig2 = (t, host) => { t.mock.timers.reset(); return rig(t, host) }
+const changes = sent => sent.filter(([n]) => !/^get|^previewG4F|^setGoSetupStep$|^reportGoLauncherDisplay$/.test(n))
 
 test('the welcome page shows the real checks, plays the ignition once and waits for it', async t => {
   const r = rig(t, { checks: { game: 'checking', journal: 'checking', commanders: 'reading' } })
@@ -195,7 +199,7 @@ test('several commanders: one is chosen explicitly and multi-commander mode stay
   assert.equal(r.where(), 'commander')
 })
 
-test('declining everything sends no permission, key or service request', async t => {
+test('on a used profile services start off; declining everything sends no permission, key or service request', async t => {
   const r = rig(t)
   await r.boot()
   await r.press('Skip')
@@ -230,6 +234,112 @@ test('declining everything sends no permission, key or service request', async t
   assert.equal(r.host.done, null)
   await r.settle(4000)
   assert.deepEqual(r.host.done, { completed: true, tested: [] })
+})
+
+// 22 December (final polish): a new profile's proposals.
+test('a new profile proposes everything supported and allows it only on Continue', async t => {
+  const r = rig(t, { proposals: [...ORDER] })
+  await r.boot()
+  let html = await r.press('Skip')
+  assert.match(html, /Every available permission is preselected\. A service is allowed only when you continue from its page\./)
+  html = await r.press('Continue →')
+  assert.equal(r.where(), 'service:frontier')
+  assert.match(html, /efl-sel-on/)
+  assert.match(html, /Connect Frontier/)
+  assert.ok(r.button('Continue →').props.disabled, 'an account is needed')
+  assert.deepEqual(changes(r.sent), [], 'showing a proposal allows nothing')
+  await r.press('Skip service')
+  assert.deepEqual(r.sent.filter(([, m]) => m?.decided).pop(), ['setGoSetupStep', { step: 'service:frontier', decided: true }])
+  assert.equal(r.where(), 'service:edsm')
+  assert.match(r.h.html(), /type="password"/)
+  await r.choose('Read', false)
+  html = await r.choose('Write', false)
+  assert.doesNotMatch(html, /type="password"/)
+  await r.press('Continue →')
+  assert.deepEqual(changes(r.sent), [], 'neither a skip nor an opt-out sends anything')
+  for (const id of ORDER.slice(2)) {
+    html = r.h.html()
+    assert.equal(r.where(), 'service:' + id)
+    assert.equal((html.match(/efl-sel-on/g) || []).length, (CAPS[id][0].length ? 1 : 0) + (CAPS[id][1].length ? 1 : 0), id + ' is preselected')
+    assert.equal((html.match(/efl-chip efl-selected/g) || []).length, CAPS[id][1].length)
+    await r.press(id === 'inara' ? 'Skip service' : 'Continue →')
+  }
+  const saved = Object.fromEntries(changes(r.sent).map(([n, m]) => { assert.equal(n, 'configureGoProvider'); return [m.id, m.config] }))
+  assert.deepEqual(Object.keys(saved), ['edsm-reference', 'edastro', 'eddn', 'spansh', 'elitebgs', 'raven', 'canonn'])
+  assert.deepEqual(saved.eddn, { paused: false, read: false, upload: true, categories: CAPS.eddn[1] })
+  assert.deepEqual(saved.edastro, { paused: false, read: true, upload: true, categories: CAPS.edastro[1] })
+  assert.equal(r.where(), 'routing')
+  assert.ok(!r.button('Set up auto-routing').props.disabled)
+  assert.equal(r.host.controls.config.enabled, false, 'auto-routing and game input are not proposed')
+})
+
+test('an opt-out is remembered, also after an interruption', async t => {
+  const r = rig(t, { proposals: [...ORDER], step: 'service:eddn' })
+  await r.boot()
+  await r.choose('Write', false)
+  await r.press('Continue →')
+  let html = await r.press('← Back')
+  assert.doesNotMatch(html, /efl-sel-on|efl-selected/)
+  assert.ok(!r.host.proposals.includes('eddn'))
+  // Started again: the host no longer proposes it, but the next one it does.
+  const q = rig2(t, r.host)
+  html = await q.boot()
+  assert.equal(q.where(), 'service:eddn')
+  assert.doesNotMatch(html, /efl-sel-on|efl-selected/)
+  await q.press('Continue →')
+  assert.match(q.h.html(), /efl-sel-on/)
+})
+
+test('checking a key allows only Read until the player continues', async t => {
+  const r = rig(t, { proposals: [...ORDER], step: 'service:inara' })
+  await r.boot()
+  r.h.elements('input').find(i => i.props.id === 'efl-key').props.onChange({ target: { value: 'SYNTHETIC' } }); await r.settle()
+  r.h.elements('form')[0].props.onSubmit({ preventDefault () {} })
+  const html = await r.settle(3000)
+  assert.match(html, /Credentials accepted/)
+  assert.deepEqual([r.host.configs.inara.read, r.host.configs.inara.upload, r.host.configs.inara.categories], [true, false, []])
+  assert.equal((html.match(/efl-chip efl-selected/g) || []).length, CAPS.inara[1].length, 'the page keeps its selection')
+  await r.press('Continue →')
+  assert.deepEqual(r.host.configs.inara, { paused: false, read: true, upload: true, categories: CAPS.inara[1] })
+})
+
+test('skipping a proposed service after a refused key leaves nothing behind', async t => {
+  const r = rig(t, { proposals: [...ORDER], step: 'service:edsm', testStatus: 'auth_rejected' })
+  await r.boot()
+  r.h.elements('input').find(i => i.props.id === 'efl-key').props.onChange({ target: { value: 'SYNTHETIC' } }); await r.settle()
+  r.h.elements('form')[0].props.onSubmit({ preventDefault () {} })
+  assert.match(await r.settle(3000), /did not accept this key/)
+  await r.press('Skip service')
+  assert.deepEqual([r.host.configs.edsm, r.host.stored.edsm, r.host.proposals.includes('edsm')], [{}, undefined, false])
+})
+
+test('the welcome animation waits until the window shows the page', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { whenVisible } = harness('go-first-run').exports
+  const frames = []; let listener; let shown = 0
+  const document = { visibilityState: 'hidden', addEventListener: (n, f) => { listener = f }, removeEventListener: () => { listener = null } }
+  const env = { document, frame: f => frames.push(f) }
+  const paint = () => frames.splice(0).forEach(f => f())
+  whenVisible(() => shown++, env)
+  t.mock.timers.tick(5000)
+  assert.equal(shown + frames.length, 0, 'a hidden web view is waited for')
+  document.visibilityState = 'visible'; listener()
+  paint(); t.mock.timers.tick(1000)
+  assert.equal(shown, 0, 'one frame is not enough')
+  paint(); t.mock.timers.tick(100)
+  document.visibilityState = 'hidden'; listener()
+  t.mock.timers.tick(1000)
+  assert.equal(shown, 0, 'hidden again: start over')
+  document.visibilityState = 'visible'; listener()
+  paint(); paint(); t.mock.timers.tick(250)
+  assert.equal(shown, 1)
+  assert.equal(listener, null)
+  t.mock.timers.tick(60000)
+  assert.equal(shown, 1, 'once')
+  document.visibilityState = 'hidden'
+  whenVisible(() => shown++, env)
+  t.mock.timers.tick(10000)
+  assert.equal(shown, 2, 'a web view that never reports itself does not hold up the setup')
 })
 
 test('Write needs a chosen category; the permission is saved once, on Continue', async t => {

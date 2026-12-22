@@ -17,7 +17,9 @@ const PKG = 'github.com/Jakoczig/eridion/go/internal/buildinfo'
 function deriveVersion (base, milestone, revision) { return `${base}-${milestone}+${revision.slice(0, 12)}` }
 function artifactName (id) { return `eridion-${id.baseVersion}-${id.milestone}-${id.shortRevision}-${id.target.os}-${id.target.arch}-experimental-unsigned-preview` }
 function executableName (os) { return os === 'windows' ? 'eridion.exe' : 'eridion' }
-function ldflags (id) { return [['Version', id.version], ['Revision', id.revision], ['Milestone', id.milestone], ['SourceDate', id.sourceDate]].map(([k, v]) => `-X ${PKG}.${k}=${v}`).join(' ') }
+// Windows starts the program without a console window (22 December): what it
+// reports is in its diagnostic log, and its command-line modes still print.
+function ldflags (id) { return (id.target.os === 'windows' ? '-H windowsgui ' : '') + [['Version', id.version], ['Revision', id.revision], ['Milestone', id.milestone], ['SourceDate', id.sourceDate]].map(([k, v]) => `-X ${PKG}.${k}=${v}`).join(' ') }
 
 function validateIdentity (id) {
   const fail = message => { throw new Error(`Invalid build identity: ${message}`) }

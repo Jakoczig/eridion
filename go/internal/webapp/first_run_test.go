@@ -29,6 +29,7 @@ type setupView struct {
 	Notice           string   `json:"notice"`
 	Step             string   `json:"step"`
 	Tested           []string `json:"tested"`
+	Proposals        []string `json:"proposals"`
 	Checks           struct{ Game, Journal, Commanders string }
 }
 
@@ -459,4 +460,116 @@ func TestMapsWaitForTheFirstLaunchChoice(t *testing.T) {
 		t.Fatal(failure)
 	}
 	waitFor("declined", func() bool { return s.atlas.Status().Disabled && !s.spatial.Status().Downloads })
+}
+
+// 22 December (final polish): a genuinely new profile is proposed every
+// available service. A proposal allows nothing; a service the owner answered
+// is never proposed again to that commander, also after an interruption or a
+// completed setup.
+func TestNewProfileProposesAndNeverGrants(t *testing.T) {
+	r := newSetupRig(t, setupHeader, setupLoad, setupEnd,
+		`{"event":"LoadGame","timestamp":"2026-12-16T12:00:01Z","FID":"SYNTHETIC-X","Commander":"Fixture Second","Odyssey":true}`)
+	s := r.start()
+	if v := r.wait("commanders", ready); len(v.Proposals) != 0 {
+		t.Fatalf("proposed before a commander was chosen: %v", v.Proposals)
+	}
+	if _, failure := r.call("setGoSetupStep", map[string]any{"step": "service:eddn", "decided": true}); !strings.Contains(failure, "Choose your commander") {
+		t.Fatalf("answered for nobody: %q", failure)
+	}
+	choose := func(fid string) {
+		t.Helper()
+		if _, failure := r.call("setGoAccounts", map[string]any{"multiple": false, "selected": "", "default": fid}); failure != "" {
+			t.Fatal(failure)
+		}
+	}
+	choose("SYNTHETIC-W")
+	available := []string{}
+	for _, v := range s.providers.Status() {
+		if v.Capability.Gate == "" {
+			available = append(available, v.Capability.ID)
+		}
+	}
+	v := r.wait("proposals", func(v setupView) bool { return len(v.Proposals) > 0 })
+	if !slices.Equal(v.Proposals, available) || !slices.Contains(available, "eddn") {
+		t.Fatalf("proposed %v of %v", v.Proposals, available)
+	}
+	none := func() {
+		t.Helper()
+		for _, d := range s.providers.Diagnostics() {
+			if d.ReadConsent || d.UploadConsent {
+				t.Fatalf("%s was allowed by a proposal", d.ID)
+			}
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if len(r.hosts) != 0 {
+			t.Fatalf("contacted: %v", r.hosts)
+		}
+	}
+	none()
+	for _, bad := range []string{"galaxy", "services"} {
+		if _, failure := r.call("setGoSetupStep", map[string]any{"step": bad, "decided": true}); failure == "" {
+			t.Fatalf("%s answered as a service", bad)
+		}
+	}
+	if _, failure := r.call("setGoSetupStep", map[string]any{"step": "service:eddn", "decided": true}); failure != "" {
+		t.Fatal(failure)
+	}
+	if _, failure := r.call("setGoSetupStep", map[string]any{"step": "service:inara"}); failure != "" {
+		t.Fatal(failure)
+	}
+	s.Close(context.Background())
+	s = r.start()
+	v = r.wait("resumed", func(v setupView) bool { return ready(v) && len(v.Proposals) > 0 })
+	if slices.Contains(v.Proposals, "eddn") || !slices.Contains(v.Proposals, "inara") || v.Step != "service:inara" {
+		t.Fatalf("after an interruption: %+v", v)
+	}
+	none()
+	// The other commander has answered nothing yet.
+	choose("SYNTHETIC-X")
+	r.wait("the second commander", func(v setupView) bool { return slices.Contains(v.Proposals, "eddn") })
+	if _, failure := r.call("setGoSetupGalaxy", map[string]any{"enabled": false}); failure != "" {
+		t.Fatal(failure)
+	}
+	if v, failure := r.call("completeGoSetup", map[string]any{}); failure != "" || len(v.Proposals) != 0 || len(v.Tested) != 0 {
+		t.Fatalf("%+v %q", v, failure)
+	}
+	none()
+	// Setting up again later shows the settings, not proposals.
+	if err := privatefs.Remove(r.profile, setupFile); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := r.call("getGoSetup", map[string]any{}); v.Completed || len(v.Proposals) != 0 {
+		t.Fatalf("a repeated setup: %+v", v)
+	}
+}
+
+// Anything an earlier version, an interrupted setup of an earlier version or
+// a partial reset left behind makes the profile not new: services start off.
+func TestUsedProfilesProposeNothing(t *testing.T) {
+	for name, content := range map[string]string{
+		"accounts-v1.json":    `{"version":2,"multiple":false,"selected":"","defaultFID":"SYNTHETIC-W"}`,
+		"setup-progress.json": `{"version":1,"step":"service:eddn"}`,
+		"unknown.json":        `{}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newSetupRig(t, setupHeader, setupLoad, setupEnd)
+			if err := privatefs.Write(r.profile, name, []byte(content)); err != nil {
+				t.Fatal(err)
+			}
+			r.start()
+			if v := r.wait("checks", ready); len(v.Proposals) != 0 {
+				t.Fatalf("proposed %v", v.Proposals)
+			}
+		})
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"logs", "webview2"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !freshProfile(dir) || !freshProfile(filepath.Join(dir, "missing")) {
+		t.Fatal("a new profile is not recognised")
+	}
 }

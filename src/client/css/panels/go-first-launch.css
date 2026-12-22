@@ -1485,3 +1485,60 @@ html:has(.efl)::after, body:has(.efl)::before, body:has(.efl)::after, body:has(.
     max-width: none;
   }
 }
+
+/* A title with its way out beside it. */
+.efl.efl.efl .efl-credential-head {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+/* The welcome page in the native window (22 December, final polish).
+   Everything is held at its first frame until the player can see it. */
+.efl.efl.efl .efl-boot-held, .efl.efl.efl .efl-boot-held *, .efl.efl.efl .efl-boot-held *::before, .efl.efl.efl .efl-boot-held *::after {
+  animation-play-state: paused !important;
+}
+
+/* The composition is centred as a whole. It has the concept's sizes from
+   768 px of height and shrinks with a lower window instead of scrolling; a
+   scrollbar, where one is still needed, takes the same room on both sides. */
+.efl.efl.efl[data-first-launch='boot'] {
+  scrollbar-gutter: stable both-edges;
+}
+
+.efl.efl.efl .efl-boot-shell {
+  padding: clamp(10px, 3svh, 32px) 20px;
+}
+
+.efl.efl.efl .efl-emblem-wrap {
+  width: min(330px, 58vw, 43svh);
+}
+
+.efl.efl.efl .efl-boot-title {
+  font-size: clamp(30px, min(5vw, 8.6svh), 66px);
+}
+
+.efl.efl.efl .efl-boot-checks {
+  margin-top: clamp(14px, 4.6svh, 35px);
+}
+
+/* Room for all three checks from the start: nothing moves as they appear. */
+.efl.efl.efl .efl-boot-lines {
+  min-height: 96px;
+}
+
+/* The artwork's own centre lies above the middle of its drawing area. */
+.efl.efl.efl .efl-emblem-wrap .efl-boot-emblem {
+  transform: translateY(1.55%);
+}
+
+@media (max-width: 600px) {
+  .efl.efl.efl .efl-boot-title {
+    font-size: min(40px, 8.6svh);
+  }
+
+  .efl.efl.efl .efl-boot-checks {
+    margin-top: clamp(14px, 4.6svh, 27px);
+  }
+}

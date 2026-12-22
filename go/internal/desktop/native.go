@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/fieldexport"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -36,7 +37,7 @@ type nativeHost struct {
 	quitOnce      sync.Once
 }
 
-func newNativeHost(stop func()) (windowHost, error) {
+func newNativeHost(stop func(), shell Shell) (windowHost, error) {
 	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 		return nil, errors.New("native desktop needs a graphical session and GTK4/WebKitGTK 6.0; use --smoke-test for offline headless verification")
 	}
@@ -48,12 +49,14 @@ func newNativeHost(stop func()) (windowHost, error) {
 		// and the Windows fallback when the executable's icon resource is
 		// missing (normally Wails loads icon group 3 from the executable).
 		Icon:    appIcon,
-		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
+		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true, WebviewUserDataPath: shell.WebData},
 		Linux:   application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
 		// Native Wails uses its custom-scheme handler, not another TCP service.
 		// All page assets and RPC traffic use the supplied loopback URL.
-		Assets:     application.AssetOptions{Handler: http.NotFoundHandler(), DisableLogging: true},
-		OnShutdown: func() { host.stopped.Store(true); stop() },
+		Assets:       application.AssetOptions{Handler: http.NotFoundHandler(), DisableLogging: true},
+		Logger:       slog.New(nativeLog{}),
+		ErrorHandler: shell.nativeError,
+		OnShutdown:   func() { host.stopped.Store(true); stop() },
 	})
 	host.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		host.started.Store(true)

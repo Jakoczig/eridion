@@ -30,6 +30,9 @@ test('identity is generated from the exact checked-out revision and version poli
   assert.equal(id.ci, null)
   assert.match(ldflags(id), new RegExp(`buildinfo\\.Revision=${head} `))
   assert.ok(!id.version.includes('g3g'), 'old G3G suffix')
+  // 22 December: the Windows program opens no console window.
+  assert.match(ldflags(id), /^-H windowsgui -X /)
+  assert.doesNotMatch(ldflags(generate({ root, milestone: 'g3l', os: 'Linux', env: {} })), /-H/)
 })
 
 test('a modified tree is never labelled with its parent revision', t => {

@@ -21,12 +21,22 @@ async function main () {
     for (const [name, width, height] of [['desktop', 1366, 768], ['launcher', 680, 580]]) {
       await c.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Advanced").click()')
+      // 22 December (maintainer): with verbose logging off only its switch is
+      // shown; switching it on reveals the tools at once, and off hides them.
+      const toggle = 'Array.from(document.querySelectorAll(".go-setting-row")).find(l=>l.textContent.trim()==="Verbose logging")?.querySelector("input")'
+      const quiet = '(()=>{const s=document.querySelector("[aria-label=Diagnostics]");return !!s&&s.querySelectorAll("button,select,details,[role=list]").length===0&&s.querySelectorAll("input").length===1})()'
+      await waitFor(() => evaluate('!!(' + toggle + ')'))
+      if (!await evaluate(quiet)) throw new Error('Advanced shows more than the verbose logging switch')
+      await screenshot('advanced-verbose-off-' + name)
+      await evaluate(toggle + '.click()')
       await waitFor(() => evaluate('!!document.querySelector("[aria-label=Diagnostics]")&&Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Test all services")'))
       const advanced = await evaluate('(()=>{const t=document.body.innerText;const b=Array.from(document.querySelectorAll("button")).map(x=>x.textContent);return {maintenance:/Maintenance tools|Detailed provider controls|Exploration publication policy|After sale|Publication timing|Built-in modules|Astronomy cache/i.test(t)||!!document.querySelector(".go-maintenance,.go-data-history,.go-history-workspace,.go-data-providers"),actions:["Test all services","Copy diagnostics","Export sanitized log"].every(x=>b.includes(x)),timing:Array.from(document.querySelectorAll("option")).some(o=>o.value==="After sale"||o.value==="Never"),overflow:document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth}})()')
       if (advanced.maintenance || advanced.timing) throw new Error('Maintenance tools or publication timing still rendered')
       if (!advanced.actions) throw new Error('Diagnostics actions missing')
       if (advanced.overflow > 2) throw new Error('Advanced overflows horizontally')
       await screenshot('advanced-' + name)
+      await evaluate(toggle + '.click()')
+      await waitFor(() => evaluate(quiet))
       report.pages.push({ name, width, height, overflow: advanced.overflow, maintenanceRemoved: true, timingRemoved: true, diagnostics: true })
     }
     // 15 December: Spansh targeting timings, below Verbose logging, only
@@ -34,7 +44,7 @@ async function main () {
     // display and any call while verbose logging is off.
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
     await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Advanced").click()')
-    await waitFor(() => evaluate('!!document.querySelector("[aria-label=Diagnostics]")'))
+    await waitFor(() => evaluate('!!document.querySelector("[aria-label=Diagnostics] input")'))
     const timings = '[aria-label="Spansh targeting timings"]'
     const verbose = 'Array.from(document.querySelectorAll(".go-setting-row")).find(l=>l.textContent.trim()==="Verbose logging").querySelector("input")'
     if (await evaluate(verbose + '.checked')) { await evaluate(verbose + '.click()'); await waitFor(() => evaluate('!' + verbose + '.checked')) }

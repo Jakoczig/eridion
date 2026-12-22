@@ -35,6 +35,13 @@ async function main () {
     await evaluate('(' + button(label) + ').click()')
   }
   const allow = async (name, value = 'Allow') => evaluate(`Array.from(document.querySelectorAll('.efl [aria-label="${name} permission"] button')).find(b=>b.textContent==='${value}').click()`)
+  // decline leaves a service off: a new profile's page starts preselected
+  // (22 December, final polish), which allows nothing by itself.
+  const decline = async id => {
+    await page('service:' + id)
+    for (const name of ['Read', 'Write']) if (await evaluate(`!!document.querySelector('.efl [aria-label="${name} permission"]')`)) await allow(name, 'Off')
+    await press('Continue →')
+  }
   const type = async (id, value) => evaluate(`(()=>{const i=document.getElementById('${id}');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,${JSON.stringify(value)});i.dispatchEvent(new Event('input',{bubbles:true}))})()`)
   const setup = async command => { const from = lines.length; host.child.stdin.write('setup ' + command + '\n'); await waitFor(() => lines.slice(from).includes('SETUP_DONE ' + command)) }
   const size = ([width, height], scale = 1) => owner.client.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false })
@@ -103,6 +110,7 @@ async function main () {
     await page('boot')
     // The CSS animations are stopped and moved through their own timeline,
     // so every frame of the recording is exact.
+    await wait('!document.querySelector(".efl-boot-held")', 'the page is visible')
     const seek = at => evaluate(`(()=>{const list=document.getAnimations().filter(a=>a.effect?.target?.closest?.('.efl'));for(const a of list){a.pause();a.currentTime=${at}}
       const o=n=>Number(getComputedStyle(n).opacity);return {stars:[...document.querySelectorAll('.efl-boot-star')].map(o),reveal:[...document.querySelectorAll('.efl-boot-reveal')].map(o)}})()`)
     await size([760, 760])
@@ -136,7 +144,22 @@ async function main () {
     await open() // plays for real again
     await page('boot')
     await has('Checking')
-    await delay(2400)
+    // The composition is centred and complete in the window, at usual sizes
+    // without scrolling, and stays where it is while the checks change.
+    await wait('Number(getComputedStyle(document.querySelector(".efl-boot-reveal")).opacity)===1', 'the ignition')
+    await delay(600)
+    const centred = () => evaluate('(()=>{const m=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};const l=[...document.querySelectorAll(".efl-boot-emblem path,.efl-boot-emblem circle")].map(n=>n.getBoundingClientRect());const e=document.querySelector(".efl");return {x:m(".efl-boot-block")[0]-innerWidth/2,y:m(".efl-boot-block")[1]-innerHeight/2,ring:m(".efl-boot-ring"),emblem:[(Math.min(...l.map(r=>r.left))+Math.max(...l.map(r=>r.right)))/2,(Math.min(...l.map(r=>r.top))+Math.max(...l.map(r=>r.bottom)))/2],title:document.querySelector(".efl-boot-title").getBoundingClientRect().top,scrolls:e.scrollHeight>e.clientHeight}})()')
+    report.centring = []
+    for (const box of [WIDE, NARROW, [1920, 1040], [1392, 743], [1264, 641], [1008, 561], [640, 420]]) {
+      await size(box); await delay(150)
+      const v = await centred(); report.centring.push({ box, ...v })
+      const at = box.join(' × ')
+      assert.ok(Math.abs(v.x) <= 1, at + ': centred across')
+      assert.ok(Math.abs(v.emblem[0] - v.ring[0]) <= 1.5 && Math.abs(v.emblem[1] - v.ring[1]) <= 2.5, at + ': the emblem is centred in its ring')
+      assert.equal(v.scrolls, box[1] < 480, at + ': scrolls only where the window is too low')
+      if (!v.scrolls) assert.ok(Math.abs(v.y) <= 1.5, at + ': centred down')
+    }
+    await size(WIDE)
     await shot('welcome-checking')
 
     // ---- Reduced motion: complete at once.
@@ -150,7 +173,7 @@ async function main () {
     // ---- Discovery.
     await setup('game failed')
     await has('Check failed')
-    await delay(2400) // the emblem of this visit
+    await delay(2800) // the emblem of this visit
     await shot('welcome-check-failed')
     await setup('game not_found')
     await press('Check again')
@@ -221,21 +244,28 @@ async function main () {
     await page('services')
     await shot('services-introduction')
 
-    // ---- Every service, off as it starts.
+    // ---- Every service of a new profile: preselected, and off once declined.
     await press('Continue →')
     report.requests.length = 0
     for (const id of SERVICES) {
       await page('service:' + id)
-      assert.equal(await evaluate('document.querySelectorAll(".efl-sel-on,.efl-chip.efl-selected,.efl input").length'), 0, id + ' starts off')
+      assert.equal(await evaluate('document.querySelectorAll(".efl-sel-off,.efl-chip:not(.efl-selected)").length'), 0, id + ' is preselected')
+      assert.ok(await evaluate('document.querySelectorAll(".efl-sel-on").length') > 0)
       await shot('service-' + id)
-      await press('Continue →')
+      // An account service can be passed without credentials.
+      if (id === 'frontier' || id === 'inara') await press('Skip service')
+      else await decline(id)
     }
     await page('routing')
     assert.deepEqual(report.requests, [], 'declined services are not contacted')
     await shot('routing-spansh-off')
 
-    // ---- Accounts. Back returns to a service without losing the others.
-    for (let i = SERVICES.length - 1; i >= 0; i--) { await press('← Back'); await page('service:' + SERVICES[i]) }
+    // ---- Accounts. Back returns to a service without losing the others,
+    // and shows the player's own answer, not the proposal.
+    for (let i = SERVICES.length - 1; i >= 0; i--) {
+      await press('← Back'); await page('service:' + SERVICES[i])
+      assert.equal(await evaluate('document.querySelectorAll(".efl-sel-on,.efl-chip.efl-selected,.efl input").length'), 0, SERVICES[i] + ' stays off')
+    }
     await allow('Read')
     await press('Connect Frontier ↗')
     await has('Waiting for your sign-in')
@@ -357,12 +387,12 @@ async function main () {
     await open()
     await page('portrait')
     await press('Skip'); await press('Continue →')
-    for (const id of SERVICES) { await page('service:' + id); await press('Continue →') }
+    for (const id of SERVICES) await decline(id)
     await has('Auto-routing unavailable')
     await shot('routing-unavailable')
 
     // ---- The approved concept beside it.
-    await fidelity({ start, setup, open, page, press, evaluate, owner, report, wait, size })
+    await fidelity({ start, setup, open, page, press, decline, evaluate, owner, report, wait, size })
 
     assert.deepEqual(report.external, [])
     assert.deepEqual(report.exceptions, [])
@@ -377,22 +407,22 @@ async function main () {
 
 // record turns the frames into a short film at their own speed (25 frames
 // per second), in the page itself: no extra program is needed.
-async function record (frames, evaluate) {
+async function record (frames, evaluate, { type = 'png', interval = 40 } = {}) {
   await evaluate('window.eflFrames=[]')
   for (const f of frames) await evaluate('window.eflFrames.push(' + JSON.stringify(f) + ').toString()')
   const data = await evaluate(`(async()=>{
-    const images=await Promise.all(window.eflFrames.map(f=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src='data:image/png;base64,'+f})));
+    const images=await Promise.all(window.eflFrames.map(f=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src='data:image/${type};base64,'+f})));
     const c=document.createElement('canvas');c.width=images[0].width;c.height=images[0].height;const x=c.getContext('2d');x.drawImage(images[0],0,0);
     const r=new MediaRecorder(c.captureStream(25),{mimeType:'video/webm',videoBitsPerSecond:4000000});const parts=[];r.ondataavailable=e=>parts.push(e.data);
     const ended=new Promise(resolve=>{r.onstop=resolve});r.start();const began=performance.now();
-    await new Promise(resolve=>{const draw=()=>{const n=Math.min(images.length-1,Math.floor((performance.now()-began)/40));x.drawImage(images[n],0,0);if(performance.now()-began>images.length*40+900)resolve();else setTimeout(draw,8)};draw()});
+    await new Promise(resolve=>{const draw=()=>{const n=Math.min(images.length-1,Math.floor((performance.now()-began)/${interval}));x.drawImage(images[n],0,0);if(performance.now()-began>images.length*${interval}+900)resolve();else setTimeout(draw,8)};draw()});
     r.stop();await ended;const b=new Uint8Array(await new Blob(parts).arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));delete window.eflFrames;return btoa(s)})()`)
   return Buffer.from(data, 'base64')
 }
 
 // fidelity compares the same elements of the concept and the application on
 // the same page and window: typography, colours and boxes must be equal.
-async function fidelity ({ start, setup, open, page, press, evaluate, owner, report, wait, size }) {
+async function fidelity ({ start, setup, open, page, press, decline, evaluate, owner, report, wait, size }) {
   const parts = ['.header', '.brand', '.brand img', '.brand span', '.header-right', '.shell', '.footer', '.progress-item.active span', '.progress-item.active i', '.eyebrow', 'h1', '.lead', '.terminal-frame', '.portrait-frame', '.btn.primary', '.btn.ghost', '.btn.subtle', '.service-index .dash.current', '.permission', '.perm-title', '.perm-text', '.choice', '.choice button', '.notice', '.flow-line', '.symbol', '.map-panel', '.map-label', '.route-track', '.route-node.target i', '.emblem-wrap', '.boot-emblem', '.boot-ring', '.boot-title', '.boot-title strong', '.boot-title span', '.boot-line', '.boot-meter']
   const styles = ['font-size', 'font-weight', 'letter-spacing', 'line-height', 'color', 'background-color', 'border-top-color', 'border-top-width', 'text-transform', 'clip-path', 'padding-top', 'padding-left', 'box-shadow', 'text-shadow']
   const measure = prefix => evaluate(`(()=>{const p=${JSON.stringify(prefix)};const root=p?document.querySelector('.efl'):document;const out={};
@@ -410,8 +440,11 @@ async function fidelity ({ start, setup, open, page, press, evaluate, owner, rep
     await wait('document.readyState==="complete" && typeof reset==="function"', 'the concept')
     await evaluate('document.querySelector("#demoToggle").style.display="none"')
     for (const [id] of pages) {
+      // The maintainer's later decision (final polish): new profiles start
+      // with everything preselected; the concept drew them off.
+      const all = 'for(const s of services){const c=state.services[s.id];c.read=!!s.read;c.write=!!s.write;c.cats=(s.cats||[]).map(([id])=>id)};'
       if (id === 'boot') await evaluate('clearTimeout(timer);reset();clearTimeout(timer);true')
-      else await evaluate(`clearTimeout(timer);el('jump').value=${JSON.stringify(id)};el('jumpBtn').onclick();if(state.screen==='routing'){state.services.spansh.read=true;render()};history.push({screen:'services',service:0});render();true`)
+      else await evaluate(`clearTimeout(timer);el('jump').value=${JSON.stringify(id)};el('jumpBtn').onclick();${all}render();history.push({screen:'services',service:0});render();true`)
       await settle()
       concept[box[0] + id] = await measure('')
       const { data } = await owner.client.call('Page.captureScreenshot', { format: 'png' })
@@ -442,6 +475,7 @@ async function fidelity ({ start, setup, open, page, press, evaluate, owner, rep
     }
     await size(WIDE)
   }
+  await wait('!document.querySelector(".efl-boot-held")', 'the page is visible')
   await both('boot', 'boot')
   await setup('game verified')
   await both('portrait', 'portrait')
@@ -452,8 +486,8 @@ async function fidelity ({ start, setup, open, page, press, evaluate, owner, rep
     await page('service:' + id)
     const i = { frontier: 'service:0', edsm: 'service:1', edastro: 'service:3' }[id]
     if (i) await both(i, 'service:' + id)
-    if (id === 'spansh') await evaluate('Array.from(document.querySelectorAll(\'.efl [aria-label="Read permission"] button\'))[1].click()')
-    await press('Continue →')
+    if (id === 'spansh') await press('Continue →')
+    else await decline(id)
   }
   await wait('!!document.querySelector(".efl-route-panel") && !(' + 'Array.from(document.querySelectorAll(".efl button")).find(n=>n.textContent==="Set up auto-routing")' + ')?.disabled', 'routing')
   await both('routing', 'routing')
@@ -462,4 +496,5 @@ async function fidelity ({ start, setup, open, page, press, evaluate, owner, rep
   assert.deepEqual(report.deviations, [], 'the application follows the approved concept')
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1 })
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1 })
+module.exports = { record }

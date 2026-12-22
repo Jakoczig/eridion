@@ -2,11 +2,16 @@ package webapp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
 	"regexp"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,6 +20,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/gameinstall"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
+	"github.com/Jakoczig/eridion/go/internal/webviewdata"
 )
 
 // First launch (21 December physical test; 22 December approved design).
@@ -30,6 +36,13 @@ import (
 // verified, whether the journal folder holds real journals, whether the
 // import has finished and which commander is verified. Completion is refused
 // until all of it is resolved.
+//
+// Service defaults (22 December, final polish): a genuinely new profile is
+// proposed every supported permission and category (getGoSetup's proposals).
+// A proposal is only what the page shows preselected: nothing is stored or
+// allowed until the owner continues from that service's page, and from then on
+// (setGoSetupStep's decided) their own answer counts, also after an
+// interruption. A profile with anything in it from before is never new.
 const (
 	setupFile         = "setup.json"
 	setupProgressFile = "setup-progress.json"
@@ -46,6 +59,91 @@ type setupRecord struct {
 
 // setupStep names a page: one of these, or service:<id>.
 var setupStep = regexp.MustCompile(`^(commander|portrait|services|service:[a-z-]{2,32}|routing|bindings|galaxy|finish)$`)
+
+// setupProgress is an unfinished setup: the page it reached, whether the
+// profile was new when it began, and the services each commander (by hash)
+// has already answered.
+type setupProgress struct {
+	Version int                 `json:"version"`
+	Step    string              `json:"step"`
+	Fresh   bool                `json:"fresh,omitempty"`
+	Decided map[string][]string `json:"decided,omitempty"`
+}
+
+// freshProfile: this folder has never been used. Only what a start writes
+// before the setup is looked at may be there. It is asked before anything
+// else opens the profile.
+func freshProfile(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	for _, e := range entries {
+		switch e.Name() {
+		case "logs", "identity-v1.json", "profile.lock", webviewdata.Folder, webviewdata.Record:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// beginSetup records that this setup started on a new profile.
+func (s *Server) beginSetup() {
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
+	if err := s.saveProgressLocked(setupProgress{Fresh: true}); err != nil {
+		// Without the record the services simply start off.
+		diaglog.Warn("setup", "The setup position could not be saved", "error", err.Error())
+	}
+}
+
+func (s *Server) progressLocked() setupProgress {
+	raw, err := privatefs.Read(s.profile, setupProgressFile)
+	var p setupProgress
+	if err != nil || json.Unmarshal(raw, &p) != nil || p.Version != 1 {
+		return setupProgress{}
+	}
+	if !setupStep.MatchString(p.Step) {
+		p.Step = ""
+	}
+	return p
+}
+
+func (s *Server) saveProgressLocked(p setupProgress) error {
+	p.Version = 1
+	raw, _ := json.Marshal(p)
+	return privatefs.Write(s.profile, setupProgressFile, raw)
+}
+
+// setupCommander identifies the commander whose permissions are being set.
+func (s *Server) setupCommander() string {
+	if s.game == nil || s.accountChoiceRequired() {
+		return ""
+	}
+	return s.game.FieldCommander()
+}
+
+// setupProposals names the services whose page proposes everything it
+// supports: on a new profile, available, and not answered for this commander.
+func (s *Server) setupProposals(p setupProgress) []string {
+	out := []string{}
+	fid := s.setupCommander()
+	if !p.Fresh || fid == "" || s.providers == nil {
+		return out
+	}
+	for _, v := range s.providers.Status() {
+		if v.Capability.Gate == "" && !slices.Contains(p.Decided[setupHash(fid)], v.Capability.ID) {
+			out = append(out, v.Capability.ID)
+		}
+	}
+	return out
+}
+
+func setupHash(fid string) string {
+	sum := sha256.Sum256([]byte(fid))
+	return hex.EncodeToString(sum[:8])
+}
 
 // setupDiscovery is the installation and journal check of the first launch.
 type setupDiscovery struct {
@@ -90,24 +188,17 @@ func (s *Server) setupStatus() map[string]any {
 			existing = append(existing, name)
 		}
 	}
-	step := ""
-	if raw, err := privatefs.Read(s.profile, setupProgressFile); err == nil {
-		var p struct {
-			Version int    `json:"version"`
-			Step    string `json:"step"`
-		}
-		if json.Unmarshal(raw, &p) == nil && p.Version == 1 && setupStep.MatchString(p.Step) {
-			step = p.Step
-		}
-	}
+	progress := s.progressLocked()
 	s.setupMu.Unlock()
 	profile := "new"
 	if len(existing) > 0 {
 		profile = "existing"
 	}
-	out := map[string]any{"completed": record.Version == 1, "existingSettings": existing, "profile": profile, "step": step, "platform": runtime.GOOS, "checks": s.setupChecks()}
+	out := map[string]any{"completed": record.Version == 1, "existingSettings": existing, "profile": profile, "step": progress.Step, "platform": runtime.GOOS, "checks": s.setupChecks()}
 	if record.Version == 1 {
 		out["completedAt"] = record.CompletedAt
+	} else {
+		out["proposals"] = s.setupProposals(progress)
 	}
 	if s.companion != nil {
 		s.companion.mu.Lock()
@@ -323,21 +414,56 @@ func (s *Server) setupRPC(name string, message json.RawMessage) (any, error) {
 		return map[string]any{"directory": chosen, "valid": true}, nil
 	case "setGoSetupStep":
 		var q struct {
-			Step string `json:"step"`
+			Step    string `json:"step"`
+			Decided bool   `json:"decided"` // the owner answered this service's page
 		}
 		if strictDecode(message, &q) != nil || !setupStep.MatchString(q.Step) {
 			return nil, errors.New("Invalid setup step")
+		}
+		service, isService := strings.CutPrefix(q.Step, "service:")
+		if q.Decided && !isService {
+			return nil, errors.New("Invalid setup step")
+		}
+		fid := s.setupCommander()
+		if q.Decided && fid == "" {
+			return nil, errors.New("Choose your commander first")
 		}
 		s.setupMu.Lock()
 		defer s.setupMu.Unlock()
 		if r, _ := s.setupRecordLocked(); r.Version == 1 {
 			return map[string]bool{"saved": false}, nil
 		}
-		raw, _ := json.Marshal(map[string]any{"version": 1, "step": q.Step})
-		if err := privatefs.Write(s.profile, setupProgressFile, raw); err != nil {
+		p := s.progressLocked()
+		p.Step = q.Step
+		if id := setupHash(fid); q.Decided && !slices.Contains(p.Decided[id], service) {
+			if p.Decided == nil {
+				p.Decided = map[string][]string{}
+			}
+			p.Decided[id] = append(p.Decided[id], service)
+		}
+		if err := s.saveProgressLocked(p); err != nil {
 			return nil, errors.New("The setup position could not be saved")
 		}
 		return map[string]bool{"saved": true}, nil
+	case "reportGoLauncherDisplay":
+		// What the native window shows the page with, for the diagnostic log:
+		// without this a still emblem cannot be told from a broken one.
+		var q struct {
+			ReducedMotion bool    `json:"reducedMotion"`
+			Width         int     `json:"width"`
+			Height        int     `json:"height"`
+			Scale         float64 `json:"scale"`
+			WaitedMS      int64   `json:"waitedMs"`
+		}
+		if strictDecode(message, &q) != nil {
+			return nil, errors.New("Invalid display report")
+		}
+		animation := "played"
+		if q.ReducedMotion {
+			animation = "complete at once: the system asks for reduced motion"
+		}
+		diaglog.Info("launcher.display", "Welcome page visible", "animation", animation, "reducedMotion", q.ReducedMotion, "width", q.Width, "height", q.Height, "scale", q.Scale, "waitedMs", q.WaitedMS)
+		return map[string]bool{"recorded": true}, nil
 	case "setGoSetupGalaxy":
 		var q struct {
 			Enabled *bool `json:"enabled"`
@@ -428,7 +554,8 @@ func (s *Server) completeSetup(empty func() error) (any, error) {
 	s.setupMu.Lock()
 	err := privatefs.Write(s.profile, setupFile, raw)
 	if err == nil {
-		_ = privatefs.Write(s.profile, setupProgressFile, []byte(`{"version":1,"step":""}`))
+		// Setting up again later starts from the settings, not proposals.
+		_ = s.saveProgressLocked(setupProgress{})
 	}
 	s.setupMu.Unlock()
 	if err != nil {

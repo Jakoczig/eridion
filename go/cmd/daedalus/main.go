@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"os/signal"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/frontend"
 	"github.com/Jakoczig/eridion/go/internal/webapp"
+	"github.com/Jakoczig/eridion/go/internal/webviewdata"
 )
 
 // Set only for the separately built G4A trial executable.
@@ -35,7 +37,7 @@ func canonicalFrontend(assets fs.FS) bool {
 	return err == nil && string(provenance) == "06a69635623c5bfacff51785a33fbb5f09948c9d\n"
 }
 
-func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out io.Writer) error {
+func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out io.Writer) (failure error) {
 	flags := flag.NewFlagSet("eridion", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	smoke := flags.Bool("smoke-test", false, "verify offline service without a window")
@@ -98,6 +100,7 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	if (*journalSmoke || *nativeJournalSmoke || *navigationSmoke || *nativeNavigationSmoke || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke) && *journalDir == "" {
 		return errors.New("journal smoke requires --journal-dir with a synthetic fixture")
 	}
+	usualProfile := false
 	if modes > 0 {
 		temporary, err := os.MkdirTemp("", "daedalus-go-smoke-")
 		if err != nil {
@@ -106,6 +109,7 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 		defer os.RemoveAll(temporary)
 		*dataDir = temporary
 	} else if *dataDir == "" {
+		usualProfile = true
 		config, err := os.UserConfigDir()
 		if err != nil {
 			return errors.New("cannot locate private Go profile")
@@ -121,6 +125,14 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 		fmt.Fprintln(out, "Diagnostic log unavailable:", err)
 	}
 	defer diaglog.Close()
+	defer func() {
+		if failure != nil {
+			diaglog.Error("app.failed", failure.Error())
+		}
+	}()
+	if modes == 0 {
+		defer keepCrashes(diaglog.Dir())()
+	}
 	identity := buildinfo.Current()
 	diaglog.Info("app.start", "ERIDION starting", "version", identity.Version, "revision", identity.ShortRevision, "os", identity.Target.OS, "arch", identity.Target.Arch, "smokeModes", modes)
 	defer diaglog.Info("app.stop", "ERIDION stopped")
@@ -148,7 +160,7 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	}
 	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{SaveDiagnostics: saveDiagnostics, CopyDiagnostics: copyDiagnostics, OpenLogFolder: openLogFolder, GameInput: gameInput, GameRunning: gameRunning, LANRemote: canonicalFrontend(assets), LegacyTrial: canonicalFrontend(assets) || compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, AutoInstallMaps: modes == 0, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, ChooseFolder: controller.ChooseFolder, NetworkCost: networkCost, DesktopCloseMode: controller.SetCloseMode, DesktopWindows: controller.WindowState, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
 	if err != nil {
-		return errors.New("cannot start embedded local service")
+		return fmt.Errorf("The local service could not start. ERIDION may already be running; look for its icon in the notification area. (%w)", err)
 	}
 	stop := func() {
 		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -156,6 +168,12 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 		_ = service.Close(closeCtx)
 	}
 	defer stop()
+	// The service holds the profile's lock from here on.
+	shell := desktop.Shell{WebData: webData(*dataDir, usualProfile, service)}
+	if modes == 0 {
+		shell.Failed = func(err error) { reportFailure(err, nil) }
+	}
+	ctx = desktop.WithShell(ctx, shell)
 	if *smoke {
 		checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
@@ -295,7 +313,40 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	return nil
 }
 
+// webData is the folder of the window's browser data: inside the profile in
+// use, with the data of earlier versions brought over once (usual profile
+// only). Other platforms keep the web view's default.
+func webData(profile string, usual bool, service *webapp.Server) string {
+	if runtime.GOOS != "windows" {
+		return ""
+	}
+	var earlier []string
+	if usual {
+		executable, _ := os.Executable()
+		earlier = webviewdata.Legacy(os.Getenv("AppData"), executable)
+	}
+	r := webviewdata.Prepare(profile, earlier, time.Now)
+	if r.Err != nil {
+		diaglog.Warn("webview.data", "The window's browser data could not be prepared; it stays where it was and is tried again at the next start", "state", r.State, "error", r.Err.Error())
+	} else {
+		diaglog.Info("webview.data", "Window browser data ready", "migration", r.State, "files", r.Files, "bytes", r.Bytes)
+	}
+	go func() {
+		select {
+		case <-service.LauncherReady():
+			if err := webviewdata.Confirm(profile, time.Now); err != nil {
+				diaglog.Warn("webview.data", "The migration could not be confirmed; the earlier folder is kept", "error", err.Error())
+			}
+		case <-service.Done():
+		}
+	}()
+	return r.Dir
+}
+
 func main() {
+	if printsAndExits(os.Args[1:]) {
+		useCallersConsole()
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	assets, err := frontend.FS()
@@ -303,7 +354,7 @@ func main() {
 		err = run(ctx, os.Args[1:], assets, desktop.Run, os.Stdout)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		reportFailure(err, os.Args[1:])
 		os.Exit(1)
 	}
 }
