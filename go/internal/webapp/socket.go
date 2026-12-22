@@ -1458,6 +1458,12 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
+		case "getGoUpdates", "checkGoUpdates", "downloadGoUpdate", "cancelGoUpdate", "installGoUpdate", "postponeGoUpdate", "setGoUpdates", "dismissGoUpdateResult", "openGoReleasePage":
+			if value, err := s.updateRPC(request.Name, request.Message); err != nil {
+				response["error"] = err.Error()
+			} else {
+				response["message"] = value
+			}
 		case "getGoLauncher", "setGoCompanion", "desktopAction":
 			if s.companion == nil {
 				response["error"] = "Native launcher unavailable"

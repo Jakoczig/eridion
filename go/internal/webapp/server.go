@@ -56,6 +56,10 @@ type Server struct {
 	openAuthorization func(string) error
 	companion         *companionState
 	launcherReady     chan struct{}
+	historyReady      chan struct{} // the player's database is open
+	historyOnce       sync.Once
+	updates           Updates
+	openReleasePage   func() error
 	launcherOnce      sync.Once
 	setupMu           sync.Mutex
 	discovery         setupDiscovery
@@ -141,6 +145,8 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	server := &Server{legacyTrial: opts.LegacyTrial, url: "http://" + listener.Addr().String(), done: make(chan struct{}), clientReady: make(chan struct{}), pingInterval: 20 * time.Second, pongTimeout: 10 * time.Second}
 	server.journalReady = make(chan struct{})
 	server.launcherReady = make(chan struct{})
+	server.historyReady = make(chan struct{})
+	server.updates, server.openReleasePage = opts.Updates, opts.OpenReleasePage
 	server.navigationReady = make(chan struct{})
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 	server.sessions = newSessionStore(port, time.Now)
@@ -183,6 +189,9 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 		server.startGame(ctx, opts)
 		if fresh && server.profile != "" {
 			server.beginSetup()
+		}
+		if server.updates != nil {
+			go server.followUpdates(server.gameContext)
 		}
 		if server.g2e {
 			server.initCompanion(opts)

@@ -13,6 +13,16 @@ func OpenAuthorizationURL(raw string) error {
 	if err != nil || u.Scheme != "https" || u.Host != "auth.frontierstore.net" || u.Path != "/auth" || u.User != nil || u.Fragment != "" {
 		return errors.New("unsupported authorization URL")
 	}
+	return openBrowser(raw)
+}
+
+// ReleasePage is where portable copies of ERIDION are downloaded.
+const ReleasePage = "https://eridion.fitoserver.org/releases/"
+
+// OpenReleasePage opens exactly that page.
+func OpenReleasePage() error { return openBrowser(ReleasePage) }
+
+func openBrowser(raw string) error {
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
 		cmd = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", raw)

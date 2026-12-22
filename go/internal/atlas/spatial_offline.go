@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Jakoczig/eridion/go/internal/diskspace"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 )
 
@@ -62,7 +63,7 @@ func (m *SpatialManager) cacheBudgetLocked() int64 {
 }
 
 // freeDisk, offlineRetryDelay and offlineLongWait are replaceable in tests.
-var freeDisk = freeDiskBytes
+var freeDisk = diskspace.Free
 var offlineRetryDelay = time.Second
 
 // offlineLongWait: a longer service wait stops the job; it continues after.
