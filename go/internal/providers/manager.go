@@ -85,6 +85,7 @@ type Manager struct {
 	edsmDiscardAt time.Time
 	layers        Layers
 	oauth         *oauthFlow
+	authorization string // outcome of the latest Frontier sign-in
 	closed        bool
 
 	// Diagnostics (G4H): newest request success/failure per provider and the
@@ -202,6 +203,7 @@ func (m *Manager) cap(id string) Capability {
 	}
 	return Capability{}
 }
+
 func (m *Manager) validConfig(id string, c Config) error {
 	cap := m.cap(id)
 	if cap.ID == "" || len(c.Categories) > 16 || c.Subscribe {
@@ -415,7 +417,11 @@ func (m *Manager) Status() []Status {
 		} else if len(m.cap(id).Upload) > 0 {
 			notice = m.sessionNoticeLocked()
 		}
-		out = append(out, Status{PublicationAvailable: publication, PublicationNotice: notice, ConsentNotice: m.consentNotice[id], Capability: m.cap(id), Config: cfg, State: state, CredentialStored: m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "", Queue: len(s.queue), Sent: s.sent, NoNewObservations: s.noNewObservations, Dropped: s.dropped, LastSuccess: s.lastSuccess, LastError: strings.TrimSpace(m.notice + " " + s.lastError), RetryAt: retry, Counts: counts, Snapshot: snapshot})
+		authorization := ""
+		if id == "frontier" {
+			authorization = m.authorizationLocked()
+		}
+		out = append(out, Status{Authorization: authorization, PublicationAvailable: publication, PublicationNotice: notice, ConsentNotice: m.consentNotice[id], Capability: m.cap(id), Config: cfg, State: state, CredentialStored: m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "", Queue: len(s.queue), Sent: s.sent, NoNewObservations: s.noNewObservations, Dropped: s.dropped, LastSuccess: s.lastSuccess, LastError: strings.TrimSpace(m.notice + " " + s.lastError), RetryAt: retry, Counts: counts, Snapshot: snapshot})
 	}
 	return out
 }

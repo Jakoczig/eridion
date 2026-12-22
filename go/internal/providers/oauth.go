@@ -22,6 +22,35 @@ type oauthFlow struct {
 	generation                                    uint64
 }
 
+// Authorization outcomes of the owner's latest Frontier sign-in in this run
+// (22 December): the setup and the launcher show a declined, failed or
+// expired attempt instead of waiting. It carries no secret or account data.
+const (
+	AuthorizationPending   = "pending"
+	AuthorizationConnected = "connected"
+	AuthorizationDeclined  = "declined"
+	AuthorizationFailed    = "failed"
+	AuthorizationExpired   = "expired"
+	// authorizationExchanging: the browser returned and the tokens are being
+	// fetched; reported as pending.
+	authorizationExchanging = "exchanging"
+)
+
+func (m *Manager) authorizationLocked() string {
+	if m.authorization == authorizationExchanging {
+		return AuthorizationPending
+	}
+	if m.authorization == AuthorizationPending {
+		if m.oauth == nil || m.oauth.generation != m.states["frontier"].generation {
+			return AuthorizationFailed // ended by a permission or commander change
+		}
+		if !m.opts.Now().Before(m.oauth.expires) {
+			return AuthorizationExpired
+		}
+	}
+	return m.authorization
+}
+
 func randomURL() (string, error) {
 	b := make([]byte, 32)
 	if _, e := rand.Read(b); e != nil {
@@ -87,6 +116,7 @@ func (m *Manager) BeginAuthorization(base string) (string, error) {
 	state = "erid1." + strconv.Itoa(port) + "." + state
 	redirect := FrontierRedirectURI
 	m.oauth = &oauthFlow{state: state, verifier: verifier, redirect: redirect, clientID: m.clientID(), receiver: base + "/owner/frontier-callback", expires: m.opts.Now().Add(5 * time.Minute), generation: s.generation}
+	m.authorization = AuthorizationPending
 	challenge := sha256.Sum256([]byte(verifier))
 	q := url.Values{"audience": {"frontier"}, "scope": {"auth capi"}, "response_type": {"code"}, "client_id": {m.clientID()}, "code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"}, "state": {state}, "redirect_uri": {redirect}}
 	return "https://auth.frontierstore.net/auth?" + q.Encode(), nil
@@ -99,10 +129,23 @@ func (m *Manager) CompleteAuthorization(ctx context.Context, redirect, state, co
 		m.mu.Unlock()
 		return errors.New("Invalid or expired Frontier authorization; start again")
 	}
-	m.oauth = nil
+	m.oauth = nil // single use
+	m.authorization = authorizationExchanging
 	generation := s.generation
 	sessionCtx := s.ctx
 	m.mu.Unlock()
+	connected := false
+	defer func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.oauth != nil {
+			return // a newer attempt owns the outcome
+		}
+		m.authorization = AuthorizationFailed
+		if connected {
+			m.authorization = AuthorizationConnected
+		}
+	}()
 	tokenCtx, cancel := context.WithTimeout(sessionCtx, 8*time.Second)
 	defer cancel()
 	stop := context.AfterFunc(ctx, cancel)
@@ -112,7 +155,9 @@ func (m *Manager) CompleteAuthorization(ctx context.Context, redirect, state, co
 	if err != nil || status != 200 {
 		return errors.New("Frontier token exchange failed; approval and registered callback must match")
 	}
-	return m.storeTokens(raw, generation, nil)
+	err = m.storeTokens(raw, generation, nil)
+	connected = err == nil
+	return err
 }
 
 // errFrontierSuperseded: a renewal finished after the stored sign-in had
@@ -205,6 +250,7 @@ func (m *Manager) CancelAuthorization(receiver, state string) error {
 		return errors.New("Invalid authorization state")
 	}
 	m.oauth = nil
+	m.authorization = AuthorizationDeclined
 	return nil
 }
 

@@ -91,6 +91,9 @@ type Status struct {
 	// ConsentNotice: a one-line notice about a permission change ERIDION
 	// made (the EDSM merge), shown until the owner changes it.
 	ConsentNotice string `json:"consentNotice,omitempty"`
+	// Authorization is the outcome of the latest Frontier sign-in in this
+	// run (AuthorizationPending and the others; "" before one).
+	Authorization string `json:"authorization,omitempty"`
 }
 type Point struct {
 	SystemName  string     `json:"systemName,omitempty"`

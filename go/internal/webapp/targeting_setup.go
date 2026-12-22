@@ -72,7 +72,9 @@ func (s *Server) targetingView(message string) TargetingSetupView {
 }
 
 // setupTargeting is the owner's "Set up Spansh auto-targeting".
-func (s *Server) setupTargeting() (TargetingSetupView, error) {
+// expect, when set, is the digest of the preview the owner confirmed: other
+// changes than those shown are never written.
+func (s *Server) setupTargeting(expect ...string) (TargetingSetupView, error) {
 	t := s.targeting
 	if t == nil || s.bindings == nil || s.gameControls == nil {
 		return s.targetingView(""), errors.New("Spansh auto-targeting needs Elite Dangerous on Windows")
@@ -82,7 +84,7 @@ func (s *Server) setupTargeting() (TargetingSetupView, error) {
 	if err := t.gameClosed(); err != nil {
 		return s.targetingView(""), err
 	}
-	message, err := s.setupTargetingLocked()
+	message, err := s.setupTargetingLocked(strings.Join(expect, ""))
 	if err != nil {
 		diaglog.Info("targeting.setup", "Spansh auto-targeting setup refused", "reason", err.Error())
 		return s.targetingView(""), err
@@ -94,27 +96,45 @@ func (s *Server) setupTargeting() (TargetingSetupView, error) {
 	return s.targetingView(message), nil
 }
 
-func (s *Server) setupTargetingLocked() (string, error) {
+// targetingPlan is everything one setup would write, computed without
+// writing (22 December: the preview shows it and the setup applies it).
+type targetingPlan struct {
+	compatible         bool // nothing to change
+	general            shipPreset
+	generalName        string
+	name               string // the preset file to write
+	derived, presetNow string
+	newRaw             []byte
+	startFile          string
+	startBefore        []byte
+	startAfter         []byte
+	changes            []slotChange
+	legacy             []slotChange
+	reversed           map[string]bool
+	kept               []string
+}
+
+// digest identifies exactly these writes.
+func (p *targetingPlan) digest() string {
+	return digestHex(bytes.Join([][]byte{[]byte(p.name), p.general.raw, p.newRaw, p.startAfter}, []byte{0}))
+}
+
+// errBindingsUnread: the game's bindings could not be read at all, so
+// nothing is known about conflicts.
+type errBindingsUnread struct{ error }
+
+func (s *Server) planTargetingSetup(custom, builtIn *os.Root) (*targetingPlan, error) {
 	t := s.targeting
-	custom, builtIn := s.bindings.sources()
-	if builtIn != nil {
-		defer builtIn.Close()
-	}
-	if custom == nil {
-		return "", errors.New("The game's binding folder was not found on this PC")
-	}
-	defer custom.Close()
 	startFile, lines, gi, _ := selectedPresets(custom)
 	if gi < 0 || !validLegacyPreset(strings.TrimSpace(lines[gi])) {
-		return "", errors.New("The game's selected key presets were not found. Start the game once, then set up again")
+		return nil, errBindingsUnread{errors.New("The game's selected key presets were not found. Start the game once, then set up again")}
 	}
 	generalName := strings.TrimSpace(lines[gi])
 	g := readNamedPreset(custom, builtIn, generalName)
 	if g.controls == nil || g.raw == nil {
-		return "", errors.New(g.Note)
+		return nil, errBindingsUnread{errors.New(g.Note)}
 	}
 	mapKey := s.gameControls.Bindings().Map
-	stamp := t.now().UTC().Format("20060102T150405Z")
 	// 17 December: camera translations an earlier setup moved to the arrows
 	// in this preset file (the record says which, and what they were).
 	legacy := t.cameraChanges(g.File + ".binds")
@@ -123,29 +143,28 @@ func (s *Server) setupTargetingLocked() (string, error) {
 	// repair is undone only here, when the owner asks for the setup.
 	current := resolveTargetKeys(g, mapKey)
 	if current.Ready && len(legacy) == 0 {
-		diaglog.Info("targeting.setup", "Spansh auto-targeting: bindings already compatible")
-		return "Your bindings are already compatible. No changes are necessary.", nil
+		return &targetingPlan{compatible: true, general: g, generalName: generalName}, nil
 	}
 	base, reversed, kept, err := reverseChanges(g.raw, legacy)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	baseValue, err := parseLegacyBindings(base)
 	if err != nil {
-		return "", errors.New("The preset is not valid; nothing was written")
+		return nil, errors.New("The preset is not valid; nothing was written")
 	}
 	baseControls, _ := baseValue.(map[string]any)["bindings"].(map[string]legacyControl)
 	hypothetical := g
 	hypothetical.controls = baseControls
 	if would := arrowsWouldFix(hypothetical, mapKey); !would.Ready {
-		return "", errors.New("Your bindings are not compatible, and the arrow keys for UI navigation would not fix it: " + would.Note + ". Change it in the game, then check again")
+		return nil, errors.New("Your bindings are not compatible, and the arrow keys for UI navigation would not fix it: " + would.Note + ". Change it in the game, then check again")
 	}
 	edits, changes, err := planTargeting(base, baseControls, mapKey)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(edits) == 0 && len(reversed) == 0 {
-		return "", errors.New("Your bindings are not compatible, and the arrow keys for UI navigation would not fix it: " + current.Note + ". Change it in the game, then check again")
+		return nil, errors.New("Your bindings are not compatible, and the arrow keys for UI navigation would not fix it: " + current.Note + ". Change it in the game, then check again")
 	}
 	elements := uiArrowElements()
 	for element := range translateElements() {
@@ -156,40 +175,40 @@ func (s *Server) setupTargetingLocked() (string, error) {
 	if !g.inCustom {
 		// A built-in preset is never written: a dedicated custom preset.
 		if newRaw, err = renamePreset(newRaw, derivedPresetName); err != nil {
-			return "", err
+			return nil, err
 		}
 		name = derivedPresetName + "." + strconv.Itoa(g.major) + "." + strconv.Itoa(g.minor) + ".binds"
 		derived, presetNow = g.Name, derivedPresetName
 		for _, root := range []*os.Root{custom, builtIn} {
 			for _, entry := range bindingEntries(root, ".") {
 				if n := entry.Name(); n == name || strings.HasPrefix(n, derivedPresetName+".") && strings.HasSuffix(n, ".binds") {
-					return "", errors.New("A preset named " + derivedPresetName + " already exists in the game's folders; ERIDION does not overwrite it. Restore or remove it first")
+					return nil, errors.New("A preset named " + derivedPresetName + " already exists in the game's folders; ERIDION does not overwrite it. Restore or remove it first")
 				}
 			}
 		}
 	} else {
 		for _, entry := range bindingEntries(builtIn, ".") {
 			if entry.Name() == name {
-				return "", errors.New("The preset file has the name of a built-in preset; ERIDION does not write it")
+				return nil, errors.New("The preset file has the name of a built-in preset; ERIDION does not write it")
 			}
 		}
 	}
 	if err = unchangedExcept(g.raw, newRaw, elements); err != nil {
-		return "", err
+		return nil, err
 	}
 	after := g
 	value, err := parseLegacyBindings(newRaw)
 	if err != nil {
-		return "", errors.New("The changed preset is not valid; nothing was written")
+		return nil, errors.New("The changed preset is not valid; nothing was written")
 	}
 	after.controls, _ = value.(map[string]any)["bindings"].(map[string]legacyControl)
 	if keys := resolveTargetKeys(after, mapKey); !keys.Ready {
-		return "", errors.New("The arrow keys for UI navigation would not be enough: " + keys.Note + ". Nothing was written")
+		return nil, errors.New("The arrow keys for UI navigation would not be enough: " + keys.Note + ". Nothing was written")
 	}
 	var startBefore, startAfter []byte
 	if derived != "" {
 		if startBefore, err = readLegacyPreset(custom, startFile, 1024); err != nil {
-			return "", errors.New("The game's preset selection could not be read")
+			return nil, errors.New("The game's preset selection could not be read")
 		}
 		eol := "\n"
 		if bytes.Contains(startBefore, []byte("\r\n")) {
@@ -202,6 +221,118 @@ func (s *Server) setupTargetingLocked() (string, error) {
 			startAfter = append([]byte("\ufeff"), startAfter...)
 		}
 	}
+	return &targetingPlan{general: g, generalName: generalName, name: name, derived: derived, presetNow: presetNow, newRaw: newRaw, startFile: startFile, startBefore: startBefore, startAfter: startAfter, changes: changes, legacy: legacy, reversed: reversed, kept: kept}, nil
+}
+
+// TargetingPreview is the exact change a setup would make now.
+type TargetingPreview struct {
+	// State: compatible, changes, conflict (Note names it), unread (the
+	// bindings could not be read) or unavailable (not on this platform).
+	State  string `json:"state"`
+	Note   string `json:"note,omitempty"`
+	Preset string `json:"preset,omitempty"`
+	// Copy names the custom preset created from a built-in one.
+	Copy    string                   `json:"copy,omitempty"`
+	Changes []TargetingPreviewChange `json:"changes"`
+	// Digest is passed back when the owner applies exactly this preview.
+	Digest string `json:"digest,omitempty"`
+	// Running: the game runs, so nothing can be written until it is closed.
+	Running bool `json:"running"`
+}
+
+type TargetingPreviewChange struct {
+	Control string `json:"control"`
+	Slot    string `json:"slot"`
+	Before  string `json:"before"` // "" for an empty slot
+	After   string `json:"after"`
+}
+
+// previewTargeting plans the setup and writes nothing.
+func (s *Server) previewTargeting() TargetingPreview {
+	v := TargetingPreview{State: "unavailable", Changes: []TargetingPreviewChange{}}
+	t := s.targeting
+	if t == nil || s.bindings == nil || s.gameControls == nil || t.running == nil {
+		v.Note = "Spansh auto-targeting needs Elite Dangerous on Windows"
+		return v
+	}
+	t.op.Lock()
+	defer t.op.Unlock()
+	custom, builtIn := s.bindings.sources()
+	if builtIn != nil {
+		defer builtIn.Close()
+	}
+	if custom == nil {
+		v.State, v.Note = "unread", "The game's binding folder was not found on this PC"
+		return v
+	}
+	defer custom.Close()
+	s.refreshGameBindingsNow()
+	plan, err := s.planTargetingSetup(custom, builtIn)
+	if err != nil {
+		v.State, v.Note = "conflict", err.Error()
+		var unread errBindingsUnread
+		if errors.As(err, &unread) {
+			v.State = "unread"
+		}
+		return v
+	}
+	v.Preset = plan.generalName
+	if plan.compatible {
+		v.State = "compatible"
+		return v
+	}
+	v.State, v.Digest = "changes", plan.digest()
+	if plan.derived != "" {
+		v.Copy = plan.presetNow
+	}
+	for _, c := range plan.legacy {
+		if plan.reversed[c.Element+"/"+c.Slot] {
+			v.Changes = append(v.Changes, TargetingPreviewChange{controlLabel(c.Element), c.Slot, slotLabel(c.AfterDevice, c.AfterKey), slotLabel(c.BeforeDevice, c.BeforeKey)})
+		}
+	}
+	for _, c := range plan.changes {
+		v.Changes = append(v.Changes, TargetingPreviewChange{controlLabel(c.Element), c.Slot, slotLabel(c.BeforeDevice, c.BeforeKey), slotLabel(c.AfterDevice, c.AfterKey)})
+	}
+	v.Running = t.gameClosed() != nil
+	return v
+}
+
+// slotLabel names one binding; "" is an empty slot.
+func slotLabel(device, key string) string {
+	switch {
+	case key == "" || device == "{NoDevice}" || device == "":
+		return ""
+	case device == "Keyboard":
+		return humanKey(key)
+	}
+	return key + " (" + device + ")"
+}
+
+func (s *Server) setupTargetingLocked(expect string) (string, error) {
+	t := s.targeting
+	custom, builtIn := s.bindings.sources()
+	if builtIn != nil {
+		defer builtIn.Close()
+	}
+	if custom == nil {
+		return "", errors.New("The game's binding folder was not found on this PC")
+	}
+	defer custom.Close()
+	plan, err := s.planTargetingSetup(custom, builtIn)
+	if err != nil {
+		return "", err
+	}
+	if plan.compatible {
+		diaglog.Info("targeting.setup", "Spansh auto-targeting: bindings already compatible")
+		return "Your bindings are already compatible. No changes are necessary.", nil
+	}
+	if expect != "" && plan.digest() != expect {
+		return "", errors.New("Your bindings changed since the preview. Check them again; nothing was written")
+	}
+	stamp := t.now().UTC().Format("20060102T150405Z")
+	g, generalName, name, derived, presetNow := plan.general, plan.generalName, plan.name, plan.derived, plan.presetNow
+	newRaw, startFile, startBefore, startAfter := plan.newRaw, plan.startFile, plan.startBefore, plan.startAfter
+	changes, reversed, kept := plan.changes, plan.reversed, plan.kept
 	// Recoverable backups first, in ERIDION's private folder.
 	if g.inCustom {
 		if err = privatefs.Write(t.dir, targetingBackupFile+stamp+"-"+name, g.raw); err != nil {
