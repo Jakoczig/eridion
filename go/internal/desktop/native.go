@@ -49,7 +49,7 @@ func newNativeHost(stop func(), shell Shell) (windowHost, error) {
 		// and the Windows fallback when the executable's icon resource is
 		// missing (normally Wails loads icon group 3 from the executable).
 		Icon:    appIcon,
-		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true, WebviewUserDataPath: shell.WebData},
+		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true, WebviewUserDataPath: shell.WebData, AdditionalBrowserArgs: browserArgs()},
 		Linux:   application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
 		// Native Wails uses its custom-scheme handler, not another TCP service.
 		// All page assets and RPC traffic use the supplied loopback URL.

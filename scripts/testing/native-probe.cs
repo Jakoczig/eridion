@@ -133,12 +133,26 @@ static class Probe {
     return 0;
   }
 
+  // pixels <folder> x,y ...: the colour of these points in every frame.
+  static int Pixels(string folder, string[] points) {
+    var files = Directory.GetFiles(folder, "frame-*.jpg"); Array.Sort(files, StringComparer.Ordinal);
+    var rows = new List<string>();
+    foreach (var file in files) using (var b = new Bitmap(file)) {
+      var row = new List<string>();
+      foreach (var p in points) { var xy = p.Split(','); var c = b.GetPixel(int.Parse(xy[0]), int.Parse(xy[1])); row.Add("[" + c.R + "," + c.G + "," + c.B + "]"); }
+      rows.Add("[" + string.Join(",", row.ToArray()) + "]");
+    }
+    Console.WriteLine("[" + string.Join(",", rows.ToArray()) + "]");
+    return 0;
+  }
+
   static int Main(string[] args) {
     SetThreadDpiAwarenessContext(new IntPtr(-4));
     switch (args.Length > 0 ? args[0] : "") {
       case "animations": return Animations(args[1] == "on");
       case "mode": return Mode(int.Parse(args[1]), int.Parse(args[2]));
       case "scale": return Scale(int.Parse(args[1]));
+      case "pixels": { var points = new string[args.Length - 2]; Array.Copy(args, 2, points, 0, points.Length); return Pixels(args[1], points); }
       case "record": return Record(args[1], int.Parse(args[2]), args[3], args.Length > 4 ? "\"" + string.Join("\" \"", args, 4, args.Length - 4) + "\"" : "");
     }
     return 2;

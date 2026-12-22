@@ -40,7 +40,8 @@ jobs:
           FLAGS=$(node -e "console.log(require('./scripts/build/go-build-identity.cjs').ldflags(require('./go/bin/BUILD-IDENTITY.json')))")
           node scripts/build/windows-version-resource.cjs "$(node -p "require('./go/bin/BUILD-IDENTITY.json').version")"
           go -C go build -buildvcs=true -ldflags "$FLAGS" -o bin/eridion-canonical.exe ./cmd/daedalus
-          node scripts/testing/g4i-native-first-launch.cjs go/bin/eridion-canonical.exe
+          mkdir -p go/bin/probe && go -C go build -tags nativeprobe -ldflags "$FLAGS" -o bin/probe/eridion-canonical.exe ./cmd/daedalus
+          node scripts/testing/g4i-native-first-launch.cjs go/bin/eridion-canonical.exe go/bin/probe/eridion-canonical.exe
       - if: always()
         run: node scripts/testing/g4i-first-run-visual.cjs
       - if: always()

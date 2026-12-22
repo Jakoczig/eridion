@@ -148,13 +148,13 @@ async function main () {
     // without scrolling, and stays where it is while the checks change.
     await wait('Number(getComputedStyle(document.querySelector(".efl-boot-reveal")).opacity)===1', 'the ignition')
     await delay(600)
-    const centred = () => evaluate('(()=>{const m=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};const l=[...document.querySelectorAll(".efl-boot-emblem path,.efl-boot-emblem circle")].map(n=>n.getBoundingClientRect());const e=document.querySelector(".efl");return {x:m(".efl-boot-block")[0]-innerWidth/2,y:m(".efl-boot-block")[1]-innerHeight/2,ring:m(".efl-boot-ring"),emblem:[(Math.min(...l.map(r=>r.left))+Math.max(...l.map(r=>r.right)))/2,(Math.min(...l.map(r=>r.top))+Math.max(...l.map(r=>r.bottom)))/2],title:document.querySelector(".efl-boot-title").getBoundingClientRect().top,scrolls:e.scrollHeight>e.clientHeight}})()')
+    const centred = () => evaluate('(()=>{const m=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};const l=[...document.querySelectorAll(".efl-boot-emblem path,.efl-boot-emblem circle")].map(n=>n.getBoundingClientRect());const e=document.querySelector(".efl");return {x:m(".efl-boot-block")[0]-innerWidth/2,checks:m(".efl-boot-checks")[0]-innerWidth/2,rings:m(".efl-boot-ring")[0]-innerWidth/2,y:m(".efl-boot-block")[1]-innerHeight/2,ring:m(".efl-boot-ring"),emblem:[(Math.min(...l.map(r=>r.left))+Math.max(...l.map(r=>r.right)))/2,(Math.min(...l.map(r=>r.top))+Math.max(...l.map(r=>r.bottom)))/2],title:document.querySelector(".efl-boot-title").getBoundingClientRect().top,scrolls:e.scrollHeight>e.clientHeight}})()')
     report.centring = []
     for (const box of [WIDE, NARROW, [1920, 1040], [1392, 743], [1264, 641], [1008, 561], [640, 420]]) {
       await size(box); await delay(150)
       const v = await centred(); report.centring.push({ box, ...v })
       const at = box.join(' × ')
-      assert.ok(Math.abs(v.x) <= 1, at + ': centred across')
+      assert.ok([v.x, v.checks, v.rings].every(x => Math.abs(x) <= 1), at + ': centred across')
       assert.ok(Math.abs(v.emblem[0] - v.ring[0]) <= 1.5 && Math.abs(v.emblem[1] - v.ring[1]) <= 2.5, at + ': the emblem is centred in its ring')
       assert.equal(v.scrolls, box[1] < 480, at + ': scrolls only where the window is too low')
       if (!v.scrolls) assert.ok(Math.abs(v.y) <= 1.5, at + ': centred down')

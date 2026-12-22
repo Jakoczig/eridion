@@ -1519,8 +1519,19 @@ html:has(.efl)::after, body:has(.efl)::before, body:has(.efl)::after, body:has(.
   font-size: clamp(30px, min(5vw, 8.6svh), 66px);
 }
 
+.efl.efl.efl .efl-boot-block {
+  width: 100%;
+}
+
 .efl.efl.efl .efl-boot-checks {
+  width: min(460px, 90vw, 100%);
   margin-top: clamp(14px, 4.6svh, 35px);
+}
+
+/* The spacing after the last letter does not count for the eye. */
+.efl.efl.efl .efl-boot-title {
+  position: relative;
+  left: .0575em;
 }
 
 /* Room for all three checks from the start: nothing moves as they appear. */

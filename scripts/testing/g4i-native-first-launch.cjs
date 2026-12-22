@@ -1,13 +1,15 @@
 // The first launch in the real Windows program (22 December, final polish):
-// the packaged executable is started as Explorer starts it, on synthetic
-// folders, and filmed from before its first window. Its own web view is then
-// asked, through WebView2's debugging port, what it shows. Checked here,
+// the distributed executable is started as Explorer starts it, on synthetic
+// folders, and filmed from before its first window; the film itself shows
+// when each star lights. It offers no debugging port, so a second build of
+// the same source (tag nativeprobe) is asked what its page measures, in the
+// same window. Checked here,
 // because no browser suite can: no console window, the animation's start in
 // the native window, centring at several display sizes and scales, reduced
 // motion as Windows reports it, and the move of the web view's data into the
 // profile over several starts. No account, service or game is involved.
 //
-// Usage (Windows): node scripts/testing/g4i-native-first-launch.cjs <executable>
+// Usage (Windows): node scripts/testing/g4i-native-first-launch.cjs <executable> <nativeprobe build>
 const assert = require('node:assert/strict')
 const { execFileSync, spawn, spawnSync } = require('node:child_process')
 const fs = require('node:fs')
@@ -18,7 +20,7 @@ const { record: film } = require('./g4i-first-run-visual.cjs')
 
 const output = path.resolve('temp/g4i-native-first-launch')
 const PORT = 9333
-const report = { console: {}, runs: [], migration: [], notes: [] }
+const report = { console: {}, films: [], runs: [], migration: [], notes: [] }
 
 // peSubsystem reads the program's own header: 2 is a windowed program, 3 one
 // with a console.
@@ -30,27 +32,34 @@ function peSubsystem (file) {
 }
 
 async function main () {
-  const exe = path.resolve(process.argv[2])
+  const shipped = path.resolve(process.argv[2]); const exe = path.resolve(process.argv[3])
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'eridion-native-'))
   fs.rmSync(output, { recursive: true, force: true }); fs.mkdirSync(output, { recursive: true })
   const probe = path.join(work, 'probe.exe')
   execFileSync(path.join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'), ['/nologo', '/platform:x64', '/r:System.Drawing.dll', '/out:' + probe, path.resolve('scripts/testing/native-probe.cs')], { stdio: 'inherit' })
   const ask = (...args) => { const r = spawnSync(probe, args.map(String), { encoding: 'utf8' }); report.notes.push(args.join(' ') + ' → ' + r.status + ': ' + (r.stdout + r.stderr).trim()); return r.status === 0 }
-  const stopAll = async () => { spawnSync('taskkill', ['/F', '/T', '/IM', path.basename(exe)]); await delay(1500) }
+  const stopAll = async () => { spawnSync('taskkill', ['/F', '/T', '/IM', path.basename(shipped)]); spawnSync('taskkill', ['/F', '/T', '/IM', path.basename(exe)]); await delay(1500) }
   const journals = path.join(work, 'journals'); fs.mkdirSync(journals)
 
   // start films a launch and, meanwhile, reads the page through `inside`.
-  const start = async (name, args, { env = {}, time = 7000, inside }) => {
+  const start = async (name, args, { env = {}, time = 7000, inside, program = exe }) => {
     const folder = path.join(work, 'frames-' + name)
-    const child = spawn(probe, ['record', folder, String(time), exe, ...args], { env: { ...process.env, ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} --remote-allow-origins=*` }, stdio: 'inherit' })
+    const child = spawn(probe, ['record', folder, String(time), program, ...args], { env: { ...process.env, ...env, ERIDION_NATIVE_PROBE_PORT: String(PORT) }, stdio: 'inherit' })
     const ended = new Promise(resolve => child.once('exit', resolve))
-    let page
+    const recorded = () => JSON.parse(fs.readFileSync(path.join(folder, 'record.json'), 'utf8'))
+    if (!inside) { await ended; return { seen: recorded(), folder } }
+    let page; let list = []
     for (const until = Date.now() + 30000; !page && Date.now() < until;) {
-      const list = await fetch(`http://127.0.0.1:${PORT}/json`).then(r => r.json()).catch(() => [])
+      list = await fetch(`http://127.0.0.1:${PORT}/json`).then(r => r.json()).catch(() => [])
       page = list.find(t => t.type === 'page' && /\/launcher$/.test(t.url))
       if (!page) await delay(40)
     }
-    assert.ok(page, name + ': the launcher page did not open')
+    if (!page) {
+      await ended
+      const seen = recorded(); report.notes.push(name + ' windows ' + JSON.stringify(seen.windows) + ' pages ' + JSON.stringify(list))
+      fs.copyFileSync(path.join(folder, fs.readdirSync(folder).filter(f => f.endsWith('.jpg')).sort().pop()), path.join(output, name + '-failed.jpg'))
+      throw Error(name + ': the launcher page did not open')
+    }
     const client = cdp(page.webSocketDebuggerUrl); await client.ready
     const evaluate = async expression => {
       const r = await client.call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
@@ -59,8 +68,7 @@ async function main () {
     }
     const value = await inside(evaluate)
     await ended
-    const seen = JSON.parse(fs.readFileSync(path.join(folder, 'record.json'), 'utf8'))
-    return { value, seen, folder, evaluate, client }
+    return { value, seen: recorded(), folder, evaluate, client }
   }
 
   // Watches the welcome page from as early as possible until the emblem is
@@ -76,8 +84,11 @@ async function main () {
     const box=s=>{const n=document.querySelector(s);if(!n)return null;const r=n.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(v=>Math.round(v*100)/100)};
     const art=[...document.querySelectorAll('.efl-boot-emblem path,.efl-boot-emblem circle')].map(n=>n.getBoundingClientRect());
     const l=Math.min(...art.map(r=>r.left)),t=Math.min(...art.map(r=>r.top)),r=Math.max(...art.map(r=>r.right)),b=Math.max(...art.map(r=>r.bottom));
+    const wing=document.querySelector('.efl-boot-emblem g path');const w=wing.getBBox();let inside=null;
+    for(let i=1;i<20&&!inside;i++)for(let j=1;j<20&&!inside;j++){const near=[[0,0],[12,0],[-12,0],[0,12],[0,-12]];const at=[w.x+w.width*i/20,w.y+w.height*j/20];if(near.every(([a,b])=>wing.isPointInFill(new DOMPoint(at[0]+a,at[1]+b)))){const p=new DOMPoint(...at).matrixTransform(wing.getScreenCTM());inside=[p.x,p.y]}}
+    const points=[...[...document.querySelectorAll('.efl-boot-star')].map(n=>{const r=n.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}),inside];
     const e=document.querySelector('.efl');
-    return {samples:list,page:e.dataset.firstLaunch,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,viewport:[innerWidth,innerHeight],scale:devicePixelRatio,scroll:[e.scrollWidth,e.clientWidth,e.scrollHeight,e.clientHeight],block:box('.efl-boot-block'),ring:box('.efl-boot-ring'),emblem:[l,t,r-l,b-t].map(v=>Math.round(v*100)/100),title:box('.efl-boot-title')}})()`
+    return {samples:list,page:e.dataset.firstLaunch,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,viewport:[innerWidth,innerHeight],scale:devicePixelRatio,scroll:[e.scrollWidth,e.clientWidth,e.scrollHeight,e.clientHeight],block:box('.efl-boot-block'),ring:box('.efl-boot-ring'),emblem:[l,t,r-l,b-t].map(v=>Math.round(v*100)/100),title:box('.efl-boot-title'),points}})()`
   const centre = b => [b[0] + b[2] / 2, b[1] + b[3] / 2]
 
   const encode = async (run, name) => {
@@ -97,12 +108,30 @@ async function main () {
     return first
   }
 
+  // The distributed program's film, read at the places its test build
+  // measured: when each star, the route and a wing light up.
+  const fromFilm = (run, measured, name) => {
+    const [x, y] = run.seen.geometry.client
+    assert.deepEqual(run.seen.geometry.client, measured.seen.geometry.client, name + ': both builds open the same window')
+    const points = measured.value.points.map(([px, py]) => [Math.round(x + px * measured.value.scale), Math.round(y + py * measured.value.scale)].join())
+    const r = spawnSync(probe, ['pixels', run.folder, ...points], { encoding: 'utf8', maxBuffer: 1 << 26 })
+    assert.equal(r.status, 0, r.stderr)
+    const frames = JSON.parse(r.stdout)
+    const lit = points.map((_, i) => { const n = frames.findIndex(f => Math.max(...f[i]) > 120); return n < 0 ? null : run.seen.times[n] })
+    const shown = run.seen.windows.find(w => w.own && w.width > 300)?.at
+    const facts = { name, windowAt: shown, stars: lit.slice(0, 8), wing: lit[8], windows: run.seen.windows, geometry: run.seen.geometry }
+    report.films.push(facts)
+    assert.ok(lit.every(v => v !== null), name + ': the film shows the whole emblem: ' + lit)
+    assert.ok(lit.slice(1, 8).every((v, i) => v >= lit[i]), name + ': the film shows the stars in order: ' + lit)
+    assert.ok(lit[7] - lit[0] > 800 && lit[8] >= lit[7], name + ': the film shows the ignition: ' + lit)
+    assert.deepEqual(run.seen.windows.filter(w => /Console|CASCADIA/i.test(w.class)), [], name + ': no console window')
+    return lit[0] - 450
+  }
+
   // Shows single frames of the film at chosen moments after the ignition.
-  const stills = (run, name) => {
-    const begun = run.value.samples.find(s => !s.held)
-    const offset = run.value.origin + (begun?.at ?? 0) - run.seen.epoch
+  const stills = (run, begun, name) => {
     for (const after of [0, 550, 1000, 1450, 1720, 1800, 2300]) {
-      const at = run.seen.times.findIndex(t => t >= offset + after)
+      const at = run.seen.times.findIndex(t => t >= begun + after)
       if (at >= 0) fs.copyFileSync(path.join(run.folder, 'frame-' + String(at).padStart(4, '0') + '.jpg'), path.join(output, `${name}-${String(after).padStart(4, '0')}ms.jpg`))
     }
   }
@@ -138,15 +167,20 @@ async function main () {
 
   try {
     // ---- The program itself.
-    report.console.subsystem = peSubsystem(exe)
+    report.console.subsystem = peSubsystem(shipped)
     assert.equal(report.console.subsystem, 2, 'a windowed program')
-    const identity = JSON.parse(execFileSync(exe, ['--build-info'], { encoding: 'utf8' }))
+    assert.ok(!fs.readFileSync(shipped).includes('ERIDION_NATIVE_PROBE_PORT'), 'the distributed program has no debugging port')
+    const identity = JSON.parse(execFileSync(shipped, ['--build-info'], { encoding: 'utf8' }))
     report.console.buildInfo = identity.version
-    const refused = spawnSync(exe, ['--unknown'], { encoding: 'utf8' })
+    const refused = spawnSync(shipped, ['--unknown'], { encoding: 'utf8' })
     assert.equal(refused.status, 1); assert.match(refused.stderr, /usage: eridion/)
     // In a console of its own, without redirection: the output is there.
-    const shown = spawnSync('powershell.exe', ['-NoProfile', '-Command', `$p = Start-Process cmd.exe -ArgumentList '/c start /wait "" "${exe}" --build-info & powershell -NoProfile -Command "$r=$Host.UI.RawUI; $b=$r.GetBufferContents((New-Object Management.Automation.Host.Rectangle 0,0,100,30)); -join($b|%%{$_.Character}) | Out-File -Encoding ascii ''${path.join(work, 'console.txt')}''"' -PassThru -Wait; $p.ExitCode`], { encoding: 'utf8', timeout: 60000 })
-    report.console.terminal = fs.existsSync(path.join(work, 'console.txt')) ? fs.readFileSync(path.join(work, 'console.txt'), 'utf8').replace(/\s+/g, ' ').slice(0, 300) : 'not read: ' + (shown.stderr || '').slice(0, 300)
+    const [batch, reader, text] = ['terminal.cmd', 'terminal.ps1', 'terminal.txt'].map(n => path.join(work, n))
+    fs.writeFileSync(batch, `@start /wait "" "${shipped}" --build-info\r\n@powershell -NoProfile -ExecutionPolicy Bypass -File "${reader}"\r\n`)
+    fs.writeFileSync(reader, `$u=$Host.UI.RawUI; $w=$u.BufferSize.Width; $b=$u.GetBufferContents((New-Object System.Management.Automation.Host.Rectangle 0,0,($w-1),40)); $t=New-Object Text.StringBuilder; foreach($c in $b){[void]$t.Append($c.Character)}; [IO.File]::WriteAllText('${text}',$t.ToString())`)
+    spawnSync('powershell.exe', ['-NoProfile', '-Command', `Start-Process cmd.exe -ArgumentList '/c','"${batch}"' -Wait`], { timeout: 60000, stdio: 'inherit' })
+    report.console.terminal = fs.existsSync(text) ? fs.readFileSync(text, 'utf8').replace(/\s+/g, ' ').slice(0, 400) : 'not read'
+    assert.match(report.console.terminal, /"product": ?"ERIDION"/, 'a command-line mode prints in the terminal it was started from')
 
     // ---- The welcome page at common display sizes and scales.
     assert.ok(ask('animations', 'on'), 'Windows animation effects on')
@@ -160,10 +194,12 @@ async function main () {
       if (!system && scale !== 100) { report.notes.push(name + ' skipped: Windows refused this scale'); continue }
       const run = await start(name, ['--data-dir', path.join(work, name), '--journal-dir', journals], { inside: watch })
       await quit(run)
-      stills(run, name)
-      run.film = await encode(run, name)
+      const real = await start(name + '-film', ['--data-dir', path.join(work, name + '-film'), '--journal-dir', journals], { program: shipped })
+      await stopAll()
+      await encode(real, name)
       check(run, name, { animated: true })
-      const log = fs.readFileSync(path.join(work, name, 'logs/eridion.log'), 'utf8')
+      stills(real, fromFilm(real, run, name), name)
+      const log = fs.readFileSync(path.join(work, name + '-film', 'logs/eridion.log'), 'utf8')
       assert.match(log, /"event":"launcher\.display"/, 'the log says how the page was shown')
       assert.equal(Math.round(run.value.scale * 100), scale, name + ': the web view has the display scale')
     }
