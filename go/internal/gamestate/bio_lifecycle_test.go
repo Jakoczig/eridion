@@ -41,16 +41,21 @@ func startBioHarness(t *testing.T) *bioHarness {
 
 func stampNow() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
-func (h *bioHarness) event(format string, args ...any) {
-	h.t.Helper()
+// now is the time for an event that follows the last status().
+// Windows advances the wall clock in timer ticks, so an event written
+// right after status() can carry the identical instant. The tests mean
+// "after that fix"; only an exactly equal stamp moves forward.
+func (h *bioHarness) now() time.Time {
 	at := time.Now().UTC()
-	// Windows advances the wall clock in timer ticks, so an event written
-	// right after status() can carry the identical instant. The tests mean
-	// "after that fix"; only an exactly equal stamp moves forward.
 	if at.Equal(h.lastStatus) {
 		at = at.Add(time.Millisecond)
 	}
-	appendEvent(h.t, h.dir, fmt.Sprintf(format, append([]any{at.Format(time.RFC3339Nano)}, args...)...))
+	return at
+}
+
+func (h *bioHarness) event(format string, args ...any) {
+	h.t.Helper()
+	appendEvent(h.t, h.dir, fmt.Sprintf(format, append([]any{h.now().Format(time.RFC3339Nano)}, args...)...))
 }
 
 // status writes a surface Status at the given longitude on the given body.

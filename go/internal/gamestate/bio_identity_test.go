@@ -213,7 +213,7 @@ func TestBioUnrelatedAnalyseChangesNothing(t *testing.T) {
 		body    int
 		species string
 	}{{6, speciesA}, {5, speciesB}, {6, speciesB}} {
-		h.organicAt(time.Now(), "Analyse", x.species, "fixture-variant", x.body)
+		h.organicAt(h.now(), "Analyse", x.species, "fixture-variant", x.body)
 		h.settle()
 		if v, _, _ := h.s.BioSurfaceSignal(); points(v) != 1 {
 			t.Fatalf("Analyse body %d species %s changed the active cycle: %+v", x.body, x.species, v)
@@ -247,7 +247,7 @@ func TestBioDelayedAnalyseCompletesOnlyItsOwnCycle(t *testing.T) {
 	}
 	h.status("Fixture Bio 1", 0.05, time.Now())
 	h.wait("walk", atLongitude(0.05))
-	h.organicAt(time.Now(), "Log", speciesB, "w", 5)
+	h.organicAt(h.now(), "Log", speciesB, "w", 5)
 	h.wait("next organism pinned", func(v BioSurface) bool { return points(v) == 1 && v.Species == speciesB })
 	if n, complete, _ := organismOn(h, "5", speciesA); n != 3 || complete {
 		t.Fatalf("three-sample organism interrupted: %d %v", n, complete)

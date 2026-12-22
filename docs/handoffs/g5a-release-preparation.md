@@ -48,3 +48,4 @@ Start with [docs/release](../release/README.md). Decisions and blockers: [blocke
 - `g4i-native-first-launch.cjs` accepts one physical pixel of difference in size, not in place, between the windows of two starts. Windows and Wails round it at 125 %; the accepted build does the same.
 - The first-launch test on a slow computer asks with growing pauses, because every 5 ms used up the session limit.
 - `g2d-visual.cjs` waits for SERVICE READY before older suites press a launcher button. The title is already visible before the host connects, and the launcher is replaced once in between. The accepted build does the same.
+- `bio_identity_test.go` gives an event after a Status a later time, as `event()` already did. Windows' clock advances in steps; with identical times the program rightly leaves the position unknown (reproduced).
