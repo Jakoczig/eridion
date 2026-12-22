@@ -155,12 +155,24 @@ func run(ctx context.Context, o options, out io.Writer) error {
 	}
 	r := &update.Runner{Layout: l, Start: start, CheckData: checkData, RestoreData: restoreData, Log: logTo(l), Close: 90 * time.Second, Trial: 3 * time.Minute}
 	args := []string{}
-	if o.dataDir != "" {
-		args = append(args, "--data-dir", o.dataDir)
+	for _, v := range []struct{ name, value string }{{"--data-dir", o.dataDir}, {"--journal-dir", o.journalDir}} {
+		if v.value != "" {
+			path, err := filepath.Abs(v.value)
+			if err != nil {
+				return err
+			}
+			args = append(args, v.name, path)
+		}
 	}
-	if o.journalDir != "" {
-		args = append(args, "--journal-dir", o.journalDir)
+	from := ""
+	if o.install {
+		if from, err = filepath.Abs(o.from); err != nil {
+			return err
+		}
 	}
+	// A program's current folder cannot be renamed on Windows, and this one is
+	// started from the folder it is about to exchange.
+	leaveFolder()
 	switch {
 	case o.inUse:
 		if data != "" {
@@ -173,10 +185,6 @@ func run(ctx context.Context, o options, out io.Writer) error {
 		return nil
 	case o.install:
 		r.Close = 3 * time.Second
-		from, err := filepath.Abs(o.from)
-		if err != nil {
-			return err
-		}
 		m, err := r.Install(ctx, from, data, o.older)
 		if err != nil {
 			return err
@@ -232,7 +240,6 @@ func (p *process) Code() int             { return p.code }
 func start(program string, args, env []string) (update.Process, error) {
 	cmd := exec.Command(program, args...)
 	cmd.Env = append(withoutTrial(os.Environ()), env...)
-	cmd.Dir = filepath.Dir(program)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -244,6 +251,12 @@ func start(program string, args, env []string) (update.Process, error) {
 		close(p.done)
 	}()
 	return p, started(p, program)
+}
+
+func leaveFolder() {
+	if home, err := os.UserHomeDir(); err == nil {
+		_ = os.Chdir(home)
+	}
 }
 
 func withoutTrial(env []string) []string {

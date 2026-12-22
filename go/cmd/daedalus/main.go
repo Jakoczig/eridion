@@ -173,7 +173,28 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 		if installed && os.Getenv(update.ConfirmVariable) == "" && installation.Pending() && startDetached(installation.Launcher(), args) == nil {
 			return nil
 		}
-		options := update.Options{Version: identity.Version, Profile: *dataDir, Args: args, Busy: func() string { return busy() },
+		if installed {
+			// Not from inside its own folder, which an update renames: the web
+			// view's processes would keep it in use on Windows for a while.
+			for _, path := range []*string{dataDir, journalDir} {
+				if *path != "" {
+					if *path, err = filepath.Abs(*path); err != nil {
+						return err
+					}
+				}
+			}
+			if home, e := os.UserHomeDir(); e == nil {
+				_ = os.Chdir(home)
+			}
+		}
+		kept := []string{}
+		if !usualProfile {
+			kept = append(kept, "--data-dir", *dataDir)
+		}
+		if *journalDir != "" {
+			kept = append(kept, "--journal-dir", *journalDir)
+		}
+		options := update.Options{Version: identity.Version, Profile: *dataDir, Args: kept, Busy: func() string { return busy() },
 			Quit: func() { _ = controller.Action("quit") }, Launch: startDetached,
 			Log: func(event, text string, attrs ...any) { diaglog.Info(event, text, attrs...) }}
 		if installed {

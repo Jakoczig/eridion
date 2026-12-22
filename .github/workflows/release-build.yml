@@ -116,12 +116,11 @@ jobs:
           ERIDION_E2E_VOLUME: ${{ runner.os == 'Linux' && format('{0}/small', runner.temp) || '' }}
         run: |
           T="$RUNNER_TEMP"
-          run() { node scripts/testing/release-e2e.cjs --accepted "$T/accepted/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }}" --one "$T/one" --two "$T/two" --tools go/bin/release-test --out temp/release-e2e; }
+          RUN="node scripts/testing/release-e2e.cjs --accepted '$T/accepted/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }}' --one '$T/one' --two '$T/two' --tools go/bin/release-test --out temp/release-e2e"
           if [ "$RUNNER_OS" = Linux ]; then
-            export -f run; export T
-            xvfb-run -a dbus-run-session -- bash -c 'echo -n e2e | gnome-keyring-daemon --unlock --components=secrets > /dev/null; run'
+            xvfb-run -a dbus-run-session -- bash -c "echo -n e2e | gnome-keyring-daemon --unlock --components=secrets > /dev/null; $RUN"
           else
-            run
+            bash -c "$RUN"
           fi
       - name: Look at the installer and the candidate (Windows)
         if: runner.os == 'Windows'

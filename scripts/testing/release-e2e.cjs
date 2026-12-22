@@ -213,7 +213,7 @@ async function main () {
   const paired = await fetch(lan.url + '/auth/pair', { method: 'POST', headers: { Origin: lan.url, 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name: 'e2e' }) })
   assert.ok(paired.ok, 'pairing: ' + paired.status); device = paired.headers.get('set-cookie').split(';')[0]
   fs.mkdirSync(path.join(profile, 'galaxy-atlas-v2'), { recursive: true }); fs.writeFileSync(path.join(profile, 'galaxy-atlas-v2/e2e.bin'), 'atlas')
-  note('the accepted portable build has a set-up profile', { revision: JSON.parse(execFileSync(accepted, ['--build-info'], { encoding: 'utf8' })).revision, vault: report.vault || 'a synthetic key is stored', lan: lan.url })
+  note('the accepted portable build has a set-up profile', { revision: JSON.parse(execFileSync(accepted, ['--build-info'], { encoding: 'utf8' })).vcs.revision, vault: report.vault || 'a synthetic key is stored', lan: lan.url })
 
   // ---- Installation over the portable build.
   assert.equal(setup(one), 3, 'installing while ERIDION runs must be refused'); assert.ok(!fs.existsSync(program))
