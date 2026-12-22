@@ -34,6 +34,8 @@ html:has(.efl)::after, body:has(.efl)::before, body:has(.efl)::after, body:has(.
   overflow-x: hidden;
   overflow-y: auto;
   color-scheme: dark;
+  scrollbar-color: #405662 transparent;
+  scrollbar-width: thin;
   background: #05090c;
   color: var(--ice);
   font-family: 'Jura First Launch', ui-sans-serif, system-ui, sans-serif;

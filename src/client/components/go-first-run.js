@@ -593,7 +593,7 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
                     <input id='efl-key' className='efl-field' type='password' placeholder='Paste API key' autoComplete='new-password' maxLength={512} value={key.apiKey} aria-invalid={rejected || undefined} onChange={e => setKey({ ...key, apiKey: e.target.value })} />
                     <button type='submit' className='efl-btn efl-ghost' disabled={busy || !key.apiKey.trim() || !(key.commander ?? commander?.name ?? '').trim()}>Save</button>
                   </div>
-                  {rejected && <p className='efl-field-error' role='alert'>{service.name} did not accept this key. Check it and save again.</p>}
+                  {rejected && <p className='efl-field-error' role='alert'>{service.name.replace(' account', '')} did not accept this key. Check it and save again.</p>}
                 </form>
                 )}
           </div>

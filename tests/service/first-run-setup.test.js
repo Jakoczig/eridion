@@ -271,7 +271,7 @@ test('a refused API key is explained inline and stays for correction; Skip does 
   r.h.elements('form')[0].props.onSubmit({ preventDefault () {} })
   let html = await r.settle(3000)
   assert.deepEqual(changes(r.sent).map(([n]) => n), ['setGoProviderCredential', 'configureGoProvider', 'testGoService'])
-  assert.match(html, /EDSM account did not accept this key/)
+  assert.match(html, />EDSM did not accept this key/)
   assert.equal(r.h.elements('input').find(i => i.props.id === 'efl-key').props.value, 'SYNTHETIC-WRONG')
   assert.match(html, /type="password"/)
   assert.ok(r.button('Continue →').props.disabled)

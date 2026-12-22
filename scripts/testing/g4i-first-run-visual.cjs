@@ -56,8 +56,14 @@ async function main () {
       assert.ok(layout.scrollWidth <= layout.clientWidth + 1, `${id}: sideways scrolling at ${box[0]} px`)
       assert.deepEqual(layout.out, [], `${id}: content outside the window at ${box[0]} px`)
       // The whole page, also where it is taller than the window.
-      const full = await evaluate('document.querySelector(".efl .efl-app").getBoundingClientRect().height')
-      if (full > box[1] + 1) { await size([box[0], Math.ceil(full)]); await delay(250) }
+      // The concept has more room from 780 px of height, so measure again.
+      for (let height = box[1], i = 0; i < 4; i++) {
+        const full = Math.ceil(await evaluate('document.querySelector(".efl").scrollHeight'))
+        if (full <= height) break
+        height = full
+        await size([box[0], height])
+        await delay(250)
+      }
       await capture(id + suffix)
     }
     await size(WIDE)
@@ -198,6 +204,11 @@ async function main () {
     await press('Continue →')
     await page('portrait')
     await shot('commander-portrait')
+    await press('Choose picture')
+    await wait('!!document.querySelector(".efl-portrait-frame img")', 'the chosen picture')
+    await shot('commander-portrait-chosen')
+    await press('Remove picture')
+    await wait('!document.querySelector(".efl-portrait-frame img")', 'no picture again')
 
     // ---- The keyboard: visible focus, and Enter continues.
     for (let i = 0; i < 12 && await evaluate('document.activeElement?.textContent') !== 'Skip'; i++) {

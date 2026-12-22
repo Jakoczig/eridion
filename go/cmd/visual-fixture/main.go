@@ -219,6 +219,7 @@ func main() {
 		if os.Getenv("ERIDION_FIRST_RUN_CONTROLS") == "none" {
 			gameInput, gameBindings, gameRunning = nil, nil, nil
 		}
+		options.ChooseAvatar = func() ([]byte, error) { return os.ReadFile(filepath.Join("resources", "branding", "eridion-app-icon.png")) }
 		options.DiscoverGame, options.ChooseFolder, options.NetworkCost, options.OpenAuthorization = setup.discover, setup.chooseFolder, setup.connection, setup.openAuthorization
 	}
 	// 21 December (clean installation): suites drive the launcher of a profile that is set up.
@@ -231,7 +232,7 @@ func main() {
 	_ = diaglog.Init(filepath.Join(root, "profile"), false)
 	defer diaglog.Close()
 	diaglog.Info("app.start", "Synthetic visual fixture starting", "stage", *stage)
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{DiscoverGame: options.DiscoverGame, ChooseFolder: options.ChooseFolder, NetworkCost: options.NetworkCost, OpenAuthorization: options.OpenAuthorization, GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, FixtureCommander: *communityFixture || g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{ChooseAvatar: options.ChooseAvatar, DiscoverGame: options.DiscoverGame, ChooseFolder: options.ChooseFolder, NetworkCost: options.NetworkCost, OpenAuthorization: options.OpenAuthorization, GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, FixtureCommander: *communityFixture || g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
 	}
