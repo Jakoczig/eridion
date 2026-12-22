@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -410,6 +411,10 @@ func confirmStart(ctx context.Context, service *webapp.Server, l update.Layout) 
 	}
 	if err := l.Confirm(os.Getenv(update.ConfirmVariable)); err != nil {
 		diaglog.Warn("update.confirm", "The start of this version could not be confirmed", "error", err.Error())
+	}
+	version, _, _ := strings.Cut(buildinfo.Current().Version, "+")
+	if err := registerVersion(l.Root, version); err != nil {
+		diaglog.Warn("update.registration", "The version in the list of installed programs could not be changed", "error", err.Error())
 	}
 	limited, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()

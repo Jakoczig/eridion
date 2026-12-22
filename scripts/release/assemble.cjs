@@ -118,7 +118,7 @@ function assemble ({ identity, app, launcher, releaseTool, out, testTrust, maken
     }
 
     // ---- What was made, from what, by what.
-    const text = (command, args) => { try { return execFileSync(command, args, { encoding: 'utf8' }).trim().split('\n')[0] } catch { return 'unknown' } }
+    const text = (command, args) => { try { return execFileSync(command, args, { encoding: 'utf8', cwd: path.join(root, 'go') }).trim().split('\n')[0] } catch { return 'unknown' } }
     const provenance = {
       schema: 'eridion-provenance/1',
       version,

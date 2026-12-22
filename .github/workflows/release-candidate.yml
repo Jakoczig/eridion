@@ -1,0 +1,61 @@
+# Makes an unsigned release candidate from an exact, reviewed commit. It
+# starts by hand, or as a rehearsal for a pull request that changes how
+# releases are made; never by a merge or a tag. The result is a set of
+# workflow artifacts that expire. Signing and publishing are separate steps
+# on the maintainer's own computers (docs/release/README.md).
+name: Release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of the reviewed commit (the tip of the chosen branch)
+        required: true
+        type: string
+      candidate:
+        description: Candidate number N of version 2.2.0-rc.N
+        required: true
+        type: string
+  pull_request:
+    branches: [go/g4i-physical-corrections, main]
+    paths:
+      - '.github/workflows/release-*.yml'
+      - 'scripts/release/**'
+      - 'scripts/testing/release-e2e.cjs'
+      - 'scripts/testing/installer-shots.cjs'
+      - 'resources/installer/**'
+      - 'resources/release/**'
+      - 'go/internal/update/**'
+      - 'go/cmd/eridion-launcher/**'
+      - 'go/cmd/eridion-release/**'
+      - 'go/go.mod'
+permissions:
+  contents: read
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  request:
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+      candidate: ${{ steps.check.outputs.candidate }}
+    steps:
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          ASKED: ${{ inputs.commit }}
+          NUMBER: ${{ inputs.candidate }}
+          TIP: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          [ "$EVENT" = workflow_dispatch ] || { ASKED=$TIP; NUMBER=1; }
+          echo "$ASKED" | grep -Eqx '[0-9a-f]{40}' || { echo "The commit must be a full SHA"; exit 1; }
+          [ "$ASKED" = "$TIP" ] || { echo "The reviewed commit is not the tip of this branch ($TIP)"; exit 1; }
+          echo "$NUMBER" | grep -Eqx '[1-9][0-9]{0,3}' || { echo "The candidate must be a number"; exit 1; }
+          [ "$NUMBER" -lt 9000 ] || { echo "Numbers from 9000 are for tests"; exit 1; }
+          echo "commit=$ASKED" >> "$GITHUB_OUTPUT"; echo "candidate=$NUMBER" >> "$GITHUB_OUTPUT"
+  build:
+    needs: request
+    uses: ./.github/workflows/release-build.yml
+    with:
+      commit: ${{ needs.request.outputs.commit }}
+      candidate: ${{ needs.request.outputs.candidate }}

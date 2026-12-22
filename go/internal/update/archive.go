@@ -3,6 +3,7 @@ package update
 import (
 	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"crypto/sha256"
 	"debug/elf"
 	"debug/pe"
@@ -146,6 +147,7 @@ func Pack(dir string, m Manifest, out io.Writer) (Manifest, error) {
 	}
 	raw, _ := json.MarshalIndent(m, "", "  ")
 	z := zip.NewWriter(out)
+	z.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) { return flate.NewWriter(w, flate.BestCompression) })
 	add := func(name string, data []byte, mode fs.FileMode) error {
 		h := &zip.FileHeader{Name: name, Method: zip.Deflate, Modified: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)}
 		h.SetMode(mode)

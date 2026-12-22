@@ -72,7 +72,7 @@ function npmPackages () {
       if (at >= 0) texts = [`${info.license} (from its README)\n${text.slice(at).trim()}`]
     }
     if (!texts.length && DECLARED[name] && info.license === 'MIT') texts = [DECLARED[name]]
-    seen.set(name, { title: `${info.name} ${info.version} (${info.license})`, texts })
+    seen.set(name, { name, dir, title: `${info.name} ${info.version} (${info.license})`, texts })
     for (const next of Object.keys(info.dependencies || {})) visit(next)
   }
   INTERFACE.forEach(visit)

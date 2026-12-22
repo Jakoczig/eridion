@@ -16,3 +16,5 @@ func startDetached(program string, args []string) error {
 	}
 	return cmd.Process.Release()
 }
+
+func registerVersion(string, string) error { return nil }
