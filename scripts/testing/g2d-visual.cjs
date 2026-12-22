@@ -7,7 +7,10 @@ const WebSocket = require('ws')
 const { legacyReference } = require('./legacy-reference.cjs')
 const root = path.resolve(__dirname, '../..')
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
-function pageTextReady (text, service = false) { return `(()=>{const text=(document.body?.innerText||'').toUpperCase();return text.includes(${JSON.stringify(text.toUpperCase())})${service ? "&&text.includes('SERVICE READY')" : ''}})()` }
+// The launcher shows its title before the host is connected, then nothing
+// until the host has said whether this is a first launch, then itself again
+// (release preparation, 22 December). Only the connected one can be pressed.
+function pageTextReady (text, service = text === 'NATIVE COMPANION') { return `(()=>{const text=(document.body?.innerText||'').toUpperCase();return text.includes(${JSON.stringify(text.toUpperCase())})${service ? "&&text.includes('SERVICE READY')" : ''}})()` }
 // A poll that races a page navigation is rejected by Chrome ("Inspected target
 // navigated or closed" / "Execution context was destroyed"): that only means
 // "not yet", so it is retried. Any other error still fails, and a condition
