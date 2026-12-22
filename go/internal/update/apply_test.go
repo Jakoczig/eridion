@@ -154,7 +154,6 @@ func TestUpdateIsInstalledAndConfirmed(t *testing.T) {
 	if err := b.run(false); err != nil || len(b.runs) != 2 {
 		t.Fatal(err, b.runs)
 	}
-	b.open("1.1.0")
 	if s := b.m.State(); s.Result == nil || s.Result.Outcome != update.OutcomeInstalled || s.Result.From == "" {
 		t.Fatalf("%+v", s.Result)
 	}

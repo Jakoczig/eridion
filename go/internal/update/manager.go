@@ -135,9 +135,6 @@ func New(o Options) (*Manager, error) {
 		}
 	}
 	m.state = State{Version: o.Version, Installed: o.Layout != nil, Configured: m.source != nil, Phase: PhaseIdle}
-	if o.Layout != nil {
-		m.state.Result = o.Layout.LastResult()
-	}
 	return m, nil
 }
 
@@ -146,6 +143,11 @@ func (m *Manager) State() State {
 	defer m.mu.Unlock()
 	s := m.state
 	s.Automatic = m.prefs.Automatic
+	if m.o.Layout != nil {
+		// The launcher program writes it once this version has proved to work,
+		// which is after this program's own start.
+		s.Result = m.o.Layout.LastResult()
+	}
 	if s.Offer != nil {
 		o := *s.Offer
 		o.Postponed = m.prefs.Postponed == o.Version
@@ -185,7 +187,6 @@ func (m *Manager) Postpone() error {
 func (m *Manager) DismissResult() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.state.Result = nil
 	if m.o.Layout != nil {
 		m.o.Layout.DismissResult()
 	}
