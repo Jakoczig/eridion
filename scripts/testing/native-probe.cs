@@ -13,10 +13,10 @@ using System.Text;
 using System.Threading;
 
 static class Probe {
-  delegate bool EnumProc(IntPtr window, IntPtr data);
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int left, top, right, bottom; }
   [StructLayout(LayoutKind.Sequential)] struct POINT { public int x, y; }
-  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr data);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string title);
+  static List<IntPtr> Windows() { var list = new List<IntPtr>(); for (IntPtr w = IntPtr.Zero; list.Count < 4096 && (w = FindWindowEx(IntPtr.Zero, w, null, null)) != IntPtr.Zero;) if (IsWindowVisible(w)) list.Add(w); return list; }
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
@@ -105,7 +105,7 @@ static class Probe {
   static int Record(string folder, int limit, string program, string arguments) {
     Directory.CreateDirectory(folder);
     int width = GetSystemMetrics(0), height = GetSystemMetrics(1);
-    var before = new HashSet<IntPtr>(); EnumWindows((w, d) => { if (IsWindowVisible(w)) before.Add(w); return true; }, IntPtr.Zero);
+    var before = new HashSet<IntPtr>(Windows());
     var seen = new Dictionary<IntPtr, string>();
     ImageCodecInfo jpeg = null; foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") jpeg = c;
     var quality = new EncoderParameters(1); quality.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
@@ -115,20 +115,19 @@ static class Probe {
     int pid = started.Id; string geometry = "null";
     using (var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb)) while (clock.ElapsedMilliseconds < limit && !started.HasExited) {
       long at = clock.ElapsedMilliseconds;
-      EnumWindows((w, d) => {
-        if (!IsWindowVisible(w) || before.Contains(w)) return true;
+      foreach (var w in Windows()) {
+        if (before.Contains(w)) continue;
         uint owner; GetWindowThreadProcessId(w, out owner); RECT r; GetWindowRect(w, out r);
         if (!seen.ContainsKey(w)) seen[w] = "{\"at\":" + at + ",\"own\":" + (owner == pid ? "true" : "false") + ",\"class\":" + Quote(Text(w, true)) + ",\"title\":" + Quote(Text(w, false)) + ",\"width\":" + (r.right - r.left) + ",\"height\":" + (r.bottom - r.top) + "}";
         if (owner == pid && r.right - r.left > 300) { RECT c; GetClientRect(w, out c); var o = new POINT(); ClientToScreen(w, ref o); geometry = "{\"window\":[" + r.left + "," + r.top + "," + (r.right - r.left) + "," + (r.bottom - r.top) + "],\"client\":[" + o.x + "," + o.y + "," + c.right + "," + c.bottom + "],\"dpi\":" + GetDpiForWindow(w) + "}"; }
-        return true;
-      }, IntPtr.Zero);
+      }
       using (var g = Graphics.FromImage(bitmap)) { IntPtr target = g.GetHdc(), screen = GetDC(IntPtr.Zero); BitBlt(target, 0, 0, width, height, screen, 0, 0, 0x40CC0020); ReleaseDC(IntPtr.Zero, screen); g.ReleaseHdc(target); }
       var stream = new MemoryStream(); bitmap.Save(stream, jpeg, quality); frames.Add(stream); times.Add(at);
       int rest = 33 - (int)(clock.ElapsedMilliseconds - at); if (rest > 0) Thread.Sleep(rest);
     }
     for (int i = 0; i < frames.Count; i++) File.WriteAllBytes(Path.Combine(folder, "frame-" + i.ToString("0000") + ".jpg"), frames[i].ToArray());
     var list = new List<string>(seen.Values);
-    var json = "{\"pid\":" + pid + ",\"epoch\":" + epoch + ",\"screen\":[" + width + "," + height + "],\"exited\":" + (started.HasExited ? "true" : "false") + ",\"geometry\":" + geometry + ",\"windows\":[" + string.Join(",", list.ToArray()) + "],\"times\":[" + string.Join(",", times.ConvertAll(t => t.ToString()).ToArray()) + "]}";
+    var json = "{\"pid\":" + pid + ",\"epoch\":" + epoch + ",\"screen\":[" + width + "," + height + "],\"exited\":" + (started.HasExited ? "true" : "false") + ",\"before\":" + before.Count + ",\"geometry\":" + geometry + ",\"windows\":[" + string.Join(",", list.ToArray()) + "],\"times\":[" + string.Join(",", times.ConvertAll(t => t.ToString()).ToArray()) + "]}";
     File.WriteAllText(Path.Combine(folder, "record.json"), json);
     return 0;
   }

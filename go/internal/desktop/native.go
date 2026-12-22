@@ -64,6 +64,9 @@ func newNativeHost(stop func(), shell Shell) (windowHost, error) {
 		if host.launcher != nil && !host.launcher.IsMaximised() {
 			options := host.dashboardOptions()
 			host.launcher.SetSize(options.Width, options.Height)
+			// It was placed for the size assumed before the screen was known: on
+			// a small display its title bar would stay above the edge.
+			host.launcher.Center()
 		}
 		host.maybeQuit()
 	})

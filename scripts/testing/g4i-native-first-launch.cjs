@@ -138,7 +138,7 @@ async function main () {
 
   const check = (run, name, { animated }) => {
     const v = run.value
-    const summary = { name, screen: run.seen.screen, geometry: run.seen.geometry, windows: run.seen.windows, viewport: v.viewport, scale: v.scale, reducedMotion: v.reducedMotion, scroll: v.scroll, block: v.block, ring: v.ring, emblem: v.emblem, samples: v.samples.length, first: v.samples[0], timeline: v.samples.filter((s, i) => i % 6 === 0) }
+    const summary = { name, screen: run.seen.screen, geometry: run.seen.geometry, windows: run.seen.windows, viewport: v.viewport, scale: v.scale, before: run.seen.before, reducedMotion: v.reducedMotion, scroll: v.scroll, block: v.block, ring: v.ring, emblem: v.emblem, samples: v.samples.length, first: v.samples[0], timeline: v.samples.filter((s, i) => i % 6 === 0) }
     report.runs.push(summary)
     assert.equal(v.page, 'boot', name + ': still on the welcome page')
     assert.equal(v.reducedMotion, !animated, name + ': the web view follows the Windows animation setting')
@@ -160,6 +160,8 @@ async function main () {
     assert.ok(v.scroll[0] <= v.scroll[1] && v.scroll[2] <= v.scroll[3], name + ': nothing to scroll: ' + v.scroll)
     const foreign = run.seen.windows.filter(w => /Console|CASCADIA/i.test(w.class))
     assert.deepEqual(foreign, [], name + ': no console window')
+    const [left, top, width, height] = run.seen.geometry.window
+    assert.ok(left >= -8 && top >= 0 && left + width <= run.seen.screen[0] + 8 && top + height <= run.seen.screen[1], name + ': the whole window is on the screen: ' + run.seen.geometry.window)
   }
   // The page's clock against the film's.
   // The page may still be opening when it is first asked.
