@@ -1005,3 +1005,56 @@ On the Status.json clock: the clock difference is now measured against the file'
    - Open Remote Display Server: Wi-Fi (192.168.1.203, default gateway, recommended) is preselected; vEthernet (Default Switch) is listed as virtual.
    - Enable it and open the shown address from the phone.
 4. **Diagnostics.** With the game closed, export: Status.json clock says stale; publication identity says no live commander.
+
+## First launch (22 December)
+
+Continues from `9787eef`. The maintainer approved the concept and its specification, kept in [`docs/design/first-launch`](../design/first-launch/specification.md), with eight implementation points. This replaces the setup page of 21 December. All results come from automated tests with synthetic journals, installations and accounts and mocked transports. No real credentials, authenticated provider requests, uploads or map downloads were used.
+
+### The pages
+
+- `src/client/components/go-first-run.js` shows one page per question over the whole launcher window. `css/panels/go-first-launch.css` is the concept's own stylesheet, scoped to `.efl`; the prototype controls are left out.
+- **Order:** checks, commander (only with several), portrait, services introduction, ten services, auto-routing, bindings, Galaxy Map, summary.
+- **Emblem.** Seven stars and the radiant eighth ignite in river order (450 ms, then every 150 ms). The route and both wings appear together after the last one (1.7 s). The geometry is the page loader's, unchanged. It plays once per start; with reduced motion the emblem is complete at once.
+- **Choices are saved when the player continues from their page**, through the same requests as Settings. An unchanged page causes no request. API keys stay in the component's memory until the page is left.
+- **The host refuses completion** until the installation and journals are verified, the import has finished, a commander is chosen and the Galaxy Map question is answered. "Your choices are saved" appears only after the host has recorded the setup.
+- **Interruption.** `setup-progress.json` holds only the page's name. A restart runs the checks again and continues there with everything chosen so far.
+
+### Checks
+
+- **Installation (`internal/gameinstall`).** Steam libraries (Windows registry, Linux native, Flatpak and Snap; Proton uses the same library folder), Epic manifests, the Frontier launcher's registration and default folders. A folder counts only when a product's `EliteDangerous64.exe` is in it. The verified folder is kept in `game-installation.json` and also serves game input and key presets.
+- **States stay apart:** checking, verified, not found, failed. An unreadable location or a search that runs out of time (30 s) is "Check failed", never "not found". Journals do not prove an installation.
+- **Journals (`journal.VerifyDir`).** At least one file with the journal's name must start with the game's `Fileheader`. This also applies to the journal folder in Settings.
+- **Folder dialog.** Native, through Wails (`Controller.ChooseFolder`); the host verifies the choice.
+
+### Map downloads and metered connections
+
+- **`internal/netcost`** reads the connection cost every 10 s: Windows' Network List Manager, and NetworkManager's `Metered` property on Linux. NetworkManager's own guesses count as its answer, because it reports ordinary Ethernet and Wi-Fi as "guessed no". Other systems report "unknown".
+- **"Pause on metered connection"** now follows that reading. Before, it paused every download while it was on. A new pause stops running transfers; an unmetered connection continues them, including the full offline atlas and the daily startup check.
+- **Unknown cost.** Downloads wait, and Settings › Galaxy Map says so and offers "Download when the connection type is unknown" (`mapsUnknownCost`, off by default). The override never covers a connection reported as metered.
+- **Nothing is downloaded before the Galaxy Map answer.** Before, a new profile started its map downloads at the first start.
+
+### Auto-routing
+
+- **Exact preview.** `previewG4FTargeting` plans the setup and writes nothing; it names every slot with its old and new key. `setupG4FTargeting` accepts the preview's digest and writes only those changes; bindings that changed since are refused. Settings uses the same preview.
+- **Game input permission** is a separate Off/Allow choice that names the other ship controls it enables.
+- **Per route.** Setup only prepares auto-routing. Auto-target is still switched on by the player for each route.
+- Without game input support (Linux) the page says so and offers only Continue.
+
+### EDDN categories
+
+Commodities, Shipyard and Outfitting **stay**. The review of 22 December said that ERIDION had no upload for them; that was wrong. `station.go` sends them from the game's market, shipyard and outfitting files, validated against EDDN's schemas. `TestEveryOfferedCategoryIsSent` now checks that every offered category has an adapter. They are off until chosen, as before.
+
+### Deviations from the approved concept
+
+- **Welcome page.** A third line, "Commander · Reading journals", appears only while the import is still running. "Check failed" has Check again and Locate game below the checks.
+- **Summary.** The concept said "Your choices are saved" before Finish setup; that sentence moved to the closing page.
+- **Auto-routing.** The lead adds "You turn it on for each route." The binding page lists the exact changes in place of the "UI navigation" row, and shows the game input permission once the bindings are ready.
+- **Commander page.** Each card shows the commander's last system instead of "Verified local journal" when it is known.
+- **Text in the concept's words, new pages:** the nine states of the maintainer's fifth point use the centered composition.
+
+### Limits
+
+- Write permission alone cannot be checked with EDSM or Inara before the first upload: their account check is a read. The page then says "Credentials saved".
+- ERIDION spaces its checks (one per minute for EDSM). A corrected key may therefore wait; the page says so and lets the player continue.
+- A damaged history database is shown as "Check failed" on the welcome page. Its recovery tools are in the launcher's settings, which a first launch does not reach.
+- A profile that completed the setup of 21 December is not asked again. Deleting `setup.json` shows the first launch with every setting kept.

@@ -121,7 +121,10 @@ async function main () {
     assert.ok(master.includes('points="' + emblem.route + '"'))
     assert.equal(emblem.stars.length, 7)
     assert.deepEqual(emblem.colours, ['#8CCFE9', '#D9F6FF', '#FA9600'])
-    assert.ok(emblem.filter.every(f => f === 'none'), 'no lasting glow or tint')
+    // An ended animation may report its neutral filter instead of "none".
+    const neutral = f => f === 'none' || (/^brightness\(1\) drop-shadow\(rgba\(\d+, \d+, \d+, 0\) 0px 0px 0px\)$/.test(f))
+    report.emblemFilters = [...new Set(emblem.filter)]
+    assert.ok(emblem.filter.every(neutral), 'no lasting glow or tint: ' + report.emblemFilters.join(' | '))
     for (const at of [0, 600, 1160, 1680, 1800, 2400]) { await seek(at); await capture('boot-frame-' + String(at).padStart(4, '0')) }
     await fs.writeFile(path.join(output, 'boot-animation.webm'), await record(frames, evaluate))
     await open() // plays for real again

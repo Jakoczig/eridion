@@ -16,7 +16,7 @@ html:has(.efl), body:has(.efl) {
   zoom: 1;
 }
 
-html:has(.efl)::after, body:has(.efl)::before, body:has(.efl)::after {
+html:has(.efl)::after, body:has(.efl)::before, body:has(.efl)::after, body:has(.efl) .layout__overlay {
   display: none !important;
 }
 
