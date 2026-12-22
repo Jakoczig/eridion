@@ -1,8 +1,10 @@
 # Signing keys
 
-**No production key exists.** This is the procedure for creating them. It needs the maintainer's decisions in [blockers.md](blockers.md) first (who holds the three root keys, where they are kept).
+**No production key exists.** This is the procedure for creating them. The maintainer carries it out; nobody else sees a key or a passphrase, and no assistant takes part in the steps that show one.
 
-Never in GitHub, in the source, in a program, on the web server, in a chat or in a cloud drive: a key file or a passphrase.
+Never in GitHub, in the source, in a program, in a chat, in a log or in a cloud drive: a key file or a passphrase. The only exception is the container, which holds the two renewal keys ([ct111.md](ct111.md)).
+
+**Rehearse first** with throwaway keys: the same commands in an empty folder, or read `scripts/testing/hosting-e2e.cjs`, which runs them. Plan two hours for the real one.
 
 ## Roles
 
@@ -10,17 +12,21 @@ Never in GitHub, in the source, in a program, on the web server, in a chat or in
 | --- | --- | --- | --- | --- |
 | `root` | 3, any 2 sign | The list of all keys | 1 year | Offline, three places, ideally three people |
 | `targets` | 1 (or more) | Which releases exist | 180 days | Offline, taken out to approve a release |
-| `snapshot` | 1 | Which targets list is current | 35 days | Maintainer's computer |
-| `timestamp` | 1 | That it is still current | 14 days | Maintainer's computer |
+| `snapshot` | 1 | Which targets list is current | 35 days | CT 111, and a copy offline |
+| `timestamp` | 1 | That it is still current | 14 days | CT 111, and a copy offline |
 
 No key serves two roles. `CheckProductionRoot` and a test enforce these rules for the embedded root. Keys are Ed25519; key files are encrypted with the passphrase (scrypt, XSalsa20-Poly1305).
 
+The renewal service on CT 111 uses the last two keys alone, every day. They cannot offer a program that the `targets` key has not signed, and the service refuses even to try.
+
+**One person, three root keys.** If you hold all three, keep them in three different places (for example at home, with a trusted person in a sealed envelope, and in a bank safe). Two places must never be lost or opened together. It protects against loss and theft of one copy, not against pressure on you.
+
 ## Creating them
 
-On a computer without a network, started from a trusted medium, with `eridion-release` built from a reviewed commit:
+You need: a computer without a network, started from a trusted medium; `eridion-release` from the candidate's artifact `maintainer-tools-<commit>`, with its checksum compared; four or more new USB sticks; paper. Then:
 
-1. For each key, at its holder's hands: `eridion-release key-new --role root --out root-1.key`. It prints the public key. Use a separate passphrase of at least 12 characters (better six random words) for each.
-2. Copy each key file to two media. Try to open every copy: `eridion-release sign` on a trial file. Store medium and passphrase separately.
+1. For each key: `eridion-release key-new --role root --out root-1.key` (also `root-2.key`, `root-3.key`; `--role targets --out targets.key`; `--role snapshot --out snapshot.key`; `--role timestamp --out timestamp.key`). It asks for a passphrase twice, shows nothing of it, and prints the public key. Use six random words, different for each root key and for `targets`. The two renewal keys share one passphrase, which no other key has.
+2. Copy each key file to two media. Write the passphrases on paper and keep paper and medium in different places.
 3. Make the first root and have two holders sign it:
 
    ```sh
@@ -30,22 +36,24 @@ On a computer without a network, started from a trusted medium, with `eridion-re
    eridion-release sign --repository updates --file 1.root.json --key root-3.key
    eridion-release root-check --file updates/metadata/1.root.json
    ```
-4. Compare the printed SHA-256 on two computers. Commit `1.root.json` as `go/internal/update/trust/root.json` through a reviewed pull request that contains nothing else. It holds public keys only.
-5. Write down date, participants, fingerprint and storage places, without passphrases.
+4. **Try every copy**, also those of the second set: sign a trial list in another folder with each. A copy that was never opened is not a copy.
+5. Compare the printed SHA-256 on two computers. Commit `1.root.json` as `go/internal/update/trust/root.json` through a reviewed pull request that contains nothing else. It holds public keys only.
+6. Copy `snapshot.key`, `timestamp.key` and `1.root.json` to the container ([ct111.md](ct111.md#3-keys)). Take nothing else there.
+7. Write down date, participants, fingerprint and storage places, without passphrases.
 
-Only programs built after step 4 can update themselves.
+Only programs built after step 5 can update themselves, so the ceremony comes before 1.0.0 is built. The first release list is signed when 1.0.0 exists. `eridion-release` never overwrites a key file.
 
 ## Yearly, or when a holder changes
 
-`root-renew` (same keys) or `root-new` (other keys) writes the next root. Two keys **of the previous root** must sign it, and two of the new one. Publish it with the next refresh. Installations follow the chain, also over several missed years; the last root must be in date. Embed the newest root in the next release.
+`root-renew` (same keys) or `root-new` (other keys) writes the next root. Two keys **of the previous root** must sign it, and two of the new one. Copy it to `updates/metadata` in the container; the next renewal uses it. `/etc/eridion-release/root.json` stays as it is: the service follows the chain from it. Installations follow the chain, also over several missed years; the last root must be in date. Embed the newest root in the next release.
 
 ## If a key is lost or stolen
 
 | Key | Lost | Stolen |
 | --- | --- | --- |
-| `timestamp`, `snapshot` | New root with a new key, refresh | The same, soon. The thief cannot offer other files, only keep old information alive until the new root is seen. |
-| `targets` | The same, and sign the targets list again | **At once:** new root with a new key, sign the list again after checking every entry, refresh, publish. Until an installation sees the new root, a thief who *also* controls the web server could offer it a malicious release. Take the update folder offline until the new root is published, and tell players. |
+| `timestamp`, `snapshot` | Copy it back from the offline copy, or new root with a new key | The same, soon. The thief cannot offer other files, only keep old information alive until the new root is seen. |
+| `targets` | The same, and sign the targets list again | **At once:** new root with a new key, sign the list again after checking every entry, and accept it in the container. Until an installation sees the new root, a thief who *also* controls the web server could offer it a malicious release. Take the update folder offline until the new root is published, and tell players. |
 | One `root` | New root without it, signed by the other two | The same, soon. One key signs nothing. |
 | Two `root` | **No way back.** Installations accept no new root. Publish a new installer with a new embedded root, and ask players to install it. Settings and data are kept. | The same, at once |
 
-Rehearse the `targets` row once a year on a copy of the repository. `TestRootRotationAndRevocation` and `release-e2e.cjs` run the same steps with synthetic keys.
+Rehearse the `targets` row once a year on a copy of the repository. `TestRootRotationAndRevocation`, `TestRenewalAfterKeyChange`, `release-e2e.cjs` and `hosting-e2e.cjs` run the same steps with synthetic keys.

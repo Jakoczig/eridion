@@ -16,7 +16,8 @@ Two kinds of evidence are kept apart:
 | **O3** | **Pictures of the game**: 38 engineer portraits, 13 Powerplay portraits, the galaxy background and some symbols | Maintainer | Confirm that Frontier's rules for fan projects cover them, or that Frontier's consent does: [ASSETS.md](../licenses/ASSETS.md#open-question-pictures-of-the-game). |
 | **O4** | **CT 111** is prepared, not set up | Maintainer | [ct111.md](ct111.md), including the facts about the container and the proxy that cannot be seen from here |
 | **O5** | **Physical acceptance** of 1.0.0-rc.1 | Maintainer | [Checklist](verification.md#physical-checks) |
-| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1 to O5 |
+| **O7** | **One sentence in the first launch**: "Frontier's policy is not settled for this feature." With Frontier's consent it is outdated. It belongs to the approved design and speaks about Frontier, so it was not changed. | Maintainer | Proposed: "**Optional automation.** ERIDION assists route plotting only — it never flies your ship or performs jumps." Yes or no is enough. |
+| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1 to O5 and O7 |
 
 ## Closed
 

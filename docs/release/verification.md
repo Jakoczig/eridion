@@ -9,6 +9,9 @@
 | `go/internal/webapp` (`updates_test.go`) | Unit tests | Only the local launcher reaches the updater |
 | `tests/build/release-tools.test.cjs` | Unit tests | Assembly, site, publication order, workflow rules, no DAEDALUS branding |
 | `scripts/testing/release-e2e.cjs` | **Real programs**, Windows and Linux, in the *Release candidate* workflow | The table below |
+| `go/internal/update/renew_test.go`, `renumber_test.go` | Unit tests | What the renewal service refuses; the one-time change from 2.2.0 |
+| `scripts/testing/hosting-e2e.cjs` | **Real** systemd, nginx and release program, Linux, in the *Release candidate* workflow | CT 111: rights, publishing, renewal, refusals, alerts, restore, and that the existing website is unchanged |
+| `tests/build/asset-licences.test.cjs` | Unit tests | A recorded origin for every distributed picture and font |
 | `scripts/testing/installer-shots.cjs` | Real installer, Windows | Every page of the installer and uninstaller by hand, with pictures; the candidate starts and contacts nothing |
 | `scripts/testing/g5a-updates-visual.cjs` | Rendered launcher | Every state of the Updates section and the download pages, with pictures |
 | All earlier suites | *Go desktop*, *legacy compatibility* | Gameplay, first launch, LAN displays, branding |
@@ -20,6 +23,7 @@ The accepted portable build (`36c798b`) sets up a profile with a commander, sett
 | Case | Windows | Linux |
 | --- | --- | --- |
 | Install over the portable build; refused while it runs | ✓ | ✓ |
+| The approved 2.2.0 candidate (`877b8d8`, built from its commit) is installed, then replaced by 1.0.0; on Linux only after an answer | ✓ | ✓ |
 | Clean start, automatic check, nothing downloaded | ✓ | ✓ |
 | Interrupted download continues; tampered package refused and deleted | ✓ | ✓ |
 | Update, restart, previous version kept | ✓ | ✓ |
@@ -45,9 +49,19 @@ The repository, its keys (three root holders, two sign) and all accounts are syn
 
 ## Physical checks
 
-1. Windows: run the setup file over your portable build. Pages, Start menu, no administrator question, everything as before, LAN displays (Windows may ask once).
-2. Settings › General: Updates is first. A candidate says that updates are not set up.
-3. A play session, because the compiler changed: journals, route targeting, uploads of a shared session, first launch with a new `--data-dir`.
-4. Uninstall, check `%APPDATA%\eridion-go`, install again.
-5. Linux: `./install.sh --check`, install, menu entry, start, `--uninstall`.
-6. Later, with test keys and a staging host: one update from candidate to candidate on your own computer.
+What a test cannot see. Please use the files of the final candidate and compare their checksums.
+
+**Windows, on your own computer**
+
+1. Run the setup file over your installed 2.2.0-rc.1. It names the development build and asks once. Afterwards: title "ERIDION", version 1.0.0-rc.1 in Settings › General, everything as before (commander, settings, sign-ins, portrait, maps, paired displays). Delete the old 2.2.0 installer.
+2. The warning of Windows for unsigned files: does the text on the download page match what you see?
+3. Settings › Privacy: readable, and true as far as you can judge.
+4. A play session: journal and commander, route layouts, auto-routing and binding check, fuel messages, Galaxy Map, BioScan, commander and ship status.
+5. A paired display: finds, pairs, keeps working after a restart of ERIDION.
+6. One shared session with a service, because services are now told 1.0.0-rc.1 instead of 2.2.0. **Check Inara and EDDN**: an approval may be bound to a version.
+7. The first launch with an empty `--data-dir`: animation, checks, one service with sign-in.
+8. Uninstall (data kept), install again; the portable file.
+
+**Linux**: `./install.sh --check`, install, menu entry, start, `--uninstall`.
+
+**CT 111**, with throwaway keys before the ceremony: [ct111.md](ct111.md), steps 1 and 2, staging, an alert that reaches you, a restore from your backup.

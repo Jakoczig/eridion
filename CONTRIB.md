@@ -1,6 +1,6 @@
 # Contributor Guidelines
 
-This software is in early access. All releases are pre-releases and contain known defects.
+ERIDION is a native Go application (`go/`) with a static React interface. How it is built is in [BUILD.md](BUILD.md), and the rules for changes in [AGENTS.md](AGENTS.md). The guide below describes the inherited interface in `src/client`.
 
 You are free to fork this codebase and use it to make your own app. See [LICENSE](LICENSE) for details.
 

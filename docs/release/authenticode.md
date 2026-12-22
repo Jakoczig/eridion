@@ -1,6 +1,6 @@
 # Windows publisher signatures (Authenticode)
 
-**ERIDION has no code-signing certificate. Installers and programs are unsigned.** Windows shows an unknown publisher, and SmartScreen may warn before the first start. This is an open release requirement, not something the update signatures solve:
+**ERIDION has no code-signing certificate. Installers and programs are unsigned.** Windows shows an unknown publisher, and SmartScreen or an antivirus program may warn before the first start. The maintainer decided on 23 December 2026 to publish the first release that way, because a certificate is not affordable at present. The download page says so, and asks nobody to switch a protection off. Update signatures are something else and are required as before:
 
 | | Update signature (TUF) | Authenticode |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 - `provenance-windows.json` says `signed by the maintainer's command` or `unsigned`, and the download page follows it.
 - No workflow knows the variable. A test keeps it that way: signing in ordinary CI would give the CI the publisher's authority.
 
-## To decide
+## For later
 
 - Certificate: organization or individual validation, or a cloud signing service. Since 2023 the private key must be in hardware or in such a service. The certificate shows a legal name.
 - The published name. The files now say "ERIDION contributors".

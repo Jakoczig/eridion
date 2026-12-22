@@ -17,9 +17,9 @@ NSIS (zlib licence), `resources/installer/windows/eridion.nsi`.
 - Start menu entry; a desktop shortcut is offered and not preselected; "Start ERIDION" on the last page.
 - **WebView2** is looked for in the three places where Microsoft registers it. If it is missing, Microsoft's own signed installer in the package fetches it. Without the internet ERIDION is still installed, and the message says what is missing.
 - **From the portable version:** close it and install. Both use the same profile, so there is nothing to move. Afterwards the portable file can be deleted. Windows may ask once more whether ERIDION may be reached from private networks, because the program has a new place.
-- Again over the same version: repairs. Over an older one: upgrades. Over a newer one: asks first.
+- Again over the same version: repairs. Over an older one: upgrades. Over a newer one: asks first. Over a 2.2.0 development build: asks once and keeps everything ([version numbers](README.md#version-numbers)).
 - The uninstaller (Windows Settings › Apps) removes the program and keeps settings and data. "Delete my settings and data" is not selected, asks a second time, and is never part of a silent removal.
-- Silent: `/S`, `/D=folder` last. Exit codes: 0 done, 1 failed, 3 ERIDION is running, 4 a newer version is installed, 5 unsupported system.
+- Silent: `/S`, `/D=folder` last. Exit codes: 0 done, 1 failed, 3 ERIDION is running, 4 a newer version is installed, 5 unsupported system. A silent installation replaces a 2.2.0 development build. (`install.sh` answers 6 for one when it cannot ask.)
 
 ## Linux: `eridion-<version>-linux-amd64-installer.tar.gz`
 
@@ -27,6 +27,7 @@ NSIS (zlib licence), `resources/installer/windows/eridion.nsi`.
 tar -xzf eridion-*-installer.tar.gz && cd eridion-*-installer
 ./install.sh --check     # looks at this system only
 ./install.sh
+./install.sh --replace-development   # over a 2.2.0 build, without a terminal
 ```
 
 - Installs to `~/.local/opt/eridion`, with a menu entry in `~/.local/share/applications` and the command `~/.local/bin/eridion`. It refuses to run as root.

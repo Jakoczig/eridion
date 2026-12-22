@@ -1,6 +1,6 @@
 # Releases
 
-How an ERIDION release is made, signed and published. **Nothing here has been published, and nothing publishes by itself.** The open decisions are in [blockers.md](blockers.md).
+How an ERIDION release is made, signed and published. **Nothing here has been published, and nothing publishes by itself.** What is still open is in [blockers.md](blockers.md).
 
 | Document | Content |
 | --- | --- |
@@ -9,8 +9,12 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [key-ceremony.md](key-ceremony.md) | Creating, using, rotating, revoking and recovering the signing keys |
 | [authenticode.md](authenticode.md) | Windows publisher signatures, which are something else than update signatures |
 | [hosting.md](hosting.md) | The static download site and its update repository |
+| [ct111.md](ct111.md) | Installing and running both in the existing container |
+| [privacy.md](privacy.md) | The privacy notice and its open points |
+| [security-review.md](security-review.md) | Dependencies, targeted review, repository settings |
+| [ASSETS.md](../licenses/ASSETS.md) | Origin and licence of every picture and font |
 | [verification.md](verification.md) | What is tested, where, and what is not |
-| [blockers.md](blockers.md) | Release blocker register and decisions for the maintainer |
+| [blockers.md](blockers.md) | Release blocker register |
 
 ## Who may do what
 
@@ -19,11 +23,12 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | Build a candidate from a reviewed commit | GitHub Actions, **Release candidate**, started by hand | Anyone who may run workflows. It has read access only and no secrets. |
 | Sign the Windows programs (Authenticode) | Maintainer's signing computer | Holder of the publisher certificate |
 | Approve the release (`targets` role) | Maintainer's signing computer, offline | Holder of the targets key |
-| Keep the repository fresh (`snapshot`, `timestamp`) | Maintainer's computer | Holder of those keys |
+| Keep the repository fresh (`snapshot`, `timestamp`) | CT 111, by itself | The renewal service. It cannot offer a new program. |
+| Make a signed release list visible | CT 111, by hand | `root` of the container |
 | Change any key (`root` role) | Offline | Two of three root key holders |
-| Copy the prepared site to the web server | Maintainer | Access to the server |
+| Copy the prepared site to the container | Maintainer | Access to the container |
 
-The web server and GitHub hold no signing key. Taking over either of them is not enough to make an installation accept anything.
+GitHub holds no key. The container holds the two renewal keys, which the web server cannot read. Taking over GitHub, the web server or the whole container is not enough to make an installation accept a program.
 
 ## Making a release
 
@@ -36,28 +41,28 @@ The web server and GitHub hold no signing key. Taking over either of them is not
    eridion-release targets --repository updates --released 2027-01-31 --notes notes.md \
      --add eridion-V-windows-amd64.update.zip --add eridion-V-linux-amd64.update.zip
    eridion-release sign    --repository updates --file N.targets.json --key targets.key
-   eridion-release refresh --repository updates --snapshot-key snapshot.key --timestamp-key timestamp.key
-   eridion-release verify  --repository updates --root go/internal/update/trust/root.json
    ```
-
-   `verify` reads the folder exactly as an installation does and opens every package.
 5. **Prepare the site** in a staging folder and look at it:
 
    ```sh
    node scripts/release/site.cjs --files FILES --notes notes.md --date 2027-01-31 --repository updates --out site
    ```
-6. **Publish** ([hosting.md](hosting.md)):
+6. **Publish** in the container, and accept the signed list by its number ([ct111.md](ct111.md#4-publish-a-release)).
 
-   ```sh
-   node scripts/release/publish.cjs --site site --target MOUNTED_WEB_FOLDER --approve-production V
-   ```
-
-**Every 14 days** the timestamp expires. Run `refresh`, `verify` and `publish` again before that, also when nothing was released. Late refreshing harms nobody: installations keep working and say that the update information has expired.
+The container renews the dates every day. **Every 180 days** the release list must be signed again, also when nothing was released, and once a year the root. If that is late, installations keep working and say that the update information has expired.
 
 ## Withdrawing a release
 
-`eridion-release targets --remove V`, then sign, refresh and publish. Installations stop offering the version. Those that already installed it stay on it: ERIDION never goes back to an older version because a server says so. Publish a corrected, higher version for them.
+`eridion-release targets --remove V`, then sign, copy and accept. Installations stop offering the version. Those that already installed it stay on it: ERIDION never goes back to an older version because a server says so. Publish a corrected, higher version for them.
 
 ## Version numbers
 
-Candidates are `2.2.0-rc.N`. `2.2.0` is inherited from DAEDALUS Terminal's `package.json`, not a choice for the first ERIDION release. The tools refuse to build anything but candidates until the maintainer has chosen the version scheme (`MILESTONE` in `scripts/build/go-build-identity.cjs` and the check in `scripts/release/assemble.cjs`). Whatever is chosen must be higher than every published candidate by semantic versioning, or candidates will not update to it.
+ERIDION has its own semantic versions since 23 December 2026: `1.0.0-rc.N` for candidates, `1.0.0` for the first stable release, `MAJOR.MINOR.PATCH` after it. The base is `version` in `package.json`; `-gXY` marks development builds.
+
+**From 2.2.0 to 1.0.0.** Development builds carried DAEDALUS Terminal's 2.2.0, which compares as newer. None of them was published, and none can update itself (they have no trust root), so the change needs a new installer once. It recognises such a build by its number, its build record and its date (before 2027), asks *Replace the development build?*, and keeps the profile, which both use in the same format. `install.sh` asks too, or takes `--replace-development`. The updater has no such rule: nothing with a lower number is ever offered. The portable program is simply replaced. An old 2.2.0 *installer* started afterwards would install itself over 1.0.0, because it cannot know the new numbers: delete old installers.
+
+**A stable version** is built with the word `release` instead of a candidate number, started by hand. It stops while the production trust root or an approved privacy notice is missing.
+
+## Can a build be repeated?
+
+Partly, and it is not claimed further. Every candidate run builds twice on the same computer, the second time without a cache, and lists which files are identical (`reproducibility/result.txt` in the evidence). The interface has been identical in repeated builds since its build ID comes from the commit. A different computer, compiler or system library can give other bytes, above all for the programs, which contain compiled C code. The checksums on the download page show that a file arrived unchanged; they do not prove from which source it was made. The provenance record says how it was made and is not signed.
