@@ -1117,5 +1117,20 @@ Settings › Advanced shows only the Verbose logging switch while it is off, and
 - **Rendered (Windows and Linux).** The first-launch suite declines a preselected new profile, measures the centring in seven window sizes, and still compares eight pages with the concept.
 - **The real Windows program (`g4i-native-first-launch.cjs`).** The distributed executable is started as Explorer does and filmed from before its first window. The film shows when each star lights. A second build of the same source, tag `nativeprobe`, opens the web view's debugging port for the measurements; the distributed program has no such port. Also checked: the console, reduced motion, the migration over three starts. The films are in the Windows artifact under `temp/g4i-native-first-launch/`.
 
+  | Display | Window content | First to last star | Offset of the composition |
+  |---|---|---|---|
+  | 1366 × 768, 100 % | 1168 × 627 | 1.1 s | 0 px |
+  | 1920 × 1080, 100 % | 1424 × 771 | 1.1 s | 0 px |
+  | 1920 × 1080, 125 % | 1346 × 728 | 1.0 s | 0.2 px |
+  | 1920 × 1080, 150 % | 1090 × 584 | 1.0 s | 0 px |
+
+  The machine offered no display larger than 1920 × 1080, so 175 % and 200 % were not tested there.
+
 Changed by mandate (noted in place): suites that expected services off on a new profile, and suites that used the Advanced tools without verbose logging.
 
+### Physical checks for the maintainer
+
+1. Windows Settings › Accessibility › Visual effects › Animation effects **on**, then a first launch with a new `--data-dir`: the stars light one after another, then route and wings.
+2. The usual start: no console window. A second start while ERIDION runs shows a message.
+3. Start twice with the usual profile, then look in `%APPDATA%`: only `eridion-go` remains; settings, displays, portraits and maps are as before.
+4. Settings › Advanced with verbose logging off and on.
