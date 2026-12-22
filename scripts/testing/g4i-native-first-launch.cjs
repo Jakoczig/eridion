@@ -42,7 +42,7 @@ async function main () {
   const journals = path.join(work, 'journals'); fs.mkdirSync(journals)
 
   // start films a launch and, meanwhile, reads the page through `inside`.
-  const start = async (name, args, { env = {}, time = 7000, inside, program = exe }) => {
+  const start = async (name, args, { env = {}, time = 4500, inside, program = exe }) => {
     const folder = path.join(work, 'frames-' + name)
     const child = spawn(probe, ['record', folder, String(time), program, ...args], { env: { ...process.env, ...env, ERIDION_NATIVE_PROBE_PORT: String(PORT) }, stdio: 'inherit' })
     const ended = new Promise(resolve => child.once('exit', resolve))
@@ -79,7 +79,7 @@ async function main () {
     const o=n=>Number(getComputedStyle(n).opacity);const list=[];
     const sample=()=>({at:Math.round(performance.now()),visible:document.visibilityState,held:!!document.querySelector('.efl-boot-held'),stars:[...document.querySelectorAll('.efl-boot-star')].map(o),reveal:[...document.querySelectorAll('.efl-boot-reveal')].map(o)});
     list.push(sample());
-    await until(()=>{const s=sample();list.push(s);return s.reveal.length&&s.reveal.every(v=>v===1)&&s.stars.every(v=>v===1)},8000);
+    await until(()=>{const s=sample();list.push(s);return !s.held&&s.reveal.length&&s.reveal.every(v=>v===1)&&s.stars.every(v=>v===1)},8000);
     await new Promise(r=>setTimeout(r,250));
     const box=s=>{const n=document.querySelector(s);if(!n)return null;const r=n.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(v=>Math.round(v*100)/100)};
     const art=[...document.querySelectorAll('.efl-boot-emblem path,.efl-boot-emblem circle')].map(n=>n.getBoundingClientRect());
@@ -96,7 +96,7 @@ async function main () {
     // From just before the program's first window, 30 ms apart.
     const first = run.seen.windows.find(w => w.own && w.width > 300)?.at ?? 0
     const times = run.seen.times; const frames = []
-    for (let at = Math.max(0, first - 300), i = 0; at < times[times.length - 1] && frames.length < 200; at += 30) {
+    for (let at = Math.max(times[0], first - 300), i = 0; at < times[times.length - 1] && frames.length < 200; at += 30) {
       while (i + 1 < times.length && times[i + 1] <= at) i++
       frames.push(fs.readFileSync(path.join(run.folder, names[i])).toString('base64'))
     }
@@ -117,8 +117,8 @@ async function main () {
     const r = spawnSync(probe, ['pixels', run.folder, ...points], { encoding: 'utf8', maxBuffer: 1 << 26 })
     assert.equal(r.status, 0, r.stderr)
     const frames = JSON.parse(r.stdout)
-    const lit = points.map((_, i) => { const n = frames.findIndex(f => Math.max(...f[i]) > 120); return n < 0 ? null : run.seen.times[n] })
-    const shown = run.seen.windows.find(w => w.own && w.width > 300)?.at
+    const shown = run.seen.windows.find(w => w.own && w.width > 300).at
+    const lit = points.map((_, i) => { const n = frames.findIndex((f, at) => run.seen.times[at] > shown && Math.max(...f[i]) > 120); return n < 0 ? null : run.seen.times[n] })
     const facts = { name, windowAt: shown, stars: lit.slice(0, 8), wing: lit[8], windows: run.seen.windows, geometry: run.seen.geometry }
     report.films.push(facts)
     assert.ok(lit.every(v => v !== null), name + ': the film shows the whole emblem: ' + lit)
@@ -240,7 +240,12 @@ async function main () {
     // An earlier version's folders: its browser data beside the profile.
     const appData = path.join(work, 'AppData'); const profile = path.join(appData, 'eridion-go'); const old = path.join(appData, path.basename(exe))
     const seedAt = path.join(work, 'seed')
-    const seed = await start('seed', ['--data-dir', seedAt, '--journal-dir', journals], { inside: async e => { await watch(e); await e('document.cookie="eridion_fixture=kept; max-age=864000; path=/";localStorage.setItem("fixture","kept")'); await delay(500) } })
+    const mark = async evaluate => {
+      await watch(evaluate)
+      await evaluate('document.cookie="eridion_fixture=kept; max-age=864000; path=/"')
+      await delay(40000) // the browser writes its cookies every 30 s
+    }
+    const seed = await start('seed', ['--data-dir', seedAt, '--journal-dir', journals], { inside: mark })
     await quit(seed)
     fs.mkdirSync(profile, { recursive: true })
     fs.renameSync(path.join(seedAt, 'webview2'), old)
@@ -252,7 +257,7 @@ async function main () {
     fs.mkdirSync(path.join(profile, '.webview2-migrating/EBWebView/Default'), { recursive: true }); fs.writeFileSync(path.join(profile, '.webview2-migrating/EBWebView/Default/Preferences'), 'half')
     const state = () => { try { return JSON.parse(fs.readFileSync(path.join(profile, 'webview2-migration.json'), 'utf8')).state } catch { return 'none' } }
     const step = async (name, options = {}) => {
-      const run = await start('migration-' + name, ['--journal-dir', journals], { env: { APPDATA: appData }, time: 6000, inside: async e => { await watch(e).catch(() => {}); return e('document.cookie') }, ...options })
+      const run = await start('migration-' + name, ['--journal-dir', journals], { env: { APPDATA: appData }, time: 3000, inside: async e => { await watch(e).catch(() => {}); return e('document.cookie') }, ...options })
       await quit(run)
       const facts = { name, cookie: run.value, state: state(), oldFolder: fs.existsSync(old), staging: fs.existsSync(path.join(profile, '.webview2-migrating')), roots: fs.readdirSync(appData) }
       report.migration.push(facts)

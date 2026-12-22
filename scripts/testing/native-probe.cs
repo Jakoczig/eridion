@@ -112,7 +112,8 @@ static class Probe {
   static string Text(IntPtr window, bool type) { var b = new StringBuilder(256); if (type) GetClassName(window, b, 256); else GetWindowText(window, b, 256); return b.ToString(); }
   static string Quote(string v) { return "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; }
 
-  // record <folder> <milliseconds> <program> [arguments]
+  // record <folder> <milliseconds> <program> [arguments]: films from shortly
+  // before the program's window appears until so long after it.
   static int Record(string folder, int limit, string program, string arguments) {
     Directory.CreateDirectory(folder);
     int width = GetSystemMetrics(0), height = GetSystemMetrics(1);
@@ -123,8 +124,8 @@ static class Probe {
     var frames = new List<MemoryStream>(); var times = new List<long>();
     var clock = Stopwatch.StartNew(); long epoch = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
     var started = Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = true, WorkingDirectory = Path.GetTempPath() });
-    int pid = started.Id; string geometry = "null";
-    using (var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb)) while (clock.ElapsedMilliseconds < limit && !started.HasExited) {
+    int pid = started.Id; string geometry = "null"; long shown = -1;
+    using (var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb)) while (clock.ElapsedMilliseconds < (shown < 0 ? 60000 : shown + limit) && !started.HasExited) {
       long at = clock.ElapsedMilliseconds;
       var all = Windows(); var own = WindowsOf(started);
       foreach (var w in own) { var now = Describe(w); string last; if (!changes.TryGetValue(w, out last) || last != now) { changes[w] = now; history.Add(at + " " + now); } }
@@ -133,17 +134,18 @@ static class Probe {
         if (before.Contains(w)) continue;
         uint owner; GetWindowThreadProcessId(w, out owner); RECT r; GetWindowRect(w, out r);
         if (!seen.ContainsKey(w)) seen[w] = "{\"at\":" + at + ",\"own\":" + (owner == pid ? "true" : "false") + ",\"class\":" + Quote(Text(w, true)) + ",\"title\":" + Quote(Text(w, false)) + ",\"width\":" + (r.right - r.left) + ",\"height\":" + (r.bottom - r.top) + "}";
-        if (owner == pid && r.right - r.left > 300) { RECT c; GetClientRect(w, out c); var o = new POINT(); ClientToScreen(w, ref o); geometry = "{\"window\":[" + r.left + "," + r.top + "," + (r.right - r.left) + "," + (r.bottom - r.top) + "],\"client\":[" + o.x + "," + o.y + "," + c.right + "," + c.bottom + "],\"dpi\":" + GetDpiForWindow(w) + "}"; }
+        if (owner == pid && r.right - r.left > 300) { if (shown < 0) shown = at; RECT c; GetClientRect(w, out c); var o = new POINT(); ClientToScreen(w, ref o); geometry = "{\"window\":[" + r.left + "," + r.top + "," + (r.right - r.left) + "," + (r.bottom - r.top) + "],\"client\":[" + o.x + "," + o.y + "," + c.right + "," + c.bottom + "],\"dpi\":" + GetDpiForWindow(w) + "}"; }
       }
       using (var g = Graphics.FromImage(bitmap)) { IntPtr target = g.GetHdc(), screen = GetDC(IntPtr.Zero); BitBlt(target, 0, 0, width, height, screen, 0, 0, 0x40CC0020); ReleaseDC(IntPtr.Zero, screen); g.ReleaseHdc(target); }
       var stream = new MemoryStream(); bitmap.Save(stream, jpeg, quality); frames.Add(stream); times.Add(at);
+      if (shown < 0 && frames.Count > 20) { frames.RemoveAt(0); times.RemoveAt(0); }
       int rest = 33 - (int)(clock.ElapsedMilliseconds - at); if (rest > 0) Thread.Sleep(rest);
     }
     var lines = new List<string>(); lines.Add("pid " + pid + " main " + started.MainWindowHandle); lines.Add("before"); foreach (var w in before) lines.Add(Describe(w));
     lines.Add("now"); foreach (var w in Windows()) lines.Add(Describe(w));
     lines.Add("z-order"); for (IntPtr w = GetTopWindow(IntPtr.Zero); w != IntPtr.Zero && lines.Count < 400; w = GetWindow(w, 2)) if (IsWindowVisible(w)) lines.Add(Describe(w));
     lines.Add("own"); foreach (var w in WindowsOf(started)) lines.Add(Describe(w));
-    lines.Add("history"); lines.AddRange(history); lines.Add("processes"); foreach (var p in Process.GetProcesses()) lines.Add(p.Id + " " + p.ProcessName);
+    lines.Add("history"); lines.AddRange(history);
     File.WriteAllLines(Path.Combine(folder, "windows.txt"), lines.ToArray());
     for (int i = 0; i < frames.Count; i++) File.WriteAllBytes(Path.Combine(folder, "frame-" + i.ToString("0000") + ".jpg"), frames[i].ToArray());
     var list = new List<string>(seen.Values);
