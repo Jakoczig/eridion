@@ -527,6 +527,14 @@ jobs:
         run: node scripts/testing/g4i-physical-visual.cjs
       - name: Exercise the first-run setup on a new profile
         run: node scripts/testing/g4i-first-run-visual.cjs
+      - name: Film and measure the first launch of the Windows program
+        if: runner.os == 'Windows'
+        run: |
+          # The distributed program is filmed; a build of the same source with
+          # the web view's debugging port (never distributed) is measured.
+          mkdir -p go/bin/probe
+          go -C go build -tags nativeprobe -ldflags "${{ steps.canonical_identity.outputs.ldflags }}" -o bin/probe/eridion-canonical.exe ./cmd/daedalus
+          node scripts/testing/g4i-native-first-launch.cjs go/bin/eridion-canonical.exe go/bin/probe/eridion-canonical.exe
       - name: Exercise the terminal presentation round on main and paired displays
         run: node scripts/testing/g4i-presentation-visual.cjs
       - name: Exercise the approved ERIDION emblem on the launcher, main and paired displays
@@ -572,6 +580,7 @@ jobs:
             temp/g4i-first-run-visual/*.png
             temp/g4i-first-run-visual/*.json
             temp/g4i-first-run-visual/*.webm
+            temp/g4i-native-first-launch/*
             temp/g4i-presentation-visual/*.png
             temp/g4i-presentation-visual/*.json
             temp/g4i-branding-visual/*.png
@@ -647,6 +656,7 @@ jobs:
             temp/g4i-first-run-visual/*.png
             temp/g4i-first-run-visual/*.json
             temp/g4i-first-run-visual/*.webm
+            temp/g4i-native-first-launch/*
             temp/g4i-presentation-visual/*.png
             temp/g4i-presentation-visual/*.json
             temp/g4i-branding-visual/*.png

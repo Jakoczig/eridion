@@ -16,6 +16,17 @@ static class Probe {
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int left, top, right, bottom; }
   [StructLayout(LayoutKind.Sequential)] struct POINT { public int x, y; }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string title);
+  [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr parent);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint direction);
+  delegate bool EnumProc(IntPtr window, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint thread, EnumProc callback, IntPtr data);
+  // Every window of one process, by its threads.
+  static List<IntPtr> WindowsOf(Process process) {
+    var list = new List<IntPtr>(); EnumProc add = (w, d) => { list.Add(w); return true; };
+    try { process.Refresh(); foreach (ProcessThread t in process.Threads) EnumThreadWindows((uint)t.Id, add, IntPtr.Zero); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+    GC.KeepAlive(add); return list;
+  }
+  static string Describe(IntPtr w) { uint owner; GetWindowThreadProcessId(w, out owner); RECT r; GetWindowRect(w, out r); return w + " " + owner + " " + Text(w, true) + " '" + Text(w, false) + "' " + IsWindowVisible(w) + " " + r.left + "," + r.top + "," + r.right + "," + r.bottom; }
   static List<IntPtr> Windows() { var list = new List<IntPtr>(); for (IntPtr w = IntPtr.Zero; list.Count < 4096 && (w = FindWindowEx(IntPtr.Zero, w, null, null)) != IntPtr.Zero;) if (IsWindowVisible(w)) list.Add(w); return list; }
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
@@ -115,7 +126,8 @@ static class Probe {
     int pid = started.Id; string geometry = "null";
     using (var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb)) while (clock.ElapsedMilliseconds < limit && !started.HasExited) {
       long at = clock.ElapsedMilliseconds;
-      foreach (var w in Windows()) {
+      var all = Windows(); foreach (var w in WindowsOf(started)) if (IsWindowVisible(w) && !all.Contains(w)) all.Add(w);
+      foreach (var w in all) {
         if (before.Contains(w)) continue;
         uint owner; GetWindowThreadProcessId(w, out owner); RECT r; GetWindowRect(w, out r);
         if (!seen.ContainsKey(w)) seen[w] = "{\"at\":" + at + ",\"own\":" + (owner == pid ? "true" : "false") + ",\"class\":" + Quote(Text(w, true)) + ",\"title\":" + Quote(Text(w, false)) + ",\"width\":" + (r.right - r.left) + ",\"height\":" + (r.bottom - r.top) + "}";
@@ -125,6 +137,12 @@ static class Probe {
       var stream = new MemoryStream(); bitmap.Save(stream, jpeg, quality); frames.Add(stream); times.Add(at);
       int rest = 33 - (int)(clock.ElapsedMilliseconds - at); if (rest > 0) Thread.Sleep(rest);
     }
+    var lines = new List<string>(); lines.Add("pid " + pid + " main " + started.MainWindowHandle); lines.Add("before"); foreach (var w in before) lines.Add(Describe(w));
+    lines.Add("now"); foreach (var w in Windows()) lines.Add(Describe(w));
+    lines.Add("z-order"); for (IntPtr w = GetTopWindow(IntPtr.Zero); w != IntPtr.Zero && lines.Count < 400; w = GetWindow(w, 2)) if (IsWindowVisible(w)) lines.Add(Describe(w));
+    lines.Add("own"); foreach (var w in WindowsOf(started)) lines.Add(Describe(w));
+    lines.Add("processes"); foreach (var p in Process.GetProcesses()) lines.Add(p.Id + " " + p.ProcessName);
+    File.WriteAllLines(Path.Combine(folder, "windows.txt"), lines.ToArray());
     for (int i = 0; i < frames.Count; i++) File.WriteAllBytes(Path.Combine(folder, "frame-" + i.ToString("0000") + ".jpg"), frames[i].ToArray());
     var list = new List<string>(seen.Values);
     var json = "{\"pid\":" + pid + ",\"epoch\":" + epoch + ",\"screen\":[" + width + "," + height + "],\"exited\":" + (started.HasExited ? "true" : "false") + ",\"before\":" + before.Count + ",\"geometry\":" + geometry + ",\"windows\":[" + string.Join(",", list.ToArray()) + "],\"times\":[" + string.Join(",", times.ConvertAll(t => t.ToString()).ToArray()) + "]}";

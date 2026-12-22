@@ -46,7 +46,7 @@ async function main () {
     const folder = path.join(work, 'frames-' + name)
     const child = spawn(probe, ['record', folder, String(time), program, ...args], { env: { ...process.env, ...env, ERIDION_NATIVE_PROBE_PORT: String(PORT) }, stdio: 'inherit' })
     const ended = new Promise(resolve => child.once('exit', resolve))
-    const recorded = () => JSON.parse(fs.readFileSync(path.join(folder, 'record.json'), 'utf8'))
+    const recorded = () => { fs.copyFileSync(path.join(folder, 'windows.txt'), path.join(output, name + '-windows.txt')); return JSON.parse(fs.readFileSync(path.join(folder, 'record.json'), 'utf8')) }
     if (!inside) { await ended; return { seen: recorded(), folder } }
     let page; let list = []
     for (const until = Date.now() + 30000; !page && Date.now() < until;) {
