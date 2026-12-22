@@ -162,7 +162,19 @@ async function main () {
     assert.deepEqual(foreign, [], name + ': no console window')
   }
   // The page's clock against the film's.
-  const watch = async evaluate => { const v = await evaluate(WATCH); assert.ok(!v.missing, 'the welcome page did not appear'); return { ...v, origin: await evaluate('performance.timeOrigin') } }
+  // The page may still be opening when it is first asked.
+  const watch = async evaluate => {
+    let v
+    for (let i = 0; !v; i++) {
+      try { v = await evaluate(WATCH) } catch (error) {
+        report.notes.push('page replaced while watching: ' + error.message)
+        if (i >= 5 || !/context|navigated/i.test(error.message)) throw error
+        await delay(20)
+      }
+    }
+    assert.ok(!v.missing, 'the welcome page did not appear')
+    return v
+  }
   const quit = async run => { try { run.client.socket.close() } catch {} await stopAll() }
 
   try {
