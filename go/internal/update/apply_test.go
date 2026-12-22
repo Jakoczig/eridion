@@ -88,7 +88,7 @@ func (b *bench) approve() {
 	if err := b.m.Install(); err != nil {
 		b.t.Fatal(err)
 	}
-	b.wait("handover", func(update.State) bool { return b.quits == 1 })
+	b.wait("handover", func(update.State) bool { return b.quits.Load() == 1 })
 }
 
 func (b *bench) version(dir string) string {
@@ -210,7 +210,7 @@ func TestInterruptedAtEveryStep(t *testing.T) {
 			}
 			// And the update can be tried again.
 			if b.version(b.layout.App()) == "1.0.0" {
-				b.quits = 0
+				b.quits.Store(0)
 				b.open("1.0.0")
 				if s := b.check(); s.Phase != update.PhaseReady {
 					t.Fatalf("%+v %+v", s, s.Error)
@@ -218,7 +218,7 @@ func TestInterruptedAtEveryStep(t *testing.T) {
 				if err := b.m.Install(); err != nil {
 					t.Fatal(err)
 				}
-				b.wait("handover", func(update.State) bool { return b.quits == 1 })
+				b.wait("handover", func(update.State) bool { return b.quits.Load() == 1 })
 				if err := b.run(true); err != nil {
 					t.Fatal(err)
 				}

@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -182,7 +183,7 @@ type computer struct {
 	profile string
 	m       *update.Manager
 	busy    string
-	quits   int
+	quits   atomic.Int32
 	started []string
 	free    int64
 }
@@ -218,7 +219,7 @@ func addManifest(t testing.TB, dir, system, version string) {
 func (c *computer) open(version string) {
 	c.t.Helper()
 	options := update.Options{Version: version + "+0123456789ab", Profile: c.profile, Layout: &c.layout, Args: []string{"--data-dir", c.profile},
-		Busy: func() string { return c.busy }, Quit: func() { c.quits++ },
+		Busy: func() string { return c.busy }, Quit: func() { c.quits.Add(1) },
 		Launch: func(program string, args []string) error {
 			c.started = append(c.started, filepath.Base(program)+" "+strings.Join(args, " "))
 			return nil
@@ -300,7 +301,7 @@ func TestDiscoveryDownloadAndHandover(t *testing.T) {
 		t.Fatalf("%+v %+v", s, s.Error)
 	}
 	c.busy = "Synthetic work is running"
-	if err := c.m.Install(); err == nil || err.Error() != c.busy || c.quits != 0 {
+	if err := c.m.Install(); err == nil || err.Error() != c.busy || c.quits.Load() != 0 {
 		t.Fatalf("installed over running work: %v", err)
 	}
 	c.busy = ""
@@ -312,7 +313,7 @@ func TestDiscoveryDownloadAndHandover(t *testing.T) {
 	if err := c.m.Install(); err != nil {
 		t.Fatal(err)
 	}
-	c.wait("hand over", func(update.State) bool { return c.quits == 1 })
+	c.wait("hand over", func(update.State) bool { return c.quits.Load() == 1 })
 	tx, err := c.layout.Transaction()
 	if err != nil || tx.State != "approved" || tx.Version != "1.1.0-rc.1" || !slices.Equal(tx.Args, []string{"--data-dir", c.profile}) {
 		t.Fatalf("%+v %v", tx, err)
@@ -671,7 +672,7 @@ func TestStagedPackageIsVerifiedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := c.wait("refused", func(s update.State) bool { return s.Phase != update.PhaseInstalling })
-	if code(s) != update.CodeUntrusted || c.quits != 0 || len(c.started) != 0 {
+	if code(s) != update.CodeUntrusted || c.quits.Load() != 0 || len(c.started) != 0 {
 		t.Fatalf("%+v %+v", s, s.Error)
 	}
 	if tx, _ := c.layout.Transaction(); tx.State != "" {

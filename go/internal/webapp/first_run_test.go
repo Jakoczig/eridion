@@ -44,6 +44,7 @@ type setupRig struct {
 	folder         string // what the native dialog returns
 	cost           netcost.State
 	discoveryRoots string // Saved Games for the automatic journal discovery
+	updates        Updates
 }
 
 const (
@@ -72,7 +73,7 @@ func (r *setupRig) start() *Server {
 		r.mu.Unlock()
 		return nil, errors.New("no network in this test")
 	})
-	options := Options{StorageDir: r.profile, JournalDir: r.dir, EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: true, EnableParity: true,
+	options := Options{Updates: r.updates, StorageDir: r.profile, JournalDir: r.dir, EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: true, EnableParity: true,
 		Discovery: journal.DiscoveryOptions{Roots: []string{}, SavedGames: r.discoveryRoots}, PollInterval: 5 * time.Millisecond,
 		CommunityClient: &http.Client{Transport: transport},
 		ProviderOptions: providers.Options{Vault: &accountTestVault{}, Manual: true, Client: &http.Client{Transport: transport}},

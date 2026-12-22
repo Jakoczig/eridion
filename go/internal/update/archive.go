@@ -395,8 +395,7 @@ func unpack(data []byte, want ReleaseInfo, dir string) (Manifest, error) {
 	if err != nil {
 		return m, err
 	}
-	raw, _ := json.MarshalIndent(m, "", "  ")
-	if err = os.WriteFile(filepath.Join(dir, manifestName), append(raw, '\n'), 0o644); err != nil {
+	if err = WriteManifest(dir, m); err != nil {
 		return m, err
 	}
 	return VerifyFolder(dir)
@@ -411,4 +410,28 @@ func CheckPackage(data []byte, want ReleaseInfo) error {
 // Describe gives the description of a package that was just made.
 func Describe(m Manifest, released, from string, notes []string) ReleaseInfo {
 	return ReleaseInfo{Schema: infoSchema, Version: m.Version, Revision: m.Revision, OS: m.OS, Arch: m.Arch, Released: released, DataFormat: m.DataFormat, From: from, Unpacked: m.Size(), Notes: notes}
+}
+
+// PackageManifest reads the manifest of a package file.
+func PackageManifest(file string) (Manifest, error) {
+	var m Manifest
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		return m, err
+	}
+	defer z.Close()
+	if len(z.File) == 0 || z.File[0].Name != manifestName {
+		return m, errors.New("no package manifest")
+	}
+	raw, err := readEntry(z.File[0], 1<<20)
+	if err != nil {
+		return m, err
+	}
+	return m, strict(raw, &m)
+}
+
+// WriteManifest puts the manifest beside the files it names.
+func WriteManifest(dir string, m Manifest) error {
+	raw, _ := json.MarshalIndent(m, "", "  ")
+	return os.WriteFile(filepath.Join(dir, manifestName), append(raw, '\n'), 0o644)
 }
