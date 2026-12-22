@@ -26,7 +26,8 @@ const running = () => powershell(`Get-Process eridion -ErrorAction SilentlyConti
 const report = { version, steps: [] }
 
 async function main () {
-  assert.ok(!fs.existsSync(install)); fs.rmSync(profile, { recursive: true, force: true })
+  // The end-to-end test's silent removal leaves the uninstaller itself behind.
+  assert.ok(!fs.existsSync(path.join(install, 'app'))); for (const d of [install, profile]) fs.rmSync(d, { recursive: true, force: true })
   const title = 'ERIDION ' + version; let n = 0
   const shot = name => ui('shot', title, path.join(out, `${++n}-${name}.png`))
   spawn(setup, [], { detached: true, stdio: 'ignore' }).unref()
