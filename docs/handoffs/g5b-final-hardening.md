@@ -13,7 +13,7 @@ Start with the [blocker register](../release/blockers.md) and the [release docum
 | Removed | Voice recordings (302 files), DAEDALUS packaging scripts and the tools only they used |
 | Licences | A recorded origin for every distributed picture and font. **The ISC notice of ICARUS Terminal and the notices of EDRefCard and SrvSurvey were missing from all earlier builds** and are back. |
 | Security | One audited set of build tools, no install scripts, fixed PostCSS, escaped journal text, pinned actions |
-| Repeatable interface | The build ID comes from the commit |
+| Repeatable builds | Build ID and file times come from the commit; two builds on one computer give identical files |
 | Hosting | `deploy/ct111`, with a renewal service that cannot publish |
 | Privacy | One notice for launcher and website, a draft |
 
@@ -31,7 +31,8 @@ Visible differences for approval: the **Privacy** tab in the launcher's Settings
 | --- | --- |
 | `release-tools.test.cjs`: final version numbers could not be built | The maintainer chose 1.0.0. Now: only on request, and not without trust root and approved privacy notice. |
 | `go-build-identity`, `package-go-preview`: artifact names | "experimental-unsigned-preview" is gone; development builds say "development" |
-| `g2p-visual.cjs`: list of settings tabs | The new Privacy tab |
+| `g2p-visual.cjs`, `g2g-visual.cjs`: list and number of settings tabs | The new Privacy tab |
+| `gameplay_parity_test.go`: the text by which it finds the list of requests | The message no longer says "offline preview" |
 | `updates` tests and pictures: 2.2.0 and 2.3.0 | New numbers, same checks |
 | `apply_test.go`, `update_test.go`: last argument of `Install` | `true`/`false` became three named answers |
 | Removed: none | |

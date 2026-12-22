@@ -43,7 +43,7 @@ Two kinds of evidence are kept apart:
 | --- | --- | --- |
 | S3 | LAN displays use HTTP without encryption, for trusted networks only | Privacy notice, website, [LAN displays](../integrations/lan-remote-displays.md) |
 | S2 | Next.js 12 gets no more fixes. None of its known vulnerabilities is in what ERIDION distributes. | [Security review](security-review.md#nextjs-12) |
-| S6 | Builds are not proven to be reproducible. The interface and the archives are; programs and the Windows installer are compared in each candidate run. | [README](README.md#can-a-build-be-repeated) |
+| S6 | Builds are not proven to be reproducible elsewhere. Built twice on the same CI computer, all six files are identical. | [README](README.md#can-a-build-be-repeated) |
 | S4 | Nobody outside the project has reviewed the update system | Here |
 | C3 | Copies of the database before a conversion are kept until the player deletes them | Privacy notice |
 | L3 | FDevIDs and Coriolis data: identifiers and numbers of the game, attributed, no licence file at the source | `upstream-sources.lock.json` |
