@@ -100,7 +100,8 @@ jobs:
           cd "$RUNNER_TEMP/development-source"
           rm -rf go/internal/frontend/dist && cp -r "$GITHUB_WORKSPACE/go/internal/frontend/dist" go/internal/frontend/dist
           cp -r "$GITHUB_WORKSPACE/node_modules" node_modules
-          node scripts/release/build.cjs --candidate 1 --out "$RUNNER_TEMP/development"
+          # A fixture for the test, not this run's candidate: it claims no CI run.
+          env -u GITHUB_ACTIONS node scripts/release/build.cjs --candidate 1 --out "$RUNNER_TEMP/development"
 
       - name: Upload the files of this platform
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

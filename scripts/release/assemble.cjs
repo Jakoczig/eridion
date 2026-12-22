@@ -66,6 +66,14 @@ const tar = (args, cwd) => execFileSync('tar', args, { cwd, stdio: 'inherit' })
 // The same input gives the same archive, whoever builds it (GNU tar).
 const reproducible = id => ['--sort=name', '--owner=0', '--group=0', '--numeric-owner', '--mtime=' + id.sourceDate]
 
+// Windows' zip and NSIS store file times: all are the commit's, so that a
+// second build of the same programs gives the same files.
+function sameTimes (dir, id) {
+  const at = new Date(id.sourceDate)
+  for (const e of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) fs.utimesSync(path.join(e.parentPath, e.name), at, at)
+  fs.utimesSync(dir, at, at)
+}
+
 function assemble ({ identity, app, launcher, releaseTool, out, testTrust, makensis = process.env.MAKENSIS || 'makensis' }) {
   const id = validateIdentity(identity)
   const windows = id.target.os === 'windows'
@@ -96,6 +104,7 @@ function assemble ({ identity, app, launcher, releaseTool, out, testTrust, maken
     const portable = path.join(work, 'portable'); const inside = path.join(portable, 'ERIDION ' + version); fs.mkdirSync(inside, { recursive: true })
     for (const n of [names.app, 'BUILD-IDENTITY.json', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt']) fs.copyFileSync(path.join(folder, n), path.join(inside, n))
     copyText('resources/release/README-portable.txt', path.join(inside, 'README.txt'), { VERSION: version, PROGRAM: names.app })
+    sameTimes(folder, id); sameTimes(portable, id)
     if (windows) {
       execFileSync('powershell.exe', ['-NoProfile', '-Command', `Compress-Archive -Path '${inside}' -DestinationPath '${file('-portable.zip')}'`], { stdio: 'inherit' })
     } else {
@@ -105,6 +114,7 @@ function assemble ({ identity, app, launcher, releaseTool, out, testTrust, maken
 
     // ---- Installers.
     if (windows) {
+      const added = path.join(root, 'resources/installer/windows/MicrosoftEdgeWebview2Setup.exe'); fs.utimesSync(added, new Date(id.sourceDate), new Date(id.sourceDate))
       const defines = { VERSION: version, NUMERIC: numericOf(id), PAYLOAD: folder, OUTPUT: file('-setup.exe') }
       if (process.env.ERIDION_SIGN_COMMAND) defines.SIGN = process.env.ERIDION_SIGN_COMMAND
       execFileSync(makensis, ['-V2', '-INPUTCHARSET', 'UTF8', ...Object.entries(defines).map(([k, v]) => `-D${k}=${v}`), 'eridion.nsi'], { cwd: path.join(root, 'resources/installer/windows'), stdio: 'inherit' })
