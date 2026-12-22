@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,7 @@ func offered(t testing.TB, o *origin) string {
 	for _, f := range found {
 		versions = append(versions, f.Version)
 	}
+	slices.Sort(versions) // the list has no order
 	return strings.Join(versions, " ")
 }
 

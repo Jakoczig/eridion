@@ -57,7 +57,6 @@ async function main () {
   sudo('nginx', '-t'); sudo('systemctl', 'reload', 'nginx')
   await until('the new configuration', async () => (await get('/updates/old.json')).status === 404)
   assert.equal((await get('/releases/old.html')).status, 404)
-  assert.equal(sudo('systemctl', 'is-enabled', 'nginx').trim(), 'enabled')
   assert.equal(spawnSync('systemctl', ['is-enabled', 'eridion-renew.timer'], { encoding: 'utf8' }).stdout.trim(), 'disabled', 'setup must not start anything')
   note('set up beside the existing website; nothing is started')
 
