@@ -278,6 +278,14 @@ func (r *Runner) trial(ctx context.Context, id string) error {
 	if err != nil || t.State != stateTrial {
 		t = Transaction{ID: id, State: stateTrial}
 	}
+	if r.confirmed(t) {
+		// It worked, and only this program was ended before it could note so.
+		if err := r.accept(t); err != nil {
+			return err
+		}
+		_, err := r.Start(r.Program(), t.Args, nil)
+		return err
+	}
 	if t.Attempts >= maxAttempts {
 		return r.undo(ctx, t, "The new version did not start.")
 	}
@@ -285,7 +293,6 @@ func (r *Runner) trial(ctx context.Context, id string) error {
 	if err := r.save(t); err != nil {
 		r.Log("update.record", err.Error())
 	}
-	_ = os.Remove(r.file(healthyName))
 	r.at("start new")
 	process, err := r.Start(r.Program(), t.Args, []string{ConfirmVariable + "=" + t.ID})
 	if err != nil {
@@ -296,23 +303,25 @@ func (r *Runner) trial(ctx context.Context, id string) error {
 	defer timeout.Stop()
 	poll := time.NewTicker(200 * time.Millisecond)
 	defer poll.Stop()
+	ended := process.Done()
 	for {
-		if raw, err := os.ReadFile(r.file(healthyName)); err == nil && string(raw) == t.ID {
+		if r.confirmed(t) {
 			r.at("confirmed")
-			r.report(t, OutcomeInstalled, "")
-			if t.Package != "" {
-				_ = os.Remove(r.file(t.Package))
-			}
-			_ = os.Remove(r.file(healthyName))
-			return r.clear()
+			return r.accept(t)
 		}
 		select {
-		case <-process.Done():
-			if raw, err := os.ReadFile(r.file(healthyName)); err == nil && string(raw) == t.ID {
+		case <-ended:
+			if r.confirmed(t) {
 				continue
 			}
 			if process.Code() == 0 {
 				return nil // closed by the player: tried again next time
+			}
+			if t.Profile != "" && r.inUse(t.Profile) {
+				// It ended because it already runs, started earlier; that one
+				// has to confirm.
+				ended = nil
+				continue
 			}
 			return r.undo(ctx, t, "The new version ended while starting.")
 		case <-timeout.C:
@@ -325,6 +334,31 @@ func (r *Runner) trial(ctx context.Context, id string) error {
 			return nil
 		}
 	}
+}
+
+func (r *Runner) confirmed(t Transaction) bool {
+	raw, err := os.ReadFile(r.file(healthyName))
+	return err == nil && string(raw) == t.ID
+}
+
+// accept completes an update.
+func (r *Runner) accept(t Transaction) error {
+	r.report(t, OutcomeInstalled, "")
+	if t.Package != "" {
+		_ = os.Remove(r.file(t.Package))
+	}
+	err := r.clear()
+	_ = os.Remove(r.file(healthyName))
+	return err
+}
+
+func (r *Runner) inUse(profile string) bool {
+	release, err := privatefs.Lock(profile)
+	if err != nil {
+		return true
+	}
+	release()
+	return false
 }
 
 // undo goes back to the previous version, if that version can use the data.

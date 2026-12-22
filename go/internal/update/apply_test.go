@@ -293,6 +293,50 @@ func TestVersionThatNeverConfirms(t *testing.T) {
 	}
 }
 
+// The launcher program can be ended while the new version starts. That version
+// keeps running and confirms; it is neither replaced nor undone afterwards.
+func TestLauncherProgramEndedDuringTheTrial(t *testing.T) {
+	interrupt := func(b *bench) {
+		b.runner.SetStep(func(at string) {
+			if at == "start new" {
+				panic("ended")
+			}
+		})
+		func() { defer func() { _ = recover() }(); _ = b.run(true) }()
+		b.runner.SetStep(nil)
+	}
+	t.Run("confirmed meanwhile", func(t *testing.T) {
+		b := newBench(t, "1.0.0", "1.1.0")
+		b.approve()
+		interrupt(b)
+		tx := must(b.layout.Transaction())
+		if err := b.layout.Confirm(tx.ID); err != nil {
+			t.Fatal(err)
+		}
+		b.behave["1.1.0"] = "crashes" // must not matter any more
+		if err := b.run(false); err != nil {
+			t.Fatal(err)
+		}
+		b.expect("1.1.0", "1.0.0", update.OutcomeInstalled)
+	})
+	t.Run("still starting", func(t *testing.T) {
+		b := newBench(t, "1.0.0", "1.1.0")
+		b.approve()
+		interrupt(b)
+		tx := must(b.layout.Transaction())
+		release := must(privatefs.Lock(b.profile)) // the version started before
+		defer release()
+		b.behave["1.1.0"] = "crashes" // "ERIDION may already be running"
+		b.runner.Trial = 10 * time.Second
+		timer := time.AfterFunc(500*time.Millisecond, func() { _ = b.layout.Confirm(tx.ID) })
+		defer timer.Stop()
+		if err := b.run(false); err != nil {
+			t.Fatal(err)
+		}
+		b.expect("1.1.0", "1.0.0", update.OutcomeInstalled)
+	})
+}
+
 func TestRollbackAndConvertedData(t *testing.T) {
 	t.Run("restored", func(t *testing.T) {
 		b := newBench(t, "1.0.0", "1.1.0")

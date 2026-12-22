@@ -58,7 +58,8 @@ function ports (pid) {
   if (WINDOWS) return powershell(`Get-NetTCPConnection -State Listen -OwningProcess ${pid} -LocalAddress 127.0.0.1 -ErrorAction SilentlyContinue | ForEach-Object { $_.LocalPort }`).split(/\s+/).filter(Boolean).map(Number)
   return execFileSync('ss', ['-ltnpH'], { encoding: 'utf8' }).split('\n').filter(l => l.includes('pid=' + pid + ',')).map(l => /127\.0\.0\.1:(\d+)/.exec(l)).filter(Boolean).map(m => Number(m[1]))
 }
-const stopAll = () => { for (const exe of [accepted, program, launcher]) for (const pid of running(exe)) { try { process.kill(pid, 'SIGKILL') } catch {} } }
+// Several times: a program can be starting another one just now.
+const stopAll = () => { for (let i = 0; i < 3; i++) for (const exe of [launcher, program, accepted]) for (const pid of running(exe)) { try { process.kill(pid, 'SIGKILL') } catch {} } }
 
 async function connect (exe) {
   const url = await until('the service of ' + path.basename(exe), async () => {
@@ -166,7 +167,7 @@ function unpackInstaller (folder) {
 // and through the launcher where the program rewrites them.
 const KEEP = ['accounts-v1.json', 'provider-vault.bin', 'game-installation.json', 'setup.json', 'tls.json', 'webview2-fixture']
 let kept, device
-async function verifyPlayer (c, step) {
+async function verifyPlayer (c, step, killed = false) {
   const facts = {}
   for (const n of KEEP) if (kept[n]) { assert.equal(sha(path.join(profile, n)), kept[n], step + ': ' + n + ' changed'); facts.unchanged = (facts.unchanged || 0) + 1 }
   assert.equal(fs.readFileSync(path.join(profile, 'galaxy-atlas-v2/e2e.bin'), 'utf8'), 'atlas', step + ': atlas data')
@@ -177,7 +178,10 @@ async function verifyPlayer (c, step) {
   if (kept['provider-vault.bin']) assert.equal(edsm.credentialStored, true, step + ': the stored key')
   assert.equal(p.find(v => v.capability.id === 'spansh').config.read, false, step + ': permissions')
   if (device) {
-    const r = await until(step + ': remote displays', async () => { const s = await c.remote('status'); return s.enabled && s })
+    let r = await c.remote('status')
+    if (killed && !r.enabled) { // after an unexpected end the player enables them again (accepted behaviour)
+      assert.match(r.notice, /ended unexpectedly/); r = await c.remote('enable', { address: r.address, port: r.port }); facts.displaysEnabledAgain = true
+    } else r = await until(step + ': remote displays', async () => { const s = await c.remote('status'); return s.enabled && s })
     const reply = await fetch(r.url + '/auth/session', { method: 'POST', headers: { Origin: r.url, Cookie: device } })
     assert.ok(reply.ok, step + ': the paired display must pair again')
     const socket = new WebSocket(r.url.replace('http', 'ws') + '/', { headers: { Cookie: device }, origin: r.url })
@@ -329,7 +333,7 @@ async function main () {
     start(launcher, args); c = await until('a start after the kill', () => running(program).length && connect(program), 120000)
     await until('the transaction to end', () => !fs.existsSync(path.join(install, 'update/transaction.json')), 120000)
     execFileSync(launcher, ['--verify'], { env })
-    await verifyPlayer(c, 'after a kill at ' + wait)
+    await verifyPlayer(c, 'after a kill at ' + wait, true)
     kills.push({ wait, state, version: versionOf('app') }); await quit(c, program)
   }
   assert.ok(kills.every(k => [v1, v2].includes(k.version))); note('killed during the installation: one complete version starts every time', { kills })
