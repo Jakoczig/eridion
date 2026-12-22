@@ -80,7 +80,7 @@ The profile (`eridion-go`) is never moved, replaced or deleted by an update, a r
 ## Limits
 
 - The launcher program trusts the player's own account. A program running as the player can change their files; that is outside what an updater can prevent.
-- A package is about 80 MB and is held in memory while it is verified.
+- A package is about 70 MB and is held in memory while it is verified.
 - There are no delta updates.
 - If a new version crashes after it has opened the remote display server, the restored version starts with remote displays off and says why, as after any crash. Pairings are kept.
 - Metadata that expired while a download waited makes the installation refuse until the next successful check.

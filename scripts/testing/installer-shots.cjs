@@ -22,7 +22,7 @@ execFileSync(path.join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.3
 const ui = (...a) => execFileSync(probe, ['ui', ...a], { stdio: 'inherit' })
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 const powershell = command => execFileSync('powershell.exe', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim()
-const running = () => powershell(`Get-Process eridion -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '${install}\\*' } | ForEach-Object { $_.Id }`).split(/\s+/).filter(Boolean)
+const running = () => powershell(`Get-Process | Where-Object { $_.Path -like '${install}\\*' } | ForEach-Object { $_.Id }`).split(/\s+/).filter(Boolean)
 const report = { version, steps: [] }
 
 async function main () {

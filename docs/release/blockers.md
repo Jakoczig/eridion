@@ -52,7 +52,7 @@ State: 22 December 2026, release-infrastructure candidate on top of `36c798b`. *
 | --- | --- | --- | --- |
 | H1 | **No production update keys** | **Blocker** for updates | Key holders, storage, [ceremony](key-ceremony.md), embedded root. Programs released before that can never update themselves. |
 | H2 | **No code-signing certificate** | **Blocker**, or explicit acceptance of Windows' warnings | [authenticode.md](authenticode.md) |
-| H3 | **Hosting** not prepared | **Blocker** | Space, bandwidth (80–90 MB for each update and player), the configuration in [hosting.md](hosting.md), a staging host, backups, monitoring of the 14-day timestamp |
+| H3 | **Hosting** not prepared | **Blocker** | Space, bandwidth (about 70 MB for each update and player), the configuration in [hosting.md](hosting.md), a staging host, backups, monitoring of the 14-day timestamp |
 | H4 | Who refreshes the timestamp every 14 days | Decision | A person or a separate computer. Longer validity is easier and hides an attack longer. |
 | H5 | **Version number** of the first release | Decision | 2.2.0 comes from DAEDALUS. |
 | H6 | Manual start of the candidate workflow | After merging | GitHub offers it only for workflows on `main` |

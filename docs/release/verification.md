@@ -26,7 +26,7 @@ The accepted portable build (`36c798b`) sets up a profile with a commander, sett
 | A version that does not start; rollback; warning when offered again | ✓ | ✓ |
 | Invalid signature, replayed metadata, no repository, server error, offline | ✓ | ✓ |
 | Installed, older, withdrawn and foreign versions not offered | ✓ | ✓ |
-| Killed at six moments of the installation | ✓ | ✓ |
+| Killed at six moments: while the package is verified and unpacked (four), during the trial start, after it. The renaming itself takes milliseconds and was not hit; the unit tests stop there | ✓ | ✓ |
 | Disk too small | unit test | ✓ |
 | Expired metadata, wrong platform, root rotation, revoked key | unit tests | unit tests |
 | Repair, upgrade by installer, refusal of an older one | ✓ | ✓ |
@@ -36,7 +36,7 @@ The repository, its keys (three root holders, two sign) and all accounts are syn
 
 ## Not covered
 
-- A player's own Windows 10 or 11 computer, antivirus programs and SmartScreen (the installers are unsigned).
+- A player's own Windows 10 or 11 computer (CI uses GitHub's Windows Server image), antivirus programs and SmartScreen (the installers are unsigned).
 - Installing WebView2 where it is missing: the CI image has it.
 - Debian, Fedora, Arch and openSUSE.
 - A real power failure. The test ends processes; what the file system keeps after a power loss is not proven by it.

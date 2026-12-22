@@ -29,6 +29,8 @@ Start with [docs/release](../release/README.md). Decisions and blockers: [blocke
 
 - **The update could not rename the folder on Windows.** The launcher program and the web view's processes had it as their current folder. The transaction gave up safely and restarted the old version. All of them now start elsewhere.
 - **The new version did not say that it had been installed**, because the result is written after its start. It now reads it when asked.
+- **Ending the launcher program during the trial start** left the next start unsure which version to keep. It now accepts a version that confirmed itself, waits for one that still runs, and restores the previous one otherwise.
+- **LAN displays stay off after a crash** until the player allows them again. That is the accepted behaviour, not a fault of the update; pairings are kept.
 - **An operation was shown as finished a moment before the next could begin.** Found by the race detector.
 
 ## Design decisions
