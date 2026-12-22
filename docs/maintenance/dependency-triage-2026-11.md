@@ -1,5 +1,7 @@
 # Dependency and advisory triage — 25 November 2026
 
+> **Updated on 23 December 2026** by the [security review for 1.0.0](../release/security-review.md). This document is kept as the record of November.
+
 Branch `go/g3l-reliability-build-identity`, based on `go/g3k-native-performance` at `01639056c59bc5418d0b508bb9166ce0d19e0c26`. The advisories were regenerated on the day with `npm audit --json`, using npm 11 and Node 24.22.1 against the committed `package-lock.json`. `npm audit fix --force` was not used.
 
 ## Baseline

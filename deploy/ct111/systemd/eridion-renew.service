@@ -1,0 +1,45 @@
+# Gives the published update information new dates. It has the snapshot and
+# timestamp keys only: it cannot offer a new package (docs/release/ct111.md).
+[Unit]
+Description=Renew the dates of ERIDION's update information
+Documentation=https://github.com/Jakoczig/eridion/blob/main/docs/release/ct111.md
+OnFailure=eridion-alert@%n.service
+ConditionPathExists=/srv/eridion-release/site/updates/metadata/timestamp.json
+
+[Service]
+Type=oneshot
+User=eridion-renew
+Group=eridion-renew
+LoadCredential=root.json:/etc/eridion-release/root.json
+LoadCredential=snapshot.key:/etc/eridion-release/snapshot.key
+LoadCredential=timestamp.key:/etc/eridion-release/timestamp.key
+LoadCredential=passphrase:/etc/eridion-release/passphrase
+RuntimeDirectory=eridion-release
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/flock --timeout 300 /run/eridion-release/lock /usr/local/lib/eridion-release/eridion-release renew --repository /srv/eridion-release/site/updates --root ${CREDENTIALS_DIRECTORY}/root.json --snapshot-key ${CREDENTIALS_DIRECTORY}/snapshot.key --timestamp-key ${CREDENTIALS_DIRECTORY}/timestamp.key --passphrase-file ${CREDENTIALS_DIRECTORY}/passphrase
+ReadWritePaths=/srv/eridion-release/site/updates/metadata
+UMask=0022
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged

@@ -33,7 +33,7 @@ jobs:
       CGO_ENABLED: "1"
       GOTOOLCHAIN: local
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
@@ -41,11 +41,11 @@ jobs:
         env:
           COMMIT: ${{ inputs.commit }}
         run: test "$(git rev-parse HEAD)" = "$COMMIT"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24.22.1'
           cache: npm
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.27.5'
           cache-dependency-path: go/go.sum
@@ -73,6 +73,14 @@ jobs:
         env:
           CANDIDATE: ${{ inputs.candidate }}
         run: node scripts/release/build.cjs --candidate "$CANDIDATE" --out "$RUNNER_TEMP/candidate"
+      - name: Build the candidate a second time, from nothing, and compare
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          mkdir -p temp/reproducibility
+          GOCACHE="$RUNNER_TEMP/second-cache" node scripts/release/build.cjs --candidate "$CANDIDATE" --out "$RUNNER_TEMP/again"
+          node scripts/release/compare.cjs "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/again" | tee temp/reproducibility/result.txt
+          rm -rf "$RUNNER_TEMP/again" "$RUNNER_TEMP/second-cache"
       - name: Build the versions for the update test
         run: |
           node scripts/release/build.cjs --candidate 9001 --out "$RUNNER_TEMP/one" --test-trust
@@ -95,7 +103,7 @@ jobs:
           node scripts/release/build.cjs --candidate 1 --out "$RUNNER_TEMP/development"
 
       - name: Upload the files of this platform
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: candidate-${{ runner.os }}-${{ inputs.commit }}
           path: ${{ runner.temp }}/candidate/
@@ -145,35 +153,36 @@ jobs:
           objdump -T payload/eridion | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
       - name: Upload the evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-evidence-${{ runner.os }}-${{ inputs.commit }}
           path: |
             temp/release-e2e/
             temp/installer/
+            temp/reproducibility/
           if-no-files-found: warn
           retention-days: 14
 
   collect:
     needs: platform
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.commit }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24.22.1'
           cache: npm
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.27.5'
           cache-dependency-path: go/go.sum
       - run: npm ci --ignore-scripts --loglevel=error
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: candidate-*
           path: ${{ runner.temp }}/files
@@ -191,14 +200,40 @@ jobs:
           node scripts/release/publish.cjs --site "$RUNNER_TEMP/site" --target "$RUNNER_TEMP/target"
           (cd "$RUNNER_TEMP/target/releases/$VERSION" && sha256sum --check --strict SHA256SUMS)
           (cd "$FILES" && sha256sum -- * > SHA256SUMS)
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Try the hosting of the container, with synthetic keys
+        env:
+          FILES: ${{ runner.temp }}/files
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          CGO_ENABLED=0 go -C go build -trimpath -ldflags '-s -w' -o "$RUNNER_TEMP/tools/eridion-release" ./cmd/eridion-release
+          (cd "$RUNNER_TEMP/tools" && sha256sum eridion-release | tee SHA256SUMS)
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx
+          node scripts/testing/hosting-e2e.cjs --tool "$RUNNER_TEMP/tools/eridion-release" --files "$FILES" --out temp/hosting
+      - name: Upload the maintainer's release program and the hosting files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: maintainer-tools-${{ inputs.commit }}
+          path: |
+            ${{ runner.temp }}/tools/
+            deploy/ct111/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the hosting evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hosting-evidence-${{ inputs.commit }}
+          path: temp/hosting/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-candidate-${{ inputs.commit }}
           path: ${{ runner.temp }}/files/
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: staging-pages-${{ inputs.commit }}
           path: |

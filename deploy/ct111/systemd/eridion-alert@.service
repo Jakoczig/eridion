@@ -1,0 +1,6 @@
+[Unit]
+Description=Tell the maintainer that %i failed
+
+[Service]
+Type=oneshot
+ExecStart=/etc/eridion-release/alert %i

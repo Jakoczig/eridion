@@ -30,14 +30,14 @@ jobs:
       # G3L Task 10: build and test the exact source commit. For pull requests
       # GitHub's default is a synthetic merge commit; BUILD-IDENTITY.json
       # records that commit separately as not built.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24.22.1'
           cache: npm
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.27.5'
           cache-dependency-path: go/go.sum
@@ -429,7 +429,7 @@ jobs:
       - name: G2P launcher settings and consent browser verification
         run: node scripts/testing/g2p-visual.cjs
       - name: Upload G2P synthetic launcher evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eridion-g2p-synthetic-evidence-${{ runner.os }}
           path: temp/g2p-visual/
@@ -438,7 +438,7 @@ jobs:
       - name: G2Q galaxy fidelity geometry and bounded renderer verification
         run: node scripts/testing/g2q-visual.cjs
       - name: Upload G2Q synthetic renderer evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eridion-g2q-synthetic-evidence-${{ runner.os }}
           path: temp/g2q-visual/
@@ -447,7 +447,7 @@ jobs:
       - name: G3C hybrid spatial map geometry and exact-coordinate Canvas
         run: node scripts/testing/g3c-visual.cjs
       - name: Upload G3C synthetic spatial evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eridion-g3c-synthetic-evidence-${{ runner.os }}
           path: temp/g3c-visual/
@@ -467,7 +467,7 @@ jobs:
         run: node scripts/testing/g3e-visual.cjs
       - name: Upload G3E synthetic visual evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eridion-g3e-synthetic-evidence-${{ runner.os }}
           path: temp/g3e-visual/
@@ -561,7 +561,7 @@ jobs:
           if ($orange -lt 20) { throw 'The executable does not carry the approved ERIDION icon' }
       - name: Upload canonical browser failure evidence
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eridion-g4g-browser-failure-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
@@ -632,7 +632,7 @@ jobs:
           fi
           sha256sum -c SHA256SUMS
       - name: Upload original-frontend preview and interaction evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eridion-canonical-unsigned-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: |

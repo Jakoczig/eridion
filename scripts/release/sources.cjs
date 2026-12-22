@@ -2,8 +2,8 @@
 // The corresponding source offered beside every release (GPL-3.0, section
 // 6d): the exact commit, the pinned upstream interface it builds on, and the
 // source of the Go modules and interface libraries that are linked in. The
-// voice recordings of the inherited application are left out: no ERIDION
-// program uses them (docs/release/blockers.md).
+// pinned upstream commit still has voice recordings that no ERIDION program
+// uses and that may not be passed on; they are left out of its archive.
 //
 // Usage: node scripts/release/sources.cjs --version V --out DIR
 const { execFileSync } = require('node:child_process')

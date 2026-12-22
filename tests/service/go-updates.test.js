@@ -26,7 +26,7 @@ test('up to date: the version, the check and the automatic check', async t => {
   const r = rig(t, { checked: '2026-12-22T10:00:00Z' })
   const html = await r.settle()
   assert.match(html, /<h3>Updates<\/h3><small>Up to date/)
-  assert.match(html, /Installed version<\/span><strong title="2\.2\.0-rc\.1\+0123456789ab">2\.2\.0-rc\.1</)
+  assert.match(html, /Installed version<\/span><strong title="1\.0\.0-rc\.1\+0123456789ab">1\.0\.0-rc\.1</)
   assert.deepEqual(r.labels(), ['Check for updates'])
   assert.match(html, /never downloads or installs one without your approval/)
   const box = r.h.elements('input')[0]
@@ -83,7 +83,7 @@ test('errors, a portable copy, a failed version and a build without a source', a
 
 test('how the last update ended', async t => {
   const r = rig(t, { result: { outcome: 'rolled_back', version: '1.1.0', from: '1.0.0', reason: 'The new version ended while starting.' } })
-  assert.match(await r.settle(), /Version 2\.3\.0 was not kept: The new version ended while starting\. The previous version runs again\./)
+  assert.match(await r.settle(), /Version 1\.1\.0 was not kept: The new version ended while starting\. The previous version runs again\./)
   await r.press('OK')
   assert.deepEqual(r.actions(), [['dismissGoUpdateResult', {}]])
 })
@@ -96,7 +96,7 @@ test('the first page names a new version until it is postponed', async t => {
   h.props.onOpen = () => opened++
   h.props.sendEvent = async () => structuredClone(state)
   h.html(); await h.flush()
-  assert.match(h.html(), /ERIDION 2\.3\.0 is available/)
+  assert.match(h.html(), /ERIDION 1\.1\.0 is available/)
   h.elements('button')[0].props.onClick()
   assert.equal(opened, 1)
   state = { ...state, offer: { ...OFFER, postponed: true } }

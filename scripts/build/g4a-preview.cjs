@@ -45,6 +45,10 @@ async function main () {
     await sourceArchive.close()
   }
   await fs.unlink(archive)
+  // The log page's markup escapes journal text (23 December, security review).
+  const format = path.join(original, 'src/client/lib/format.js')
+  if ((await fs.readFile(format, 'utf8')).split('function objectToHtml (').length !== 2) throw Error('Pinned log formatter changed')
+  await fs.copyFile(path.join(root, 'src/client/lib/format.js'), format)
   // Video is an approved removal from the canonical dashboard.
   const navigation = path.join(original, 'src/client/lib/navigation-items.js')
   const navSource = await fs.readFile(navigation, 'utf8')

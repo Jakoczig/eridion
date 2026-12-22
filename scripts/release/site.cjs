@@ -40,6 +40,7 @@ const page = (title, body) => `<!doctype html>
 <body><main><header><img src="/releases/assets/eridion-logo.svg" alt=""><div><b>ERIDION</b><span>TERMINAL</span></div></header>
 ${body}
 <h2>About</h2><p class="muted">ERIDION is a companion terminal for Elite Dangerous. It is free software under the GNU General Public License, version 3, and continues DAEDALUS Terminal by Varzeki and contributors and ICARUS Terminal by Iain Collins and contributors. Every download contains the license and the notices of the components it uses. ERIDION is not affiliated with or endorsed by Frontier Developments; Elite Dangerous is a trademark of Frontier Developments plc.</p>
+<p class="muted"><a href="/">ERIDION website</a> · <a href="/privacy.html">Privacy</a></p>
 </main></body></html>
 `
 
@@ -57,7 +58,7 @@ ${group('Windows')}${group('Linux')}${REQUIREMENTS}
 <h2>Check a download</h2><p>Compare the SHA-256 of the file with <a href="SHA256SUMS">SHA256SUMS</a>:</p>
 <pre>Windows (PowerShell)   Get-FileHash .\\FILE
 Linux                  sha256sum --check --ignore-missing SHA256SUMS</pre>
-<p>${r.authenticode ? 'The Windows files are signed by their publisher; see the file\'s Properties › Digital Signatures.' : 'The Windows files carry no publisher signature (Authenticode). Windows therefore names the publisher as unknown and may warn before the first start.'} This is separate from ERIDION's own updates, which are accepted only with a valid release signature. How the files were built is recorded in ${r.records.map(n => `<a href="${esc(n)}">${esc(n)}</a>`).join(' and ')}.</p>
+<p>${r.authenticode ? 'The Windows files are signed by their publisher; see the file\'s Properties › Digital Signatures.' : '<b>The Windows files are not signed by a publisher</b> (no Authenticode certificate). Windows therefore names the publisher as unknown, and SmartScreen or an antivirus program may warn before the first start. Do not switch any protection off: compare the checksum first, and only then decide in the warning itself whether to go on.'} This is separate from ERIDION's own updates, which are accepted only with a valid release signature. How the files were built is recorded in ${r.records.map(n => `<a href="${esc(n)}">${esc(n)}</a>`).join(' and ')}.</p>
 ${group('Source')}`)
 }
 

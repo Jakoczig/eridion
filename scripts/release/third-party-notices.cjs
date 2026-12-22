@@ -81,10 +81,19 @@ function npmPackages () {
 
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').trim()
 
+// Pictures that belong to the game are not under ERIDION's licence.
+function pictures () {
+  const { assets } = JSON.parse(read('docs/licenses/assets.json'))
+  const list = assets.filter(a => a.basis.includes('Frontier')).map(a => `- ${a.title}: ${a.origin}.`)
+  return `ERIDION uses imagery from Elite Dangerous, which is copyright Frontier\nDevelopments plc. These files are not covered by the GNU General Public License\nand may be used only as Frontier Developments allows, not commercially:\n\n${list.join('\n')}\n\nERIDION is not endorsed by nor reflects the views or opinions of Frontier\nDevelopments and no employee of Frontier Developments was involved in the\nmaking of it.`
+}
+
 function bundled () {
   const lock = JSON.parse(read('upstream-sources.lock.json'))
   const data = lock.sources.map(s => ({ title: `${s.id} (${s.repository}, ${s.revision})`, texts: [[s.attribution, s.license].filter(Boolean).join('\n')] }))
   const files = [
+    ['ICARUS Terminal (the origin of the interface, its icons and textures)', 'docs/licenses/ICARUS-LICENSE.txt'],
+    ['EDRefCard (controller drawings and binding names)', 'docs/licenses/EDRefCard-LICENSE.txt'],
     ['Jura typeface', 'docs/licenses/fonts/Jura-OFL.txt'],
     ['EDDN schemas', 'go/internal/providers/schemas/LICENSE'],
     ['EDMC-BioScan data', 'go/internal/fieldops/upstream/bioscan/LICENSE.txt'],
@@ -93,7 +102,12 @@ function bundled () {
     ['BGS-Tally', 'docs/licenses/g2k/BGS-Tally-LICENSE.txt'],
     ['Neutron Dancer', 'docs/licenses/g2k/NeutronDancer-LICENSE.txt']
   ]
-  return [...data, ...files.map(([title, file]) => ({ title, texts: [read(file)] }))]
+  const named = [
+    ['DAEDALUS Terminal', 'Copyright (c) 2025 DAEDALUS Terminal Contributors. GNU General Public License,\nversion 3 (LICENSE.txt). https://github.com/Varzeki/daedalus'],
+    ['SrvSurvey', 'By njthomson. GNU General Public License, version 3 (LICENSE.txt). Species\ncriteria, exploration values and settlement pad positions reached ERIDION through\nDAEDALUS Terminal. https://github.com/njthomson/SrvSurvey'],
+    ['Pictures of Elite Dangerous', pictures()]
+  ]
+  return [...data, ...files.map(([title, file]) => ({ title, texts: [read(file)] })), ...named.map(([title, text]) => ({ title, texts: [text] }))]
 }
 
 function goLicence () {

@@ -71,7 +71,7 @@ test('the site offers every file with its checksum, source and terms, and nothin
   assert.equal(r.files.length, 7)
   const page = fs.readFileSync(path.join(out, 'releases/1.0.0-rc.3/index.html'), 'utf8')
   for (const f of r.files) assert.ok(page.includes(f.name) && page.includes(f.sha256), f.name)
-  assert.ok(page.includes('First &lt;b&gt;note&lt;/b&gt;') && page.includes('Staging copy') && page.includes('no publisher signature') && page.includes('GNU General Public License') && page.includes('not affiliated'))
+  assert.ok(page.includes('First &lt;b&gt;note&lt;/b&gt;') && page.includes('Staging copy') && page.includes('not signed by a publisher') && page.includes('/privacy.html') && page.includes('GNU General Public License') && page.includes('not affiliated'))
   assert.ok(page.indexOf('>Installer<') < page.indexOf('>Portable<'), 'the installer is offered first')
   assert.ok(!page.includes('.update.zip'), 'update packages belong to the signed repository')
   assert.doesNotMatch(page, /<script|https?:\/\/(?!eridion)/)
@@ -116,6 +116,10 @@ test('no workflow can sign, publish or be started by a merge; releases need a fu
   assert.ok(!names.includes('release.yml'), 'the inherited workflow that published a release')
   for (const name of names) {
     const text = read('.github/workflows/' + name)
+    // 23 December: read-only rights, and every action at a fixed revision.
+    const flow = YAML.parse(text); assert.deepEqual(flow.permissions, { contents: 'read' }, name + ' names its rights')
+    for (const [, action] of text.matchAll(/^\s*(?:- )?uses: (\S+)/gm)) assert.ok(action.startsWith('./') || /@[0-9a-f]{40}$/.test(action), `${name}: ${action}`)
+    for (const line of text.split('\n').filter(l => /npm ci/.test(l))) assert.match(line, /--ignore-scripts/, name)
     assert.doesNotMatch(text, /contents: write|id-token: write|packages: write|action-gh-release|gh release|secrets\.|ERIDION_SIGN_COMMAND|--approve-production|npm publish/, name)
   }
   const flow = YAML.parse(read('.github/workflows/release-candidate.yml'))

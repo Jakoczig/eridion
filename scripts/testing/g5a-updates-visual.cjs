@@ -12,6 +12,7 @@ const path = require('node:path')
 const { browser, delay, fixture, waitFor } = require('./g2d-visual.cjs')
 
 const { site } = require('../release/site.cjs')
+const privacy = require('../release/privacy.cjs')
 const output = path.resolve('temp/g5a-updates-visual')
 const OFFER = { version: '1.1.0', released: '2027-01-31', size: 83 * 1048576, notes: ['Synthetic note: route markers stay visible while the map is moved.', 'Synthetic note: fleet carrier fuel is shown in the header.', 'Synthetic note: several corrections for paired displays.'] }
 const STATES = {
@@ -41,6 +42,9 @@ async function downloadSite () {
   }
   for (const n of ['source', 'upstream-interface-source', 'dependencies-source']) await put(n + '.tar.gz')
   const out = path.join(work, 'site'); site({ files, notes: path.resolve('docs/release/notes-candidate.md'), date: '2026-12-22', out, staging: true })
+  // The privacy page in the frame of the existing website.
+  await fs.mkdir(path.join(out, 'assets')); await fs.copyFile('tests/testdata/website/portal.css', path.join(out, 'assets/portal.css')); await fs.copyFile('resources/branding/eridion-logo.svg', path.join(out, 'assets/eridion-logo.svg'))
+  await fs.writeFile(path.join(out, 'privacy.html'), privacy.page(privacy.read()))
   const types = { '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' }
   const server = http.createServer(async (request, response) => {
     let name = new URL(request.url, 'http://x').pathname; if (name.endsWith('/')) name += 'index.html'
@@ -104,12 +108,17 @@ async function main () {
     await waitFor(() => asked().length === 5)
     report.asked = asked(); assert.deepEqual(report.asked, ['download', 'postpone', 'check', 'install', 'automatic false'])
 
-    // ---- The download pages.
+    // ---- The privacy notice in the launcher.
+    await open(); await press('Settings'); await press('Privacy'); await wait('document.querySelectorAll(".go-privacy article").length>=8', 'the privacy notice')
+    await evaluate('document.querySelector(".go-privacy").scrollIntoView()'); await delay(200); await shot('launcher-privacy')
+    await size(520, 860); await delay(200); assert.ok(await evaluate('document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth') <= 2, 'the privacy notice overflows'); await shot('launcher-privacy-narrow')
+
+    // ---- The download pages and the privacy page.
     downloads = await downloadSite()
-    for (const [name, address] of [['site-downloads', '/releases/'], ['site-version', '/releases/' + downloads.version + '/']]) {
+    for (const [name, address] of [['site-downloads', '/releases/'], ['site-version', '/releases/' + downloads.version + '/'], ['site-privacy', '/privacy.html']]) {
       for (const [suffix, width, scale] of [['', 1100, 2], ['-narrow', 400, 1]]) {
         await size(width, 900, scale); await owner.client.call('Page.navigate', { url: downloads.url + address }); await wait('document.readyState==="complete" && !!document.querySelector("h1") && location.pathname===' + JSON.stringify(address), name)
-        await evaluate('document.fonts.ready.then(()=>1)'); assert.ok(await evaluate('[...document.images].every(i=>i.naturalWidth>0) && document.fonts.check("500 17px Jura")'), name + ' lacks a picture or the font')
+        await evaluate('document.fonts.ready.then(()=>1)'); assert.ok(await evaluate('[...document.images].every(i=>i.naturalWidth>0)' + (name === 'site-privacy' ? '' : ' && document.fonts.check("500 17px Jura")')), name + ' lacks a picture or the font')
         assert.ok(await evaluate('document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth') <= 2, name + suffix + ' overflows')
         await size(width, await evaluate('document.documentElement.scrollHeight'), scale); await delay(200); await shot(name + suffix)
       }

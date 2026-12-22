@@ -28,6 +28,9 @@ on:
       - 'go/cmd/eridion-launcher/**'
       - 'go/cmd/eridion-release/**'
       - 'go/go.mod'
+      - 'deploy/**'
+      - 'package-lock.json'
+      - 'scripts/testing/hosting-e2e.cjs'
 permissions:
   contents: read
 concurrency:
