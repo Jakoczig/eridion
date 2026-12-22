@@ -117,7 +117,7 @@ static class Probe {
     Directory.CreateDirectory(folder);
     int width = GetSystemMetrics(0), height = GetSystemMetrics(1);
     var before = new HashSet<IntPtr>(Windows());
-    var seen = new Dictionary<IntPtr, string>();
+    var seen = new Dictionary<IntPtr, string>(); var changes = new Dictionary<IntPtr, string>(); var history = new List<string>();
     ImageCodecInfo jpeg = null; foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") jpeg = c;
     var quality = new EncoderParameters(1); quality.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
     var frames = new List<MemoryStream>(); var times = new List<long>();
@@ -126,7 +126,9 @@ static class Probe {
     int pid = started.Id; string geometry = "null";
     using (var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb)) while (clock.ElapsedMilliseconds < limit && !started.HasExited) {
       long at = clock.ElapsedMilliseconds;
-      var all = Windows(); foreach (var w in WindowsOf(started)) if (IsWindowVisible(w) && !all.Contains(w)) all.Add(w);
+      var all = Windows(); var own = WindowsOf(started);
+      foreach (var w in own) { var now = Describe(w); string last; if (!changes.TryGetValue(w, out last) || last != now) { changes[w] = now; history.Add(at + " " + now); } }
+      foreach (var w in own) if (IsWindowVisible(w) && !all.Contains(w)) all.Add(w);
       foreach (var w in all) {
         if (before.Contains(w)) continue;
         uint owner; GetWindowThreadProcessId(w, out owner); RECT r; GetWindowRect(w, out r);
@@ -141,7 +143,7 @@ static class Probe {
     lines.Add("now"); foreach (var w in Windows()) lines.Add(Describe(w));
     lines.Add("z-order"); for (IntPtr w = GetTopWindow(IntPtr.Zero); w != IntPtr.Zero && lines.Count < 400; w = GetWindow(w, 2)) if (IsWindowVisible(w)) lines.Add(Describe(w));
     lines.Add("own"); foreach (var w in WindowsOf(started)) lines.Add(Describe(w));
-    lines.Add("processes"); foreach (var p in Process.GetProcesses()) lines.Add(p.Id + " " + p.ProcessName);
+    lines.Add("history"); lines.AddRange(history); lines.Add("processes"); foreach (var p in Process.GetProcesses()) lines.Add(p.Id + " " + p.ProcessName);
     File.WriteAllLines(Path.Combine(folder, "windows.txt"), lines.ToArray());
     for (int i = 0; i < frames.Count; i++) File.WriteAllBytes(Path.Combine(folder, "frame-" + i.ToString("0000") + ".jpg"), frames[i].ToArray());
     var list = new List<string>(seen.Values);

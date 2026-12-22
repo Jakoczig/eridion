@@ -1042,7 +1042,7 @@ Continues from `9787eef`. The maintainer approved the concept and its specificat
 
 ### EDDN categories
 
-Commodities, Shipyard and Outfitting **stay**. The review of 22 December said that ERIDION had no upload for them; that was wrong. `station.go` sends them from the game's market, shipyard and outfitting files, validated against EDDN's schemas. `TestEveryOfferedCategoryIsSent` now checks that every offered category has an adapter. They are off until chosen, as before.
+Commodities, Shipyard and Outfitting **stay**. The review of 22 December said that ERIDION had no upload for them; that was wrong. `station.go` sends them from the game's market, shipyard and outfitting files, validated against EDDN's schemas. `TestEveryOfferedCategoryIsSent` now checks that every offered category has an adapter. They are off until chosen, as before (since the final polish round below: preselected on a new profile's page, and sent only after Continue).
 
 ### Deviations from the approved concept
 
@@ -1072,3 +1072,50 @@ Changed by mandate (noted in place): the tests of the 21 December setup page, th
 - ERIDION spaces its checks (one per minute for EDSM). A corrected key may therefore wait; the page says so and lets the player continue.
 - A damaged history database is shown as "Check failed" on the welcome page. Its recovery tools are in the launcher's settings, which a first launch does not reach.
 - A profile that completed the setup of 21 December is not asked again. Deleting `setup.json` shows the first launch with every setting kept.
+
+## Final polish (22 December)
+
+Continues from `c2860f6`, whose first launch, LAN pairing and secondary displays the maintainer accepted after a physical test; they are unchanged. All results come from automated tests with synthetic journals and accounts, mocked transports, and the real Windows program on a CI machine. No real credentials, provider requests or map downloads were used.
+
+### Service defaults of a new profile
+
+- **Proposals, not permissions.** On a genuinely new profile each service page starts with every supported Read, Write and category selected, and asks for the sign-in or key it needs. The host only names the services to propose (`getGoSetup`, `proposals`). Nothing is stored, allowed or contacted until the player continues from that page.
+- **What counts as new.** The profile folder is looked at before anything else opens it. Any file from an earlier version, a partial reset or an unknown source makes it a used profile, and its services then start as they are stored, or off.
+- **Answers are kept.** Continue and Skip first record that the player has answered (`setup-progress.json`, per commander, by hash), then store the choice. An answered service is never proposed to that commander again, also after an interruption. A setup interrupted in `c2860f6` or earlier proposes nothing.
+- **Opting out.** Off is on every page. **Skip service**, beside the account form, passes a service without credentials and leaves it off. A refused key is removed with it.
+- **Checking a key or signing in stores only Read**, which the check needs. Write is stored by Continue.
+- **Unchanged.** Policy gates, the separate sharing of each game session, and the rule that journal history is never sent. Auto-routing and game input are not preselected. Inara's separate community-goals consent is not named on the page, so it is not proposed.
+
+### Welcome animation and alignment
+
+- **Why the emblem stood still.** In the maintainer's screenshot the ring, which normally turns every eight seconds, is exactly at its starting angle. That is how the page looks when Windows asks for reduced motion (Settings › Accessibility › Visual effects › **Animation effects** off; remote desktop sessions also do this). The complete emblem is then the approved behaviour. The native test shows both: animation effects on, the ignition plays; off, the emblem is complete at once. The diagnostic log now says which one happened (`launcher.display`), with the window's size and scale.
+- **The start is no longer lost.** The animation used to begin when the page loaded, whether or not the window showed it. Now the page is held at its first frame until it is visible, has painted twice and 250 ms have passed.
+- **Centring.** The page had more space below than above, a scrollbar on one side and a drawing whose centre lies above the middle of its area. The composition is now centred as a whole, with room for all three checks from the start. It keeps the concept's sizes from 768 px of height and shrinks in lower windows; only below about 480 px does it scroll.
+- **The window itself.** It was placed before the screen's size was known. On a small display its title bar was above the edge of the screen. It is now centred once its size is set.
+
+### No console window
+
+- The Windows program is a GUI executable (`-H windowsgui`), and the media helper is started without a window.
+- **Nothing is lost.** Failures, Wails' own warnings and errors, and web view problems go to `logs/eridion.log`. A crash's trace goes to `logs/crash.log`; the next start keeps it as `crash-previous.log` and names it in the log. A start that fails shows a message with the reason and the log folder, also when ERIDION is already running.
+- **Command line.** `--build-info`, the smoke tests and the Frontier diagnostic print as before, redirected or in the terminal they are started from. The application itself does not attach to that terminal, so closing the terminal does not end it.
+
+### Advanced
+
+Settings › Advanced shows only the Verbose logging switch while it is off, and all diagnostic tools at once when it is on. A log that cannot be written is reported in both cases. Hiding changes no value and stops nothing.
+
+### One folder in AppData
+
+- **What was found.** `%APPDATA%\eridion-go` holds everything ERIDION stores: settings, history, credentials, paired displays, portraits, atlases and logs. `%APPDATA%\eridion-canonical.exe` is not ERIDION's own: WebView2 creates a folder named after the program when it is given none. It holds the window's cookies, local storage and caches.
+- **Now** the browser data is in `eridion-go\webview2`. Nothing else moves, so no database, credential or atlas is touched or downloaded again. With `--data-dir` it is inside that folder, separate for each profile; before, all profiles shared one.
+- **Migration (`internal/webviewdata`).** The browser's settings and storage are copied without its caches to a staging folder, compared with their sources, and renamed into place in one step. Once a window has loaded with the copy it is confirmed. The start after that removes the old folder, but only if it holds nothing but browser data and nothing in it has changed since. Existing data in the new place is never overwritten. An interrupted copy starts again; a failed one keeps using the old folder and tries again at the next start.
+- Going back to an older version after the clean-up only recreates the old folder.
+
+### Tests
+
+- **Host.** Proposals on a new profile, none on used ones, per commander, after an interruption and after a completed setup; nothing allowed or contacted by them. Startup failure and crash trace in the log. The migration's whole life, each interruption, failure and retry, existing data, a changed old folder.
+- **Launcher.** Preselected pages, opt-out, Skip without and after a refused key, resuming; the animation's start; Advanced with verbose logging off and on.
+- **Rendered (Windows and Linux).** The first-launch suite declines a preselected new profile, measures the centring in seven window sizes, and still compares eight pages with the concept.
+- **The real Windows program (`g4i-native-first-launch.cjs`).** The distributed executable is started as Explorer does and filmed from before its first window. The film shows when each star lights. A second build of the same source, tag `nativeprobe`, opens the web view's debugging port for the measurements; the distributed program has no such port. Also checked: the console, reduced motion, the migration over three starts. The films are in the Windows artifact under `temp/g4i-native-first-launch/`.
+
+Changed by mandate (noted in place): suites that expected services off on a new profile, and suites that used the Advanced tools without verbose logging.
+

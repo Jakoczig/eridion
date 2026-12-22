@@ -128,6 +128,7 @@ async function main () {
     return lit[0] - 450
   }
 
+  const middle = (run, name) => { const all = fs.readdirSync(run.folder).filter(f => f.endsWith('.jpg')).sort(); fs.copyFileSync(path.join(run.folder, all[all.length >> 1]), path.join(output, name + '-measured.jpg')) }
   // Shows single frames of the film at chosen moments after the ignition.
   const stills = (run, begun, name) => {
     for (const after of [0, 550, 1000, 1450, 1720, 1800, 2300]) {
@@ -198,6 +199,7 @@ async function main () {
 
     // ---- The welcome page at common display sizes and scales.
     assert.ok(ask('animations', 'on'), 'Windows animation effects on')
+    const failures = report.failures = []
     const cases = [[1366, 768, 100], [1920, 1080, 100], [1920, 1080, 125], [1920, 1080, 150], [2560, 1440, 150]]
     for (const [width, height, scale] of cases) {
       const name = `welcome-${width}x${height}-${scale}`
@@ -206,26 +208,32 @@ async function main () {
       const system = ask('scale', scale)
       await delay(1500)
       if (!system && scale !== 100) { report.notes.push(name + ' skipped: Windows refused this scale'); continue }
-      const run = await start(name, ['--data-dir', path.join(work, name), '--journal-dir', journals], { inside: watch })
-      await quit(run)
-      const real = await start(name + '-film', ['--data-dir', path.join(work, name + '-film'), '--journal-dir', journals], { program: shipped })
-      await stopAll()
-      await encode(real, name)
-      check(run, name, { animated: true })
-      stills(real, fromFilm(real, run, name), name)
-      const log = fs.readFileSync(path.join(work, name + '-film', 'logs/eridion.log'), 'utf8')
-      assert.match(log, /"event":"launcher\.display"/, 'the log says how the page was shown')
-      assert.equal(Math.round(run.value.scale * 100), scale, name + ': the web view has the display scale')
+      try {
+        const run = await start(name, ['--data-dir', path.join(work, name), '--journal-dir', journals], { inside: watch })
+        await quit(run)
+        middle(run, name)
+        fs.copyFileSync(path.join(work, name, 'logs/eridion.log'), path.join(output, name + '-eridion.log'))
+        const real = await start(name + '-film', ['--data-dir', path.join(work, name + '-film'), '--journal-dir', journals], { program: shipped })
+        await stopAll()
+        await encode(real, name)
+        check(run, name, { animated: true })
+        stills(real, fromFilm(real, run, name), name)
+        const log = fs.readFileSync(path.join(work, name + '-film', 'logs/eridion.log'), 'utf8')
+        assert.match(log, /"event":"launcher\.display"/, 'the log says how the page was shown')
+        assert.equal(Math.round(run.value.scale * 100), scale, name + ': the web view has the display scale')
+      } catch (error) { failures.push(name + ': ' + error.message) }
     }
     ask('scale', 100); ask('mode', 1366, 768); await delay(1500)
     assert.ok(report.runs.length >= 1, 'at least one display was tested')
 
     // ---- Animation effects off in Windows: complete at once, by design.
     assert.ok(ask('animations', 'off'))
-    const still = await start('reduced', ['--data-dir', path.join(work, 'reduced'), '--journal-dir', journals], { inside: watch })
-    await quit(still)
-    check(still, 'reduced', { animated: false })
-    assert.match(fs.readFileSync(path.join(work, 'reduced/logs/eridion.log'), 'utf8'), /"reducedMotion":true/)
+    try {
+      const still = await start('reduced', ['--data-dir', path.join(work, 'reduced'), '--journal-dir', journals], { inside: watch })
+      await quit(still)
+      check(still, 'reduced', { animated: false })
+      assert.match(fs.readFileSync(path.join(work, 'reduced/logs/eridion.log'), 'utf8'), /"reducedMotion":true/)
+    } catch (error) { failures.push('reduced: ' + error.message) }
     ask('animations', 'on')
 
     // ---- The web view's data moves into the profile, over several starts.
@@ -262,6 +270,7 @@ async function main () {
     assert.match(third.cookie, /eridion_fixture=kept/)
     assert.deepEqual([third.state, third.roots], ['cleaned', ['eridion-go']])
     fs.copyFileSync(path.join(profile, 'logs/eridion.log'), path.join(output, 'migration-eridion.log'))
+    assert.deepEqual(failures, [])
     report.passed = true
   } finally {
     fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2))
