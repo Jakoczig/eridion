@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       candidate:
-        description: Candidate number N of version 2.2.0-rc.N
+        description: Candidate number N of version 1.0.0-rc.N, or the word release for the approved version itself
         required: true
         type: string
   pull_request:
@@ -50,8 +50,10 @@ jobs:
           [ "$EVENT" = workflow_dispatch ] || { ASKED=$TIP; NUMBER=1; }
           echo "$ASKED" | grep -Eqx '[0-9a-f]{40}' || { echo "The commit must be a full SHA"; exit 1; }
           [ "$ASKED" = "$TIP" ] || { echo "The reviewed commit is not the tip of this branch ($TIP)"; exit 1; }
-          echo "$NUMBER" | grep -Eqx '[1-9][0-9]{0,3}' || { echo "The candidate must be a number"; exit 1; }
-          [ "$NUMBER" -lt 9000 ] || { echo "Numbers from 9000 are for tests"; exit 1; }
+          if [ "$NUMBER" != release ]; then
+            echo "$NUMBER" | grep -Eqx '[1-9][0-9]{0,3}' || { echo "The candidate must be a number"; exit 1; }
+            [ "$NUMBER" -lt 9000 ] || { echo "Numbers from 9000 are for tests"; exit 1; }
+          fi
           echo "commit=$ASKED" >> "$GITHUB_OUTPUT"; echo "candidate=$NUMBER" >> "$GITHUB_OUTPUT"
   build:
     needs: request

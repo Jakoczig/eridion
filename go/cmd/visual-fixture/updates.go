@@ -18,7 +18,7 @@ type updatesFixture struct {
 }
 
 func newUpdates() *updatesFixture {
-	return &updatesFixture{state: update.State{Version: "2.2.0-rc.1+0123456789ab", Installed: true, Configured: true, Automatic: true, Phase: update.PhaseIdle}}
+	return &updatesFixture{state: update.State{Version: "1.0.0-rc.1+0123456789ab", Installed: true, Configured: true, Automatic: true, Phase: update.PhaseIdle}}
 }
 
 func (u *updatesFixture) command(line string) bool {

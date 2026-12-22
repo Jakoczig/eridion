@@ -33,11 +33,12 @@ const (
 	exitUsage   = 2
 	exitRunning = 3 // ERIDION runs, or another installation does
 	exitOlder   = 4 // a newer version is installed
+	exitNumber  = 6 // a development build with an inherited number is installed
 )
 
 type options struct {
 	apply, restore, inUse, install, remove, verify, version bool
-	older, integrate, deleteData                            bool
+	older, development, integrate                           bool
 	from, root, dataDir, journalDir                         string
 }
 
@@ -53,6 +54,7 @@ func parse(args []string) (options, error) {
 	f.BoolVar(&o.verify, "verify", false, "check the installed files")
 	f.BoolVar(&o.version, "build-info", false, "print the build identity")
 	f.BoolVar(&o.older, "allow-older", false, "with --install-from: replace a newer version")
+	f.BoolVar(&o.development, "replace-development", false, "with --install-from: replace a 2.2.0 development build")
 	f.BoolVar(&o.integrate, "integrate", false, "with --install-from: add the menu entry (Linux)")
 	f.StringVar(&o.root, "to", "", "the installation folder")
 	f.StringVar(&o.dataDir, "data-dir", "", "")
@@ -67,7 +69,7 @@ func parse(args []string) (options, error) {
 			modes++
 		}
 	}
-	if modes > 1 || (o.older || o.integrate) && !o.install {
+	if modes > 1 || (o.older || o.development || o.integrate) && !o.install {
 		return o, errors.New("these options cannot be combined")
 	}
 	return o, nil
@@ -100,6 +102,8 @@ func main() {
 			code = exitRunning
 		case update.CodeOlder:
 			code = exitOlder
+		case update.CodeRenumbered:
+			code = exitNumber
 		}
 	}
 	if o.printed() {
@@ -185,7 +189,14 @@ func run(ctx context.Context, o options, out io.Writer) error {
 		return nil
 	case o.install:
 		r.Close = 3 * time.Second
-		m, err := r.Install(ctx, from, data, o.older)
+		older := update.RefuseOlder
+		if o.development {
+			older = update.ReplaceDevelopment
+		}
+		if o.older {
+			older = update.ReplaceAny
+		}
+		m, err := r.Install(ctx, from, data, older)
 		if err != nil {
 			return err
 		}

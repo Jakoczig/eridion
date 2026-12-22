@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci --loglevel=error
+      - run: npm ci --ignore-scripts --loglevel=error
       - run: npm run test:unit
       - run: npm run lint:security
 
@@ -46,7 +46,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci --loglevel=error
+        run: npm ci --ignore-scripts --loglevel=error
 
       - name: Lint JavaScript (advisory)
         run: npx standard "src/**/*.js" || true
@@ -71,7 +71,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci --loglevel=error
+        run: npm ci --ignore-scripts --loglevel=error
 
       - name: Cache Next.js build
         uses: actions/cache@v4

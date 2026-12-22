@@ -1,6 +1,7 @@
 package update
 
 import (
+	"context"
 	"net/http"
 	"time"
 )
@@ -25,3 +26,9 @@ func SetStall(d time.Duration) (restore func()) {
 	return func() { defaultStall = old }
 }
 func Client(rt http.RoundTripper) *http.Client { return &http.Client{Transport: rt} }
+
+// Check reads the repository as a check for updates does.
+func (s *Source) Check() error {
+	_, err := s.refresh(context.Background(), &fetch{client: s.client}, false)
+	return err
+}

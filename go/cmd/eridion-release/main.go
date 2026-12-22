@@ -38,10 +38,17 @@ const usage = `eridion-release <command>
               --released DATE --notes FILE [--from V]
   sign        --repository R --file NAME --key FILE                    add one signature
   refresh     --repository R --snapshot-key FILE --timestamp-key FILE  sign the next snapshot and timestamp
+  renew       --repository R --root FILE --snapshot-key FILE           new dates for what is published, and nothing else
+              --timestamp-key FILE [--accept N] [--beyond N]           N: publish the signed list N.targets.json;
+                                                                       number above N after restoring an old copy
+  status      --repository R --root FILE                               dates of what is published; exit code 3 if one is near
   verify      --repository R --root FILE                               read everything as an installation would
 
-Passphrases are asked for. --passphrase-file is for synthetic test keys.
+Passphrases are asked for. --passphrase-file is for synthetic test keys, and
+for the two keys of the renewal service (docs/release/ct111.md).
 `
+
+var errNear = errors.New("signed information expires soon or has expired")
 
 type many []string
 
@@ -51,6 +58,9 @@ func (m *many) Set(v string) error { *m = append(*m, v); return nil }
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "eridion-release:", err)
+		if errors.Is(err, errNear) {
+			os.Exit(3)
+		}
 		os.Exit(1)
 	}
 }
@@ -76,6 +86,8 @@ func run(args []string) error {
 	from := f.String("from", "", "")
 	notes := f.String("notes", "", "")
 	root := f.String("root", "", "")
+	accept := f.Int64("accept", 0, "")
+	beyond := f.Int64("beyond", 0, "")
 	var roles, add, remove many
 	f.Var(&roles, "role", "")
 	f.Var(&add, "add", "")
@@ -87,7 +99,7 @@ func run(args []string) error {
 		return errors.New("unexpected argument " + f.Arg(0))
 	}
 	r := releasetool.Repository{Dir: *repository}
-	if strings.Contains("root-new root-renew targets sign refresh verify", args[0]) && *repository == "" {
+	if strings.Contains("root-new root-renew targets sign refresh renew status verify", args[0]) && *repository == "" {
 		return errors.New("--repository is needed")
 	}
 	load := func(path string) (*releasetool.Key, error) {
@@ -199,6 +211,49 @@ func run(args []string) error {
 			return err
 		}
 		return r.Refresh(s, t)
+	case "renew":
+		trusted, err := os.ReadFile(*root)
+		if err != nil {
+			return fmt.Errorf("--root: %w", err)
+		}
+		if *accept < 0 || *beyond < 0 {
+			return errors.New("versions are positive")
+		}
+		s, err := load(*snapshotKey)
+		if err != nil {
+			return err
+		}
+		t, err := load(*timestampKey)
+		if err != nil {
+			return err
+		}
+		done, err := r.Renew(trusted, s, t, releasetool.Renewal{Accept: *accept, Beyond: *beyond})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Published list of releases %d with snapshot %d and timestamp %d\n", done.Targets, done.Snapshot, done.Timestamp)
+		for _, name := range done.Added {
+			fmt.Println("  now offered:", name)
+		}
+		return nil
+	case "status":
+		trusted, err := os.ReadFile(*root)
+		if err != nil {
+			return fmt.Errorf("--root: %w", err)
+		}
+		all, err := r.Status(trusted)
+		if err != nil {
+			return err
+		}
+		var near error
+		for _, e := range all {
+			left, mark := e.Left(time.Now()), ""
+			if left < releasetool.Warnings[e.Role] {
+				near, mark = errNear, "  NEEDS ATTENTION"
+			}
+			fmt.Printf("%-9s version %-4d until %s (%d days)%s\n", e.Role, e.Version, e.Expires.UTC().Format(time.DateOnly), left, mark)
+		}
+		return near
 	case "verify":
 		raw, err := os.ReadFile(*root)
 		if err != nil {

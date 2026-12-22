@@ -6,8 +6,9 @@
 // its own requests, as its window makes them. No account, service or game is
 // involved. See docs/release/verification.md.
 //
-// Usage: node scripts/testing/release-e2e.cjs --accepted PROGRAM --one DIR
-//          --two DIR --tools DIR --out DIR
+// Usage: node scripts/testing/release-e2e.cjs --accepted PROGRAM
+//          --development DIR --one DIR --two DIR --tools DIR --out DIR
+//   development  release files of the approved 2.2.0 candidate
 //   one, two   release files of two test builds (scripts/release/build.cjs)
 //   tools      folder with their eridion-release program
 const assert = require('node:assert/strict')
@@ -200,7 +201,7 @@ async function restarted (version, step) {
 }
 
 async function main () {
-  const one = opt('one'); const two = opt('two')
+  const one = opt('one'); const two = opt('two'); const development = opt('development')
   const v1 = JSON.parse(fs.readFileSync(file(one, 'provenance-' + (WINDOWS ? 'windows' : 'linux') + '.json'))).version
   const v2 = JSON.parse(fs.readFileSync(file(two, 'provenance-' + (WINDOWS ? 'windows' : 'linux') + '.json'))).version
   env.ERIDION_UPDATE_TEST_ROOT = createRepository()
@@ -233,6 +234,25 @@ async function main () {
   note('the installer refuses while the portable build runs')
   await quit(c, accepted)
   kept = Object.fromEntries(KEEP.filter(n => fs.existsSync(path.join(profile, n))).map(n => [n, sha(path.join(profile, n))]))
+  if (!WINDOWS && process.env.ERIDION_E2E_APPARMOR) { // Ubuntu: what install.sh tells the administrator to do
+    const sudo = (...a) => execFileSync('sudo', a, { stdio: 'inherit' })
+    sudo('install', '-m', '644', path.join(unpackInstaller(one), 'eridion.apparmor'), '/etc/apparmor.d/eridion'); sudo('sed', '-i', `s|@PROGRAM@|${program}|`, '/etc/apparmor.d/eridion'); sudo('apparmor_parser', '-r', '/etc/apparmor.d/eridion')
+  }
+
+  // ---- The approved development candidate 2.2.0, whose inherited number is
+  // higher, is installed over it and then replaced by ERIDION's own version.
+  const v0 = JSON.parse(fs.readFileSync(file(development, 'provenance-' + (WINDOWS ? 'windows' : 'linux') + '.json'))).version
+  assert.match(v0, /^2\.2\.0-rc\./); assert.match(v1, /^1\.0\.0-rc\./)
+  assert.equal(setup(development), 0); assert.equal(versionOf('app'), v0)
+  start(launcher, args); c = await connect(program); const old220 = await verifyPlayer(c, 'the development candidate')
+  assert.equal(setup(one), 3, 'replacing it while it runs must be refused'); await quit(c, program)
+  if (!WINDOWS) { // without a terminal the script asks for the option
+    assert.equal(setup(one), 6); assert.equal(versionOf('app'), v0, 'replaced without an answer')
+    assert.equal(setup(one, '--replace-development'), 0)
+  } else assert.equal(setup(one), 0)
+  assert.deepEqual([versionOf('app'), versionOf('app.previous')], [v1, v0])
+  start(launcher, args); c = await connect(program); const own100 = await verifyPlayer(c, 'after the change of numbers'); await quit(c, program)
+  assert.deepEqual(own100, old220); note('a 2.2.0 development build is replaced by version 1 with the same profile', { from: v0, to: v1, ...own100 })
   const before = fs.readdirSync(profile).sort()
   assert.equal(setup(one), 0); assert.equal(versionOf('app'), v1)
   assert.deepEqual(fs.readdirSync(profile).sort(), before, 'the installer touched the profile')
@@ -243,10 +263,6 @@ async function main () {
   if (WINDOWS) assert.equal(registered(), v1)
   else { assert.equal(fs.readlinkSync(path.join(home, '.local/bin/eridion')), launcher); if (spawnSync('desktop-file-validate', [menu]).status !== null) execFileSync('desktop-file-validate', [menu]) }
   note('installed for this account only', { version: v1, folder: install, keptFiles: Object.keys(kept) })
-  if (!WINDOWS && process.env.ERIDION_E2E_APPARMOR) { // Ubuntu: what install.sh tells the administrator to do
-    const sudo = (...a) => execFileSync('sudo', a, { stdio: 'inherit' })
-    sudo('install', '-m', '644', path.join(unpackInstaller(one), 'eridion.apparmor'), '/etc/apparmor.d/eridion'); sudo('sed', '-i', `s|@PROGRAM@|${program}|`, '/etc/apparmor.d/eridion'); sudo('apparmor_parser', '-r', '/etc/apparmor.d/eridion')
-  }
 
   // ---- The first start, and the automatic check that changes nothing.
   seen = []

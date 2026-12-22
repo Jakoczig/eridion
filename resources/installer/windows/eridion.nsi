@@ -94,6 +94,8 @@ VIAddVersionKey "LegalCopyright" "GNU General Public License, version 3"
 !define RUNNING 3
 !define OLDER 4
 !define UNSUPPORTED 5
+; Not an exit code of the installer: it asks and goes on.
+!define RENUMBERED 6
 
 !macro Stop CODE TEXT
   SetErrorLevel ${CODE}
@@ -156,6 +158,13 @@ Section "ERIDION" SecMain
     Abort "ERIDION was not changed."
     older:
     StrCpy $R2 " --allow-older"
+    Goto install
+  ${ElseIf} $R0 == ${RENUMBERED}
+    MessageBox MB_YESNO|MB_ICONQUESTION "$R1$\r$\n$\r$\nReplace the development build? Your settings, history, sign-ins and paired displays are kept." /SD IDYES IDYES renumber
+    SetErrorLevel ${OLDER}
+    Abort "ERIDION was not changed."
+    renumber:
+    StrCpy $R2 " --replace-development"
     Goto install
   ${ElseIf} $R0 != 0
     MessageBox MB_OK|MB_ICONSTOP "ERIDION could not be installed.$\r$\n$\r$\n$R1" /SD IDOK

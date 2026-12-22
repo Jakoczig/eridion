@@ -6,6 +6,7 @@
 #   ./install.sh --check         only check this system
 #   ./install.sh --to FOLDER     another place than ~/.local/opt/eridion
 #   ./install.sh --allow-older   replace a newer version
+#   ./install.sh --replace-development   replace a 2.2.0 development build
 #
 # Remove it again with: ~/.local/opt/eridion/eridion-launcher --uninstall
 set -eu
@@ -20,8 +21,9 @@ while [ $# -gt 0 ]; do
   case $1 in
     --check) check_only=yes ;;
     --allow-older) older=--allow-older ;;
+    --replace-development) older=--replace-development ;;
     --to) [ $# -ge 2 ] || { echo "--to needs a folder" >&2; exit 2; }; target=$2; shift ;;
-    -h|--help) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) echo "Unknown option $1. See ./install.sh --help" >&2; exit 2 ;;
   esac
   shift
@@ -84,4 +86,19 @@ if [ "$check_only" = yes ]; then
 fi
 
 mkdir -p "$(dirname -- "$target")"
-exec "$payload/launcher/eridion-launcher" --install-from "$payload" --to "$target" --integrate $older
+code=0
+"$payload/launcher/eridion-launcher" --install-from "$payload" --to "$target" --integrate $older || code=$?
+if [ "$code" = 6 ]; then
+  # A development build with the inherited number 2.2.0 is installed.
+  if [ -t 0 ]; then
+    printf 'Replace the development build? Your settings and data are kept. [Y/n] '
+    read -r answer
+    case $answer in
+      ""|y|Y|yes|Yes) exec "$payload/launcher/eridion-launcher" --install-from "$payload" --to "$target" --integrate --replace-development ;;
+    esac
+    echo "ERIDION was not changed."
+  else
+    echo "Run ./install.sh --replace-development to replace it. Your settings and data are kept."
+  fi
+fi
+exit "$code"

@@ -46,7 +46,7 @@ jobs:
       - name: Linux native libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus-x11
-      - run: npm ci --loglevel=error
+      - run: npm ci --ignore-scripts --loglevel=error
       - name: Security regression tests
         run: npm test
       - name: Security lint

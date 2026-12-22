@@ -1643,7 +1643,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			}
 			response["message"] = true
 		default:
-			response["error"] = "Not implemented in this offline preview"
+			response["error"] = "This request is not known to ERIDION"
 		}
 		if now := s.account.current(); now != epoch {
 			if epochExempt[request.Name] {

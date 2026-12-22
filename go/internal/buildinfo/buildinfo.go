@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"runtime"
 	"runtime/debug"
+	"strings"
 )
 
 // Schema is the identity record schema shared with BUILD-IDENTITY.json.
@@ -20,6 +21,24 @@ var (
 	Milestone  = ""
 	SourceDate = ""
 )
+
+// Public is the version without the revision, as ERIDION shows it and names
+// itself to services. A local build without an identity has none to claim.
+func Public() string {
+	if Version == "" {
+		return "0.0.0-development"
+	}
+	version, _, _ := strings.Cut(Version, "+")
+	return version
+}
+
+// UserAgent is how ERIDION names itself in requests.
+func UserAgent(purpose string) string {
+	if purpose == "" {
+		return "ERIDION/" + Public()
+	}
+	return "ERIDION/" + Public() + " (" + purpose + ")"
+}
 
 // Identity is what the executable reports about itself.
 type Identity struct {

@@ -7,6 +7,7 @@ const path = require('node:path')
 const YAML = require('yaml')
 const { numericOf, checkProgram, TEST_TRUST } = require('../../scripts/release/assemble.cjs')
 const { bundled, npmPackages } = require('../../scripts/release/third-party-notices.cjs')
+const { ready } = require('../../scripts/release/build.cjs')
 const { site } = require('../../scripts/release/site.cjs')
 const { publish, MARK } = require('../../scripts/release/publish.cjs')
 const { validateIdentity } = require('../../scripts/build/go-build-identity.cjs')
@@ -17,13 +18,22 @@ const temp = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'eridion-rel
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
 
 function identity (os, milestone = 'rc.3') {
-  return { schema: 'eridion-build-identity/1', product: 'ERIDION', version: `2.2.0-${milestone}+${REVISION.slice(0, 12)}`, baseVersion: '2.2.0', milestone, revision: REVISION, shortRevision: REVISION.slice(0, 12), sourceDate: '2026-12-22T00:00:00Z', target: { os, arch: 'amd64' }, executable: os === 'windows' ? 'eridion.exe' : 'eridion', artifact: `eridion-2.2.0-${milestone}-${REVISION.slice(0, 12)}-${os}-amd64-experimental-unsigned-preview`, ci: null }
+  return { schema: 'eridion-build-identity/1', product: 'ERIDION', version: `1.0.0-${milestone}+${REVISION.slice(0, 12)}`, baseVersion: '1.0.0', milestone, revision: REVISION, shortRevision: REVISION.slice(0, 12), sourceDate: '2026-12-22T00:00:00Z', target: { os, arch: 'amd64' }, executable: os === 'windows' ? 'eridion.exe' : 'eridion', artifact: `eridion-1.0.0-${milestone}-${REVISION.slice(0, 12)}-${os}-amd64`, ci: null }
 }
 
-test('candidates have an identity; final version numbers cannot be built', () => {
+// Changed on 23 December: the maintainer chose 1.0.0 as the first version.
+// It has an identity now, but is built only when nothing is missing.
+test('candidates and releases have an identity; a stable version waits for keys and the privacy notice', t => {
   validateIdentity(identity('linux'))
+  const stable = identity('linux', 'release'); stable.version = `1.0.0+${REVISION.slice(0, 12)}`; stable.artifact = `eridion-1.0.0-${REVISION.slice(0, 12)}-linux-amd64`
+  validateIdentity(stable); assert.equal(numericOf(stable), '1.0.0.0')
   for (const m of ['rc.0', 'rc', 'final', 'rc.10000', '']) assert.throws(() => validateIdentity(identity('linux', m)), /milestone/, m)
-  assert.equal(numericOf(identity('windows')), '2.2.0.3')
+  const tree = temp(t); const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(tree, f)), { recursive: true }); fs.writeFileSync(path.join(tree, f), text) }
+  put('src/client/data/privacy-notice.json', JSON.stringify({ status: 'draft' })); assert.equal(ready(tree).length, 2)
+  put('go/internal/update/trust/root.json', '{}'); assert.equal(ready(tree).length, 1)
+  put('src/client/data/privacy-notice.json', JSON.stringify({ status: 'approved', sections: ['[[operator]]'] })); assert.equal(ready(tree).length, 1, 'an open question')
+  put('src/client/data/privacy-notice.json', JSON.stringify({ status: 'approved' })); assert.deepEqual(ready(tree), [])
+  assert.equal(numericOf(identity('windows')), '1.0.0.3')
 })
 
 test('a program with test trust, a debugging port or another identity is refused', { skip: process.platform === 'win32' }, t => {
@@ -44,7 +54,7 @@ test('every interface library and data source has its licence', () => {
   for (const n of ['react', 'react-dom', 'next', 'react-hot-toast', 'scheduler', 'goober']) assert.ok(npmPackages().some(p => p.name === n), n)
 })
 
-function files (t, { version = '2.2.0-rc.3', trust = 'as embedded in this revision', revision = REVISION } = {}) {
+function files (t, { version = '1.0.0-rc.3', trust = 'as embedded in this revision', revision = REVISION } = {}) {
   const dir = temp(t); const put = (n, text) => { fs.writeFileSync(path.join(dir, n), text); return { name: n, bytes: text.length, sha256: crypto.createHash('sha256').update(text).digest('hex') } }
   for (const [os, names] of [['windows', ['windows-amd64-setup.exe', 'windows-amd64-portable.zip']], ['linux', ['linux-amd64-installer.tar.gz', 'linux-amd64-portable.tar.gz']]]) {
     const subjects = names.map(n => put(`eridion-${version}-${n}`, n + version)); subjects.push(put(`eridion-${version}-${os}-amd64.update.zip`, 'package'))
@@ -59,7 +69,7 @@ test('the site offers every file with its checksum, source and terms, and nothin
   const out = temp(t); const from = files(t)
   const r = site({ files: from, notes: path.join(from, 'notes.md'), date: '2027-01-31', out, staging: true })
   assert.equal(r.files.length, 7)
-  const page = fs.readFileSync(path.join(out, 'releases/2.2.0-rc.3/index.html'), 'utf8')
+  const page = fs.readFileSync(path.join(out, 'releases/1.0.0-rc.3/index.html'), 'utf8')
   for (const f of r.files) assert.ok(page.includes(f.name) && page.includes(f.sha256), f.name)
   assert.ok(page.includes('First &lt;b&gt;note&lt;/b&gt;') && page.includes('Staging copy') && page.includes('no publisher signature') && page.includes('GNU General Public License') && page.includes('not affiliated'))
   assert.ok(page.indexOf('>Installer<') < page.indexOf('>Portable<'), 'the installer is offered first')
@@ -68,9 +78,9 @@ test('the site offers every file with its checksum, source and terms, and nothin
   assert.throws(() => site({ files: from, notes: path.join(from, 'notes.md'), date: '2027-01-31', out }), /already published/)
   const refused = (options, why) => { const f = files(t, options); assert.throws(() => site({ files: f, notes: path.join(f, 'notes.md'), date: '2027-01-31', out: temp(t) }), why) }
   refused({ trust: 'test repository only' }, /test builds/)
-  const missing = files(t); fs.rmSync(path.join(missing, 'eridion-2.2.0-rc.3-source.tar.gz'))
+  const missing = files(t); fs.rmSync(path.join(missing, 'eridion-1.0.0-rc.3-source.tar.gz'))
   assert.throws(() => site({ files: missing, notes: path.join(missing, 'notes.md'), date: '2027-01-31', out: temp(t) }), /Source ERIDION file is missing/)
-  const changed = files(t); fs.appendFileSync(path.join(changed, 'eridion-2.2.0-rc.3-windows-amd64-setup.exe'), 'x')
+  const changed = files(t); fs.appendFileSync(path.join(changed, 'eridion-1.0.0-rc.3-windows-amd64-setup.exe'), 'x')
   assert.throws(() => site({ files: changed, notes: path.join(changed, 'notes.md'), date: '2027-01-31', out: temp(t) }), /not the file that was built/)
   const mixed = files(t); const p = path.join(mixed, 'provenance-linux.json'); const v = JSON.parse(fs.readFileSync(p)); v.identity.revision = 'f'.repeat(40); fs.writeFileSync(p, JSON.stringify(v))
   assert.throws(() => site({ files: mixed, notes: path.join(mixed, 'notes.md'), date: '2027-01-31', out: temp(t) }), /different releases/)
@@ -87,18 +97,18 @@ test('publication needs a marked target, never changes a published file and ends
   assert.throws(() => publish({ site: prepared, target, approve: '9.9.9' }), /approve-production/)
   assert.deepEqual(fs.readdirSync(target), [MARK], 'nothing was written')
   const order = []; const rename = fs.renameSync; t.mock.method(fs, 'renameSync', (a, b) => { order.push(path.relative(target, b)); return rename(a, b) })
-  assert.deepEqual(publish({ site: prepared, target, approve: '2.2.0-rc.3' }).added, ['2.2.0-rc.3'])
+  assert.deepEqual(publish({ site: prepared, target, approve: '1.0.0-rc.3' }).added, ['1.0.0-rc.3'])
   assert.equal(order.at(-1), path.join('updates', 'metadata', 'timestamp.json'))
   assert.ok(order.findIndex(f => f.endsWith('.html')) > order.findLastIndex(f => f.endsWith('.tar.gz')), 'pages after the files they offer')
   fs.writeFileSync(path.join(target, MARK), 'staging')
   publish({ site: prepared, target }) // again: no change
   fs.writeFileSync(path.join(prepared, 'updates/metadata/timestamp.json'), JSON.stringify({ signed: { version: 1 } }))
   assert.throws(() => publish({ site: prepared, target }), /newer update metadata/)
-  fs.writeFileSync(path.join(prepared, 'releases/2.2.0-rc.3/eridion-2.2.0-rc.3-windows-amd64-setup.exe'), 'other')
+  fs.writeFileSync(path.join(prepared, 'releases/1.0.0-rc.3/eridion-1.0.0-rc.3-windows-amd64-setup.exe'), 'other')
   assert.throws(() => publish({ site: prepared, target }), /already published with other content/)
   const staged = temp(t); const production = temp(t); fs.writeFileSync(path.join(production, MARK), 'production')
   const f = files(t); site({ files: f, notes: path.join(f, 'notes.md'), date: '2027-01-31', out: staged, staging: true })
-  assert.throws(() => publish({ site: staged, target: production, approve: '2.2.0-rc.3' }), /staging copy/)
+  assert.throws(() => publish({ site: staged, target: production, approve: '1.0.0-rc.3' }), /staging copy/)
 })
 
 test('no workflow can sign, publish or be started by a merge; releases need a full commit', () => {

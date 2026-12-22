@@ -338,7 +338,8 @@ function engineeringEvents (callback) {
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const sourceDate = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const info = 'github.com/Jakoczig/eridion/go/internal/buildinfo'
-  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4f', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=2.2.0-g4f+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
+  const { version } = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
+  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4f', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=' + version + '-g4f+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
   const executable = 'bin/eridion-g4a' + (process.platform === 'win32' ? '.exe' : '')
   run('go', ['-C', 'go', 'build', '-ldflags=' + flags.join(' '), '-o', executable, './cmd/daedalus'], root)
   console.log('Unsigned compatibility preview: go/' + executable)

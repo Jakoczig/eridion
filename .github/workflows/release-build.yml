@@ -16,6 +16,8 @@ permissions:
 env:
   # The physically accepted portable build that installations upgrade from.
   ACCEPTED: 36c798b5ae19c2a6c4f32f9771df9b9116449c82
+  # The approved candidate with the inherited number 2.2.0 (PR #44).
+  DEVELOPMENT: 877b8d8f56bbf04473c41564fa603fe54120abc2
 jobs:
   platform:
     strategy:
@@ -55,8 +57,8 @@ jobs:
         run: |
           [ -x "/c/Program Files (x86)/NSIS/makensis.exe" ] || choco install nsis --version 3.10.0 -y --no-progress
           echo 'MAKENSIS=C:\Program Files (x86)\NSIS\makensis.exe' >> "$GITHUB_ENV"
-      - run: npm ci --loglevel=error
-      - run: git fetch --no-tags --depth=1 origin 06a69635623c5bfacff51785a33fbb5f09948c9d "$ACCEPTED"
+      - run: npm ci --ignore-scripts --loglevel=error
+      - run: git fetch --no-tags --depth=1 origin 06a69635623c5bfacff51785a33fbb5f09948c9d "$ACCEPTED" "$DEVELOPMENT"
       - run: npm run build:go-assets
       - name: Check Microsoft's WebView2 installer
         if: runner.os == 'Windows'
@@ -83,6 +85,14 @@ jobs:
           rm -rf "$RUNNER_TEMP/accepted/go/internal/frontend/dist"
           cp -r go/internal/frontend/dist "$RUNNER_TEMP/accepted/go/internal/frontend/dist"
           go -C "$RUNNER_TEMP/accepted/go" build -o "$RUNNER_TEMP/accepted/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }}" ./cmd/daedalus
+
+      - name: Build the approved 2.2.0 candidate with its own scripts
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/development-source" "$DEVELOPMENT"
+          cd "$RUNNER_TEMP/development-source"
+          rm -rf go/internal/frontend/dist && cp -r "$GITHUB_WORKSPACE/go/internal/frontend/dist" go/internal/frontend/dist
+          cp -r "$GITHUB_WORKSPACE/node_modules" node_modules
+          node scripts/release/build.cjs --candidate 1 --out "$RUNNER_TEMP/development"
 
       - name: Upload the files of this platform
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -116,7 +126,7 @@ jobs:
           ERIDION_E2E_VOLUME: ${{ runner.os == 'Linux' && format('{0}/small', runner.temp) || '' }}
         run: |
           T="$RUNNER_TEMP"
-          RUN="node scripts/testing/release-e2e.cjs --accepted '$T/accepted/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }}' --one '$T/one' --two '$T/two' --tools go/bin/release-test --out temp/release-e2e"
+          RUN="node scripts/testing/release-e2e.cjs --accepted '$T/accepted/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }}' --development '$T/development' --one '$T/one' --two '$T/two' --tools go/bin/release-test --out temp/release-e2e"
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a dbus-run-session -- bash -c "echo -n e2e | gnome-keyring-daemon --unlock --components=secrets > /dev/null; $RUN"
           else
@@ -162,7 +172,7 @@ jobs:
         with:
           go-version: '1.27.5'
           cache-dependency-path: go/go.sum
-      - run: npm ci --loglevel=error
+      - run: npm ci --ignore-scripts --loglevel=error
       - uses: actions/download-artifact@v4
         with:
           pattern: candidate-*

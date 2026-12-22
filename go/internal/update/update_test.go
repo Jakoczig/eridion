@@ -197,7 +197,7 @@ func install(t testing.TB, o *origin, version string) *computer {
 	r := &update.Runner{Layout: c.layout, Log: func(string, string) {}, Close: time.Second}
 	payload := folder(t, runtime.GOOS, version)
 	addManifest(t, payload, runtime.GOOS, version)
-	if _, err := r.Install(context.Background(), payload, "", false); err != nil {
+	if _, err := r.Install(context.Background(), payload, "", update.RefuseOlder); err != nil {
 		t.Fatal(err)
 	}
 	c.open(version)
@@ -815,6 +815,11 @@ func TestVersions(t *testing.T) {
 		{"2.2.0-rc.1", "2.2.0-rc.1+aaaaaaaaaaaa", false},
 		{"2.1.9", "2.2.0", false},
 		{"2.10.0", "2.9.0", true},
+		// ERIDION's own numbers, and the updater's rule for the inherited ones:
+		// nothing is offered across the change (renumber.go).
+		{"1.0.0", "1.0.0-rc.1+aaaaaaaaaaaa", true},
+		{"1.0.0-rc.1", "1.0.0-g5b+aaaaaaaaaaaa", true},
+		{"1.0.0", "2.2.0-rc.1+aaaaaaaaaaaa", false},
 		{"nonsense", "1.0.0", false},
 	} {
 		if update.Newer(v.candidate, v.current) != v.newer {

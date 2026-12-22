@@ -13,7 +13,7 @@ const { browser, delay, fixture, waitFor } = require('./g2d-visual.cjs')
 
 const { site } = require('../release/site.cjs')
 const output = path.resolve('temp/g5a-updates-visual')
-const OFFER = { version: '2.3.0', released: '2027-01-31', size: 83 * 1048576, notes: ['Synthetic note: route markers stay visible while the map is moved.', 'Synthetic note: fleet carrier fuel is shown in the header.', 'Synthetic note: several corrections for paired displays.'] }
+const OFFER = { version: '1.1.0', released: '2027-01-31', size: 83 * 1048576, notes: ['Synthetic note: route markers stay visible while the map is moved.', 'Synthetic note: fleet carrier fuel is shown in the header.', 'Synthetic note: several corrections for paired displays.'] }
 const STATES = {
   'up-to-date': { checked: '2026-12-22T10:00:00Z' },
   checking: { phase: 'checking' },
@@ -21,8 +21,8 @@ const STATES = {
   downloading: { phase: 'downloading', offer: OFFER, done: 34 * 1048576 },
   ready: { phase: 'ready', offer: OFFER, checked: '2026-12-22T10:00:00Z' },
   installing: { phase: 'installing', offer: OFFER },
-  updated: { checked: '2026-12-22T10:00:00Z', result: { outcome: 'installed', version: '2.2.0-rc.1', from: '2.2.0-g4h', at: '2026-12-22T10:00:00Z' } },
-  'rolled-back': { phase: 'available', offer: { ...OFFER, failed: true }, result: { outcome: 'rolled_back', version: '2.3.0', from: '2.2.0-rc.1', reason: 'The new version ended while starting.', at: '2026-12-22T10:00:00Z' } },
+  updated: { checked: '2026-12-22T10:00:00Z', result: { outcome: 'installed', version: '1.0.0-rc.1', from: '1.0.0-g5b', at: '2026-12-22T10:00:00Z' } },
+  'rolled-back': { phase: 'available', offer: { ...OFFER, failed: true }, result: { outcome: 'rolled_back', version: '1.1.0', from: '1.0.0-rc.1', reason: 'The new version ended while starting.', at: '2026-12-22T10:00:00Z' } },
   offline: { error: { code: 'offline', text: 'The update server could not be reached.' }, checked: '2026-12-21T10:00:00Z' },
   untrusted: { error: { code: 'untrusted', text: 'The update information could not be verified and is not used.' } },
   'no-space': { phase: 'available', offer: OFFER, error: { code: 'storage', text: 'There is not enough free disk space for the update.' } },
@@ -33,7 +33,7 @@ const STATES = {
 // A staging copy of the download site with small synthetic files.
 async function downloadSite () {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'eridion-site-')); const files = path.join(work, 'files'); await fs.mkdir(files)
-  const version = '2.2.0-rc.1'; const revision = '0'.repeat(40)
+  const version = '1.0.0-rc.1'; const revision = '0'.repeat(40)
   const put = async n => { const name = `eridion-${version}-${n}`; const data = crypto.createHash('sha512').update(n).digest(); await fs.writeFile(path.join(files, name), data); return { name, bytes: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex') } }
   for (const [system, names] of [['windows', ['windows-amd64-setup.exe', 'windows-amd64-portable.zip']], ['linux', ['linux-amd64-installer.tar.gz', 'linux-amd64-portable.tar.gz']]]) {
     const subjects = []; for (const n of names) subjects.push(await put(n))
@@ -94,7 +94,7 @@ async function main () {
 
     // ---- The first page's notice, and every action.
     await size(1100, 900, 2); await set(STATES.available); await open()
-    await wait('document.querySelector(".go-update-notice")?.textContent.includes("2.3.0")', 'the notice'); await shot('launcher-notice')
+    await wait('document.querySelector(".go-update-notice")?.textContent.includes("1.1.0")', 'the notice'); await shot('launcher-notice')
     await press('View update'); await wait('!!document.querySelector("' + section + '")', 'Updates from the notice')
     await press('Download update'); await press('Not now'); await press('Check for updates')
     await set(STATES.ready); await wait('!!(' + button('Install and restart') + ')', 'ready'); await press('Install and restart')

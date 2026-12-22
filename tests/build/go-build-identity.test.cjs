@@ -26,7 +26,7 @@ test('identity is generated from the exact checked-out revision and version poli
   assert.equal(id.revision, head)
   assert.equal(id.version, `2.2.0-g3l+${head.slice(0, 12)}`)
   assert.equal(id.executable, 'eridion.exe')
-  assert.equal(id.artifact, `eridion-2.2.0-g3l-${head.slice(0, 12)}-windows-amd64-experimental-unsigned-preview`)
+  assert.equal(id.artifact, `eridion-2.2.0-g3l-${head.slice(0, 12)}-windows-amd64-development`)
   assert.equal(id.ci, null)
   assert.match(ldflags(id), new RegExp(`buildinfo\\.Revision=${head} `))
   assert.ok(!id.version.includes('g3g'), 'old G3G suffix')

@@ -69,7 +69,7 @@ test('identity-bound preview: executable, filename, manifest and checksums agree
   const f = await identityFixture(t)
   const id = identityFor('windows')
   const { directory, artifact } = await packageIdentified({ binaryPath: f.windowsBinary, readmePath: f.readme, outputParent: f.root, platform: 'Windows', identity: id, reported: reportFor(id), artifact: id.artifact })
-  assert.equal(artifact, `eridion-2.2.0-g3l-${rev.slice(0, 12)}-windows-amd64-experimental-unsigned-preview`)
+  assert.equal(artifact, `eridion-2.2.0-g3l-${rev.slice(0, 12)}-windows-amd64-development`)
   assert.ok(path.basename(directory).startsWith(artifact + '-'))
   assert.deepEqual((await fs.readdir(directory)).sort(), ['BUILD-IDENTITY.json', 'README.md', 'SHA256SUMS', 'eridion.exe'])
   const manifest = JSON.parse(await fs.readFile(path.join(directory, 'BUILD-IDENTITY.json'), 'utf8'))

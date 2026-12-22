@@ -465,45 +465,45 @@ func TestInstallers(t *testing.T) {
 	ctx := context.Background()
 	b := newBench(t, "1.0.0", "1.1.0")
 	write(t, filepath.Join(b.layout.Root, "uninstall.exe"), []byte("other"))
-	if _, err := b.runner.Install(ctx, payload("1.2.0"), b.profile, false); err != nil {
+	if _, err := b.runner.Install(ctx, payload("1.2.0"), b.profile, update.RefuseOlder); err != nil {
 		t.Fatal(err)
 	}
 	b.expect("1.2.0", "1.0.0", "")
 	// The same version again repairs it.
 	write(t, b.layout.Program(), []byte("damaged"))
-	if _, err := b.runner.Install(ctx, payload("1.2.0"), b.profile, false); err != nil {
+	if _, err := b.runner.Install(ctx, payload("1.2.0"), b.profile, update.RefuseOlder); err != nil {
 		t.Fatal(err)
 	}
 	b.expect("1.2.0", "1.0.0", "")
 	var coded *update.Error
-	if _, err := b.runner.Install(ctx, payload("1.1.0"), b.profile, false); !errors.As(err, &coded) || coded.Code != update.CodeOlder {
+	if _, err := b.runner.Install(ctx, payload("1.1.0"), b.profile, update.RefuseOlder); !errors.As(err, &coded) || coded.Code != update.CodeOlder {
 		t.Fatal("an older version replaced a newer one", err)
 	}
-	if _, err := b.runner.Install(ctx, payload("1.1.0"), b.profile, true); err != nil {
+	if _, err := b.runner.Install(ctx, payload("1.1.0"), b.profile, update.ReplaceAny); err != nil {
 		t.Fatal(err)
 	}
 	b.expect("1.1.0", "1.2.0", "")
 	// Running, damaged, another system, somebody else's folder.
 	release := must(privatefs.Lock(b.profile))
-	if _, err := b.runner.Install(ctx, payload("1.3.0"), b.profile, false); !errors.As(err, &coded) || coded.Code != update.CodeBusy {
+	if _, err := b.runner.Install(ctx, payload("1.3.0"), b.profile, update.RefuseOlder); !errors.As(err, &coded) || coded.Code != update.CodeBusy {
 		t.Fatal(err)
 	}
 	release()
 	damaged := payload("1.3.0")
 	write(t, filepath.Join(damaged, "README.txt"), []byte("changed"))
-	if _, err := b.runner.Install(ctx, damaged, b.profile, false); err == nil {
+	if _, err := b.runner.Install(ctx, damaged, b.profile, update.RefuseOlder); err == nil {
 		t.Fatal("installed a damaged payload")
 	}
 	foreign := folder(t, other(), "1.3.0")
 	addManifest(t, foreign, other(), "1.3.0")
-	if _, err := b.runner.Install(ctx, foreign, b.profile, false); err == nil {
+	if _, err := b.runner.Install(ctx, foreign, b.profile, update.RefuseOlder); err == nil {
 		t.Fatal("installed another system's version")
 	}
 	b.expect("1.1.0", "1.2.0", "")
 	elsewhere := *b.runner
 	elsewhere.Layout = update.Layout{Root: t.TempDir()}
 	write(t, filepath.Join(elsewhere.Root, "homework.txt"), []byte("mine"))
-	if _, err := elsewhere.Install(ctx, payload("1.3.0"), b.profile, false); err == nil {
+	if _, err := elsewhere.Install(ctx, payload("1.3.0"), b.profile, update.RefuseOlder); err == nil {
 		t.Fatal("installed into a folder with other files")
 	}
 	if elsewhere.Remove(ctx, "") == nil {

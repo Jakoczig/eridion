@@ -70,7 +70,7 @@ function assemble ({ identity, app, launcher, releaseTool, out, testTrust, maken
   const id = validateIdentity(identity)
   const windows = id.target.os === 'windows'
   const version = publicVersion(id)
-  if (!/^\d+\.\d+\.\d+-rc\.\d+$/.test(version)) throw new Error('only release candidates can be assembled: ' + version)
+  if (!/^\d+\.\d+\.\d+(-rc\.\d+)?$/.test(version)) throw new Error('only release candidates and releases can be assembled: ' + version)
   checkProgram(app, id, testTrust); checkProgram(launcher, id, testTrust)
   fs.mkdirSync(out, { recursive: true })
   if (fs.readdirSync(out).length) throw new Error('the output folder is not empty')

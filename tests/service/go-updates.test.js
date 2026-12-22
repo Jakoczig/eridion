@@ -4,8 +4,8 @@ const { harness } = require('../helpers/go-panel-harness.cjs')
 
 // Launcher › Settings › General › Updates. The host keeps the rules; the
 // page shows its state and never starts a download or an installation.
-const OFFER = { version: '2.3.0', released: '2027-01-31', size: 40 * 1048576, notes: ['Synthetic change'], postponed: false, failed: false }
-const base = { version: '2.2.0-rc.1+0123456789ab', installed: true, configured: true, automatic: true, phase: 'idle' }
+const OFFER = { version: '1.1.0', released: '2027-01-31', size: 40 * 1048576, notes: ['Synthetic change'], postponed: false, failed: false }
+const base = { version: '1.0.0-rc.1+0123456789ab', installed: true, configured: true, automatic: true, phase: 'idle' }
 
 function rig (t, state) {
   const calls = []; let host = { ...base, ...state }
@@ -39,7 +39,7 @@ test('up to date: the version, the check and the automatic check', async t => {
 test('an available version is shown and only downloaded on request', async t => {
   const r = rig(t, { phase: 'available', offer: OFFER, checked: '2026-12-22T10:00:00Z' })
   const html = await r.settle()
-  for (const text of ['Update available', '2.3.0', '40.00 MiB', 'What is new', 'Synthetic change']) assert.ok(html.includes(text), text)
+  for (const text of ['Update available', '1.1.0', '40.00 MiB', 'What is new', 'Synthetic change']) assert.ok(html.includes(text), text)
   assert.deepEqual(r.labels(), ['Download update', 'Not now', 'Check for updates'])
   assert.deepEqual(r.actions(), [], 'nothing starts by itself')
   r.set({ phase: 'downloading', offer: OFFER, done: 10 * 1048576 })
@@ -82,7 +82,7 @@ test('errors, a portable copy, a failed version and a build without a source', a
 })
 
 test('how the last update ended', async t => {
-  const r = rig(t, { result: { outcome: 'rolled_back', version: '2.3.0', from: '2.2.0', reason: 'The new version ended while starting.' } })
+  const r = rig(t, { result: { outcome: 'rolled_back', version: '1.1.0', from: '1.0.0', reason: 'The new version ended while starting.' } })
   assert.match(await r.settle(), /Version 2\.3\.0 was not kept: The new version ended while starting\. The previous version runs again\./)
   await r.press('OK')
   assert.deepEqual(r.actions(), [['dismissGoUpdateResult', {}]])

@@ -55,7 +55,7 @@ func Audit(ctx context.Context, root []byte, folder string) ([]ReleaseInfo, erro
 
 // CheckProductionRoot holds a trust root to the rules for production: the
 // root role is offline and shared, no key serves two roles, and it is
-// complete and in date.
+// complete. Its date is not part of the rules: the status command watches it.
 func CheckProductionRoot(raw []byte) error {
 	root, err := metadata.Root().FromBytes(raw)
 	if err != nil {

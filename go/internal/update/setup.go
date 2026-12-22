@@ -12,7 +12,7 @@ import (
 // Install puts the application folder payload into the installation. The
 // installers of both platforms use it, for a new installation, a repair and
 // an upgrade, so that they are as safe to interrupt as an update.
-func (r *Runner) Install(ctx context.Context, payload, profile string, older bool) (Manifest, error) {
+func (r *Runner) Install(ctx context.Context, payload, profile string, older Older) (Manifest, error) {
 	m, err := VerifyFolder(payload)
 	if err != nil {
 		return m, fail(CodeUntrusted, "The installer is damaged. Download it again.", err)
@@ -49,8 +49,14 @@ func (r *Runner) Install(ctx context.Context, payload, profile string, older boo
 		}
 		defer idle()
 	}
-	if current, err := ReadManifest(r.App()); err == nil && Newer(current.Version, m.Version) && !older {
-		return m, fail(CodeOlder, "A newer version ("+current.Version+") is installed.", nil)
+	if current, err := ReadManifest(r.App()); err == nil && Newer(current.Version, m.Version) {
+		switch development := inherited(r.App(), current, m.Version); {
+		case development && older == RefuseOlder:
+			return m, fail(CodeRenumbered, "The development build "+current.Version+" is installed. ERIDION's own version numbers begin with 1.0.0, so "+m.Version+" follows it.", nil)
+		case !development && older != ReplaceAny:
+			return m, fail(CodeOlder, "A newer version ("+current.Version+") is installed.", nil)
+		}
+		r.Log("update.replaced", current.Version+" is replaced by "+m.Version+", as the player asked")
 	}
 	r.at("copy")
 	if err = discard(r.next()); err == nil {
