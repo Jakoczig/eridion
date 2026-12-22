@@ -10,7 +10,7 @@
 # Remove it again with: ~/.local/opt/eridion/eridion-launcher --uninstall
 set -eu
 
-here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+here=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)
 payload="$here/payload"
 target="${HOME:?}/.local/opt/eridion"
 check_only=no
@@ -46,6 +46,7 @@ fi
 if [ -n "$missing" ]; then
   echo "ERIDION needs GTK 4 and WebKitGTK 6.0. Missing:" >&2
   echo "$missing" | sed 's/^/  /' >&2
+  # shellcheck source=/dev/null
   . /etc/os-release 2>/dev/null || true
   case " ${ID:-} ${ID_LIKE:-} " in
     *" debian "*|*" ubuntu "*) hint="sudo apt install libgtk-4-1 libwebkitgtk-6.0-4" ;;
