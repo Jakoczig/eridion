@@ -40,7 +40,7 @@ Start with [docs/release](../release/README.md). Decisions and blockers: [blocke
 - **A trial start.** A version is accepted when its launcher has loaded and the history database is open.
 - **No production trust root is embedded**, so candidates say that updates are not set up. That is on purpose: a root made in CI or by an assistant would not be the maintainer's.
 
-## Tests changed by mandate
+## Tests changed, by mandate or on evidence
 
 - `api-reference.test.cjs` checks the new workflows instead of `release.yml`.
 - The package tests of the DAEDALUS installer path went with it.

@@ -10,7 +10,7 @@
 | `tests/build/release-tools.test.cjs` | Unit tests | Assembly, site, publication order, workflow rules, no DAEDALUS branding |
 | `scripts/testing/release-e2e.cjs` | **Real programs**, Windows and Linux, in the *Release candidate* workflow | The table below |
 | `scripts/testing/installer-shots.cjs` | Real installer, Windows | Every page of the installer and uninstaller by hand, with pictures; the candidate starts and contacts nothing |
-| `scripts/testing/g5a-updates-visual.cjs` | Rendered launcher | Every state of the Updates section, with pictures |
+| `scripts/testing/g5a-updates-visual.cjs` | Rendered launcher | Every state of the Updates section and the download pages, with pictures |
 | All earlier suites | *Go desktop*, *legacy compatibility* | Gameplay, first launch, LAN displays, branding |
 
 ## End to end
@@ -36,7 +36,7 @@ The repository, its keys (three root holders, two sign) and all accounts are syn
 
 ## Not covered
 
-- A player's own Windows 10 or 11 computer (CI uses GitHub's Windows Server image), antivirus programs and SmartScreen (the installers are unsigned).
+- A player's own Windows 10 or 11 computer (CI uses GitHub's Windows Server 2025 image), antivirus programs and SmartScreen (the installers are unsigned).
 - Installing WebView2 where it is missing: the CI image has it.
 - Debian, Fedora, Arch and openSUSE.
 - A real power failure. The test ends processes; what the file system keeps after a power loss is not proven by it.
