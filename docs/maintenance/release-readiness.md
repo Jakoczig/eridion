@@ -1,5 +1,7 @@
 # Native release readiness — 25 November 2026
 
+> **Superseded on 22 December 2026** by the release preparation in [docs/release](../release/README.md) and its [blocker register](../release/blockers.md). The inherited `release.yml`, which would have published a DAEDALUS release, has been removed. This document is kept as the record of November.
+
 Status: **not release-ready.** G3L produces identity-verified, unsigned, expiring CI previews only. No release, tag, signing, deployment or publication was performed or configured.
 
 ## What is now in place (G3L Task 10)

@@ -192,8 +192,9 @@ func (m *Manager) DismissResult() {
 	}
 }
 
-// begin starts one operation in the background.
-func (m *Manager) begin(phase string, work func(context.Context) error) error {
+// begin starts one operation in the background. What it achieved is
+// shown in the same moment as its end, so the next one can always follow.
+func (m *Manager) begin(phase string, work func(context.Context) (achieved func(), err error)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.source == nil {
@@ -209,11 +210,14 @@ func (m *Manager) begin(phase string, work func(context.Context) error) error {
 	m.state.Phase, m.state.Error, m.state.Done = phase, nil, 0
 	go func() {
 		defer close(done)
-		err := work(ctx)
+		achieved, err := work(ctx)
 		cancel()
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.cancel = nil
+		if achieved != nil {
+			achieved()
+		}
 		if m.state.Phase == phase && (err != nil || phase != PhaseInstalling) {
 			m.state.Phase = before
 		}
@@ -269,15 +273,15 @@ func (m *Manager) stagedPath(r *Release) string {
 // release information.
 func (m *Manager) Check() error { return m.begin(PhaseChecking, m.check) }
 
-func (m *Manager) check(ctx context.Context) error {
+func (m *Manager) check(ctx context.Context) (func(), error) {
 	limited, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	u, err := m.source.refresh(limited, &fetch{client: m.source.client}, false)
 	if err != nil {
 		if ctx.Err() != nil {
-			return fail(CodeCancelled, "Cancelled.", err)
+			return nil, fail(CodeCancelled, "Cancelled.", err)
 		}
-		return err
+		return nil, err
 	}
 	all, ignored := releases(u, runtime.GOOS, runtime.GOARCH)
 	if len(ignored) > 0 {
@@ -296,16 +300,15 @@ func (m *Manager) check(ctx context.Context) error {
 			}
 		}
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.best, m.state.Offer, m.state.Phase = best, offer, phase
-	m.state.Checked = m.o.Now().UTC().Format(time.RFC3339)
 	version := ""
 	if best != nil {
 		version = best.Version
 	}
 	m.o.Log("update.checked", "Checked for updates", "installed", m.o.Version, "offered", version)
-	return nil
+	return func() {
+		m.best, m.state.Offer, m.state.Phase = best, offer, phase
+		m.state.Checked = m.o.Now().UTC().Format(time.RFC3339)
+	}, nil
 }
 
 // CheckAtStart is the automatic check: once, only if the player left it on.
@@ -329,19 +332,19 @@ func (m *Manager) Download() error {
 	if best == nil || phase != PhaseAvailable {
 		return errors.New("No update is waiting to be downloaded")
 	}
-	return m.begin(PhaseDownloading, func(ctx context.Context) error { return m.download(ctx, best) })
+	return m.begin(PhaseDownloading, func(ctx context.Context) (func(), error) { return m.download(ctx, best) })
 }
 
-func (m *Manager) download(ctx context.Context, best *Release) error {
+func (m *Manager) download(ctx context.Context, best *Release) (func(), error) {
 	if err := privatefs.Prepare(m.dir); err != nil {
-		return storage(err)
+		return nil, storage(err)
 	}
 	// The partial and the complete package, the unpacked version, and some
 	// room for everything else on the volume. The launcher program needs no
 	// more than this.
 	need := 2*best.Size + best.Unpacked + 256<<20
 	if free, err := m.o.free(m.dir); err == nil && free < need {
-		return fail(CodeStorage, "There is not enough free disk space for the update.", nil)
+		return nil, fail(CodeStorage, "There is not enough free disk space for the update.", nil)
 	}
 	f := &fetch{client: m.source.client, partials: m.dir, progress: func(done, _ int64) {
 		m.mu.Lock()
@@ -350,7 +353,7 @@ func (m *Manager) download(ctx context.Context, best *Release) error {
 	}}
 	u, err := m.source.refresh(ctx, f, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	all, _ := releases(u, runtime.GOOS, runtime.GOARCH)
 	var release *Release
@@ -360,29 +363,26 @@ func (m *Manager) download(ctx context.Context, best *Release) error {
 		}
 	}
 	if release == nil {
-		return fail(CodeUntrusted, "This version is no longer offered. Check for updates again.", nil)
+		return nil, fail(CodeUntrusted, "This version is no longer offered. Check for updates again.", nil)
 	}
 	path := m.stagedPath(release)
 	temp := path + ".new"
 	defer os.Remove(temp)
 	_, data, err := u.DownloadTargetContext(ctx, release.target, temp, "")
 	if err != nil {
-		return classify(ctx, err)
+		return nil, classify(ctx, err)
 	}
 	if _, err = readPackage(data, release.ReleaseInfo, nil); err != nil {
-		return fail(CodeUntrusted, "The update package is not what it was announced as and was not kept.", err)
+		return nil, fail(CodeUntrusted, "The update package is not what it was announced as and was not kept.", err)
 	}
 	if err = os.Rename(temp, path); err != nil {
-		return storage(err)
+		return nil, storage(err)
 	}
 	if _, _, err = m.source.staged(ctx, path, release.Version); err != nil {
-		return err
+		return nil, err
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.best, m.state.Phase = release, PhaseReady
 	m.o.Log("update.downloaded", "Update downloaded and verified", "version", release.Version, "bytes", release.Size)
-	return nil
+	return func() { m.best, m.state.Phase = release, PhaseReady }, nil
 }
 
 // Install hands the downloaded update to the launcher program and closes
@@ -397,10 +397,10 @@ func (m *Manager) Install() error {
 	if busy := m.o.Busy(); busy != "" {
 		return errors.New(busy)
 	}
-	return m.begin(PhaseInstalling, func(ctx context.Context) error { return m.install(ctx, best) })
+	return m.begin(PhaseInstalling, func(ctx context.Context) (func(), error) { return m.install(ctx, best) })
 }
 
-func (m *Manager) install(ctx context.Context, best *Release) error {
+func (m *Manager) install(ctx context.Context, best *Release) (func(), error) {
 	l := *m.o.Layout
 	// The newest information, if it can be had; the accepted one otherwise.
 	// Both must be valid now, and the launcher program checks again.
@@ -409,44 +409,41 @@ func (m *Manager) install(ctx context.Context, best *Release) error {
 	cancel()
 	var coded *Error
 	if errors.As(err, &coded) && coded.Code != CodeOffline && coded.Code != CodeCancelled && coded.Code != CodeRepository {
-		return err
+		return nil, err
 	}
 	if _, _, err = m.source.staged(ctx, m.stagedPath(best), best.Version); err != nil {
-		m.mu.Lock()
-		m.state.Phase = PhaseAvailable
-		m.mu.Unlock()
-		return err
+		return func() { m.state.Phase = PhaseAvailable }, err
 	}
 	if free, err := m.o.free(l.Root); err == nil && free < best.Unpacked+128<<20 {
-		return fail(CodeStorage, "There is not enough free disk space for the update.", nil)
+		return nil, fail(CodeStorage, "There is not enough free disk space for the update.", nil)
 	}
 	args, err := LaunchArgs(m.o.Args)
 	if err != nil {
-		return fail(CodeInstall, "ERIDION was started with options that an update cannot keep.", err)
+		return nil, fail(CodeInstall, "ERIDION was started with options that an update cannot keep.", err)
 	}
 	release, err := l.Lock()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	started := m.o.Now().UTC()
 	if err = KeepSettings(m.o.Profile, started); err != nil {
 		release()
-		return storage(err)
+		return nil, storage(err)
 	}
 	var id [8]byte
 	_, _ = rand.Read(id[:])
 	err = l.save(Transaction{ID: hex.EncodeToString(id[:]), State: stateApproved, Version: best.Version, From: m.o.Version, Package: filepath.Base(m.stagedPath(best)), Profile: m.o.Profile, Args: args, Started: started.Format(time.RFC3339)})
 	release()
 	if err != nil {
-		return storage(err)
+		return nil, storage(err)
 	}
 	m.o.Log("update.approved", "Installing an update", "version", best.Version)
 	if err = m.o.Launch(l.Launcher(), []string{"--apply-update"}); err != nil {
 		_ = l.clear()
-		return fail(CodeInstall, "The installation could not be started.", err)
+		return nil, fail(CodeInstall, "The installation could not be started.", err)
 	}
 	m.o.Quit()
-	return nil
+	return nil, nil
 }
 
 // RefreshLauncher replaces the launcher program by the one of this version,
