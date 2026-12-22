@@ -218,17 +218,29 @@ func TestG2LCarrierRequestNeedsMatchingOwnedArrivalAndOldStatsDoNotWin(t *testin
 		t.Fatal("matching arrival not confirmed", value)
 	}
 }
+
+// 13 December (maintainer): the fleet has no host switch. This test
+// disabled it (the page was then empty) and re-enabled it twice; now the
+// switch is refused, the page shows the ship, and the migration backfill
+// run twice does not duplicate history.
 func TestG2LModuleToggleRetainsAndBackfillsOnce(t *testing.T) {
 	s := operationFixture(t, `{"event":"ShipyardNew","NewShipID":1,"ShipType":"asp"}`)
-	if e := s.SetBuiltinModule("fleet", false); e != nil {
-		t.Fatal(e)
+	if e := s.SetBuiltinModule("fleet", false); e == nil {
+		t.Fatal("the fleet could be switched off")
 	}
 	page, e := s.Operations(context.Background(), "SYNTHETIC", OperationQuery{Kind: "fleet"})
-	if e != nil || len(page.Rows) != 0 {
+	if e != nil || len(page.Rows) != 1 {
 		t.Fatal(page, e)
 	}
 	for i := 0; i < 2; i++ {
-		if e = s.SetBuiltinModule("fleet", true); e != nil {
+		tx, e := s.writer.Begin()
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = nativeModulesBackfill(tx, map[string]bool{"fleet": true}); e != nil {
+			t.Fatal(e)
+		}
+		if e = tx.Commit(); e != nil {
 			t.Fatal(e)
 		}
 	}

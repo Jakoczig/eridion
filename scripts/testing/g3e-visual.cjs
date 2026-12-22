@@ -49,6 +49,11 @@ async function main () {
     const setQuery = value => evaluate(`(()=>{const e=document.querySelector('[aria-label="Galaxy system search"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}))})()`)
     await setQuery('   ')
     if (!await evaluate('document.querySelector(".go-galaxy-sidebar form button").disabled')) throw Error('Whitespace search enabled')
+    // 14 December: the host answers a search from its navigation context,
+    // which the journal replay fills; on a slow runner the page was ready
+    // first and the search was answered "System unavailable" (Windows CI,
+    // three times). The search now waits until the host knows the system.
+    await waitFor(async () => (await rpc('getGoNavigationContext'))?.navigation?.points?.some(p => p.name === 'Fixture Alpha' && p.coordinates))
     await setQuery('Fixture Alpha')
     await waitFor(() => evaluate('!document.querySelector(".go-galaxy-sidebar form button").disabled'))
     await evaluate('document.querySelector(\'[aria-label="Galaxy system search"]\').focus()')

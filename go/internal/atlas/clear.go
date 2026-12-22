@@ -18,7 +18,8 @@ func (m *Manager) ClearAll() error {
 	}
 	next := m.state
 	next.Disabled = true
-	next.Automatic = false
+	// 19 December: the owner's update settings (check at startup, metered
+	// pause) are kept; only the downloaded map is removed.
 	next.Details = false
 	next.Installed = ""
 	next.Previous = ""

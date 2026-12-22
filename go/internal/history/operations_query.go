@@ -137,11 +137,6 @@ func (s *Store) Operations(ctx context.Context, fid string, q OperationQuery) (O
 	default:
 		return out, errors.New("Unsupported operations view")
 	}
-	module := map[string]string{"fleet": "fleet", "loadouts": "fleet", "modules": "fleet", "fleet-history": "fleet", "module-events": "fleet", "carrier": "carrier", "carrier-history": "carrier", "trades": "economy", "mining": "economy", "mining-sales": "economy", "markets": "economy", "commodities": "economy", "goals": "commander-operations", "powerplay": "commander-operations", "squadron": "commander-operations", "crew": "commander-operations", "wing": "commander-operations"}[q.Kind]
-	if !s.BuiltinEnabled(module) {
-		out.Notice = "Built-in module disabled; history retained"
-		return out, nil
-	}
 	if q.Kind == "fleet" {
 		return s.fleetPage(ctx, fid, q, out)
 	}
@@ -268,7 +263,7 @@ func (s *Store) Operations(ctx context.Context, fid string, q OperationQuery) (O
 }
 func (s *Store) marketComparison(ctx context.Context, fid string, q OperationQuery) (OperationPage, error) {
 	out := OperationPage{Rows: []OperationRow{}, Notice: "No source-backed price comparison. Select two different observed markets and a commodity. Quoted gross spread is not a guaranteed opportunity or net profit."}
-	if !s.BuiltinEnabled("economy") || identifier(q.Market) == "" || identifier(q.OtherMarket) == "" || q.Market == q.OtherMarket || q.Commodity == "" {
+	if identifier(q.Market) == "" || identifier(q.OtherMarket) == "" || q.Market == q.OtherMarket || q.Commodity == "" {
 		return out, nil
 	}
 	type quote struct{ market, at, buy, sell, source, station string }

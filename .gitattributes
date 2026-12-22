@@ -7,6 +7,7 @@ go/internal/catalog/microresources.csv -text
 go/internal/catalog/modules.json -text
 go/internal/catalog/stock-stats.json -text
 scripts/build/g4c-fsd-stock.json -text
+go/internal/fsdrange/fsd-reference.json -text
 go/internal/catalog/outfitting.csv -text
 go/internal/catalog/shipyard.csv -text
 go/internal/fieldops/upstream/bioscan/LICENSE.txt -text
@@ -53,3 +54,5 @@ go/internal/fieldops/predicate-support.json -text
 # API reference library: committed upstream documents are pinned by SHA-256
 # (docs/api-reference/manifest.json) and must be byte-identical everywhere.
 docs/api-reference/*/vendor/** -text
+go/internal/catalog/supplement-4-5.csv -text
+tests/testdata/bindings/** -text

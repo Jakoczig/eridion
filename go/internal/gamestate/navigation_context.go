@@ -16,7 +16,7 @@ func (s *Service) NavigationContext() navcontext.View {
 }
 func (s *Service) navigationContextLocked(now time.Time) navcontext.View {
 	v := s.navigationContext.View(s.displayFIDLocked(), now)
-	if s.summary.ImportInProgress || s.summary.Cached || s.summary.SourceState != "live" {
+	if s.summary.Cached || !s.liveTailingLocked() {
 		v.Fresh = false
 		v.Mode = "idle"
 	}

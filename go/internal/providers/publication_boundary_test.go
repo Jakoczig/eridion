@@ -26,8 +26,13 @@ func withoutPublication(t *testing.T) {
 // stored consent is kept, reads still work, and nothing suppressed is sent
 // when publication is restored later.
 func TestPreviewPublicationBoundary(t *testing.T) {
-	if publicationApproved {
-		t.Fatal("this preview build must not approve automatic publication")
+	// 12 December (final round): the maintainer approved trust-model option
+	// B, so the build allows publication, but only through owner-attested
+	// live sessions (publication_session_test.go). This previously required
+	// the build constant to be false. The fail-closed boundary below is still
+	// checked with publication switched off.
+	if !publicationApproved {
+		t.Fatal("the build must carry the option B approval")
 	}
 	uploads, reads := 0, 0
 	m, _ := testManager(t, func(r *http.Request) (*http.Response, error) {

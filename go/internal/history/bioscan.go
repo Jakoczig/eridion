@@ -238,6 +238,7 @@ func (s *Store) bioSamples(ctx context.Context, fid, system, body string, limit 
 var bioCycleBoundaries = []string{"Fileheader", "LoadGame", "Shutdown", "FSDJump", "CarrierJump", "Location", "ApproachBody", "LeaveBody"}
 
 // ActiveBioSamples reads only a committed, continuous live sampling prefix
+// (G4I: members keep a nil Position when their location is unknown)
 // (newest first): Log, Log+Sample or Log+Sample+Sample. A cycle completed by
 // a matching Analyse has no active exclusion. An Analyse of another organism,
 // body or session is ignored (G4G re-audit B3). Environment and historical
@@ -266,7 +267,11 @@ func (s *Store) ActiveBioSamples(ctx context.Context, fid, system, body, source 
 	if h.Source != source || h.Session == "" || h.Session != s.BioSession(fid, source) || h.Event != s.ActiveOrganicEvent(fid, source) {
 		return nil
 	}
-	cycle, ok := bioPrefix(samples, head, true)
+	// G4I: the cycle is returned with positions where they are known. A
+	// sample whose position is genuinely unavailable stays in the cycle with
+	// no position, so located samples are never hidden because an earlier
+	// one could not be located; nothing is ever given a borrowed position.
+	cycle, ok := bioPrefix(samples, head, false)
 	if !ok {
 		return nil
 	}

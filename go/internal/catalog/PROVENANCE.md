@@ -40,7 +40,7 @@ Nanite Torpedo Pylons and the Experimental Weapon Stabiliser excluded
 
 The Go catalogue uses `stock-stats.json` for 908 exact-ID module records. The generator compares the Coriolis journal symbol and numeric ID with the pinned FDevIDs row. It skips unmatched rows and IDs with conflicting numerical facts. The file covers 20 refinery bin capacities and 51 dedicated or multi-limpet controller capacities. An absent measurement stays unknown. Catalogue labels can still resolve through FDevIDs, and the inherited unpinned file supplies legacy descriptions and fallback labels only.
 
-The route uses the independently generated `scripts/build/g4c-fsd-stock.json`. It contains 30 conventional drives, 30 regular SCO drives and five Guardian FSD boosters. The runtime verifies the resolved numeric ID with the symbol before using any figures. Size 8, prototype and pre-engineered variants without a verified matching stock record stay unknown. The pinned Coriolis source identifies underlying game data as Frontier intellectual property. The MIT license applies to the Coriolis code. G4C extracts numeric gameplay facts and identifiers and retains upstream attribution. [Coriolis revision](https://github.com/EDCD/coriolis-data/tree/0db9234b5b9ce8c939ea84133d7ce336eea88e27) · [Upstream licensing](https://github.com/EDCD/coriolis-data/blob/0db9234b5b9ce8c939ea84133d7ce336eea88e27/LICENSE.md)
+The route uses the independently generated `scripts/build/g4c-fsd-stock.json`. It contains 30 conventional drives, 30 regular SCO drives, the size 8 Mk II SCO drive and five Guardian FSD boosters. `go/internal/fsdrange/fsd-reference.json` is an exact copy for the host model. The runtime verifies the resolved numeric ID with the symbol before using any figures. The pinned revision lists the Mk II without an `edID`, so the generator takes its identity from the pinned FDevIDs outfitting row with the same symbol (13 December 2026); its constants were checked against ten physical jumps and the game's reported maximum range. Other size 8, prototype and pre-engineered variants without a verified matching stock record stay unknown. The pinned Coriolis source identifies underlying game data as Frontier intellectual property. The MIT license applies to the Coriolis code. G4C extracts numeric gameplay facts and identifiers and retains upstream attribution. [Coriolis revision](https://github.com/EDCD/coriolis-data/tree/0db9234b5b9ce8c939ea84133d7ce336eea88e27) · [Upstream licensing](https://github.com/EDCD/coriolis-data/blob/0db9234b5b9ce8c939ea84133d7ce336eea88e27/LICENSE.md)
 
 Generate both files from the repository root and compare their SHA-256 digests to `upstream-sources.lock.json`. The generators use `git show` at the exact revision, so checkout branch changes do not affect the result.
 
@@ -51,3 +51,16 @@ go -C go test ./internal/catalog -run TestUpstreamLockConformance
 ```
 
 The range model uses EDSY's proportional fuel estimate and EDDI's documented Guardian and supercharge composition. Frontier's journal defines the event evidence and EDDI supplies a captured 4× neutron event and independent conventional/SCO data. Fuel forecasts remain estimates. Journal final engineering values take precedence. A missing final engineered FSD attribute leaves its forecast unknown. [EDSY model](https://github.com/taleden/EDSY/blob/bee2ebab24fd563b637c56a0a192a8b450887686/edsy.js#L818-L829) · [EDDI range model](https://github.com/EDCD/EDDI/blob/a3572ab7a3a541c4b1834738d1d85c6f69dd4202/DataDefinitions/Ship.cs#L728-L765) · [EDDI FSD attributes](https://github.com/EDCD/EDDI/blob/a3572ab7a3a541c4b1834738d1d85c6f69dd4202/DataDefinitions/Module.cs#L211-L298) · [Frontier journal](https://hosting.zaonce.net/community/journal/v37/Journal_Manual_v37.pdf)
+
+## Game update 4.5 supplement (10 December 2026)
+
+`supplement-4-5.csv` is a manual ERIDION record of the ship and modules added on 9 December 2026. The pinned EDCD/FDevIDs revision does not list them yet. It only identifies and labels items; EDDN publication does not read it. A pinned row with the same ID wins.
+
+Evidence labels:
+
+- `live-id`: the symbol and numeric ID were seen together in station listings of game version 4.5.0.0 on the public EDDN relay (10 December 2026).
+- `live-symbol`: only the symbol was seen there. The ship's numeric ID is unknown and left blank.
+- `patch-notes`: the official 4.5.0.0 notes name the item.
+- `name-inferred`: the ID is real, the name is a conclusion. The notes announce two new Merc Gear items, a large plasma accelerator and a power plant; these are the only new IDs sold for Merc Coins.
+
+Mass, power, class and rating of the new modules, and the pad size of each hull, are game facts read from EDSY's published data of 6 December 2026 (https://edsy.org, by taleden). Values it does not have stay blank.

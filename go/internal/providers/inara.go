@@ -10,7 +10,7 @@ func (m *Manager) inaraAppName() string {
 }
 
 func (m *Manager) inaraHeader(credential Credential, commander string) map[string]any {
-	header := map[string]any{"appName": m.inaraAppName(), "appVersion": version, "isBeingDeveloped": true, "APIkey": credential.APIKey}
+	header := map[string]any{"appName": m.inaraAppName(), "appVersion": version, "isBeingDeveloped": false, "APIkey": credential.APIKey}
 	if commander != "" {
 		header["commanderName"] = commander
 	}

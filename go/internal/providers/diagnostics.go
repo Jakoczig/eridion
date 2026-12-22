@@ -34,6 +34,9 @@ const (
 	TestMissingConsent         = "missing_consent"
 	TestBlockedPolicy          = "blocked_policy"
 	TestPublicationUnavailable = "publication_unavailable"
+	// TestUploadOnly: the service only receives uploads; nothing is sent to
+	// test it.
+	TestUploadOnly = "upload_only"
 	// TestLocalCooldown: ERIDION's own request spacing has not yet freed a
 	// slot. No request was made and nothing was recorded; the launcher queues
 	// the test and runs it when the slot frees (G4H follow-up).
@@ -93,6 +96,11 @@ type serviceOutcome struct {
 	At        string `json:"at"`
 	Operation string `json:"operation,omitempty"`
 	Message   string `json:"message"`
+	// Class (21 December): success, auth_rejected, rate_limited,
+	// provider_error, network_unavailable or identity_mismatch; Seq orders
+	// outcomes of this run (the newest decides the service round state).
+	Class string `json:"class,omitempty"`
+	Seq   uint64 `json:"-"`
 }
 
 type ServiceDiagnostics struct {
@@ -109,8 +117,20 @@ type ServiceDiagnostics struct {
 	PublicationAvailable bool              `json:"publicationAvailable"`
 	PublicationNotice    string            `json:"publicationNotice,omitempty"`
 	LastSuccess          *serviceOutcome   `json:"lastSuccess,omitempty"`
-	LastFailure          *serviceOutcome   `json:"lastFailure,omitempty"`
-	LastTest             *ServiceTest      `json:"lastTest,omitempty"`
+	// DeliveryConfirmed: when a recipient last confirmed a submission in
+	// this run ("" before any).
+	DeliveryConfirmed string `json:"deliveryConfirmed,omitempty"`
+	// UploadState: disabled, waiting_session or sharing. Delivery: the
+	// latest real submission's outcome in this run ("" none yet, delivered,
+	// failed, uncertain), at DeliveryAt.
+	UploadState string `json:"uploadState"`
+	Delivery    string `json:"delivery,omitempty"`
+	// Admission: how this recipient's upload decisions ended since start
+	// (13 December), reason to count; bounded.
+	Admission   map[string]uint64 `json:"admission,omitempty"`
+	DeliveryAt  string            `json:"deliveryAt,omitempty"`
+	LastFailure *serviceOutcome   `json:"lastFailure,omitempty"`
+	LastTest    *ServiceTest      `json:"lastTest,omitempty"`
 }
 
 // requestFailure keeps the original message while recording why a request
@@ -228,7 +248,7 @@ var testHosts = map[string]string{"edsm": "www.edsm.net", "edsm-reference": "www
 	"elitebgs": "elitebgs.app", "canonn": canonnHost, "raven": ravenHost, "edastro": "edastro.com"}
 
 // recordRequestLocked keeps the newest success and failure per service.
-func (m *Manager) recordRequestLocked(service, operation string, ok bool, message string) {
+func (m *Manager) recordRequestLocked(service, operation, class, message string) {
 	if m.outcomes == nil {
 		m.outcomes = map[string]*[2]*serviceOutcome{}
 	}
@@ -237,18 +257,37 @@ func (m *Manager) recordRequestLocked(service, operation string, ok bool, messag
 		entry = &[2]*serviceOutcome{}
 		m.outcomes[service] = entry
 	}
-	o := &serviceOutcome{At: m.opts.Now().UTC().Format(time.RFC3339), Operation: operation, Message: message}
-	if ok {
+	m.outcomeSeq++
+	o := &serviceOutcome{At: m.opts.Now().UTC().Format(time.RFC3339), Operation: operation, Message: message, Class: class, Seq: m.outcomeSeq}
+	if class == TestSuccess {
 		entry[0] = o
 	} else {
 		entry[1] = o
 	}
 }
 
-func (m *Manager) recordOutcome(service, operation string, ok bool, message string) {
+func (m *Manager) recordOutcome(service, operation, class, message string) {
 	m.mu.Lock()
-	m.recordRequestLocked(service, operation, ok, message)
+	m.recordRequestLocked(service, operation, class, message)
 	m.mu.Unlock()
+}
+
+// RecordGameplayOutcome records a verified outcome of a gameplay request
+// made outside this manager (the system map's EDSM lookups, which belong to
+// EDSM public reference): status is the HTTP status, 0 for no reply.
+func (m *Manager) RecordGameplayOutcome(service, operation string, status int, message string) {
+	class := TestSuccess
+	switch {
+	case status == 0:
+		class = TestNetworkUnavailable
+	case status == http.StatusTooManyRequests:
+		class = TestRateLimited
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		class = TestAuthRejected
+	case status >= 400 || status < 200:
+		class = TestProviderError
+	}
+	m.recordOutcome(service, operation, class, message)
 }
 
 // providerBackoff records a wait the provider asked for, in memory and in the
@@ -277,7 +316,7 @@ func (m *Manager) logRequest(req *http.Request, status int, started time.Time, f
 	tag := tagFor(req)
 	latency := m.opts.Now().Sub(started)
 	if failure != nil {
-		m.recordOutcome(tag.service, tag.operation, false, "No reply: "+failure.detail)
+		m.recordOutcome(tag.service, tag.operation, TestNetworkUnavailable, "No reply: "+failure.detail)
 		diaglog.Warn("provider.request", "Provider request failed", "provider", tag.service, "operation", tag.operation, "method", req.Method, "endpoint", diaglog.Endpoint(req.URL.String()), "class", failure.class, "reason", failure.reason, "detail", failure.detail, "latency", latency)
 		return
 	}
@@ -287,11 +326,14 @@ func (m *Manager) logRequest(req *http.Request, status int, started time.Time, f
 		class = TestRateLimited
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		class = TestAuthRejected
+	case tag.operation == "token" && status == http.StatusBadRequest:
+		// Frontier refuses an expired or revoked refresh token with 400.
+		class = TestAuthRejected
 	case status >= 400 || status < 200:
 		class = TestProviderError
 	}
 	if class != TestSuccess || !tag.semantic {
-		m.recordOutcome(tag.service, tag.operation, class == TestSuccess, fmt.Sprintf("HTTP %d", status))
+		m.recordOutcome(tag.service, tag.operation, class, fmt.Sprintf("HTTP %d", status))
 	}
 	if class == TestSuccess {
 		diaglog.Debug("provider.request", "Provider request completed", "provider", tag.service, "operation", tag.operation, "method", req.Method, "endpoint", diaglog.Endpoint(req.URL.String()), "status", status, "latency", latency)
@@ -312,9 +354,18 @@ func (m *Manager) Diagnostics() []ServiceDiagnostics {
 		d := ServiceDiagnostics{ID: id, Budget: ReadBudget(id), Read: append([]string{}, cap.Read...), Upload: append([]string{}, cap.Upload...), Unavailable: cap.Unavailable, Gate: cap.Gate,
 			ReadConsent: s.config.Read, UploadConsent: s.config.Upload, Paused: s.config.Paused,
 			CredentialStored:     m.secrets[id].APIKey != "" || m.secrets[id].RefreshToken != "",
-			PublicationAvailable: len(cap.Upload) == 0 || publicationAvailable()}
+			PublicationAvailable: len(cap.Upload) == 0 || publicationAvailable(), DeliveryConfirmed: s.delivered,
+			UploadState: m.uploadStateLocked(id, s), Delivery: s.delivery, DeliveryAt: s.deliveryAt}
+		if counts := m.admission.counts[id]; len(counts) > 0 {
+			d.Admission = make(map[string]uint64, len(counts))
+			for reason, n := range counts {
+				d.Admission[reason] = n
+			}
+		}
 		if !d.PublicationAvailable {
 			d.PublicationNotice = PublicationUnavailable
+		} else if len(cap.Upload) > 0 {
+			d.PublicationNotice = m.sessionNoticeLocked()
 		}
 		if e := m.outcomes[id]; e != nil {
 			d.LastSuccess, d.LastFailure = e[0], e[1]
@@ -444,10 +495,16 @@ func (m *Manager) testService(ctx context.Context, id, localCommander string) Se
 		return ServiceTest{Status: TestBlockedPolicy, Message: "The service is shutting down."}
 	}
 	if cap.Gate != "" {
-		return ServiceTest{Status: TestBlockedPolicy, Message: name + " is blocked by application policy: " + cap.Gate + ".", Action: "No action is possible in this build."}
+		return ServiceTest{Status: TestBlockedPolicy, Message: name + " is blocked by application policy: " + cap.Gate + ".", Action: "Uploads and reads stay off until the application is approved by the service."}
 	}
 	if len(cap.Read) == 0 {
-		return ServiceTest{Status: TestPublicationUnavailable, Message: name + " only receives uploads. " + PublicationUnavailable, Action: "Nothing to test in this build; uploads stay off until the publication trust model is approved."}
+		if !publicationAvailable() {
+			return ServiceTest{Status: TestPublicationUnavailable, Message: name + " only receives uploads. " + PublicationUnavailable, Action: "Nothing to test while publication is switched off."}
+		}
+		// 13 December: an upload-only service has no non-mutating test
+		// endpoint, and no gameplay data is manufactured to test it.
+		// Its delivery is reported from real uploads.
+		return ServiceTest{Status: TestUploadOnly, Message: name + " only receives uploads; it is not tested with a made-up event. Delivery is shown after real uploads during a shared game session.", Action: "Share a game session in the launcher; delivery appears after the first upload."}
 	}
 	if blocked {
 		return ServiceTest{Status: TestBlockedPolicy, Message: "Choose a commander in the launcher before testing account services.", Action: "Select a commander under Journal & Commander."}
@@ -489,11 +546,11 @@ func (m *Manager) testService(ctx context.Context, id, localCommander string) Se
 	result := func(t ServiceTest) ServiceTest {
 		t.Operation, t.LatencyMS = plan.operation, latency
 		if t.Status == TestSuccess {
-			m.recordOutcome(id, plan.operation, true, "Connection test succeeded")
+			m.recordOutcome(id, plan.operation, TestSuccess, "Connection test succeeded")
 		} else if t.HTTPCode == http.StatusOK || (t.HTTPCode == 0 && t.Reason == ReasonMalformed) {
 			// Replies that arrived but were not accepted. Transport and
 			// HTTP-status failures were recorded with the request.
-			m.recordOutcome(id, plan.operation, false, t.Message)
+			m.recordOutcome(id, plan.operation, t.Status, t.Message)
 		}
 		return t
 	}
@@ -513,6 +570,12 @@ func (m *Manager) testService(ctx context.Context, id, localCommander string) Se
 	case status == http.StatusNotFound || status == http.StatusGone:
 		return result(ServiceTest{Status: TestProviderError, Reason: ReasonEndpointRetired, HTTPCode: status, Message: fmt.Sprintf("%s no longer serves this endpoint (HTTP %d); the service may have retired or moved it.", name, status), Action: "No action on your side; a future ERIDION update must follow the service's current interface."})
 	case status != http.StatusOK:
+		if id == "frontier" && status >= 500 {
+			// 13 December: a 5xx is Frontier's profile service failing, not
+			// the sign-in (which was renewed or still valid). No
+			// re-authorization is asked for; last-known data is kept.
+			return result(ServiceTest{Status: TestProviderError, Reason: ReasonHTTPError, HTTPCode: status, Message: fmt.Sprintf("Frontier sign-in is valid; Frontier's profile service answered HTTP %d (a server error on Frontier's side).", status), Action: "No action on your side; ERIDION keeps the last known data and the journal works as usual. Test again later."})
+		}
 		return result(ServiceTest{Status: TestProviderError, Reason: ReasonHTTPError, HTTPCode: status, Message: fmt.Sprintf("%s answered with HTTP %d.", name, status), Action: "The service may be down; test again later."})
 	}
 	ok, identity, message := plan.accept(status, raw)
@@ -615,7 +678,7 @@ func (m *Manager) testPlanFor(ctx context.Context, id string, cred Credential, l
 			return testPlan{}, "No Inara API key is stored."
 		}
 		// Without searchName Inara returns the key owner's own profile.
-		header := map[string]any{"appName": m.inaraAppName(), "appVersion": version, "isBeingDeveloped": true, "APIkey": cred.APIKey}
+		header := map[string]any{"appName": m.inaraAppName(), "appVersion": version, "isBeingDeveloped": false, "APIkey": cred.APIKey}
 		if cred.Commander != "" {
 			header["commanderName"] = cred.Commander
 		}
@@ -649,20 +712,14 @@ func (m *Manager) testPlanFor(ctx context.Context, id string, cred Credential, l
 		if cred.AccessToken == "" || cred.RefreshToken == "" {
 			return testPlan{}, "No Frontier account is connected."
 		}
-		bearer := cred.AccessToken
-		if m.opts.Now().After(cred.ExpiresAt.Add(-30 * time.Second)) {
-			form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {cred.RefreshToken}, "client_id": {m.clientID()}}
-			raw, status, err := m.request(withRequestTag(ctx, "frontier", "token", false), "POST", "https://auth.frontierstore.net/token", "application/x-www-form-urlencoded", []byte(form.Encode()), "")
-			m.mu.Lock()
-			generation := m.states[id].generation
-			m.mu.Unlock()
-			if err != nil || status != 200 || m.storeTokens(raw, generation, cred.RefreshToken) != nil {
-				return testPlan{preset: &ServiceTest{Status: TestAuthRejected, Message: "Frontier did not renew the sign-in.", Action: "Reconnect the Frontier account in External Services."}}, ""
-			}
-			m.mu.Lock()
-			bearer = m.secrets[id].AccessToken
-			m.mu.Unlock()
+		m.mu.Lock()
+		generation := m.states[id].generation
+		m.mu.Unlock()
+		renewed, err := m.frontierAccess(ctx, generation)
+		if err != nil {
+			return testPlan{preset: &ServiceTest{Status: TestAuthRejected, Message: "Frontier did not renew the sign-in.", Action: "Reconnect the Frontier account in External Services."}}, ""
 		}
+		bearer := renewed.AccessToken
 		return testPlan{method: "GET", endpoint: "https://companion.orerve.net/profile", bearer: bearer, rateID: "frontier", operation: "profile",
 			accept: func(_ int, raw []byte) (bool, string, string) {
 				v := object(raw)

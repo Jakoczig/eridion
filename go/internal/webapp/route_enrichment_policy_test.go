@@ -15,15 +15,15 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/journal"
-	"github.com/Jakoczig/eridion/go/internal/privatefs"
 )
 
-// G4H route enrichment, reproduced on the canonical server path with the
-// production (non-bulk) policy: the current system loads automatically with
-// no page open; other stops wait for an explicit selection; a temporary
-// failure is reported as offline and retried automatically after its
-// backoff, without a manual poll.
-func TestRouteEnrichmentProductionPolicyAndRetry(t *testing.T) {
+// G4I route enrichment on the canonical server path with production
+// options (no fixture bulk flag): every route stop is looked up
+// automatically with no page open and no selection; a temporary failure is
+// reported as offline and retried automatically after its backoff, without
+// a manual poll. This replaces the G4H policy (current system only, other
+// stops on selection), which G4I item 1 removes.
+func TestRouteEnrichmentEveryStopAutomaticAndRetry(t *testing.T) {
 	dir, profile := t.TempDir(), t.TempDir()
 	for _, pair := range [][2]string{{"replay.jsonl", "Journal.20260101.01.log"}, {"NavRoute.json", "NavRoute.json"}, {"Status.json", "Status.json"}, {"Cargo.json", "Cargo.json"}} {
 		raw, err := os.ReadFile(filepath.Join("../../../tests/testdata/g2e", pair[0]))
@@ -34,9 +34,7 @@ func TestRouteEnrichmentProductionPolicyAndRetry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := privatefs.Write(profile, "community.json", []byte(`{"enabled":true}`)); err != nil {
-		t.Fatal(err)
-	}
+	seedEDSMLookups(t, profile)
 	var clock atomic.Int64
 	clock.Store(time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC).Unix())
 	now := func() time.Time { return time.Unix(clock.Load(), 0).UTC() }
@@ -45,6 +43,13 @@ func TestRouteEnrichmentProductionPolicyAndRetry(t *testing.T) {
 	calls := map[string]int{}
 	betaFails := true
 	client := &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/api-v1/systems" {
+			// Documented multi-system metadata lookup for the route.
+			mu.Lock()
+			calls["metadata"]++
+			mu.Unlock()
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`[{"name":"Fixture Alpha","id64":9007199254740993},{"name":"Fixture Beta","id64":9007199254740994}]`))}, nil
+		}
 		name := r.URL.Query().Get("systemName")
 		mu.Lock()
 		calls[name]++
@@ -63,6 +68,7 @@ func TestRouteEnrichmentProductionPolicyAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close(context.Background()) })
+	activateFixtureCommander(t, s)
 	if s.routeEnrichment == nil {
 		t.Fatal("route enrichment not running")
 	}
@@ -91,27 +97,21 @@ func TestRouteEnrichmentProductionPolicyAndRetry(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
-	waitStates("current system loaded automatically", func(st map[string]string) bool { return st[alpha] == "cached" && st[beta] == "policy_limited" })
-	mu.Lock()
-	if calls["Fixture Beta"] != 0 {
-		t.Fatalf("policy-limited stop requested: %v", calls)
-	}
-	mu.Unlock()
-
-	// An explicit selection (a route row click) is permitted; it fails.
-	advance(61 * time.Second)
-	s.routeEnrichment.selectStop(beta)
-	waitStates("selected stop offline", func(st map[string]string) bool { return st[beta] == "offline" })
+	// Both stops are looked up with no selection, one after the other with
+	// ERIDION's own astronomy spacing; Beta fails first.
+	waitStates("current system looked up automatically", func(st map[string]string) bool { return st[alpha] == "cached" && st[beta] == "queued" })
+	advance(11 * time.Second)
+	waitStates("next stop looked up automatically", func(st map[string]string) bool { return st[alpha] == "cached" && st[beta] == "offline" })
 
 	// After the backoff the stop is retried with no manual action.
 	mu.Lock()
 	betaFails = false
 	mu.Unlock()
 	advance(61 * time.Second)
-	waitStates("selected stop retried automatically", func(st map[string]string) bool { return st[beta] == "cached" })
+	waitStates("stop retried automatically", func(st map[string]string) bool { return st[beta] == "cached" })
 	mu.Lock()
 	defer mu.Unlock()
-	if calls["Fixture Beta"] != 2 || calls["Fixture Alpha"] != 1 {
-		t.Fatalf("requests %v, want Alpha 1 and Beta 2", calls)
+	if calls["Fixture Beta"] != 2 || calls["Fixture Alpha"] != 1 || calls["metadata"] != 1 {
+		t.Fatalf("requests %v, want Alpha 1, Beta 2 and one metadata request", calls)
 	}
 }

@@ -26,6 +26,15 @@ type Change struct {
 	Valid     bool
 	Raw       json.RawMessage
 	State     string
+	// Detail refines an "invalid" read (G4I): "empty" or "partial" (a write
+	// in progress), "malformed" (not one JSON object) or "rejected" (valid
+	// JSON with the wrong event or timestamp).
+	Detail string
+	// Written is the file's modification time on this PC's clock (zero
+	// when the file was not read). 21 December (clean installation): a Status left by a closed
+	// game keeps an old timestamp; comparing it with the write time, not
+	// with the present, separates a stale file from a clock difference.
+	Written time.Time
 }
 type Reader struct {
 	stationData bool
@@ -170,13 +179,21 @@ func (r *Reader) read(kind string) (Change, [32]byte, bool) {
 		c.State = "changing"
 		return c, hash, false
 	}
+	c.Written = after.ModTime()
 	if v, ok := r.verified[kind]; ok && v.hash == hash {
-		return v.change, hash, true
+		reused := v.change
+		reused.Written = c.Written
+		return reused, hash, true
 	}
 	defer func() { r.verified[kind] = verifiedRead{hash: hash, change: clone(c)} }()
 	trimmed := bytes.TrimSpace(raw)
 	c.State = "invalid"
-	if len(trimmed) == 0 || trimmed[0] != '{' || !utf8.Valid(raw) {
+	if len(trimmed) == 0 {
+		c.Detail = "empty"
+		return c, hash, false
+	}
+	if trimmed[0] != '{' || !utf8.Valid(raw) {
+		c.Detail = "malformed"
 		return c, hash, false
 	}
 	var envelope struct {
@@ -186,15 +203,25 @@ func (r *Reader) read(kind string) (Change, [32]byte, bool) {
 	r.decodes++
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
-	if decoder.Decode(&envelope) != nil || decoder.Decode(new(any)) != io.EOF {
+	if err := decoder.Decode(&envelope); err != nil {
+		c.Detail = "malformed"
+		if errors.Is(err, io.ErrUnexpectedEOF) || bytes.Count(trimmed, []byte("{")) > bytes.Count(trimmed, []byte("}")) {
+			c.Detail = "partial" // a write in progress, cut short
+		}
+		return c, hash, false
+	}
+	if decoder.Decode(new(any)) != io.EOF {
+		c.Detail = "malformed"
 		return c, hash, false
 	}
 	if envelope.Event != "" && envelope.Event != kind {
+		c.Detail = "rejected"
 		return c, hash, false
 	}
 	if envelope.Timestamp != "" {
 		c.Timestamp, err = time.Parse(time.RFC3339Nano, envelope.Timestamp)
 		if err != nil {
+			c.Detail = "rejected"
 			return c, hash, false
 		}
 	}

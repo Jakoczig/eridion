@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/journal"
-	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 )
 
@@ -33,9 +32,7 @@ func TestDiagnosticsQueueRunsSharedBudgetTestsInTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := privatefs.Write(profile, "community.json", []byte(`{"enabled":true}`)); err != nil {
-		t.Fatal(err)
-	}
+	seedEDSMLookups(t, profile)
 	var mu sync.Mutex
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
@@ -66,12 +63,36 @@ func TestDiagnosticsQueueRunsSharedBudgetTestsInTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close(context.Background()) })
+	activateFixtureCommander(t, s)
 	deadline := time.Now().Add(fixtureReadyTimeout)
 	for v := s.game.Snapshot(); v.ImportInProgress || v.CurrentSystem == ""; v = s.game.Snapshot() {
 		if time.Now().After(deadline) {
 			t.Fatal("journal replay not ready")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+	// 12 December (final round): the process's startup check round leaves
+	// the EDSM budget to system lookups while EDSM system information is on
+	// (Deferred), so it sends no EDSM request.
+	for s.serviceRoundView().State != "done" {
+		if time.Now().After(deadline) {
+			t.Fatal("startup service round did not finish")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	mu.Lock()
+	startup := len(requests)
+	mu.Unlock()
+	if startup != 0 {
+		t.Fatalf("the startup round took an EDSM request slot: %d requests", startup)
+	}
+	// 19 December (EDSM merge, maintainer request): the system map's EDSM
+	// lookups are checked as EDSM public reference; this previously checked
+	// a separate "community" (EDSM system information) item.
+	for _, item := range s.serviceRoundView().Services {
+		if item.ID == "community" || (item.ID == "edsm-reference" && item.State != "deferred") {
+			t.Fatalf("EDSM public reference: %s %s", item.ID, item.State)
+		}
 	}
 	if err := s.providers.SetCredential("edsm", providers.Credential{APIKey: "synthetic-key", Commander: "Fixture"}); err != nil {
 		t.Fatal(err)
@@ -121,7 +142,9 @@ func TestDiagnosticsQueueRunsSharedBudgetTestsInTurn(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	v := s.diagnosticsSnapshot()
-	results := map[string]string{"community": v.Community.LastTest.Status}
+	// 19 December: Test all no longer runs a separate community check (it
+	// duplicated EDSM public reference's); previously three EDSM tests.
+	results := map[string]string{}
 	for _, d := range v.Services {
 		if d.LastTest != nil {
 			results[d.ID] = d.LastTest.Status + "/" + d.LastTest.Reason
@@ -133,7 +156,10 @@ func TestDiagnosticsQueueRunsSharedBudgetTestsInTurn(t *testing.T) {
 			t.Fatalf("public reference attribution: %+v", d.LastSuccess)
 		}
 	}
-	if results["community"] != "success" || results["edsm"] != "success/" || results["edsm-reference"] != "success/" {
+	if v.Community != nil && v.Community.LastTest != nil {
+		t.Fatalf("a separate community check ran: %+v", v.Community.LastTest)
+	}
+	if results["edsm"] != "success/" || results["edsm-reference"] != "success/" {
 		t.Fatalf("Test all failed its own tests: %v", results)
 	}
 	mu.Lock()
@@ -144,7 +170,7 @@ func TestDiagnosticsQueueRunsSharedBudgetTestsInTurn(t *testing.T) {
 			edsm = append(edsm, r)
 		}
 	}
-	if len(edsm) != 3 {
+	if len(edsm) != 2 {
 		t.Fatalf("EDSM requests %v", edsm)
 	}
 	for i := 1; i < len(edsm); i++ {
@@ -152,7 +178,7 @@ func TestDiagnosticsQueueRunsSharedBudgetTestsInTurn(t *testing.T) {
 			t.Fatalf("EDSM spacing not kept: %v", edsm)
 		}
 	}
-	if len(waits) < 2 {
+	if len(waits) < 1 {
 		t.Fatalf("waiting state not shown: %+v", waits)
 	}
 	for _, w := range waits {

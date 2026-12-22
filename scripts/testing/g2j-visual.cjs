@@ -13,30 +13,68 @@ async function main () {
   const navigate = async (url, text) => { await c.call('Page.navigate', { url: origin + url }); await waitFor(() => evaluate(pageTextReady(text))); await evaluate('document.fonts.ready.then(()=>true)'); await delay(200) }
   try {
     host = await fixture('G2E', '', path.join(root, 'tests/testdata/g2e')); origin = host.url
+    // 13 December (maintainer): Advanced is a diagnostics and troubleshooting
+    // page. Maintenance tools (data history, publication timing, astronomy
+    // cache, built-in modules, detailed provider controls) were removed from
+    // the launcher; the data, ledger and recovery stay. This loop previously
+    // exercised the history workspace and the Never/Live/After sale timing.
     for (const [name, width, height] of [['desktop', 1366, 768], ['launcher', 680, 580]]) {
       await c.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Advanced").click()')
-      await waitFor(() => evaluate('!!document.querySelector(".go-data-history")'))
-      await evaluate('document.querySelector(".go-maintenance").open=true')
-      await evaluate('document.querySelector(".go-data-history").open=true')
-      await waitFor(() => evaluate('document.querySelector(".go-history-health")?.innerText.includes("verified")&&!!document.querySelector(".go-history-rows details")'))
-      await waitFor(() => evaluate('document.querySelector(".go-history-workspace").textContent.includes("WAITING_FOR_GAME")&&document.querySelector(".go-history-workspace").textContent.includes("Last-known cached data")')).catch(async err => { report.failedSource = await evaluate('document.querySelector(".go-history-workspace").textContent'); throw err })
-      await evaluate('document.querySelector(".go-data-history").scrollIntoView({block:"start"})')
-      const overflow = await evaluate('document.querySelector(".go-history-workspace").scrollWidth-document.querySelector(".go-history-workspace").clientWidth')
-      if (overflow > 2) throw new Error('History workspace overflows horizontally')
-      await screenshot('history-' + name)
-      await evaluate('Array.from(document.querySelectorAll(".go-history-workspace details")).find(d=>d.querySelector("summary")?.textContent.includes("Exploration publication policy")).open=true')
-      if (!await evaluate('document.querySelector(".go-history-workspace").innerText.includes("No automatic sale-triggered uploads")&&Array.from(document.querySelectorAll("option")).some(o=>o.value==="After sale"&&o.textContent.includes("hold + manual review only"))')) throw new Error('After-sale manual-only disclosure missing')
-      await evaluate('document.querySelector(\'select[aria-label="Exploration publication timing"]\').scrollIntoView({block:"center"})')
-      await screenshot('publication-policy-' + name)
-      await evaluate('Array.from(document.querySelectorAll(".go-history-workspace details")).find(d=>d.querySelector("summary")?.textContent.includes("Historical publication")).open=true')
-      await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Preview eligibility and exact fields").click()')
-      await waitFor(() => evaluate('document.querySelector(".go-history-workspace").innerText.includes("At most 32 committed records per review")'))
-      if (await evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Authorize reviewed eligible records once"&&!b.disabled)')) throw new Error('Unconsented historical upload became available')
-      await screenshot('private-review-' + name)
-      report.pages.push({ name, width, height, overflow, historyVisible: true, cachedStatus: true, publicationDisabled: true })
+      // 22 December (maintainer): with verbose logging off only its switch is
+      // shown; switching it on reveals the tools at once, and off hides them.
+      const toggle = 'Array.from(document.querySelectorAll(".go-setting-row")).find(l=>l.textContent.trim()==="Verbose logging")?.querySelector("input")'
+      const quiet = '(()=>{const s=document.querySelector("[aria-label=Diagnostics]");return !!s&&s.querySelectorAll("button,select,details,[role=list]").length===0&&s.querySelectorAll("input").length===1})()'
+      await waitFor(() => evaluate('!!(' + toggle + ')'))
+      if (!await evaluate(quiet)) throw new Error('Advanced shows more than the verbose logging switch')
+      await screenshot('advanced-verbose-off-' + name)
+      await evaluate(toggle + '.click()')
+      await waitFor(() => evaluate('!!document.querySelector("[aria-label=Diagnostics]")&&Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Test all services")'))
+      const advanced = await evaluate('(()=>{const t=document.body.innerText;const b=Array.from(document.querySelectorAll("button")).map(x=>x.textContent);return {maintenance:/Maintenance tools|Detailed provider controls|Exploration publication policy|After sale|Publication timing|Built-in modules|Astronomy cache/i.test(t)||!!document.querySelector(".go-maintenance,.go-data-history,.go-history-workspace,.go-data-providers"),actions:["Test all services","Copy diagnostics","Export sanitized log"].every(x=>b.includes(x)),timing:Array.from(document.querySelectorAll("option")).some(o=>o.value==="After sale"||o.value==="Never"),overflow:document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth}})()')
+      if (advanced.maintenance || advanced.timing) throw new Error('Maintenance tools or publication timing still rendered')
+      if (!advanced.actions) throw new Error('Diagnostics actions missing')
+      if (advanced.overflow > 2) throw new Error('Advanced overflows horizontally')
+      await screenshot('advanced-' + name)
+      await evaluate(toggle + '.click()')
+      await waitFor(() => evaluate(quiet))
+      report.pages.push({ name, width, height, overflow: advanced.overflow, maintenanceRemoved: true, timingRemoved: true, diagnostics: true })
     }
+    // 15 December: Spansh targeting timings, below Verbose logging, only
+    // while the host's verbose logging is on; the host refuses a gameplay
+    // display and any call while verbose logging is off.
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Advanced").click()')
+    await waitFor(() => evaluate('!!document.querySelector("[aria-label=Diagnostics] input")'))
+    const timings = '[aria-label="Spansh targeting timings"]'
+    const verbose = 'Array.from(document.querySelectorAll(".go-setting-row")).find(l=>l.textContent.trim()==="Verbose logging").querySelector("input")'
+    if (await evaluate(verbose + '.checked')) { await evaluate(verbose + '.click()'); await waitFor(() => evaluate('!' + verbose + '.checked')) }
+    if (await evaluate('!!document.querySelector(\'' + timings + '\')')) throw new Error('Timings shown with verbose logging off')
+    await evaluate(verbose + '.scrollIntoView({ block: "start" })')
+    await screenshot('advanced-timings-hidden')
+    const displayRefusal = await evaluate('new Promise(resolve=>{const w=new WebSocket(location.origin.replace("http:","ws:")+"/?compat=g4a");w.onopen=()=>w.send(JSON.stringify({requestId:"t",name:"getG4FTargetTiming",message:{}}));w.onmessage=e=>{const r=JSON.parse(e.data);if(r.requestId==="t"){w.close();resolve(r.error||"")}}})')
+    if (!/Launcher only/.test(displayRefusal)) throw new Error('A gameplay display read the timings: ' + displayRefusal)
+    await evaluate(verbose + '.click()')
+    await waitFor(() => evaluate('document.querySelectorAll(\'' + timings + ' input[type=number]\').length===11'))
+    const shown = await evaluate('(()=>{const s=document.querySelector(\'' + timings + '\');const v=n=>s.querySelector("input[name="+n+"]").value;return {groups:Array.from(s.querySelectorAll("legend")).map(l=>l.textContent),afterPaste:v("afterPaste"),press:v("press"),gap:v("gap"),enter:!!s.querySelector("input[name=enterHold],input[name=beforeEnter]"),belowVerbose:s.previousElementSibling?.classList.contains("go-setting-help")}})()')
+    if (shown.groups.join('|') !== 'Key hold durations|Delays between inputs|Confirmation timeouts' || shown.afterPaste !== '1000' || shown.press !== '25' || shown.gap !== '40' || shown.enter || !shown.belowVerbose) throw new Error('Timings section: ' + JSON.stringify(shown))
+    const setTiming = (name, value) => evaluate(`(()=>{const e=document.querySelector('${timings} input[name=${name}]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(String(value))});e.dispatchEvent(new Event('input',{bubbles:true}))})()`)
+    const timingButton = label => 'Array.from(document.querySelectorAll(\'' + timings + ' button\')).find(b=>b.textContent===' + JSON.stringify(label) + ')'
+    const reveal = () => evaluate('document.querySelector(\'' + timings + '\').scrollIntoView({ block: "start" })')
+    await setTiming('press', 300)
+    await waitFor(() => evaluate(timingButton('Save') + '.disabled && !!document.querySelector(\'' + timings + ' [role=alert]\')'))
+    await reveal()
+    await screenshot('advanced-timings-invalid')
+    await setTiming('press', 30)
+    await waitFor(() => evaluate('!' + timingButton('Save') + '.disabled'))
+    await evaluate(timingButton('Save') + '.click()')
+    await waitFor(() => evaluate('document.querySelector(\'' + timings + ' [role=status]\')?.textContent.startsWith("Saved")'))
+    await reveal()
+    await screenshot('advanced-timings')
+    await evaluate(timingButton('Restore defaults') + '.click()')
+    await waitFor(() => evaluate('document.querySelector(\'' + timings + ' input[name=press]\').value==="25"'))
+    await evaluate(verbose + '.click()')
+    await waitFor(() => evaluate('!document.querySelector(\'' + timings + '\')'))
+    report.targetTimings = { groups: shown.groups, hiddenWithoutVerbose: true, displayRefused: true, invalidRefused: true, saved: true, restored: true }
     await navigate('/ship/stats', 'Witnessed final engineering')
     await waitFor(() => evaluate('document.body.textContent.includes("effective-fitted-power-sum-v2")')).catch(async err => { report.failedStatistics = await evaluate('document.body.textContent'); throw err })
     if (await evaluate('document.body.innerText.includes("NaN")')) throw new Error('Native statistics contains NaN')

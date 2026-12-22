@@ -27,6 +27,9 @@ type displayConfig struct {
 	// VerboseLogging (G4H, default off) keeps debug records in the local
 	// diagnostic log.
 	VerboseLogging bool `json:"verboseLogging"`
+	// MapsUnknownCost (22 December): the owner lets map downloads run while
+	// the system does not say whether the connection is metered.
+	MapsUnknownCost bool `json:"mapsUnknownCost,omitempty"`
 }
 type companionState struct {
 	mu       sync.Mutex
@@ -92,11 +95,26 @@ func (s *Server) displayPolicy(p socketPrincipal) map[string]any {
 	s.companion.mu.Lock()
 	c := s.companion.config
 	s.companion.mu.Unlock()
+	// 19 December: Enable Galaxy Map is the master switch; the detailed
+	// local atlas is available only with the map.
+	galaxyMap := c.GalaxyMap == nil || *c.GalaxyMap
+	localAtlas := galaxyMap && (c.LocalAtlas == nil || *c.LocalAtlas)
+	if p.canonical || s.legacyTrial {
+		// G4I item 1: the ERIDION terminal's own preferences (header Auto
+		// Switch, Galaxy Map › Show map during FSD) decide navigation. The
+		// host publishes which renderers are available, never a decision,
+		// so stored launcher rules (display selection, charge, jump, map
+		// during FSD, restore) cannot switch its screens. 19 December: the
+		// launcher no longer shows those rules, so in the desktop build they
+		// reach no display at all (also not the experimental terminal); the
+		// stored values stay in the profile unchanged.
+		return map[string]any{"galaxyMap": galaxyMap, "localAtlas": localAtlas}
+	}
 	selected := c.Owner
 	if p.role != "owner" {
 		selected = c.AllViewers || slices.Contains(c.Devices, p.deviceID)
 	}
-	return map[string]any{"selected": selected, "charge": c.Charge, "jump": c.Jump, "restore": c.Restore, "galaxyMap": c.GalaxyMap == nil || *c.GalaxyMap, "localAtlas": c.LocalAtlas == nil || *c.LocalAtlas, "mapDuringFSD": c.MapDuringFSD}
+	return map[string]any{"selected": selected, "charge": c.Charge, "jump": c.Jump, "restore": c.Restore, "galaxyMap": galaxyMap, "localAtlas": localAtlas, "mapDuringFSD": c.MapDuringFSD}
 }
 func (s *Server) saveDisplayConfig(raw []byte) error {
 	var c displayConfig

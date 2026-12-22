@@ -409,3 +409,42 @@ func TestInjectionIsScopedToTheCurrentSession(t *testing.T) {
 		t.Fatal("charge leaked into a new session")
 	}
 }
+
+// Game update 4.5 keeps the plotted route when the commander returns from
+// the Nomad to the mothership (official notes, issue 90685). Vessel events
+// never touched ERIDION's route; a NavRouteClear still does, so an older
+// game version that clears the route is followed as before.
+func TestRouteSurvivesTheNomadAndFollowsAnExplicitClear(t *testing.T) {
+	m := verified(t)
+	arrive(t, m, "Fixture Alpha", "9007199254740993")
+	for i, body := range []string{
+		`"event":"LaunchVessel","VesselType":"lander01","ID":9,"PlayerControlled":true`,
+		`"event":"Loadout","Ship":"lander01","ShipID":9,"Modules":[]`,
+		`"event":"VehicleSwitch","To":"Mothership"`,
+		`"event":"DockVessel","ID":9`,
+		`"event":"Loadout","Ship":"anaconda","ShipID":5,"Modules":[]`,
+	} {
+		m.ApplyEvent("A", event(t, fmt.Sprintf(`{"timestamp":"2026-01-01T00:00:%02dZ",%s}`, 10+i, body)))
+		if v := m.View("A"); len(v.Hops) != 2 || v.DestinationSystem != "Fixture Beta" || v.RouteState != "verified" {
+			t.Fatalf("the route was lost at %s: %+v", body, v)
+		}
+	}
+	m.ApplyEvent("A", event(t, `{"timestamp":"2026-01-01T00:00:20Z","event":"NavRouteClear"}`))
+	if v := m.View("A"); len(v.Hops) != 0 || v.RouteState != "cleared" {
+		t.Fatalf("an explicit clear was ignored: %+v", v)
+	}
+}
+
+// 13 December (physical journal): the Mk II SCO drive reports JetConeBoost
+// 6 at neutron stars and 3 at white dwarfs; both are witnessed charges.
+func TestMkIIChargesAreRecognised(t *testing.T) {
+	for value, want := range map[string]JumpBoost{"6.000000": {"neutron", 6}, "3.000000": {"white_dwarf", 3}, "2.5": {Kind: "unknown"}} {
+		m := NewModel()
+		session(t, m, "a")
+		m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:02Z","event":"Location","StarSystem":"Fixture Alpha","SystemAddress":101}`))
+		m.ApplyEvent("a", event(t, `{"timestamp":"2026-01-01T00:00:03Z","event":"JetConeBoost","BoostValue":`+value+`}`))
+		if got := m.View("a").Boost; got != want {
+			t.Errorf("BoostValue %s: %+v", value, got)
+		}
+	}
+}

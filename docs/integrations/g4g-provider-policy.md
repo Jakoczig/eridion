@@ -11,30 +11,40 @@ Reviewed on 2026-12-01 UTC. The review used public documentation, read-only brow
 
 One read of HIP 87621 returned matching Elite address `147882789259` from both providers. Spansh returned 121,313 bytes and 28 body entries against a reported body count of 24. EDSM returned 25,208 bytes and 24 body entries against a reported count of 24. The Spansh dump exposed biological signal counts and genus evidence for body IDs 1, 3 and 6. The EDSM reply exposed body update times, atmosphere and orbital data, and had no `signals` field on those bodies. The coverage difference illustrates why callers must merge field-level evidence and preserve unknown values. Reported counts and row counts can use different conventions, such as barycentre entries. [G4F five-system comparison and sample methodology](g4f-exploration-sources.md)
 
-Production may use journal and exact-identity cache evidence for every verified stop, plus its existing bounded, consented current and explicitly selected lookups. A terminal result describes available evidence at the time of evaluation. `Available` means the stop has usable enrichment with its supported coverage satisfied. `Partial` means exact-identity evidence is present with gaps. `Unrecorded` requires a conclusive provider miss and applies to the consulted records. `Unavailable` covers an uncached stop when lookup is policy-gated or when offline, throttled, failed, or identity validation prevents using a reply. Such cases provide no evidence that the stop went unrecorded in the community. The automated all-stop live enrichment gate remains blocked pending policy confirmation or a permitted reference-data path. A synthetic route run can verify terminal accounting without establishing live coverage.
+Production uses journal and exact-identity cache evidence for every verified stop and, since G4I, bounded automatic lookups for every stop (see below). A terminal result describes available evidence at the time of evaluation. `Available` means the stop has usable enrichment with its supported coverage satisfied. `Partial` means exact-identity evidence is present with gaps. `Unrecorded` requires a conclusive provider miss and applies to the consulted records. `Unavailable` covers an uncached stop when lookup is policy-gated or when offline, throttled, failed, or identity validation prevents using a reply. Such cases provide no evidence that the stop went unrecorded in the community. Before G4I the automated all-stop live enrichment gate was blocked pending policy confirmation; G4I enables it with ERIDION's own conservative spacing while the provider questions remain open. A synthetic route run can verify terminal accounting without establishing live coverage.
 
-### Automatic route lookups in production (G4H)
+### Automatic route lookups in production (G4I)
 
-The production restriction stays until provider authorization is established. Within it, ERIDION looks up automatically, without any page open and without a manual poll:
+G4I replaces the G4H restriction: ERIDION now checks every route stop automatically, with no page open, no selection and no manual poll. This is a change of the earlier gate ("automated all-stop live enrichment remains blocked pending policy confirmation"), made at the maintainer's request in G4I. Neither provider publishes a rate for public reads. The spacing below is ERIDION's own conservative choice, not a provider allowance, and the questions in the table above remain open.
 
 | Stop | Automatic lookup |
 | --- | --- |
-| The current system (after a live arrival) | Yes, on arrival and on every route change |
-| A stop you select (clicking or pressing Enter on its route row) | Yes, once selected |
+| Every verified route stop: the current system, then the upcoming jumps in route order, then the stops already passed | Yes, one at a time |
 | A system you open on the System or Navigation page | Yes, for that system |
-| A stop already in the astronomy cache (fresh, partial or older) | Shown from the cache, no request |
+| A stop already in the astronomy cache (fresh, partial or older) | Shown from the cache, no request (across routes, restarts and displays) |
 | A stop with a conclusive "no record" answer in the last 24 hours | Shown as unrecorded, no request (also across restarts) |
-| Every other uncached stop | **Policy-limited:** not requested. The route row says "Select to look up" |
 
 - **Request spacing and budgets:**
-  - One lookup runs at a time, at least one minute after the previous one, sharing the provider read budget.
-  - Spansh is tried first with a 6-second share.
-  - EDSM is the complementary fallback within a 16-second lookup.
+  - One lookup runs at a time, at least 6 seconds after the previous one.
+  - Route astronomy has its own durable budgets:
+    - `spansh-astronomy`: one `/api/dump/{id64}` request per 6 s;
+    - `edsm-astronomy`: one EDSM lookup per 10 s, with at most two requests (metadata, then bodies).
+  - A request waits, bounded, for its own slot instead of failing.
+  - The interactive one-minute spacing, the planner's spacing and the authenticated account quotas (for example EDSM `get-logs`, 360 per hour) are separate and are not consumed.
+  - A provider HTTP 429 sets a backoff on the provider (`spansh` or `edsm`), which every budget honours.
+- **Metadata batch:** one documented EDSM `api-v1/systems` request with `systemName[]` and `showId=1` covers up to 25 route stops without a fresh answer. A system EDSM does not list is not asked for bodies. If Spansh also has no record, the stop is conclusively unrecorded (both providers checked). A single system is never batched, since the bodies request answers presence as well.
+- **Incomplete records:** a recorded system with no bodies, or fewer bodies than it reports, is incomplete, never "zero bodies". The complementary provider is tried and the two records are merged. The route reads "No bodies recorded" or "N/M recorded".
+- **Route fields from the cache:**
+  - a cartographic estimate of scanning and mapping the recorded bodies (the original DAEDALUS formulae, without discovery bonuses, since a provider record proves the bodies are known);
+  - the number of valuable bodies;
+  - community biological signal counts;
+  - EDSM's first submitter of the main star (`discovery.commander`, an observed field that the saved documentation example does not show; never filled in when absent).
+  - Journal evidence for the current system takes precedence.
 - **Retries:**
   - **Offline (network unreachable or timeout) and failed (provider error, unusable or mismatched reply):** retried automatically after 30 seconds, then 1, 2, 4 and 8 minutes, at most 15 minutes apart.
   - **Rate limited:** retried after the provider's own retry time.
 - **Shared and cancelled work:** main and LAN displays share the same host lookups. Route work that a new route or commander supersedes is cancelled.
-- **Status names** in the route list: lookup queued, looking up, partial community record, unrecorded by provider, offline, lookup failed, provider rate limited, older cached record, and "Select to look up" for policy-limited stops.
+- **Status names** in the route list: unrecorded, incomplete ("No bodies recorded", "N/M recorded"), complete ("N bodies"), plus lookup queued, looking up, offline, lookup failed, provider rate limited and older cached record while a lookup is pending. Detail is in tooltips.
 
 ## Downloadable reference data
 

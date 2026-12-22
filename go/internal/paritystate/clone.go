@@ -35,6 +35,15 @@ func Clone(v View) View {
 	v.Inventory.Items = copySlice(v.Inventory.Items)
 	v.Materials.Items = copySlice(v.Materials.Items)
 	v.Status = cloneStatus(v.Status)
+	v.VesselModules = copySlice(v.VesselModules)
+	for i := range v.VesselModules {
+		v.VesselModules[i] = CloneModule(v.VesselModules[i])
+	}
+	if t := v.VesselStatus; t != nil {
+		c := *t
+		c.FuelMainT, c.FuelReservoirT, c.CargoT = copyPtr(t.FuelMainT), copyPtr(t.FuelReservoirT), copyPtr(t.CargoT)
+		v.VesselStatus = &c
+	}
 	v.Exosuit = cloneExosuit(v.Exosuit)
 	return v
 }

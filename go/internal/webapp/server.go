@@ -6,7 +6,11 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/atlas"
 	"github.com/Jakoczig/eridion/go/internal/community"
 	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
+	"github.com/Jakoczig/eridion/go/internal/gameinstall"
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
+	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/journal"
+	"github.com/Jakoczig/eridion/go/internal/netcost"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 	"io/fs"
 	"net"
@@ -19,31 +23,58 @@ import (
 )
 
 type Server struct {
-	legacyTrial               bool
-	atlas                     *atlas.Manager
-	spatial                   *atlas.SpatialManager
-	demand                    demandRegistry
-	payloads                  encodedPayloads
-	navContext                navContextMemo
-	accountMu                 sync.Mutex
-	accountConfirmed          atomic.Bool
-	copyWaypoint              func(string) error
-	gameControls              *gamecontrol.Service
-	saveFieldCSV              func(string, string) error
-	diagnostics               diagnosticsHooks
-	diagMu                    sync.Mutex
-	communityTest             *community.ConnectionTest
-	diagJobs                  map[string]*diagJob
-	diagOrder                 []string
-	diagWorkers               map[string]bool
-	diagSleep                 func(context.Context, time.Duration) error
-	chooseAvatar              func() ([]byte, error)
-	providers                 *providers.Manager
-	openAuthorization         func(string) error
-	companion                 *companionState
-	launcherReady             chan struct{}
-	launcherOnce              sync.Once
+	// autoCopy is the host-owned Auto copy switch (G4I final refinement).
+	autoCopyOnce  sync.Once
+	autoCopyValue *autoCopy
+
+	legacyTrial      bool
+	atlas            *atlas.Manager
+	spatial          *atlas.SpatialManager
+	demand           demandRegistry
+	payloads         encodedPayloads
+	navContext       navContextMemo
+	accountMu        sync.Mutex
+	accountConfirmed atomic.Bool
+	copyWaypoint     func(string) error
+	gameControls     *gamecontrol.Service
+	bindings         *gameBindings
+	// targeting: the Spansh auto-targeting setup (13 December).
+	targeting         *targetingSetup
+	routeHide         hiddenRoutes
+	saveFieldCSV      func(string, string) error
+	diagnostics       diagnosticsHooks
+	diagMu            sync.Mutex
+	communityTest     *community.ConnectionTest
+	diagJobs          map[string]*diagJob
+	diagOrder         []string
+	diagWorkers       map[string]bool
+	diagSleep         func(context.Context, time.Duration) error
+	round             serviceRound    // startup service checks (service_round.go)
+	tested            map[string]bool // services with a test result from this process (diagMu)
+	chooseAvatar      func() ([]byte, error)
+	providers         *providers.Manager
+	openAuthorization func(string) error
+	companion         *companionState
+	launcherReady     chan struct{}
+	launcherOnce      sync.Once
+	setupMu           sync.Mutex
+	discovery         setupDiscovery
+	// First-launch hooks: the installation search, the journal discovery
+	// options, the native folder dialog, and the native game input for an
+	// installation located later.
+	discoverGame   func(context.Context, gameinstall.Result) gameinstall.Result
+	journalOptions journal.DiscoveryOptions
+	chooseFolder   func(string) (string, error)
+	gameInput      func([]string) gamecontrol.Input
+	// readNetCost asks the system whether the connection is metered (nil:
+	// not known, as in tests and fixtures).
+	readNetCost               func() netcost.State
+	netCostInterval           time.Duration
+	netCost                   atomic.Value // netcost.State
 	community                 *community.Manager
+	edsmDB                    atomic.Pointer[history.Store] // set once the EDSM permission merge is recorded
+	fixtureCommander          bool
+	autoInstallMaps           bool
 	routeEnrichment           *routeEnrichment
 	http                      *http.Server
 	url                       string
@@ -66,14 +97,18 @@ type Server struct {
 	game                      *gamestate.Service
 	gameCancel                context.CancelFunc
 	gameContext               context.Context
-	gameDone                  chan struct{}
-	gameConfigMu              sync.Mutex
-	profile                   string
-	journalReady              chan struct{}
-	journalReadyOnce          sync.Once
-	navigationReady           chan struct{}
-	navigationReadyOnce       sync.Once
-	navigationSmoke           bool
+	// telemetry is the live Ship Status telemetry (17 December).
+	telemetry *shipTelemetryWatch
+	// fuel is the host's insufficient-fuel warning (16 December).
+	fuel                *fuelWatch
+	gameDone            chan struct{}
+	gameConfigMu        sync.Mutex
+	profile             string
+	journalReady        chan struct{}
+	journalReadyOnce    sync.Once
+	navigationReady     chan struct{}
+	navigationReadyOnce sync.Once
+	navigationSmoke     bool
 }
 
 func StartLocal(ctx context.Context, assets fs.FS) (*Server, error) {
@@ -109,10 +144,13 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	server.navigationReady = make(chan struct{})
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 	server.sessions = newSessionStore(port, time.Now)
+	server.fuel = newFuelWatch()
+	server.telemetry = newShipTelemetryWatch()
 	server.sockets = make(map[*websocket.Conn]string)
 	server.account.init()
 	server.http = &http.Server{Handler: server.handler(NewStaticHandler(assets)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	if dir != "" {
+		fresh := freshProfile(dir)
 		manager, err := newRemote(server, assets, dir, opts.LANRemote)
 		if err != nil {
 			listener.Close()
@@ -128,29 +166,60 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 				opts.CommunityClient = server.providers.PublicReadClient()
 			}
 			server.community = community.NewWithClock(dir, opts.CommunityClient, opts.CommunityNow)
+			if opts.CommunityAstronomySpacing > 0 {
+				server.community.SetAstronomySpacing(opts.CommunityAstronomySpacing)
+			}
 			if opts.EnableJournal {
 				server.community.RequireHistory()
 			}
+			server.wireEDSMConsent()
 			server.openAuthorization = opts.OpenAuthorization
+			server.fixtureCommander = opts.FixtureCommander
+			server.autoInstallMaps = opts.AutoInstallMaps
+			server.readNetCost, server.netCostInterval = opts.NetworkCost, opts.NetworkCostInterval
 		}
+		server.round.quiet, server.round.poll = opts.ServiceCheckQuiet, opts.ServiceCheckPoll
+		server.initServiceRound()
 		server.startGame(ctx, opts)
+		if fresh && server.profile != "" {
+			server.beginSetup()
+		}
 		if server.g2e {
 			server.initCompanion(opts)
 			server.initGameControls(opts)
+			if server.atlas != nil || server.spatial != nil {
+				go server.watchGalaxyMap(ctx)
+			}
 			if server.community != nil && (opts.LANRemote || opts.FixtureWholeRoute) {
 				if opts.LANRemote && server.providers != nil {
 					server.community.SetPreferredAstronomy(server.providers.ReadSpanshAstronomy)
 				}
-				server.startRouteEnrichment(server.gameContext, opts.FixtureWholeRoute && opts.CommunityClient != nil)
+				server.startRouteEnrichment(server.gameContext)
+			}
+			if server.game != nil {
+				server.startAutoCopy(server.gameContext)
+				go server.watchFuel(server.gameContext)
+				if server.providers != nil {
+					go server.watchCommunityGoals(server.gameContext)
+				}
 			}
 		}
 		// Normal mode with no display: prepare no view-only projections.
 		server.recomputeDemand()
 		manager.mu.Lock()
 		if manager.state.Enabled {
-			if err := manager.enableLocked(manager.state.Address, manager.state.Port); err != nil {
+			var err error
+			if manager.lan {
+				err = manager.restartLANLocked()
+			} else {
+				err = manager.enableLocked("", manager.state.Address, manager.state.Port)
+			}
+			if err != nil {
 				if manager.lan {
-					manager.notice = "Remote startup failed. Check the selected private address and port, then enable again."
+					manager.notice = "The remote display server did not start. Check the network adapter and port, then enable it again."
+					if manager.bindError != "" {
+						manager.notice = "The remote display server did not start: " + manager.bindError
+					}
 				} else {
 					manager.notice = "Remote startup failed. Check the host address, port and certificate storage, then enable again."
 				}

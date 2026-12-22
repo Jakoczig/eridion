@@ -110,7 +110,9 @@ func relevant(kind string) bool {
 // a rebuild lost the collector-limpet subtype of LaunchDrone).
 var replayInputKinds = []string{"LaunchDrone", "ProspectedAsteroid", "AsteroidCracked", "MissionRedirected", "EngineerContribution", "EngineerLegacyConvert",
 	"TradeMicroResources", "TechnologyBroker", "SearchAndRescue", "UseConsumable", "CollectItems", "DropItems",
-	"Embark", "Disembark", "LaunchSRV", "DockSRV", "Resurrect", "Music"}
+	"Embark", "Disembark", "LaunchSRV", "DockSRV", "Resurrect", "Music",
+	// Update 4.5 crime records (crime.go reads them).
+	"CommitCrime", "CrimeConfirm", "CrimeBountyPayoff"}
 
 func replayInput(kind string) bool { return slices.Contains(replayInputKinds, kind) }
 
@@ -206,7 +208,7 @@ func (s *Store) normalize(tx *sql.Tx, source string, records []journal.Record, c
 		if err = advanceRoute(tx, fid.String, eventID, e.Type, e.SystemName, address, stamp, v); err != nil {
 			return err
 		}
-		if _, err = tx.Exec("INSERT OR IGNORE INTO publication_policy VALUES(?,'Never',?)", fid.String, utc()); err != nil {
+		if _, err = tx.Exec("INSERT OR IGNORE INTO publication_policy VALUES(?,'Live',?)", fid.String, utc()); err != nil {
 			return err
 		}
 		table := domain[e.Type]

@@ -39,7 +39,10 @@ func edsmEventOutcomes(raw []byte, count int) []eventOutcome {
 	case 2:
 		return all("rejected", "EDSM refused the batch (code "+strconv.FormatInt(top, 10)+")")
 	case 5:
-		return all("accepted_for_later", "EDSM saved the events for later processing (code "+strconv.FormatInt(top, 10)+"); not yet confirmed")
+		// 13 December: EDSM documents 500 "Exception" and 501 only, not
+		// that the events were saved (edsm README, finding 1). Whether they
+		// were stored is unknown; they are never resent.
+		return all("unknown_delivery", "EDSM reported an exception (code "+strconv.FormatInt(top, 10)+"); the events may or may not have been stored; not resent")
 	case 1:
 	default:
 		return all("unknown_delivery", "Unexpected EDSM batch code "+strconv.FormatInt(top, 10)+"; delivery unconfirmed")

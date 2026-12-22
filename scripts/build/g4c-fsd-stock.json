@@ -231,6 +231,13 @@
       "fuelMultiplier": 0.013,
       "fuelPower": 2.75
     },
+    "int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii": {
+      "id": 129038968,
+      "optimalMass": 4670,
+      "maxFuelPerJump": 6.8,
+      "fuelMultiplier": 0.011,
+      "fuelPower": 2.5025
+    },
     "int_hyperdrive_size2_class1": {
       "id": 128064103,
       "optimalMass": 48,

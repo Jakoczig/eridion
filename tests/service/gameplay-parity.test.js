@@ -42,9 +42,14 @@ test('terminal has no settings gear, sidebar or launcher management for either r
   }
 })
 
-test('launcher owns the relocated advanced tools', () => {
+// 13 December (maintainer): Advanced is a diagnostics and troubleshooting
+// page; Maintenance tools (data history, astronomy cache, built-in modules,
+// detailed provider controls) left the launcher. This previously required
+// them in the launcher.
+test('launcher keeps Advanced diagnostics without maintenance tools', () => {
   const launcher = source('go-companion')
-  for (const required of ["'Advanced'", 'DataHistory', 'BuiltinModules', 'ProviderDiagnostics', 'RemoteDisplays']) assert.ok(launcher.includes(required), `launcher lacks ${required}`)
+  for (const required of ["'Advanced'", 'Diagnostics', 'RemoteDisplays']) assert.ok(launcher.includes(required), `launcher lacks ${required}`)
+  for (const removed of ['DataHistory', 'BuiltinModules', 'ProviderDiagnostics', 'AstronomyCacheSettings', 'Maintenance tools', 'go-maintenance']) assert.ok(!launcher.includes(removed), `launcher still has ${removed}`)
 })
 
 // Audit follow-up (Task 13 / contract 4): the main gameplay display learns a

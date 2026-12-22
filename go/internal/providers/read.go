@@ -204,16 +204,11 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		if cred.AccessToken == "" || cred.RefreshToken == "" {
 			return nil, errors.New("Connect an approved Frontier application first")
 		}
-		if now.After(cred.ExpiresAt.Add(-30 * time.Second)) {
-			form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {cred.RefreshToken}, "client_id": {m.clientID()}}
-			raw, status, err := m.request(withRequestTag(requestCtx, "frontier", "token", false), "POST", "https://auth.frontierstore.net/token", "application/x-www-form-urlencoded", []byte(form.Encode()), "")
-			if err != nil || status != 200 || m.storeTokens(raw, generation, cred.RefreshToken) != nil {
-				return nil, errors.New("Frontier refresh failed; reconnect")
-			}
-			m.mu.Lock()
-			cred = m.secrets[id]
-			m.mu.Unlock()
+		renewed, err := m.frontierAccess(requestCtx, generation)
+		if err != nil {
+			return nil, errors.New("Frontier refresh failed; reconnect")
 		}
+		cred = renewed
 		endpoint += "/" + kind
 		bearer = cred.AccessToken
 	}
@@ -237,11 +232,11 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		if id == "edsm" && edsmRateLimited(raw) {
 			m.providerBackoff("www.edsm.net", "edsm", edsmAPIBackoff)
 		}
-		m.recordOutcome(id, kind, false, "provider did not accept the account request")
+		m.recordOutcome(id, kind, TestAuthRejected, "provider did not accept the account request")
 		return nil, errors.New("Provider did not authorize or return the requested data")
 	}
 	if id == "edsm" || id == "inara" {
-		m.recordOutcome(id, kind, true, "account request accepted")
+		m.recordOutcome(id, kind, TestSuccess, "account request accepted")
 	}
 	snapshot := &Snapshot{Source: id + " / " + kind, FetchedAt: now.UTC().Format(time.RFC3339), ExpiresAt: now.Add(5 * time.Minute).UTC().Format(time.RFC3339), Facts: []Fact{}}
 	if id == "spansh" && kind == "powerplay-nearby" {
@@ -312,13 +307,13 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 	if id == "frontier" && kind == "profile" {
 		profile, ok := data["commander"].(map[string]any)
 		if !ok || commander == "" || text(profile["name"]) != commander {
-			m.recordOutcome(id, kind, false, "profile did not match the journal commander")
+			m.recordOutcome(id, kind, "identity_mismatch", "profile did not match the journal commander")
 			return nil, errors.New("Frontier commander identity mismatch; account state was not accepted")
 		}
-		if err := m.verifyFrontierAccount(generation, commander); err != nil {
+		if err := m.verifyFrontierAccount(generation, commander, cred.Chain); err != nil {
 			return nil, err
 		}
-		m.recordOutcome(id, kind, true, "account profile accepted")
+		m.recordOutcome(id, kind, TestSuccess, "account profile accepted")
 		snapshot.commanderHash = identity
 	}
 

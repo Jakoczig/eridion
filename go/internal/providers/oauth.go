@@ -22,6 +22,35 @@ type oauthFlow struct {
 	generation                                    uint64
 }
 
+// Authorization outcomes of the owner's latest Frontier sign-in in this run
+// (22 December): the setup and the launcher show a declined, failed or
+// expired attempt instead of waiting. It carries no secret or account data.
+const (
+	AuthorizationPending   = "pending"
+	AuthorizationConnected = "connected"
+	AuthorizationDeclined  = "declined"
+	AuthorizationFailed    = "failed"
+	AuthorizationExpired   = "expired"
+	// authorizationExchanging: the browser returned and the tokens are being
+	// fetched; reported as pending.
+	authorizationExchanging = "exchanging"
+)
+
+func (m *Manager) authorizationLocked() string {
+	if m.authorization == authorizationExchanging {
+		return AuthorizationPending
+	}
+	if m.authorization == AuthorizationPending {
+		if m.oauth == nil || m.oauth.generation != m.states["frontier"].generation {
+			return AuthorizationFailed // ended by a permission or commander change
+		}
+		if !m.opts.Now().Before(m.oauth.expires) {
+			return AuthorizationExpired
+		}
+	}
+	return m.authorization
+}
+
 func randomURL() (string, error) {
 	b := make([]byte, 32)
 	if _, e := rand.Read(b); e != nil {
@@ -87,6 +116,7 @@ func (m *Manager) BeginAuthorization(base string) (string, error) {
 	state = "erid1." + strconv.Itoa(port) + "." + state
 	redirect := FrontierRedirectURI
 	m.oauth = &oauthFlow{state: state, verifier: verifier, redirect: redirect, clientID: m.clientID(), receiver: base + "/owner/frontier-callback", expires: m.opts.Now().Add(5 * time.Minute), generation: s.generation}
+	m.authorization = AuthorizationPending
 	challenge := sha256.Sum256([]byte(verifier))
 	q := url.Values{"audience": {"frontier"}, "scope": {"auth capi"}, "response_type": {"code"}, "client_id": {m.clientID()}, "code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"}, "state": {state}, "redirect_uri": {redirect}}
 	return "https://auth.frontierstore.net/auth?" + q.Encode(), nil
@@ -99,10 +129,23 @@ func (m *Manager) CompleteAuthorization(ctx context.Context, redirect, state, co
 		m.mu.Unlock()
 		return errors.New("Invalid or expired Frontier authorization; start again")
 	}
-	m.oauth = nil
+	m.oauth = nil // single use
+	m.authorization = authorizationExchanging
 	generation := s.generation
 	sessionCtx := s.ctx
 	m.mu.Unlock()
+	connected := false
+	defer func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.oauth != nil {
+			return // a newer attempt owns the outcome
+		}
+		m.authorization = AuthorizationFailed
+		if connected {
+			m.authorization = AuthorizationConnected
+		}
+	}()
 	tokenCtx, cancel := context.WithTimeout(sessionCtx, 8*time.Second)
 	defer cancel()
 	stop := context.AfterFunc(ctx, cancel)
@@ -112,9 +155,22 @@ func (m *Manager) CompleteAuthorization(ctx context.Context, redirect, state, co
 	if err != nil || status != 200 {
 		return errors.New("Frontier token exchange failed; approval and registered callback must match")
 	}
-	return m.storeTokens(raw, generation, "")
+	err = m.storeTokens(raw, generation, nil)
+	connected = err == nil
+	return err
 }
-func (m *Manager) storeTokens(raw []byte, generation uint64, previousRefresh string) error {
+
+// errFrontierSuperseded: a renewal finished after the stored sign-in had
+// already been replaced (a new authorization, or another renewal).
+var errFrontierSuperseded = errors.New("A newer Frontier sign-in replaced this one")
+
+// storeTokens saves a token reply. renewing is the credential a refresh
+// started from; nil means a new authorization (code exchange), which
+// starts a new chain and must verify its own commander through /profile
+// before other account reads. A renewal keeps its chain's verification,
+// and only if that chain is still the stored one: an outstanding refresh
+// never overwrites a newer sign-in.
+func (m *Manager) storeTokens(raw []byte, generation uint64, renewing *Credential) error {
 	var t struct {
 		Access  string `json:"access_token"`
 		Refresh string `json:"refresh_token"`
@@ -124,8 +180,8 @@ func (m *Manager) storeTokens(raw []byte, generation uint64, previousRefresh str
 	if json.Unmarshal(raw, &t) != nil || t.Access == "" || len(t.Access) > 8192 || len(t.Refresh) > 8192 || !strings.EqualFold(t.Type, "Bearer") || t.Expires < 1 || t.Expires > 172800 {
 		return errors.New("Invalid Frontier token response")
 	}
-	if t.Refresh == "" {
-		t.Refresh = previousRefresh
+	if t.Refresh == "" && renewing != nil {
+		t.Refresh = renewing.RefreshToken
 	}
 	if t.Refresh == "" {
 		return errors.New("Frontier did not provide a refresh token")
@@ -142,7 +198,23 @@ func (m *Manager) storeTokens(raw []byte, generation uint64, previousRefresh str
 	for k, v := range m.secrets {
 		next[k] = v
 	}
-	next["frontier"] = Credential{JournalFID: m.accountFID, AccessToken: t.Access, RefreshToken: t.Refresh, ExpiresAt: m.opts.Now().Add(time.Duration(t.Expires) * time.Second)}
+	renewed := Credential{JournalFID: m.accountFID, AccessToken: t.Access, RefreshToken: t.Refresh, ExpiresAt: m.opts.Now().Add(time.Duration(t.Expires) * time.Second)}
+	current := m.secrets["frontier"]
+	if renewing == nil {
+		// A new authorization: a new chain, not yet verified.
+		renewed.Chain = randomSessionID()
+	} else {
+		if current.RefreshToken != renewing.RefreshToken || current.Chain != renewing.Chain {
+			return errFrontierSuperseded
+		}
+		renewed.Chain = current.Chain
+		// 13 December: a renewal of the same chain keeps the commander
+		// its profile verified for the same journal commander.
+		if current.JournalFID != "" && current.JournalFID == m.accountFID {
+			renewed.Commander = current.Commander
+		}
+	}
+	next["frontier"] = renewed
 	m.mu.Unlock()
 	vaultErr := m.opts.Vault.Save(next)
 	m.mu.Lock()
@@ -178,6 +250,7 @@ func (m *Manager) CancelAuthorization(receiver, state string) error {
 		return errors.New("Invalid authorization state")
 	}
 	m.oauth = nil
+	m.authorization = AuthorizationDeclined
 	return nil
 }
 
@@ -195,13 +268,17 @@ func (m *Manager) ConfigureFrontierClient(id string) error {
 	return nil
 }
 
-func (m *Manager) verifyFrontierAccount(generation uint64, name string) error {
+func (m *Manager) verifyFrontierAccount(generation uint64, name, chain string) error {
 	m.vaultMu.Lock()
 	defer m.vaultMu.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.states["frontier"].generation != generation || name == "" || m.name != name || m.accountFID != m.fid {
 		return errors.New("Frontier account changed during verification")
+	}
+	// The profile verifies only the sign-in it was read with.
+	if m.secrets["frontier"].Chain != chain {
+		return errors.New("Frontier sign-in changed during verification")
 	}
 	next := map[string]Credential{}
 	for k, c := range m.secrets {
@@ -219,4 +296,41 @@ func (m *Manager) verifyFrontierAccount(generation uint64, name string) error {
 	}
 	m.secrets = next
 	return nil
+}
+
+// frontierAccess returns a current Frontier credential, renewing the access
+// token at most once for concurrent callers. Frontier replaces the refresh
+// token on every renewal (oAuth2 notes), so two renewals with the same
+// refresh token would invalidate the sign-in.
+func (m *Manager) frontierAccess(ctx context.Context, generation uint64) (Credential, error) {
+	m.frontierRefresh.Lock()
+	defer m.frontierRefresh.Unlock()
+	m.mu.Lock()
+	cred := m.secrets["frontier"]
+	m.mu.Unlock()
+	if cred.AccessToken == "" || cred.RefreshToken == "" {
+		return cred, errors.New("Frontier is not connected")
+	}
+	if m.opts.Now().Before(cred.ExpiresAt.Add(-30 * time.Second)) {
+		return cred, nil // current, or renewed by a concurrent caller
+	}
+	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {cred.RefreshToken}, "client_id": {m.clientID()}}
+	raw, status, err := m.request(withRequestTag(ctx, "frontier", "token", false), "POST", "https://auth.frontierstore.net/token", "application/x-www-form-urlencoded", []byte(form.Encode()), "")
+	if err != nil || status != 200 {
+		return cred, errors.New("Frontier did not renew the sign-in")
+	}
+	if err := m.storeTokens(raw, generation, &cred); err != nil {
+		if errors.Is(err, errFrontierSuperseded) {
+			m.mu.Lock()
+			newer := m.secrets["frontier"]
+			m.mu.Unlock()
+			if m.opts.Now().Before(newer.ExpiresAt.Add(-30 * time.Second)) {
+				return newer, nil
+			}
+		}
+		return cred, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.secrets["frontier"], nil
 }

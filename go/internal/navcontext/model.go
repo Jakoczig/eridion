@@ -5,6 +5,7 @@ package navcontext
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/Jakoczig/eridion/go/internal/catalog"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"math"
@@ -21,12 +22,17 @@ type Point struct {
 	// CoordinatesSource is set only when the coordinates did not come from
 	// the point's own Source (for example EDSM coordinates for a journal
 	// point without StarPos), with their retrieval time.
-	CoordinatesSource    string   `json:"coordinatesSource,omitempty"`
-	CoordinatesFetchedAt string   `json:"coordinatesFetchedAt,omitempty"`
-	Security             string   `json:"security,omitempty"`
-	Powers               []string `json:"powers,omitempty"`
-	Powerplay            string   `json:"powerplay,omitempty"`
-	Source               string   `json:"source"`
+	CoordinatesSource    string `json:"coordinatesSource,omitempty"`
+	CoordinatesFetchedAt string `json:"coordinatesFetchedAt,omitempty"`
+	// Security is the player-facing level and SecurityClass its stable class;
+	// Government and Allegiance are separate facts (catalog.SystemSecurity).
+	Security      string   `json:"security,omitempty"`
+	SecurityClass string   `json:"securityClass,omitempty"`
+	Government    string   `json:"government,omitempty"`
+	Allegiance    string   `json:"allegiance,omitempty"`
+	Powers        []string `json:"powers,omitempty"`
+	Powerplay     string   `json:"powerplay,omitempty"`
+	Source        string   `json:"source"`
 }
 
 // GalaxyRoute carries exact, ordered NavRoute positions and the extent of
@@ -155,14 +161,16 @@ func (m *Model) Apply(key string, e journal.Event, phase journal.Phase) {
 		var d struct {
 			SystemSecurityLocalised string `json:"SystemSecurity_Localised"`
 			SystemSecurity          string
+			SystemGovernment        string
+			GovernmentLocalised     string `json:"SystemGovernment_Localised"`
+			SystemAllegiance        string
 			Powers                  []string
 			PowerplayState          string
 		}
 		_ = json.Unmarshal(e.Raw, &d)
-		p := Point{Name: e.SystemName, Address: e.SystemAddress, Coordinates: Coordinates(e.Raw), Security: clean(d.SystemSecurityLocalised), Powerplay: clean(d.PowerplayState), Source: "journal"}
-		if p.Security == "" {
-			p.Security = clean(d.SystemSecurity)
-		}
+		p := Point{Name: e.SystemName, Address: e.SystemAddress, Coordinates: Coordinates(e.Raw), Powerplay: clean(d.PowerplayState), Source: "journal"}
+		p.SecurityClass, p.Security = catalog.SystemSecurity(clean(d.SystemSecurity), clean(d.SystemSecurityLocalised), d.SystemGovernment, e.Timestamp)
+		p.Government, p.Allegiance = catalog.SystemGovernment(clean(d.SystemGovernment), clean(d.GovernmentLocalised), e.Timestamp), clean(d.SystemAllegiance)
 		for i, x := range d.Powers {
 			if i >= 8 {
 				break

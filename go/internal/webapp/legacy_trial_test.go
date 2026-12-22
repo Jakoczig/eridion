@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -36,7 +37,10 @@ func TestLegacyRouteFuelEvidenceUsesCurrentFittedDrive(t *testing.T) {
 		}},
 	}
 	evidence := legacyFuelEvidence(view)
-	if evidence["dryMass"] != 204.5 || evidence["availableFuel"] != 10.0 || evidence["optimalMass"] != &optimal || evidence["maxFuelPerJump"] != &maxJump {
+	// 13 December (physical validation of ten FSDJump records): the jump
+	// mass excludes the reserve tank; this previously expected 204.5
+	// (unladen + cargo + reserve).
+	if evidence["dryMass"] != 204.0 || evidence["availableFuel"] != 10.0 || evidence["optimalMass"] != optimal || evidence["maxFuelPerJump"] != maxJump {
 		t.Fatalf("unexpected fuel inputs: %+v", evidence)
 	}
 	view.Modules = append(view.Modules, paritystate.Module{Item: "int_guardianfsdbooster_size5"})
@@ -139,7 +143,14 @@ func TestLegacyTrialUsesAuthenticatedCommanderProjection(t *testing.T) {
 		if !strings.Contains(survey, "Fixture Alpha") || !strings.Contains(survey, "\"bodies\"") || strings.Contains(survey, "PRIVATE") {
 			t.Fatalf("unexpected compatibility survey payload: %s", survey)
 		}
-		if !strings.Contains(ship, "FrameShiftDrive") || !strings.Contains(ship, "\"modules\"") || strings.Contains(ship, "PRIVATE") {
+		// Changed on 17 December by maintainer requirement: Ship Status shows
+		// the ship's own name and identifier (this previously expected no
+		// private field at all). Nothing else private (commander, FID) is in
+		// the payload.
+		var shipFields struct{ Name, Ident string }
+		_ = json.Unmarshal([]byte(ship), &shipFields)
+		withoutShip := strings.NewReplacer(`"name":"PRIVATE_CUSTOM_NAME"`, "", `"ident":"PRIVATE_IDENT"`, "").Replace(ship)
+		if !strings.Contains(ship, "FrameShiftDrive") || !strings.Contains(ship, "\"modules\"") || shipFields.Name != "PRIVATE_CUSTOM_NAME" || shipFields.Ident != "PRIVATE_IDENT" || strings.Contains(withoutShip, "PRIVATE") {
 			t.Fatalf("unexpected compatibility ship payload: %s", ship)
 		}
 		locker := string(rpcMessage(t, ctx, conn, "getInventory", nil)["message"])
@@ -404,9 +415,7 @@ func TestLegacyPairedDisplayCanFillSharedVerifiedRouteCache(t *testing.T) {
 	if calls.Load() != 0 {
 		t.Fatal("paired display initiated a lookup without consent")
 	}
-	if err := server.community.SetEnabled(true); err != nil {
-		t.Fatal(err)
-	}
+	grantEDSMLookups(t, server) // 21 December: EDSM public reference's Read permission (previously only SetEnabled)
 	if got := rpcMessage(t, ctx, viewer, "getSystem", query); !strings.Contains(string(got["message"]), "Fixture Beta A") {
 		t.Fatalf("paired lookup returned no verified community body: %s (%d outbound requests)", got["message"], calls.Load())
 	}
@@ -438,5 +447,43 @@ func TestLegacyBiologyMatchesFixedAndShortJournalTimestamps(t *testing.T) {
 	if sameJournalInstant(stamp+".123456700Z", stamp+".123456701Z") || sameJournalInstant("", "") ||
 		!sameJournalInstant(stamp+".000000000Z", stamp+"Z") {
 		t.Fatal("journal timestamp identity was weakened")
+	}
+}
+
+// 17 December: Targeting mode comes from verified Status: Analysis for the
+// analysis HUD, Combat for a known false flag (no combat needed), and no
+// mode when the telemetry is unknown or stale.
+func TestLegacyCmdrStatusHUDMode(t *testing.T) {
+	mode := func(v paritystate.StatusView) any {
+		flags, _ := legacyCmdrStatus(v)["flags"].(map[string]any)
+		if flags == nil {
+			return "no flags"
+		}
+		value, ok := flags["hudInAnalysisMode"]
+		if !ok {
+			return "unknown"
+		}
+		return value
+	}
+	known := func(analysis bool) paritystate.StatusView {
+		return paritystate.StatusView{State: "known", Flags: &paritystate.StatusFlags{InMainShip: true, AnalysisMode: analysis}}
+	}
+	if got := mode(known(true)); got != true {
+		t.Fatalf("analysis: %v", got)
+	}
+	if got := mode(known(false)); got != false {
+		t.Fatalf("combat: %v", got)
+	}
+	stale := known(true)
+	stale.State = "stale_source"
+	if got := mode(stale); got != "unknown" {
+		t.Fatalf("stale: %v", got)
+	}
+	if got := mode(paritystate.StatusView{State: "known"}); got != "no flags" {
+		t.Fatalf("no flags: %v", got)
+	}
+	flags, _ := legacyCmdrStatus(known(false))["flags"].(map[string]any)
+	if flags["lightsOn"] != false || flags["inMainShip"] != true {
+		t.Fatalf("the other flags changed: %v", flags)
 	}
 }

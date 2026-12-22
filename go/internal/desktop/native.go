@@ -1,14 +1,11 @@
 package desktop
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/fieldexport"
-	"image"
-	"image/color"
-	"image/png"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -40,7 +37,7 @@ type nativeHost struct {
 	quitOnce      sync.Once
 }
 
-func newNativeHost(stop func()) (windowHost, error) {
+func newNativeHost(stop func(), shell Shell) (windowHost, error) {
 	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 		return nil, errors.New("native desktop needs a graphical session and GTK4/WebKitGTK 6.0; use --smoke-test for offline headless verification")
 	}
@@ -48,12 +45,18 @@ func newNativeHost(stop func()) (windowHost, error) {
 	host.app = application.New(application.Options{
 		Name:        "ERIDION Companion Preview",
 		Description: "Native local-first companion",
-		Windows:     application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
-		Linux:       application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
+		// The approved ERIDION emblem (13 December): the Linux window icon,
+		// and the Windows fallback when the executable's icon resource is
+		// missing (normally Wails loads icon group 3 from the executable).
+		Icon:    appIcon,
+		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true, WebviewUserDataPath: shell.WebData, AdditionalBrowserArgs: browserArgs()},
+		Linux:   application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
 		// Native Wails uses its custom-scheme handler, not another TCP service.
 		// All page assets and RPC traffic use the supplied loopback URL.
-		Assets:     application.AssetOptions{Handler: http.NotFoundHandler(), DisableLogging: true},
-		OnShutdown: func() { host.stopped.Store(true); stop() },
+		Assets:       application.AssetOptions{Handler: http.NotFoundHandler(), DisableLogging: true},
+		Logger:       slog.New(nativeLog{}),
+		ErrorHandler: shell.nativeError,
+		OnShutdown:   func() { host.stopped.Store(true); stop() },
 	})
 	host.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		host.started.Store(true)
@@ -61,6 +64,9 @@ func newNativeHost(stop func()) (windowHost, error) {
 		if host.launcher != nil && !host.launcher.IsMaximised() {
 			options := host.dashboardOptions()
 			host.launcher.SetSize(options.Width, options.Height)
+			// It was placed for the size assumed before the screen was known: on
+			// a small display its title bar would stay above the edge.
+			host.launcher.Center()
 		}
 		host.maybeQuit()
 	})
@@ -92,6 +98,18 @@ func (h *nativeHost) Bind(c *Controller) {
 			return nil, errors.New("Choose a PNG or JPEG under 512 KiB")
 		}
 		return io.ReadAll(io.LimitReader(f, (512<<10)+1))
+	})
+	c.BindFolder(func(title string) (string, error) {
+		if !h.started.Load() || h.stopped.Load() || !h.launcher.IsFocused() {
+			return "", errors.New("Focus the native launcher before choosing a folder")
+		}
+		path, err := h.app.Dialog.OpenFile().SetTitle(title).CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection()
+		if err != nil {
+			// The dialog reports a cancelled choice as an error on some
+			// platforms; either way no folder was chosen.
+			return "", nil
+		}
+		return path, nil
 	})
 	c.BindClipboard(func(name string) bool {
 		if !h.started.Load() || h.stopped.Load() {
@@ -147,17 +165,7 @@ func (h *nativeHost) Open(localURL string) error {
 	})
 	if h.companion {
 		tray := h.app.SystemTray.New()
-		icon := image.NewRGBA(image.Rect(0, 0, 32, 32))
-		for y := 0; y < 32; y++ {
-			for x := 0; x < 32; x++ {
-				if (x-16)*(x-16)+(y-16)*(y-16) < 180 {
-					icon.Set(x, y, color.RGBA{255, 184, 0, 255})
-				}
-			}
-		}
-		var b bytes.Buffer
-		_ = png.Encode(&b, icon)
-		tray.SetIcon(b.Bytes())
+		tray.SetIcon(trayIcon)
 		tray.SetTooltip("ERIDION companion — journal service running")
 		menu := application.NewMenu()
 		menu.Add("Show Launcher").OnClick(func(*application.Context) { _ = h.Action("launcher") })

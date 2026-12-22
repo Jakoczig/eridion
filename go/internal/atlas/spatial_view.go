@@ -103,6 +103,9 @@ func (m *SpatialManager) asset(need spatialNeed) ([]byte, error) {
 			}
 		}
 	}
+	if b, ok := m.offlineAsset(need); ok {
+		return b, nil
+	}
 	b, e := readFile(m.root, need.path, need.bytes)
 	if e != nil || int64(len(b)) != need.bytes || digest(b) != need.hash {
 		return nil, errors.New("Spatial asset unavailable or corrupt")
@@ -346,6 +349,10 @@ func (m *SpatialManager) schedule(q SpatialQuery, needs []spatialNeed) {
 	if !m.allowed() || m.current == nil || m.busy {
 		return
 	}
+	// The complete offline atlas of this release needs no regional request.
+	if m.state.OfflineRelease != "" && m.state.OfflineRelease == m.state.Installed {
+		return
+	}
 	if key == m.queueKey {
 		return
 	}
@@ -525,8 +532,11 @@ func (m *SpatialManager) evict() {
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].time.Before(all[j].time) })
 	entries := len(all)
+	m.mu.Lock()
+	budget := m.cacheBudgetLocked()
+	m.mu.Unlock()
 	for _, e := range all {
-		if total <= spatialCacheBudget && entries <= 4096 {
+		if total <= budget && entries <= 4096 {
 			break
 		}
 		if !m.pins[e.path] {

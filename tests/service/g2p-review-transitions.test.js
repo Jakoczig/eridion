@@ -49,11 +49,31 @@ test('reopening another account has no credential draft or pending Write from th
     try { assert.match(b.h.html(), /Delete credentials/); assert.doesNotMatch(b.h.html(), /Re-enter credentials|Write setup pending|type="password"/); assert.equal(b.h.elements('input')[1].props.checked, false); assert.equal(b.calls.length, 0) } finally { b.h.unmount() }
   } finally { a.h.unmount(); global.window = previous }
 })
-test('startup progress describes local status review and never initiates provider traffic', async () => {
-  const originalSet = global.setTimeout; const originalClear = global.clearTimeout; let advance
-  global.setTimeout = callback => { advance = callback; return 1 }; global.clearTimeout = () => {}
-  const h = harness('go-launcher-status', () => [{ capability: { id: 'frontier' }, config: { read: true } }])
-  try { h.html(); await h.flush(); await h.flush(); assert.match(h.html(), /Reviewing enabled services/); assert.doesNotMatch(h.html(), /Checking Frontier|All services OK/); assert.equal(typeof advance, 'function'); advance(); assert.match(h.html(), /1 not checked/); assert.deepEqual(h.calls, ['getGoProviders']) } finally { h.unmount(); global.setTimeout = originalSet; global.clearTimeout = originalClear }
+// 12 December (final round, maintainer request): the launcher shows the
+// process's startup service checks ("Checking services", then their
+// results) and still never starts provider traffic itself. This previously
+// checked a local review of saved status ("Reviewing enabled services").
+test('startup progress shows the startup checks and never initiates provider traffic', async () => {
+  const originalSet = global.setTimeout; const originalClear = global.clearTimeout
+  global.setTimeout = () => 1; global.clearTimeout = () => {}
+  let round = { state: 'checking', services: [{ id: 'frontier', name: 'Frontier', state: 'checking' }, { id: 'spansh', name: 'Spansh', state: 'disabled' }] }
+  const h = harness('go-launcher-status', () => round)
+  try {
+    h.html(); await h.flush(); await h.flush(); assert.match(h.html(), /Checking services/); assert.doesNotMatch(h.html(), /All services/)
+    assert.deepEqual(h.calls, ['getGoServiceRound'])
+    const summary = h.exports.roundSummary
+    assert.equal(summary({ state: 'done', services: [{ state: 'online' }, { state: 'disabled' }] }), 'All services online')
+    assert.equal(summary({ state: 'done', services: [{ state: 'online' }, { state: 'unavailable' }, { state: 'rate_limited' }, { state: 'deferred' }] }), '1 online · 1 unavailable · 1 rate limited · 1 deferred')
+    assert.equal(summary({ state: 'done', services: [{ state: 'authentication_required' }] }), '1 authentication required')
+    // 12 December (final round, review): an upload-only service stays in the
+    // status, delivery unverified until a confirmed submission.
+    // 13 December: labels follow the publication state (previously
+    // 'delivery unverified').
+    assert.equal(summary({ state: 'done', services: [{ state: 'online' }, { state: 'unverified' }] }), '1 online · 1 no uploads yet')
+    assert.equal(summary({ state: 'done', services: [{ state: 'waiting_session' }, { state: 'uncertain' }, { state: 'delivery_failed' }] }), '1 delivery failed · 1 delivery uncertain · 1 waiting for sharing')
+    assert.equal(summary({ state: 'done', services: [{ state: 'disabled' }] }), 'No live services enabled')
+    round = { state: 'done', services: [] }
+  } finally { h.unmount(); global.setTimeout = originalSet; global.clearTimeout = originalClear }
 })
 
 test('account-switch notification closes the old provider editor before loading the next account', async () => {

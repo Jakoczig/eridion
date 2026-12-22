@@ -31,7 +31,7 @@ func (s *Service) FieldProgress(owner bool) (FieldRouteState, error) {
 	if s.store == nil {
 		return out, nil
 	}
-	out.Enabled = s.store.BuiltinEnabled("itinerary")
+	out.Enabled = true // native: always available (13 December)
 	var e error
 	out.Progress, e = s.store.ItineraryProgress(s.displayFIDLocked())
 	if e != nil {
@@ -79,7 +79,7 @@ func (s *Service) bioContextLocked(body string) (bioContext, bool) {
 	for _, b := range survey.Bodies {
 		if b.BodyID == body {
 			c.survey = b
-			c.live = fid == s.active && !s.stopped && s.summary.SourceState == "live"
+			c.live = fid == s.active && !s.stopped && s.liveTailingLocked()
 			c.activeSource = s.activeSource
 			return c, true
 		}
@@ -95,7 +95,18 @@ func (s *Service) bioContextLocked(body string) (bioContext, bool) {
 type LegacyBioRadar struct {
 	Player  fieldops.Position
 	Heading *float64
-	Points  []fieldops.Position
+	// Points is the exclusion evidence: the cycle's sample positions, present
+	// only when every sample of the cycle was located. With an unlocated
+	// sample no exclusion is drawn.
+	Points []fieldops.Position
+	// Markers are the located samples of the active cycle, shown even when
+	// another sample's position is unknown (G4I). Markers never imply an
+	// exclusion zone on their own.
+	Markers []fieldops.Position
+	// Estimated are positions of unlocated samples estimated from a
+	// same-second fix while stationary (G4I P1-02). Never exclusion
+	// evidence and never clearance.
+	Estimated []fieldops.Position
 }
 
 func (s *Service) FieldBio(body string, owner bool) (map[string]any, error) {
@@ -121,7 +132,7 @@ func (s *Service) LegacyBioSurvey(ctx context.Context, survey explorestate.Explo
 	fid, store := s.displayFIDLocked(), s.store
 	system := s.commanders[fid].systemAddress
 	s.mu.Unlock()
-	if fid == "" || system == "" || store == nil || !store.BuiltinEnabled("bioscan") {
+	if fid == "" || system == "" || store == nil {
 		return nil
 	}
 	env, scans, err := store.BioSurveyEnvironment(ctx, fid, system)
@@ -159,10 +170,6 @@ func (s *Service) fieldBio(body string, owner, legacyRadar bool) (map[string]any
 	c, found := s.bioContextLocked(body)
 	s.mu.Unlock()
 	if store == nil {
-		return out, nil
-	}
-	if !store.BuiltinEnabled("bioscan") {
-		out["notice"] = "BioScan module disabled; stored observations retained"
 		return out, nil
 	}
 	if !found {

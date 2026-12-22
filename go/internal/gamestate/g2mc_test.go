@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/activitystate"
+	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/journal"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
@@ -413,5 +414,77 @@ func TestG2MCLegacyCacheRebuildNeverLooksComplete(t *testing.T) {
 	}
 	if !observed[0].ImportInProgress {
 		t.Fatalf("legacy cache reported a completed import before its rebuild: %+v", observed[0])
+	}
+}
+
+// After a startup rebuild the catch-up import starts at once. The rebuilt
+// view stays on display until that import completes, as after a normal cache
+// restore: a display reading in between must not find the ranks, engineers
+// and materials empty. (The legacy-cache test above read that gap about once
+// in 500 runs.)
+func TestRebuiltViewIsHeldDuringTheCatchUpImport(t *testing.T) {
+	dir, profile := t.TempDir(), t.TempDir()
+	raw, err := os.ReadFile("../../../tests/testdata/g2mc/startup.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "Journal.20261119.01.log"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, stop := durableService(t, profile, dir)
+	waitState(t, s, func(v Summary) bool { return !v.ImportInProgress && v.EventsRead == 10 })
+	db, _ := s.History()
+	s.mu.Lock()
+	old, err := s.cacheLocked()
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c reducerCache
+	if err = gob.NewDecoder(bytes.NewReader(old)).Decode(&c); err != nil {
+		t.Fatal(err)
+	}
+	c.Parity, c.Activity, c.StartupVersion = paritystate.NewModel(), activitystate.NewModel(), 0
+	var encoded bytes.Buffer
+	if err = gob.NewEncoder(&encoded).Encode(c); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.SaveCache(context.Background(), encoded.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	var rebuilt Summary
+	var during WorkspaceView
+	opts := Options{StorageDir: profile, Directory: dir, EnableParity: true, Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond}
+	var service *Service
+	ready := make(chan struct{})
+	// The host calls this between the rebuild and the catch-up import, on
+	// the service's own goroutine: take the import's first step here.
+	opts.OnHistoryReady = func(*history.Store, history.ProviderSeed) {
+		rebuilt = service.Snapshot()
+		service.mu.Lock()
+		service.summary.ImportInProgress = true
+		service.mu.Unlock()
+		during = service.Workspace()
+		close(ready)
+	}
+	service, err = NewService(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- service.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	select {
+	case <-ready:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the history never became ready")
+	}
+	if rebuilt.ImportInProgress || !rebuilt.Cached {
+		t.Fatalf("the rebuild did not complete first: %+v", rebuilt)
+	}
+	if len(during.Activity.Commander.Ranks) != 3 || during.Parity.Materials.State != "known" || during.Parity.Evidence != "cached" {
+		t.Fatalf("the rebuilt view was blanked: ranks %d, materials %q, evidence %q", len(during.Activity.Commander.Ranks), during.Parity.Materials.State, during.Parity.Evidence)
 	}
 }

@@ -3,11 +3,10 @@
 package explorestate
 
 import (
-	"bytes"
-	"encoding/gob"
+	"github.com/Jakoczig/eridion/go/internal/memento"
 )
 
-const CacheFormat = "faff97985a018e0b0c07eaa9c1f87524d58813daa2e6b1219d96bb579e353a8b"
+const CacheFormat = "0241f18b0c9511643d49465351f503e17a293f994f2afbea4f5c4170d1ffaf1c"
 
 type persistedorganismState struct {
 	FView     OrganismView
@@ -17,13 +16,11 @@ type persistedorganismState struct {
 }
 
 func (v organismState) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedorganismState{FView: v.view, FKey: v.key, FLastKind: v.lastKind, FSession: v.session})
-	return b.Bytes(), err
+	return memento.Encode(persistedorganismState{FView: v.view, FKey: v.key, FLastKind: v.lastKind, FSession: v.session})
 }
 func (v *organismState) GobDecode(raw []byte) error {
 	var p persistedorganismState
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.view = p.FView
@@ -40,13 +37,11 @@ type persistedsurveyCache struct {
 }
 
 func (v surveyCache) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedsurveyCache{FKey: v.key, FAddress: v.address, FView: v.view})
-	return b.Bytes(), err
+	return memento.Encode(persistedsurveyCache{FKey: v.key, FAddress: v.address, FView: v.view})
 }
 func (v *surveyCache) GobDecode(raw []byte) error {
 	var p persistedsurveyCache
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.key = p.FKey
@@ -71,13 +66,11 @@ type persistedcontextState struct {
 }
 
 func (v contextState) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedcontextState{FActiveOrganic: v.activeOrganic, FVerified: v.verified, FArrived: v.arrived, FPending: v.pending, FContinuous: v.continuous, FSeen: v.seen, FAddress: v.address, FName: v.name, FFileID: v.fileID, FSession: v.session, FOffset: v.offset, FSequence: v.sequence})
-	return b.Bytes(), err
+	return memento.Encode(persistedcontextState{FActiveOrganic: v.activeOrganic, FVerified: v.verified, FArrived: v.arrived, FPending: v.pending, FContinuous: v.continuous, FSeen: v.seen, FAddress: v.address, FName: v.name, FFileID: v.fileID, FSession: v.session, FOffset: v.offset, FSequence: v.sequence})
 }
 func (v *contextState) GobDecode(raw []byte) error {
 	var p persistedcontextState
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.activeOrganic = p.FActiveOrganic
@@ -101,13 +94,11 @@ type persistedsystemKey struct {
 }
 
 func (v systemKey) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedsystemKey{FCommander: v.commander, FAddress: v.address})
-	return b.Bytes(), err
+	return memento.Encode(persistedsystemKey{FCommander: v.commander, FAddress: v.address})
 }
 func (v *systemKey) GobDecode(raw []byte) error {
 	var p persistedsystemKey
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.commander = p.FCommander
@@ -122,13 +113,11 @@ type persistedbodyState struct {
 }
 
 func (v bodyState) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedbodyState{FView: v.view, FScanned: v.scanned, FOrganisms: v.organisms})
-	return b.Bytes(), err
+	return memento.Encode(persistedbodyState{FView: v.view, FScanned: v.scanned, FOrganisms: v.organisms})
 }
 func (v *bodyState) GobDecode(raw []byte) error {
 	var p persistedbodyState
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.view = p.FView
@@ -149,13 +138,11 @@ type persistedsystemState struct {
 }
 
 func (v systemState) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedsystemState{FName: v.name, FCount: v.count, FScannerCount: v.scannerCount, FProgress: v.progress, FAll: v.all, FPartial: v.partial, FOverflow: v.overflow, FBodies: v.bodies})
-	return b.Bytes(), err
+	return memento.Encode(persistedsystemState{FName: v.name, FCount: v.count, FScannerCount: v.scannerCount, FProgress: v.progress, FAll: v.all, FPartial: v.partial, FOverflow: v.overflow, FBodies: v.bodies})
 }
 func (v *systemState) GobDecode(raw []byte) error {
 	var p persistedsystemState
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.name = p.FName
@@ -178,13 +165,11 @@ type persistedModel struct {
 }
 
 func (v Model) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedModel{FTouched: v.touched, FSessions: v.sessions, FOrder: v.order, FSystems: v.systems, FLru: v.lru})
-	return b.Bytes(), err
+	return memento.Encode(persistedModel{FTouched: v.touched, FSessions: v.sessions, FOrder: v.order, FSystems: v.systems, FLru: v.lru})
 }
 func (v *Model) GobDecode(raw []byte) error {
 	var p persistedModel
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.touched = p.FTouched
@@ -206,13 +191,11 @@ type persistedsessionFingerprint struct {
 }
 
 func (v sessionFingerprint) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(persistedsessionFingerprint{FVerified: v.verified, FArrived: v.arrived, FPending: v.pending, FContinuous: v.continuous, FAddress: v.address, FName: v.name, FActiveOrganic: v.activeOrganic})
-	return b.Bytes(), err
+	return memento.Encode(persistedsessionFingerprint{FVerified: v.verified, FArrived: v.arrived, FPending: v.pending, FContinuous: v.continuous, FAddress: v.address, FName: v.name, FActiveOrganic: v.activeOrganic})
 }
 func (v *sessionFingerprint) GobDecode(raw []byte) error {
 	var p persistedsessionFingerprint
-	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&p); err != nil {
+	if err := memento.Decode(raw, &p); err != nil {
 		return err
 	}
 	v.verified = p.FVerified

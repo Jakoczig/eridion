@@ -5,11 +5,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/frontend"
+	"github.com/Jakoczig/eridion/go/internal/gamecontrol"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 	"github.com/Jakoczig/eridion/go/internal/webapp"
@@ -81,6 +84,7 @@ func main() {
 	communityFixture := flag.Bool("community-fixture", false, "explicit synthetic EDSM transport; never contacts provider")
 	frontierFixture := flag.Bool("frontier-fixture", false, "Explicit synthetic, fixed-transport CAPI reference; never contacts provider")
 	deferJournal := flag.Bool("defer-journal", false, "G2H synthetic startup without a known system")
+	firstRun := flag.Bool("first-run", false, "start without a completed first-run setup (the launcher shows the setup screen)")
 	flag.Parse()
 	if *deferJournal && filepath.Base(*fixture) != "g2h" {
 		panic("deferred journal requires G2H fixture")
@@ -93,11 +97,26 @@ func main() {
 		panic(err)
 	}
 	defer os.RemoveAll(root)
+	// The physical regressions restart ERIDION with the same profile and
+	// journal: the test owns that folder.
+	physical := *stage == "G2E" && filepath.Base(*fixture) == "g4i-physical"
+	restarted := false
+	if kept := os.Getenv("ERIDION_VISUAL_ROOT"); physical && filepath.IsAbs(kept) {
+		root = kept
+		_, err := os.Stat(filepath.Join(root, "journals", "Status.json"))
+		restarted = err == nil
+	}
 	journalDir := filepath.Join(root, "journals")
-	os.Mkdir(journalDir, 0700)
+	os.MkdirAll(journalDir, 0700)
 	pairs := [][2]string{{"replay.jsonl", "Journal.20260101.01.log"}, {"NavRoute.json", "NavRoute.json"}}
 	if *stage == "G2E" {
 		pairs = append(pairs, [2]string{"Status.json", "Status.json"}, [2]string{"Cargo.json", "Cargo.json"})
+	}
+	if restarted {
+		pairs = nil
+	}
+	if *firstRun && os.Getenv("ERIDION_FIRST_RUN_JOURNALS") == "none" {
+		pairs = nil
 	}
 	for _, pair := range pairs {
 		raw, err := os.ReadFile(filepath.Join(*fixture, pair[0]))
@@ -132,6 +151,7 @@ func main() {
 		if err = privatefs.Write(filepath.Join(root, "profile"), "community.json", []byte(`{"enabled":true}`)); err != nil {
 			panic(err)
 		}
+		seedEDSMReference(filepath.Join(root, "profile"))
 	}
 	var providerOptions providers.Options
 	var frontierClock atomic.Int64
@@ -165,35 +185,86 @@ func main() {
 		if err := privatefs.Write(filepath.Join(root, "profile"), "community.json", []byte(`{"enabled":true}`)); err != nil {
 			panic(err)
 		}
+		seedEDSMReference(filepath.Join(root, "profile"))
 	}
-	legacyTrial := g4fExploration || g4fSpansh || g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
+	// Game update 4.5: a Copperhead session for the main and paired displays.
+	update45 := *stage == "G2E" && filepath.Base(*fixture) == "update45"
+	legacyTrial := physical || update45 || g4fExploration || g4fSpansh || g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
 	if legacyTrial && !*frontierFixture {
 		providerOptions.Client = &http.Client{Transport: legacyFeedTransport{}}
 	}
 	if g4fSpansh {
 		providerOptions.Client = &http.Client{Transport: &g4fSpanshTransport{}}
 	}
+	var game *physicalGame
+	var gameInput func([]string) gamecontrol.Input
+	var gameBindings func() (*os.Root, *os.Root)
+	var copyWaypoint func(string) error
+	var gameRunning func() (bool, error)
+	if physical {
+		providerOptions.Client = &http.Client{Transport: physicalSpansh{}}
+		game = newPhysicalGame(journalDir)
+		gameInput = func([]string) gamecontrol.Input { return game }
+		gameBindings, copyWaypoint = physicalBindings(*fixture, root), game.copy
+		gameRunning = func() (bool, error) { return false, nil }
+	}
+	options := webapp.Options{}
+	var setup *firstRunFixture
+	if *firstRun {
+		setup = newFirstRun(root)
+		providerOptions.Client, providerOptions.Vault = &http.Client{Transport: setup}, setup
+		if gameRunning != nil {
+			gameRunning = setup.gameRunning
+		}
+		if os.Getenv("ERIDION_FIRST_RUN_CONTROLS") == "none" {
+			gameInput, gameBindings, gameRunning = nil, nil, nil
+		}
+		options.ChooseAvatar = func() ([]byte, error) {
+			return os.ReadFile(filepath.Join("resources", "branding", "eridion-app-icon.png"))
+		}
+		options.DiscoverGame, options.ChooseFolder, options.NetworkCost, options.OpenAuthorization = setup.discover, setup.chooseFolder, setup.connection, setup.openAuthorization
+	}
+	// 21 December (clean installation): suites drive the launcher of a profile that is set up.
+	if !*firstRun {
+		if err := webapp.RecordFixtureSetup(filepath.Join(root, "profile")); err != nil {
+			panic(err)
+		}
+	}
 	// The diagnostic log behaves as in the native app (G4H).
 	_ = diaglog.Init(filepath.Join(root, "profile"), false)
 	defer diaglog.Close()
 	diaglog.Info("app.start", "Synthetic visual fixture starting", "stage", *stage)
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{LegacyTrial: legacyTrial, LANRemote: g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{ChooseAvatar: options.ChooseAvatar, DiscoverGame: options.DiscoverGame, ChooseFolder: options.ChooseFolder, NetworkCost: options.NetworkCost, OpenAuthorization: options.OpenAuthorization, GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, FixtureCommander: *communityFixture || g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
+	}
+	if setup != nil {
+		setup.mu.Lock()
+		setup.url = server.URL()
+		setup.mu.Unlock()
 	}
 	go func() {
 		var marketAt string
 		var g4dMarket []byte
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
+			if setup != nil && setup.command(scanner.Text()) {
+				continue
+			}
 			if !legacyTrial && filepath.Base(*fixture) != "g2g" && filepath.Base(*fixture) != "g2h" && filepath.Base(*fixture) != "g2k" && filepath.Base(*fixture) != "g2l" {
 				continue
 			}
 			kind := scanner.Text()
+			if game != nil && game.command(kind) {
+				continue
+			}
 			if g4fExploration && writeG4FExploration(journalDir, kind) {
 				continue
 			}
 			if (g4gLAN || legacyTrial && os.Getenv("ERIDION_VISUAL_G4F_LANDING") == "1" && filepath.Base(*fixture) == "g2e") && writeLandingFixture(journalDir, kind) {
+				continue
+			}
+			if legacyTrial && os.Getenv("ERIDION_VISUAL_G4J") == "1" && filepath.Base(*fixture) == "g2e" && writeDisplayFixture(journalDir, kind) {
 				continue
 			}
 			if g4e && strings.HasPrefix(kind, "g4e-") && writeG4EJournal(journalDir, kind) {
@@ -352,6 +423,10 @@ func main() {
 				e = map[string]any{"event": "StartJump", "JumpType": "Hyperspace", "timestamp": at, "StarSystem": "Fixture Beta", "SystemAddress": uint64(9007199254740994)}
 			} else if kind == "arrival" {
 				e = map[string]any{"event": "FSDJump", "timestamp": at, "StarSystem": "Fixture Alpha", "SystemAddress": uint64(9007199254740993), "StarPos": []int{3, 4, 5}}
+			} else if kind == "arrival-scan" {
+				// The arrival star's automatic scan, the first body Scan after
+				// an arrival (G4I exploration auto-switch).
+				e = map[string]any{"event": "Scan", "timestamp": at, "ScanType": "AutoScan", "BodyName": "Fixture Alpha", "BodyID": 0, "StarSystem": "Fixture Alpha", "SystemAddress": uint64(9007199254740993), "DistanceFromArrivalLS": 0, "StarType": "G"}
 			}
 			if e != nil {
 				raw, _ := json.Marshal(e)
@@ -369,6 +444,20 @@ func main() {
 	closeCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
 	if err := server.Close(closeCtx); err != nil {
+		panic(err)
+	}
+}
+
+// seedEDSMReference: since 19 December the system map's EDSM lookups follow
+// EDSM public reference's Read permission, which belongs to a commander. The
+// EDSM fixtures give it to their commander (SYNTHETIC-G2B), chosen as the
+// default, beside the old map switch (community.json) they always wrote.
+func seedEDSMReference(profile string) {
+	account := sha256.Sum256([]byte("SYNTHETIC-G2B"))
+	if err := privatefs.Write(profile, "accounts-v1.json", []byte(`{"version":2,"multiple":false,"selected":"","defaultFID":"SYNTHETIC-G2B"}`)); err != nil {
+		panic(err)
+	}
+	if err := privatefs.Write(profile, "providers.json", []byte(`{"activeAccount":"`+hex.EncodeToString(account[:])+`","providers":{"edsm-reference":{"read":true}}}`)); err != nil {
 		panic(err)
 	}
 }

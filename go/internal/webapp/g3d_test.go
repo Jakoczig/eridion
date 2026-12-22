@@ -20,11 +20,14 @@ func TestG3DRendererPreferencesAreIndependentAndPersisted(t *testing.T) {
 		if err := s.saveDisplayConfig(raw); err != nil {
 			t.Fatal(err)
 		}
+		// 19 December (maintainer request): the detailed local atlas is
+		// available only with the Galaxy Map (previously independent: this
+		// expected localAtlas == b); the stored value is kept (below).
 		got := s.displayPolicy(owner)
-		if got["galaxyMap"] != a || got["localAtlas"] != b || got["mapDuringFSD"] != true {
+		if got["galaxyMap"] != a || got["localAtlas"] != (a && b) || got["mapDuringFSD"] != true {
 			t.Fatal(got)
 		}
-		// Renderer preferences never select a remote device or authorize downloads.
+		// Renderer preferences never select a remote device.
 		if s.displayPolicy(socketPrincipal{role: "viewer", deviceID: "unselected"})["selected"] != false {
 			t.Fatal("viewer selected")
 		}

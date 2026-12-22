@@ -33,6 +33,8 @@ type remoteState struct {
 	Address string   `json:"address"`
 	Port    int      `json:"port"`
 	Devices []device `json:"devices"`
+	// Interface is the LAN adapter's friendly name (lan-remote.json only).
+	Interface string `json:"-"`
 }
 type pairingCode struct {
 	Hash    string
@@ -196,7 +198,11 @@ func (m *remoteManager) pairLocked(code, name string) (string, error) {
 		return "", err
 	}
 	m.pairing = nil
-	m.state.Devices = append(m.state.Devices, device{Account: m.state.Account, ID: id, Name: name, Expires: now.Add(12 * time.Hour), Hash: tokenHash(token)})
+	lifetime := 12 * time.Hour
+	if m.lan {
+		lifetime = lanDeviceLifetime
+	}
+	m.state.Devices = append(m.state.Devices, device{Account: m.state.Account, ID: id, Name: name, Expires: now.Add(lifetime), Hash: tokenHash(token)})
 	if err = m.saveLocked(); err != nil {
 		m.failLocked()
 		return "", errors.New("cannot persist device access")

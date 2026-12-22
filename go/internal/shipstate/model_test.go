@@ -138,3 +138,41 @@ func TestG2HLoadoutStatisticsResetWithShip(t *testing.T) {
 		t.Fatal("old ship statistics retained")
 	}
 }
+
+// 17 December: the ship identifier belongs to one ship, like its name: from
+// Loadout (ShipIdent) and SetUserShipName (UserShipId) of that ship only;
+// another ship, or a swap, never carries it.
+func TestShipIdentBelongsToItsShip(t *testing.T) {
+	m := NewModel()
+	var seq int64
+	feed := func(raw string) {
+		seq++
+		e, err := journal.ParseLine([]byte(raw), journal.SourcePosition{FileID: "fixture", Offset: seq, Sequence: uint64(seq)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.ApplyEvent("A", e)
+	}
+	feed(`{"event":"LoadGame","FID":"SYNTHETIC","Ship":"asp","ShipID":7}`)
+	feed(`{"event":"Loadout","Ship":"asp","ShipID":7,"ShipName":"Fixture Explorer","ShipIdent":"FX-01"}`)
+	if v := m.View("A"); v.ShipName != "Fixture Explorer" || v.ShipIdent != "FX-01" {
+		t.Fatalf("%q %q", v.ShipName, v.ShipIdent)
+	}
+	feed(`{"event":"SetUserShipName","Ship":"asp","ShipID":8,"UserShipName":"Other","UserShipId":"OT-02"}`)
+	if v := m.View("A"); v.ShipIdent != "FX-01" {
+		t.Fatal("another ship's rename applied")
+	}
+	feed(`{"event":"SetUserShipName","Ship":"asp","ShipID":7,"UserShipName":"Renamed","UserShipId":"RN-03"}`)
+	if v := m.View("A"); v.ShipName != "Renamed" || v.ShipIdent != "RN-03" {
+		t.Fatalf("rename %q %q", v.ShipName, v.ShipIdent)
+	}
+	feed(`{"event":"Loadout","Ship":"asp","ShipID":7}`)
+	if v := m.View("A"); v.ShipIdent != "RN-03" {
+		t.Fatal("a Loadout without the field lost the same ship's identifier")
+	}
+	feed(`{"event":"ShipyardSwap","ShipType":"cobramkiii","ShipID":9,"StoreOldShip":"asp","StoreShipID":7,"MarketID":1}`)
+	feed(`{"event":"Loadout","Ship":"cobramkiii","ShipID":9}`)
+	if v := m.View("A"); v.ShipName != "" || v.ShipIdent != "" {
+		t.Fatalf("the previous ship's identity carried over: %q %q", v.ShipName, v.ShipIdent)
+	}
+}

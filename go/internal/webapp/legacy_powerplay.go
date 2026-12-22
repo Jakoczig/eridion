@@ -3,9 +3,8 @@ package webapp
 import (
 	"context"
 	"encoding/json"
-	"slices"
-	"strings"
 
+	"github.com/Jakoczig/eridion/go/internal/catalog"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 )
 
@@ -79,8 +78,7 @@ func (s *Server) nearbyPowerplay(ctx context.Context, display, power string) (*l
 			scenario, query.Power = "reinforcement", ""
 		}
 	}
-	ship := strings.ToLower(s.game.Ship().ShipType)
-	large := slices.Contains([]string{"anaconda", "federation_corvette", "cutter", "type7", "type8", "type9", "type9_military", "orca", "belugaliner", "empire_trader"}, ship)
+	large := catalog.LargePad(s.game.Ship().ShipType)
 	data, _ := json.Marshal(query)
 	snapshot, err := s.providers.ReadGameplay(ctx, display, s.game.FieldCommander(), "spansh", "powerplay-nearby", string(data))
 	if err != nil {

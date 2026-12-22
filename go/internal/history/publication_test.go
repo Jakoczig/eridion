@@ -35,7 +35,12 @@ func TestProviderConsentHasOneCanonicalSource(t *testing.T) {
 		t.Fatal("legacy file expanded canonical permission")
 	}
 }
-func TestPublicationDefaultNeverAndLiveIsCommanderScoped(t *testing.T) {
+
+// 13 December (maintainer): Live is the standard and only publication
+// timing. This test previously expected a held default (Never) until Live
+// was chosen; a fresh, attributed live record is now eligible by itself,
+// and recipient consent, categories and the shared session still decide.
+func TestPublicationIsLiveByDefaultAndCommanderScoped(t *testing.T) {
 	s, e := Open(t.TempDir())
 	if e != nil {
 		t.Fatal(e)
@@ -58,15 +63,13 @@ func TestPublicationDefaultNeverAndLiveIsCommanderScoped(t *testing.T) {
 		t.Fatal(e)
 	}
 	c, e := s.Candidate("SYNTHETIC-A", "edsm", "travel", records[1].Event, journal.Live, false, now)
-	if e != nil || c.Status != "held" {
+	if e != nil || c.Status != "eligible" {
 		t.Fatalf("default publication: %+v %v", c, e)
 	}
-	if e = s.SetPublicationPolicy("SYNTHETIC-A", "Live"); e != nil {
-		t.Fatal(e)
-	}
-	c, e = s.Candidate("SYNTHETIC-A", "edsm", "travel", records[1].Event, journal.Live, false, now)
-	if e != nil || c.Status != "eligible" {
-		t.Fatalf("explicit live blocked: %+v %v", c, e)
+	for _, mode := range []string{"Never", "After sale"} {
+		if e = s.SetPublicationPolicy("SYNTHETIC-A", mode); e == nil {
+			t.Fatalf("a %s timing was accepted", mode)
+		}
 	}
 	if _, e = s.Candidate("SYNTHETIC-B", "edsm", "travel", records[1].Event, journal.Live, false, now); e == nil {
 		t.Fatal("other commander authorized event")

@@ -308,7 +308,7 @@ func (m *Manager) View(q ViewRequest, owner bool) (View, error) {
 		m.mu.Unlock()
 		return v, errors.New("Atlas view changed; retry")
 	}
-	online := owner && m.state.Details && !m.state.Metered
+	online := owner && m.state.Details && !m.connection.paused(m.state.Metered)
 	m.cacheMu.Lock()
 	for _, w := range desired {
 		found := false

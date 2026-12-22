@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/Jakoczig/eridion/go/internal/explorestate"
@@ -149,9 +150,67 @@ func (s *Store) AstronomyAvailability(ctx context.Context, address, name string)
 	err = s.reader.QueryRowContext(ctx, `SELECT fetched_at, coalesce(
 		json_extract(metadata,'$.truncated') IS NOT 1 AND
 		json_extract(metadata,'$.bodyCount') <= coalesce(json_extract(metadata,'$.returnedBodies'),
-			(SELECT count(*) FROM astronomy_body WHERE astronomy_body.address=astronomy_system.address)), 0)
+			(SELECT count(*) FROM astronomy_body WHERE astronomy_body.address=astronomy_system.address)) AND
+		-- G4I: a record without bodies is incomplete; every system has one.
+		coalesce(json_extract(metadata,'$.returnedBodies'),
+			(SELECT count(*) FROM astronomy_body WHERE astronomy_body.address=astronomy_system.address)) > 0, 0)
 		FROM astronomy_system WHERE address=? AND name=? COLLATE NOCASE`, address, name).Scan(&fetched, &complete)
 	return
+}
+
+// Availability is the compact cache status of one system.
+type Availability struct {
+	Fetched  string
+	Complete bool
+}
+
+// AstronomyAvailabilities reads compact cache status for many systems
+// (address -> name) in bounded batches, one query per 400 systems, without
+// decoding body payloads (G4I: route status for hundreds of stops).
+func (s *Store) AstronomyAvailabilities(ctx context.Context, systems map[string]string) (map[string]Availability, error) {
+	out := make(map[string]Availability, len(systems))
+	addresses := make([]string, 0, len(systems))
+	for address := range systems {
+		if identifier(address) == address && address != "" {
+			addresses = append(addresses, address)
+		}
+	}
+	sort.Strings(addresses)
+	for start := 0; start < len(addresses); start += 400 {
+		chunk := addresses[start:min(start+400, len(addresses))]
+		args := make([]any, len(chunk))
+		for i, a := range chunk {
+			args[i] = a
+		}
+		rows, err := s.reader.QueryContext(ctx, `SELECT address, name, fetched_at, coalesce(
+		json_extract(metadata,'$.truncated') IS NOT 1 AND
+		json_extract(metadata,'$.bodyCount') <= coalesce(json_extract(metadata,'$.returnedBodies'),
+			(SELECT count(*) FROM astronomy_body WHERE astronomy_body.address=astronomy_system.address)) AND
+		coalesce(json_extract(metadata,'$.returnedBodies'),
+			(SELECT count(*) FROM astronomy_body WHERE astronomy_body.address=astronomy_system.address)) > 0, 0)
+		FROM astronomy_system WHERE address IN (?`+strings.Repeat(",?", len(chunk)-1)+`)`, args...)
+		if err != nil {
+			return out, err
+		}
+		for rows.Next() {
+			var address, name string
+			var a Availability
+			if err := rows.Scan(&address, &name, &a.Fetched, &a.Complete); err != nil {
+				rows.Close()
+				return out, err
+			}
+			if strings.EqualFold(systems[address], name) {
+				out[address] = a
+			}
+		}
+		if err := rows.Close(); err != nil {
+			return out, err
+		}
+		if err := rows.Err(); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) AstronomyCoverage(ctx context.Context, address, name string) (AstronomyCoverage, error) {

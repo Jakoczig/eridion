@@ -5,7 +5,7 @@ import { CommunityReference, Trade } from './trade'
 import { styles, useAccountEpoch } from './shared'
 
 const pages = {
-  '/cmdr/overview': ['Commander', CommanderOverview],
+  '/cmdr/overview': ['Commander overview', CommanderOverview],
   '/cmdr/session': ['Session Summary', SessionSummary],
   '/cmdr/community-goals': ['Community Goals', CommunityGoals],
   '/cmdr/wing': ['Wing & Crew', WingCrew],

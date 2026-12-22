@@ -134,19 +134,6 @@ func (s *Server) historyRPC(ctx context.Context, name string, raw json.RawMessag
 		return map[string]bool{"rebuilt": true}, nil
 	case "getGoPublicationPolicy":
 		return s.providers.PublicationPolicy(req.FID)
-	case "setGoPublicationPolicy":
-		if !req.Acknowledge {
-			return nil, errors.New("Review exploration timing and recipient permissions before confirming")
-		}
-		if err := s.providers.SetPublicationPolicy(req.FID, req.Mode); err != nil {
-			return nil, err
-		}
-		return s.providers.PublicationPolicy(req.FID)
-	case "setGoPublicationException":
-		if err := s.providers.SetLiveException(req.FID, req.Provider, req.Category, req.Enabled, req.Acknowledge); err != nil {
-			return nil, err
-		}
-		return s.providers.PublicationPolicy(req.FID)
 	}
 	return nil, errors.New("Unsupported owner history action")
 }

@@ -19,7 +19,8 @@ type hostFactory func(func()) (windowHost, error)
 // Run opens the existing local service. onShutdown also runs when the native
 // platform closes its last window, before process teardown can bypass defers.
 func Run(ctx context.Context, localURL string, onShutdown func()) error {
-	return run(ctx, localURL, onShutdown, newNativeHost)
+	shell := shellOf(ctx)
+	return run(ctx, localURL, onShutdown, func(stop func()) (windowHost, error) { return newNativeHost(stop, shell) })
 }
 
 func run(ctx context.Context, localURL string, onShutdown func(), factory hostFactory) error {

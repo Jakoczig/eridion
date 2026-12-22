@@ -65,8 +65,20 @@ async function main () {
       await waitFor(async () => await evaluate(markerPositions) === fitted)
       await screenshot('galaxy-' + viewport); report.pages.push({ page: 'galaxy', viewport, zoomAndFitRestored: true })
     }
-    await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Advanced").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-data-providers")')); await evaluate('document.querySelector(".go-maintenance").open=true'); await evaluate('document.querySelector(".go-data-providers").open=true'); await waitFor(() => evaluate('document.querySelectorAll(\'.go-provider-card\').length===10'))
-    if (!await evaluate('Array.from(document.querySelectorAll(\'.go-provider-card input[type="checkbox"]\')).every(e=>!e.checked)&&!document.body.innerText.includes(\'application approval required\')&&document.body.innerText.includes(\'Automatic publication is temporarily unavailable in this test build\')&&(()=>{const card=Array.from(document.querySelectorAll(\'.go-provider-card\')).find(e=>e.querySelector(\'h3\')?.textContent.includes(\'FRONTIER\'));return !!card&&!card.textContent.includes(\'Frontier developer approval required\')&&Array.from(card.querySelectorAll(\'button\')).find(e=>e.textContent.includes(\'Connect in system browser\'))?.disabled})()')) throw new Error('Provider defaults/gates missing')
+    // 13 December (maintainer): Advanced no longer has Maintenance tools or the detailed provider cards;
+    // the same defaults are checked on External Services, where providers are configured (this previously
+    // opened Advanced › Maintenance tools › Detailed provider controls).
+    await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="External Services").click()'); await waitFor(() => evaluate('document.querySelectorAll(\'[aria-label="External Services"] .go-provider-heading\').length===10'))
+    const providerIds = await evaluate('Array.from(document.querySelectorAll(\'[aria-label="External Services"] .go-provider-heading\')).map(b=>b.textContent)')
+    for (let k = 0; k < providerIds.length; k++) {
+      await evaluate('document.querySelectorAll(\'[aria-label="External Services"] .go-provider-heading\')[' + k + '].click()')
+      await waitFor(() => evaluate('!!document.querySelector(\'[aria-label="External Services"] .go-provider-expanded\')'))
+      // 19 December (EDSM merge): this fixture turns the system map's EDSM lookups on, which since the merge
+      // is EDSM public reference's Read permission; that one box is expected checked (previously every box).
+      const allowed = /EDSM public reference/.test(providerIds[k]) ? 'e=>!e.checked||e.parentElement.textContent.trim()==="Read"' : 'e=>!e.checked'
+      if (!await evaluate('Array.from(document.querySelectorAll(\'[aria-label="External Services"] .go-provider-expanded input[type="checkbox"]\')).every(' + allowed + ')&&!document.body.innerText.includes(\'application approval required\')')) throw new Error('Provider defaults/gates missing: ' + providerIds[k])
+      if (/EDDN/i.test(providerIds[k]) && !await evaluate('document.querySelector(\'[aria-label="External Services"] .go-provider-expanded\').innerText.includes(\'Uploads are sent only during a game session you share from the launcher\')')) throw new Error('Upload session notice missing')
+    }
     report.providerDefaults = { newReadsOff: true, uploadsOff: true, approvalGatesVisible: true }; await screenshot('providers-defaults')
     await c.call('HeapProfiler.collectGarbage'); const metrics = Object.fromEntries((await c.call('Performance.getMetrics')).metrics.map(m => [m.name, m.value])); report.renderer = { heapBytes: metrics.JSHeapUsedSize, nodes: (await c.call('Memory.getDOMCounters')).nodes }
     if (report.errors.length || report.blockedRequests.length) throw new Error('Browser error/external traffic')

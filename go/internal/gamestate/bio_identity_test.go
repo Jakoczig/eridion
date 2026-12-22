@@ -62,7 +62,7 @@ func TestBioInvalidatedObservationStaysInvalid(t *testing.T) {
 		waitState(t, h.s, func(v Summary) bool { return v.EventsRead > read })
 	}
 	for i := 0; i < 3; i++ {
-		h.s.BioModuleChanged()
+		h.s.reevaluateBio()
 		if v, _, _ := h.s.BioSurfaceSignal(); v.Radar != nil || v.Body != "" {
 			t.Fatalf("re-evaluation %d revived the ended session's Status: %+v", i, v)
 		}
@@ -87,7 +87,7 @@ func TestBioDepartureTieIsConservative(t *testing.T) {
 	h.wait("departure clears", func(v BioSurface) bool { return v.Body == "" })
 	h.status("Fixture Bio 1", 0.032, at) // same second, still names the departed body
 	time.Sleep(200 * time.Millisecond)
-	h.s.BioModuleChanged()
+	h.s.reevaluateBio()
 	if v, _, _ := h.s.BioSurfaceSignal(); v.Body != "" {
 		t.Fatalf("a same-second Status for the departed body was adopted: %+v", v)
 	}

@@ -12,8 +12,16 @@ import (
 
 const maxAstronomyPayload = 4 << 20
 
-// ReadSpanshAstronomy shares the Spansh budget and consent with named lookups
-// and native planner jobs. It accepts a host-verified system address only.
+// SpanshAstronomySpacing is ERIDION's own spacing for route astronomy reads
+// (/api/dump). Spansh documents no rate limit (docs/api-reference/spansh).
+const SpanshAstronomySpacing = 6 * time.Second
+
+// ReadSpanshAstronomy shares Spansh consent, rate-limit backoff and the
+// single in-flight request with named lookups and native planner jobs. Route
+// astronomy has its own short request spacing (G4I: every route stop is
+// looked up automatically), so it neither waits for nor delays the
+// one-minute spacing of planner jobs. It accepts a host-verified system
+// address only.
 func (m *Manager) ReadSpanshAstronomy(ctx context.Context, address string) ([]byte, error) {
 	n, err := strconv.ParseUint(address, 10, 64)
 	if err != nil || n == 0 || strconv.FormatUint(n, 10) != address {
@@ -23,16 +31,15 @@ func (m *Manager) ReadSpanshAstronomy(ctx context.Context, address string) ([]by
 	p := m.states["spansh"]
 	now := m.opts.Now()
 	if m.closed || m.blocked || m.history == nil || !p.config.Read || p.config.Paused || p.busy ||
-		now.Before(p.next) || now.Before(m.hostCooldown["spansh.co.uk"]) {
+		now.Before(p.backoff) || now.Before(m.hostCooldown["spansh.co.uk"]) {
 		m.mu.Unlock()
 		return nil, errors.New("Spansh reference lookup unavailable")
 	}
-	if err := m.history.AuthorizeRead("spansh", "astronomy", now); err != nil {
+	if err := m.history.AuthorizeReadEvery("spansh-astronomy", "spansh", "astronomy", now, SpanshAstronomySpacing); err != nil {
 		m.mu.Unlock()
 		return nil, err
 	}
 	p.busy = true
-	p.next = now.Add(time.Minute)
 	providerCtx, generation, store := p.ctx, p.generation, m.history
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); p.busy = false; m.mu.Unlock() }()
@@ -68,6 +75,7 @@ func (m *Manager) ReadSpanshAstronomy(ctx context.Context, address string) ([]by
 		_ = store.RecordReadBackoff("spansh", until)
 		m.mu.Lock()
 		p.next = until
+		p.backoff = until
 		m.mu.Unlock()
 	}
 	if res.StatusCode == http.StatusNotFound {

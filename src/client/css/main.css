@@ -42,6 +42,7 @@
 @import "overrides/firefox.css";
 @import './panels/go-usability.css';
 @import './panels/go-navigation-launcher.css';
+@import './panels/go-first-launch.css';
 @import './panels/go-g2h.css';
 @import './go-g3d.css';
 

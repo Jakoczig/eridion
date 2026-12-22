@@ -53,16 +53,18 @@ Required properties are marked `*`, as marked in red on the official page.
 
 ### ERIDION today
 
-- **[ERIDION]** The header sends `appName` `ERIDION`, `appVersion`, `isBeingDeveloped: true` and `APIkey`, plus `commanderName` when known. Uploads batch up to 16 events at least 60 s apart, and are unavailable in this build.
+- **[ERIDION]** The header sends `appName` `ERIDION`, `appVersion`, `isBeingDeveloped: false` and `APIkey`, plus `commanderName` when known. Uploads batch up to 16 events at least 60 s apart, only during a game session the owner shares (publication trust model, option B).
 - **[ERIDION]** Only 200/202 confirm an event; 204 and 400 do not. A header 400 is an authentication rejection. Profile reads require an exact `commanderName` match. See [service contracts](../../integrations/service-contracts.md#inara).
+- **[ERIDION]** Clock comparison before sharing a session (21 December, clean installation): with Inara Write as the only usable service, ERIDION sends a bodiless `GET https://inara.cz/inapi/v1/`. Only the reply's `Date` header is read; no data is sent, and the reply to this request is not a documented contract.
 
 ## Findings for future development
 
 1. **Result pairing.** ERIDION pairs results positionally, which the documentation supports ("always in the order as they were sent"). It does not send `eventCustomID`, which Inara offers for more robust pairing.
 2. **`commanderFrontierID`** is optional and not sent. The journal provides the FID; whether to share it is a privacy decision for the maintainer.
-3. **`isBeingDeveloped` is always `true`.** That suits the preview build. A release that publishes data must decide when to send `false`, because global events are skipped while it is `true`.
+3. **`isBeingDeveloped`.** Resolved 13 December: the publishing build sends `false` (global events are skipped while it is `true`).
 4. **Optional FSD jump fields.** `jumpDistance`, `shipType` and `shipGameID` are documented for `addCommanderTravelFSDJump` and available in the journal, but not sent.
-5. **Consistent with the documentation:**
+5. **Community Goals source (19 December).** `getCommunityGoalsRecent` is documented and read under its own consent, but ERIDION keeps its result as a reference summary only. The global goal cards come from Frontier `/communitygoals`; wiring Inara in as a fallback for owners without Frontier is left for a later round (it needs a mapping from `goalExpiry`, `isCompleted` and `lastUpdate` to the card fields, and a precedence rule).
+6. **Consistent with the documentation:**
    - exact-name profile verification;
    - the diagnostic's own-profile read without `searchName`;
    - Live-only uploads;
@@ -77,7 +79,7 @@ Required properties are marked `*`, as marked in red on the official page.
 
 - `go/internal/providers/read.go`: getCommanderProfile and getCommunityGoalsRecent reads
 - `go/internal/providers/diagnostics.go`: Read-only key and identity test
-- `go/internal/providers/manager.go`: Upload dispatch (publication unavailable in this build)
+- `go/internal/providers/manager.go`: Upload dispatch (uploads only during a game session the owner shares; see the publication trust model)
 
 **Reference documents** (from `manifest.json`)
 
@@ -105,5 +107,5 @@ Required properties are marked `*`, as marked in red on the official page.
 **Coverage**
 
 - Missing: No automated retrieval: Inara refuses automated requests, so updates need a new manual import; No numeric rate limit is published
-- Open questions: ERIDION pairs results positionally and does not use eventCustomID; commanderFrontierID is optional and not sent; isBeingDeveloped is always true; a publishing release must decide when to send false
+- Open questions: ERIDION pairs results positionally and does not use eventCustomID; commanderFrontierID is optional and not sent; isBeingDeveloped is false in the publishing build
 <!-- END GENERATED: documents -->

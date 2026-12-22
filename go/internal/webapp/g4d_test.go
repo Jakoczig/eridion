@@ -43,9 +43,13 @@ func TestG4DCanonicalDisplayAuthority(t *testing.T) {
 			if len(allowed["error"]) != 0 || !strings.Contains(string(allowed["message"]), request.want) {
 				t.Fatalf("main display response %v", allowed)
 			}
-			denied := rpcMessage(t, ctx, viewer, request.name, request.args)
-			if len(denied["message"]) != 0 || !strings.Contains(string(denied["error"]), "main display") {
-				t.Fatalf("paired display response %v", denied)
+			// Changed on 12 December by maintainer requirement: a paired
+			// display reads the exploration history and the Local Activity
+			// page like the main display. This previously expected both to
+			// be refused; the export below still is.
+			paired := rpcMessage(t, ctx, viewer, request.name, request.args)
+			if len(paired["error"]) != 0 || string(paired["message"]) != string(allowed["message"]) {
+				t.Fatalf("paired display response %v", paired)
 			}
 		})
 	}

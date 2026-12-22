@@ -93,9 +93,20 @@ func (m *Manager) publishStationLocked(kind string) {
 		}
 		return
 	}
-	// Publication needs a Live dock and marker, and an available boundary.
+	// Publication needs a Live dock and marker, appended after the owner
+	// shared this game session, and an available boundary.
 	if !m.station.Live || !m.station.LiveMarkers[kind] || !publicationAvailable() {
 		return
+	}
+	session, shared := m.sessionAllowsLocked(e, journal.Live)
+	if !shared {
+		return
+	}
+	if attestationRequired {
+		now, _ := m.trustedNowLocked()
+		if age := now.Sub(c.Timestamp); age < -5*time.Second || age > freshness {
+			return
+		}
 	}
 	if !strings.HasPrefix(m.gameVersion, "4.") || strings.ContainsAny(strings.ToLower(m.gameVersion), "abcdefghijklmnopqrstuvwxyz") || s == nil || !s.config.Upload || s.config.Paused || s.config.CommanderHash != m.identity {
 		return
@@ -131,6 +142,16 @@ func (m *Manager) publishStationLocked(kind string) {
 			return
 		}
 	}
+	// A station snapshot is one record per station, kind and game
+	// timestamp: the same snapshot read again is not sent again; a later
+	// visit (a new timestamp) is a separate record.
+	logical := hash("eddn\x00" + m.identity + "\x00station\x00" + kind + "\x00" + string(n) + "\x00" + c.Timestamp.UTC().Format(time.RFC3339Nano))
+	if claimed, err := m.history.ClaimPublication("eddn", m.identity, logical, candidate.ID); err != nil || !claimed {
+		if err == nil {
+			_ = m.history.CandidateOutcome(candidate.ID, "held", "Already submitted to this recipient for this commander; not sent again")
+		}
+		return
+	}
 	total := len(payload)
 	for _, q := range s.queue {
 		total += len(q.body)
@@ -141,7 +162,7 @@ func (m *Manager) publishStationLocked(kind string) {
 	if err = m.history.CandidateOutcome(candidate.ID, "queued", "Fresh dock-matched sidecar authorized under exact recipient/category policy"); err != nil {
 		return
 	}
-	s.queue = append(s.queue, queued{candidateID: candidate.ID, key: key, category: cat, body: payload, endpoint: m.cap("eddn").Endpoint, contentType: "application/json", generation: s.generation})
+	s.queue = append(s.queue, queued{candidateID: candidate.ID, key: key, category: cat, body: payload, endpoint: m.cap("eddn").Endpoint, contentType: "application/json", generation: s.generation, session: session, observed: c.Timestamp})
 	select {
 	case s.wake <- struct{}{}:
 	default:
@@ -154,6 +175,7 @@ func (m *Manager) stationPayload(kind string, v map[string]any) ([]byte, error) 
 		return fail()
 	}
 	msg := map[string]any{"systemName": v["StarSystem"], "stationName": v["StationName"], "marketId": v["MarketID"], "timestamp": v["timestamp"]}
+	m.addGameFlags(msg)
 	schema := ""
 	items, _ := v["Items"].([]any)
 	if len(items) > 2048 {

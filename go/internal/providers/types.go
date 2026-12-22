@@ -22,6 +22,10 @@ type Credential struct {
 	AccessToken  string    `json:"accessToken,omitempty"`
 	RefreshToken string    `json:"refreshToken,omitempty"`
 	ExpiresAt    time.Time `json:"expiresAt,omitempty"`
+	// Chain identifies one Frontier authorization: a new sign-in starts a
+	// new chain, a token renewal keeps it. Verification of the commander
+	// belongs to its chain.
+	Chain string `json:"chain,omitempty"`
 }
 type Vault interface {
 	Load() (map[string]Credential, error)
@@ -84,6 +88,12 @@ type Status struct {
 	// notice explains it wherever the provider offers upload categories.
 	PublicationAvailable bool   `json:"publicationAvailable"`
 	PublicationNotice    string `json:"publicationNotice,omitempty"`
+	// ConsentNotice: a one-line notice about a permission change ERIDION
+	// made (the EDSM merge), shown until the owner changes it.
+	ConsentNotice string `json:"consentNotice,omitempty"`
+	// Authorization is the outcome of the latest Frontier sign-in in this
+	// run (AuthorizationPending and the others; "" before one).
+	Authorization string `json:"authorization,omitempty"`
 }
 type Point struct {
 	SystemName  string     `json:"systemName,omitempty"`
@@ -119,6 +129,10 @@ type queued struct {
 	endpoint, contentType string
 	generation            uint64
 	attempts              int
+	session               string // the shared game session it was queued under
+	// observed is the record's own game timestamp, kept so freshness is
+	// checked again immediately before every send.
+	observed time.Time
 }
 type providerState struct {
 	wake                   chan struct{}
@@ -132,9 +146,18 @@ type providerState struct {
 	noNewObservations      uint64
 	noNewLast              bool
 	lastSuccess, lastError string
-	counts                 map[string]uint64
-	snapshot               *Snapshot
-	busy                   bool
+	// delivered: the last submission the recipient confirmed (uploads only;
+	// reads never set it).
+	delivered string
+	// delivery is the latest submission's outcome in this run: "" (none
+	// yet), delivered, failed or uncertain; deliveryAt is when.
+	delivery, deliveryAt string
+	counts               map[string]uint64
+	snapshot             *Snapshot
+	busy                 bool
+	// backoff is the end of a provider rate-limit wait seen by a route
+	// astronomy read (G4I), which does not use next's one-minute spacing.
+	backoff time.Time
 }
 
 func capabilities() []Capability {
@@ -143,7 +166,7 @@ func capabilities() []Capability {
 		{ID: "elitebgs", Protocol: "V5 bounded named GET pages", Endpoint: "https://elitebgs.app/api/ebgs/v5", Documentation: "https://elitebgs.app/ebgs/docs/V5/paths/systems", Read: []string{"systems", "factions", "stations", "ticks"}, IntervalSeconds: 60, Scopes: []string{"Community observations; no causal attribution; no uploads"}},
 		{ID: "raven", Protocol: "Documented project GET only", Endpoint: "https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net", Documentation: "https://ravencolonial100-awcbdvabgze4c5cq.canadacentral-01.azurewebsites.net/About", Read: []string{"system", "project", "last", "stats"}, IntervalSeconds: 60, Scopes: []string{"Optional read; writes unavailable pending canonical-host/authentication approval"}},
 		{ID: "canonn", Protocol: "Per-system codex report GET (query/getSystemPoi)", Endpoint: "https://" + canonnHost + canonnPOIPath, Documentation: "https://github.com/canonn-science/EDMC-Canonn", Read: []string{"guardian", "thargoid", "biology"}, Unavailable: CanonnUnavailable, IntervalSeconds: 60, Scopes: []string{"Exact system-name echo; no commander name sent; community codex reports, not curated site records; public science reference; no uploads"}},
-		{ID: "spansh", Protocol: "OpenAPI 3.3.0 public lookups", Endpoint: "https://spansh.co.uk/api", Documentation: "https://docs.spansh.co.uk/", Read: []string{"system", "body", "station", "dump", "powerplay-nearby"}, IntervalSeconds: 60, Scopes: []string{"Public references and explicitly reviewed route calculations"}},
+		{ID: "spansh", Protocol: "OpenAPI 3.5.0 lookups and route planners", Endpoint: "https://spansh.co.uk/api", Documentation: "https://docs.spansh.co.uk/", Read: []string{"system", "body", "station", "dump", "powerplay-nearby"}, IntervalSeconds: 60, Scopes: []string{"Public references and explicitly reviewed route calculations"}},
 		{ID: "edsm", Protocol: "journal-v1 / logs-v1", EventTypes: []string{"FSDJump", "Location", "Docked", "CarrierJump", "Scan", "SAASignalsFound", "FSSDiscoveryScan", "Loadout", "Materials", "Rank", "Progress"}, Endpoint: "https://www.edsm.net/api-journal-v1", Documentation: "https://www.edsm.net/en/api-journal-v1", Read: []string{"flightlog"}, Upload: []string{"travel", "exploration", "loadout", "materials", "ranks"}, IntervalSeconds: 60, Scopes: []string{"personal API key; commander-bound"}},
 		{ID: "inara", Protocol: "inapi/v1", EventTypes: []string{"getCommanderProfile", "addCommanderTravelFSDJump", "setCommanderShipLoadout", "setCommanderInventoryMaterials", "setCommanderRankPilot", "setCommanderCredits"}, Endpoint: "https://inara.cz/inapi/v1/", Documentation: "https://inara.cz/elite/inara-api-docs/", Read: []string{"profile", "communitygoals"}, Upload: []string{"travel", "loadout", "materials", "ranks", "credits"}, IntervalSeconds: 60, Gate: "application approval required", Scopes: []string{"personal API key; whitelisted application"}},
 		{ID: "edastro", Protocol: "documented unversioned journal / GEC API", EventTypes: []string{"ScanOrganic", "CarrierStats", "CarrierJumpRequest"}, Endpoint: "https://edastro.com/api/journal", Documentation: "https://edastro.com/api-details.html", Read: []string{"system", "gec"}, Upload: []string{"biology", "carrier", "carrier_destination"}, IntervalSeconds: 5, Scopes: []string{"selected public events; carrier categories independently opt in"}},

@@ -4,6 +4,7 @@ package navstate
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -39,6 +40,9 @@ type NavigationView struct {
 	ReportedRemainingJumps *int      `json:"reportedRemainingJumps"`
 	Hops                   []Hop     `json:"hops"`
 	Truncated              bool      `json:"truncated"`
+	// RouteID identifies the plotted route the hops come from: every new
+	// NavRoute has another one.
+	RouteID string `json:"-"`
 }
 type routeHop struct {
 	name, class, address string
@@ -319,6 +323,7 @@ func (m *Model) View(key string) NavigationView {
 	if matches != 1 {
 		index = -1
 	}
+	v.RouteID = hex.EncodeToString(s.route.fingerprint[:12]) + "/" + strconv.FormatInt(s.route.stamp.UnixNano(), 10)
 	for i, h := range s.route.hops {
 		hop := Hop{Name: h.name, Address: h.address, StarClass: h.class, IsCurrent: i == index}
 		if i > 0 {

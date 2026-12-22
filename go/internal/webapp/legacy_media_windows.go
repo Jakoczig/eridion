@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"unicode/utf16"
+
+	"golang.org/x/sys/windows"
 )
 
 //go:embed legacy_media.ps1
@@ -36,7 +38,7 @@ func runLegacyMedia(ctx context.Context, action, expected string) (any, error) {
 		binary.LittleEndian.PutUint16(data[2*i:], c)
 	}
 	cmd := exec.CommandContext(ctx, powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(data))
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW} // a console program: never a window of its own
 	// The expected application travels as data in the environment, never in
 	// the program text (AUD-06). The script refuses a press when the current
 	// Windows media session belongs to another application.

@@ -8,13 +8,12 @@ import (
 	"errors"
 	"github.com/Jakoczig/eridion/go/internal/fieldexport"
 	"github.com/Jakoczig/eridion/go/internal/fieldops"
-	"github.com/Jakoczig/eridion/go/internal/history"
 	"strconv"
 	"strings"
 )
 
 func (s *Server) fieldView(owner bool) map[string]any {
-	out := map[string]any{"authority": "IMPORTED ITINERARY — user plan, never the game NavRoute", "state": "no_plan", "next": nil, "previous": nil, "completed": 0, "total": 0, "notice": "No auto-targeting or auto-copy. Manual copy requires local owner and native clipboard. Fuel/range safety remains unknown."}
+	out := map[string]any{"authority": "IMPORTED ITINERARY — user plan, never the game NavRoute", "state": "no_plan", "next": nil, "previous": nil, "completed": 0, "total": 0}
 	if s.game == nil {
 		return out
 	}
@@ -43,6 +42,14 @@ func (s *Server) fieldView(owner bool) map[string]any {
 	out["currentSystem"] = v.Current
 	out["evidence"] = v.Evidence
 	out["plan"] = p
+	out["autoCopy"] = s.autoCopyEnabled(p.ID)
+	// 13 December: Auto-target needs the launcher setup; the terminal shows
+	// the switch unavailable with the reason until then.
+	if reason := s.autoTargetUnavailable(); reason != "" {
+		out["autoTargetNote"] = reason
+	} else {
+		out["autoTargetReady"] = true
+	}
 	return out
 }
 func safeExportCell(v string) string {
@@ -97,12 +104,6 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 		if e := db.SetBuiltinModule(r.ID, r.Enabled); e != nil {
 			return nil, e
 		}
-		if r.ID == "bioscan" {
-			s.game.BioModuleChanged()
-		}
-		if r.ID == history.LandingPadModule && !r.Enabled {
-			s.game.ClearLandingPad()
-		}
 		return db.BuiltinModules(), nil
 	case "importGoItinerary":
 		if r.CSVBase64 != "" {
@@ -118,11 +119,13 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 		if len(r.CSV) > fieldops.MaxCSV {
 			return nil, errors.New("CSV exceeds 512 KiB")
 		}
+		s.routeChanging()
 		if _, e := db.ImportItinerary(fid, r.Name, []byte(r.CSV)); e != nil {
 			return nil, e
 		}
 		return s.fieldView(true), nil
 	case "deleteGoItinerary":
+		s.routeChanging()
 		if e := db.DeleteItinerary(fid, r.ID, r.Hash, r.Acknowledge); e != nil {
 			return nil, e
 		}
@@ -130,6 +133,7 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 	case "getGoItinerary":
 		return db.Itinerary(fid, r.ID)
 	case "editGoItinerary":
+		s.routeChanging()
 		if _, e := db.EditItinerary(fid, r.ID, r.Next, r.Acknowledge); e != nil {
 			return nil, e
 		}
@@ -179,9 +183,6 @@ func (s *Server) fieldRPC(ctx context.Context, name string, raw json.RawMessage)
 		}
 		return map[string]string{"csv": b.String()}, nil
 	case "getGoBGSTally", "exportGoBGSTally":
-		if !db.BuiltinEnabled("bgs") {
-			return nil, errors.New("BGS module disabled; stored history retained")
-		}
 		rows, e := db.FieldTallyCursor(ctx, fid, r.System, r.Faction, r.Before, 100, r.Ticks, r.Context)
 		if e != nil {
 			return nil, e

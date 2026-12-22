@@ -20,9 +20,13 @@ async function main () {
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
     await navigate('/nav/galaxy', 'Galaxy Map'); await waitFor(() => evaluate('document.body.innerText.includes("atlas not installed")'))
     if (await evaluate('!!document.querySelector(".go-galaxy-plane image")')) throw Error('Uninstalled map shows illustrative density')
-    const status = await rpc('getGoAtlasStatus'); if (status.automatic || status.details || status.installed) throw Error('Unexpected default networking or installation')
+    // 19 December (maintainer request): the high-resolution option left the launcher; detail tiles follow
+    // Enable detailed local atlas (on by default), bounded by the working-set budget and fetched only for the
+    // visible area of an installed, open map. This previously expected details off. Fixtures never install
+    // (no automatic install outside the desktop build) and check nothing at startup.
+    const status = await rpc('getGoAtlasStatus'); if (status.automatic || !status.details || status.disabled || status.installed) throw Error('Unexpected default networking or installation')
     await shot('uninstalled-overlays')
-    await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Galaxy Map").click()'); await waitFor(() => evaluate('document.querySelector(".go-atlas-settings").textContent.includes("Install verified overview")')); await shot('owner-atlas-settings')
+    await navigate('/launcher', 'NATIVE COMPANION'); await evaluate('Array.from(document.querySelectorAll(".go-launcher-actions button")).find(b=>b.textContent==="Settings").click()'); await waitFor(() => evaluate('!!document.querySelector(".go-companion-settings")')); await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).find(b=>b.textContent==="Galaxy Map").click()'); await waitFor(() => evaluate('document.querySelector("[aria-label=\\"Galaxy atlas\\"]")?.textContent.includes("Update now")')); await shot('owner-atlas-settings') // 19 December: the simplified Galaxy atlas section (previously "Install verified overview")
     if (live) {
       await rpc('checkGoAtlas'); await rpc('installGoAtlas'); await waitFor(async () => { const s = await rpc('getGoAtlasStatus'); if (!s.busy && s.error) throw Error(s.error); return !s.busy && s.installed }); report.install = await rpc('getGoAtlasStatus')
     }

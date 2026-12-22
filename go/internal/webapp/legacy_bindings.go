@@ -125,16 +125,24 @@ func legacyBuiltInBindings(installations []string) *os.Root {
 	return nil
 }
 
+// openCustomBindings opens the folder where the game keeps the player's own
+// presets and its selection of the active one.
+func openCustomBindings() *os.Root {
+	local := os.Getenv("LOCALAPPDATA")
+	if !filepath.IsAbs(local) {
+		return nil
+	}
+	custom, _ := os.OpenRoot(filepath.Join(local, "Frontier Developments", "Elite Dangerous", "Options", "Bindings"))
+	return custom
+}
+
 func legacyKeybinds(name string, raw json.RawMessage) (any, error) {
 	if runtime.GOOS != "windows" || os.Getenv("ERIDION_VISUAL_G4A") == "1" {
 		return map[string]any{"files": []any{}}, nil
 	}
-	var custom *os.Root
-	if local := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(local) {
-		custom, _ = os.OpenRoot(filepath.Join(local, "Frontier Developments", "Elite Dangerous", "Options", "Bindings"))
-		if custom != nil {
-			defer custom.Close()
-		}
+	custom := openCustomBindings()
+	if custom != nil {
+		defer custom.Close()
 	}
 	builtIn := legacyBuiltInBindings(legacyGameInstallations())
 	if builtIn != nil {
@@ -163,11 +171,7 @@ func projectLegacyBindings(name string, raw json.RawMessage, custom, builtIn *os
 		}
 		return nil, errors.New("Binding preset unavailable")
 	}
-	var rawPreset []byte
-	if custom != nil {
-		rawPreset, _ = readLegacyPreset(custom, "StartPreset.start", 1024)
-	}
-	active := strings.TrimSpace(strings.SplitN(strings.TrimSpace(string(rawPreset)), "\n", 2)[0])
+	active := selectedShipPreset(custom)
 	files := []map[string]any{}
 	activeFile := ""
 	var newest int64

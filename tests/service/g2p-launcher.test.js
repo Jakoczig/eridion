@@ -29,6 +29,27 @@ test('single-account settings always show the active verified card and only laun
     try { h.html(); await h.flush(); const html = h.html(); assert.match(html, /Fixture A/); assert.match(html, /Cobra/); assert.match(html, /Sol/); assert.equal(html.includes('Change portrait'), launcher); assert.doesNotMatch(html, /type="file"/) } finally { h.unmount() }
   }
 })
+test('settings opened during the journal import show the commander once it completes', async () => {
+  let cards = []
+  let reads = 0
+  const h = harness('go-accounts', () => { reads++; return { settings: { multiple: false }, cards } })
+  h.props.launcher = true
+  const listeners = {}
+  h.props.eventListener = (name, callback) => { listeners[name] = callback; return () => { delete listeners[name] } }
+  const wait = () => new Promise(resolve => setTimeout(resolve, 260))
+  try {
+    h.html(); await h.flush(); assert.doesNotMatch(h.html(), /Fixture A/)
+    listeners.journalSummaryChanged({ importInProgress: true, lastEventType: 'Scan', lastEventAt: 'a' }); await wait()
+    cards = [{ fid: 'FIXTURE-A', name: 'Fixture A', active: true }]
+    listeners.journalSummaryChanged({ importInProgress: false, lastEventType: 'Scan', lastEventAt: 'b' }); await wait(); await h.flush()
+    assert.match(h.html(), /Fixture A/)
+    // Play does not reload the settings page with every journal event.
+    const settled = reads
+    listeners.journalSummaryChanged({ importInProgress: false, lastEventType: 'FSDJump', lastEventAt: 'c' }); await wait()
+    assert.equal(reads, settled)
+  } finally { h.unmount() }
+  assert.deepEqual(Object.keys(listeners), [])
+})
 test('launcher shows the default commander without a select step and asks once when ambiguous', async () => {
   const cards = [{ fid: 'FIXTURE-A', name: 'Fixture A', active: false, default: false }, { fid: 'FIXTURE-B', name: 'Fixture B', active: true, default: true }]
   let h = harness('go-accounts', () => ({ settings: { multiple: false, defaultFID: 'FIXTURE-B' }, cards, choiceRequired: false, defaultRequired: false }))
@@ -52,7 +73,11 @@ test('compact provider cards expose no requests or credential fields until expan
     assert.equal(h.html(), '')
     h.props.role = 'owner'; h.html(); await h.flush()
     const html = h.html(); assert.match(html, /Frontier/); assert.doesNotMatch(html, /Read profile|Save consent|type="password"/)
-    assert.ok(h.calls.every(n => n === 'getGoProviders'))
+    // 19 December (maintainer request): the separate EDSM lookups switch
+    // merged into EDSM public reference (it previously added getGoCommunity
+    // here), and the dots read the host's service round, which never starts
+    // a check (getGoServiceRound).
+    assert.ok(h.calls.every(n => n === 'getGoProviders' || n === 'getGoServiceRound'))
   } finally { h.unmount() }
 })
 test('launcher journal labels distinguish cached history from a running game', () => {
@@ -66,15 +91,24 @@ test('launcher journal labels distinguish cached history from a running game', (
     assert.match(label({ sourceState: 'permission_error' }), /permission/i)
   } finally { h.unmount() }
 })
-test('service health never treats disabled or historical success as a current verified check', () => {
+// 19 December (maintainer request): the dots follow the host's service
+// round, not a comparison with the time the panel opened (providerHealth,
+// whose test this replaces). A historical success is never shown as
+// verified: only a check of this run is ("online").
+test('service dots follow the authoritative service round', () => {
   const h = harness('go-launcher-status')
   try {
-    const health = h.exports.providerHealth
-    assert.equal(health({ config: {}, lastSuccess: new Date().toISOString() }, 0), 'disabled')
-    assert.equal(health({ config: { read: true }, lastSuccess: '2020-01-01T00:00:00Z' }, Date.now()), 'unverified')
-    assert.equal(health({ config: { read: true }, lastError: 'Failure', lastSuccess: new Date().toISOString() }, 0), 'error')
-    // Upload alone is inactive while this build has publication unavailable.
-    assert.equal(health({ config: { upload: true }, publicationAvailable: false }, 0), 'disabled')
-    assert.equal(health({ config: { read: true, upload: true }, publicationAvailable: false, lastSuccess: new Date().toISOString() }, 0), 'verified')
+    const { serviceDot, serviceTooltip } = h.exports
+    assert.equal(serviceDot(undefined), 'disabled')
+    assert.equal(serviceDot({ state: 'disabled' }), 'disabled')
+    assert.equal(serviceDot({ state: 'online' }), 'verified')
+    for (const state of ['checking', 'deferred', 'rate_limited', 'waiting_session', 'unverified', 'uncertain']) assert.equal(serviceDot({ state }), 'pending', state)
+    for (const state of ['unavailable', 'authentication_required', 'not_connected', 'delivery_failed']) assert.equal(serviceDot({ state }), 'error', state)
+    assert.equal(serviceTooltip(undefined), 'Disabled')
+    const at = '2026-12-19T12:34:00Z'
+    const time = new Date(Date.parse(at)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    assert.equal(serviceTooltip({ state: 'online', reason: 'Frontier account access works.', at }), 'Online · Frontier account access works. · Checked ' + time)
+    assert.equal(serviceTooltip({ state: 'rate_limited', reason: 'Frontier asked ERIDION to wait.', detail: at, at: '2026-12-19T12:00:00Z' }), 'Rate limited · Frontier asked ERIDION to wait. · Next attempt ' + time)
+    assert.equal(serviceTooltip({ state: 'not_connected', reason: 'Connect Frontier first.' }), 'Not connected · Connect Frontier first.')
   } finally { h.unmount() }
 })

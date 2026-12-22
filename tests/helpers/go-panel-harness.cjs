@@ -28,6 +28,7 @@ function harness (panel = 'go-navigation', initial = navigation, exportName = 'd
   const react = {
     ...React,
     useMemo: callback => callback(),
+    useCallback: (callback, deps) => { const i = cursor++; if (!states[i] || deps.some((v, j) => v !== states[i].deps[j])) states[i] = { callback, deps }; return states[i].callback },
     useState: initial => { const i = cursor++; if (!(i in states)) states[i] = initial; return [states[i], next => { states[i] = typeof next === 'function' ? next(states[i]) : next }] },
     useRef: initial => { const i = cursor++; if (!(i in states)) states[i] = { current: initial }; return states[i] },
     useEffect: (callback, deps) => { const i = cursor++; if (!effects[i] || deps.some((v, j) => v !== effects[i].deps[j])) pending.set(i, { callback, deps }) }

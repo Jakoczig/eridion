@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io/fs"
+
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
 )
 
@@ -15,11 +17,11 @@ func (s *Server) accountRPC(ctx context.Context, name string, raw json.RawMessag
 	if name == "setGoAvatar" {
 		return nil, errors.New("Use Change portrait in the native launcher")
 	}
-	if name == "chooseGoAvatar" {
+	if name == "chooseGoAvatar" || name == "removeGoAvatar" {
 		var q struct {
 			FID string `json:"fid"`
 		}
-		if strictDecode(raw, &q) != nil || s.chooseAvatar == nil {
+		if strictDecode(raw, &q) != nil || (s.chooseAvatar == nil && name == "chooseGoAvatar") {
 			return nil, errors.New("Native launcher portrait selection required")
 		}
 		found := false
@@ -30,6 +32,12 @@ func (s *Server) accountRPC(ctx context.Context, name string, raw json.RawMessag
 		}
 		if !found {
 			return nil, errors.New("Choose a verified local commander")
+		}
+		if name == "removeGoAvatar" {
+			if err := privatefs.Remove(s.profile, "avatar-"+tokenHash(q.FID)+".png"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return nil, errors.New("The portrait could not be removed")
+			}
+			return map[string]bool{"removed": true}, nil
 		}
 		data, err := s.chooseAvatar()
 		if err != nil {
@@ -49,6 +57,8 @@ func (s *Server) accountRPC(ctx context.Context, name string, raw json.RawMessag
 		if e == nil {
 			fid, _ := v["fid"].(string)
 			v["avatar"] = s.avatarURIFor(fid)
+			// Displays show the commander, never the account identifier.
+			delete(v, "fid")
 		}
 		return v, e
 	}

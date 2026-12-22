@@ -30,8 +30,12 @@ async function main () {
     await c.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
     await c.call('Emulation.setFocusEmulationEnabled', { enabled: true })
     await c.call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    // Changed on 16 December by maintainer requirement: terminal preferences
+    // are stored per display (lib/g4j-display-prefs.js), so the socket options
+    // are read and written under this display's key instead of the formerly
+    // shared 'daedalus-socket-options'.
     await c.call('Page.addScriptToEvaluateOnNewDocument', {
-      source: 'if (window === window.top && location.origin === ' + JSON.stringify(host.url) + ") localStorage.setItem('daedalus-socket-options', JSON.stringify({ explorationAutoSwitch: true }))"
+      source: 'if (window === window.top && location.origin === ' + JSON.stringify(host.url) + ") localStorage.setItem(('eridion:display:' + (sessionStorage.getItem('eridion:display-slot') || '1') + ':daedalus-socket-options'), JSON.stringify({ explorationAutoSwitch: true }))"
     })
     await c.call('Page.navigate', { url: host.url + '/ship/modules' })
     await waitFor(() => evalValue('!!document.querySelector("[data-module-slot=FrameShiftDrive]")'))
@@ -54,12 +58,18 @@ async function main () {
     await screenshot('exploration-route')
     report.originalChargeDestinationReady = true
     report.chargeDestination = await evalValue('document.body.innerText')
+    // G4I final refinement (maintainer specification): a cancelled charge
+    // returns to the page shown before it; arrival stays on Route and the
+    // arrival star's first Scan opens System.
     host.child.stdin.write('cancel-charge\n')
-    await waitFor(() => evalValue('location.pathname === "/exploration/system"'))
+    await waitFor(() => evalValue('location.pathname === "/exploration/biologicals"'))
     report.originalChargeCancellation = true
     host.child.stdin.write('charge\n')
     await waitFor(() => evalValue('location.pathname === "/exploration/route"'))
     host.child.stdin.write('arrival\n')
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    if (await evalValue('location.pathname') !== '/exploration/route') throw new Error('Arrival left the Route page before the first Scan')
+    host.child.stdin.write('arrival-scan\n')
     await waitFor(() => evalValue('location.pathname === "/exploration/system" && document.body.innerText.toUpperCase().includes("FIXTURE ALPHA")'))
     report.originalArrivalSwitch = true
     host.child.stdin.write('empty-system\n')
@@ -192,6 +202,14 @@ async function main () {
     for (const route of ['/ship/status', '/nav/map', '/eng/wishlist', '/ship/fleet', '/controls/keybinds']) {
       await c.call('Page.navigate', { url: host.url + route })
       await waitFor(() => evalValue('location.pathname === ' + JSON.stringify(route) + ' && document.readyState === "complete" && document.body.innerText.length > 40'))
+      if (route === '/ship/status') {
+        // 13 December (third round): the current jump range replaces the
+        // theoretical "Max jump dist"; unknown evidence shows "-" with a reason.
+        await waitFor(() => evalValue('!!document.querySelector("[data-current-jump-range]")'))
+        report.shipJumpRange = await evalValue('(() => { const v = document.querySelector("[data-current-jump-range]"); return { label: v.previousElementSibling?.textContent.trim(), value: v.textContent.trim(), title: v.title, old: /max jump dist/i.test(document.body.innerText) } })()')
+        if (!/^jump range$/i.test(report.shipJumpRange.label) || report.shipJumpRange.old) throw Error('Ship Status jump range label: ' + JSON.stringify(report.shipJumpRange))
+        if (!/^(\d+\.\d{2}|-) Ly$/i.test(report.shipJumpRange.value) || !report.shipJumpRange.title) throw Error('Ship Status jump range value: ' + JSON.stringify(report.shipJumpRange))
+      }
       await screenshot(route.slice(1).replace('/', '-'))
       report.pages.push({ route, evidence: 'Rendered shell', text: await evalValue('document.body.innerText.slice(0, 650)') })
     }
