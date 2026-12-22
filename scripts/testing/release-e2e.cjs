@@ -126,12 +126,21 @@ const server = http.createServer((req, res) => {
 })
 const isPackage = req => req.url.endsWith('.update.zip')
 
+// The application folder inside a release's update package.
+function applicationFolder (folder, name) {
+  const to = path.join(work, name); fs.mkdirSync(to)
+  if (WINDOWS) powershell(`Copy-Item '${file(folder, '.update.zip')}' '${to}.zip'; Expand-Archive '${to}.zip' '${to}' -Force`)
+  else {
+    execFileSync('python3', ['-I', '-c', 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', file(folder, '.update.zip'), to])
+    for (const n of ['eridion', 'launcher/eridion-launcher']) fs.chmodSync(path.join(to, n), 0o755)
+  }
+  return to
+}
+
 // A release whose application cannot start: the release program in its
 // place, which refuses ERIDION's options and ends with an error.
 function brokenRelease (folder, version) {
-  const extracted = path.join(work, 'broken-' + version); fs.mkdirSync(extracted, { recursive: true })
-  if (WINDOWS) powershell(`Copy-Item '${file(folder, '.update.zip')}' '${extracted}.zip'; Expand-Archive '${extracted}.zip' '${extracted}' -Force`)
-  else execFileSync('python3', ['-I', '-c', 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', file(folder, '.update.zip'), extracted])
+  const extracted = applicationFolder(folder, 'broken-' + version)
   fs.rmSync(path.join(extracted, 'MANIFEST.json'))
   fs.copyFileSync(tools, path.join(extracted, path.basename(program)))
   const identity = JSON.parse(fs.readFileSync(path.join(extracted, 'BUILD-IDENTITY.json'))); identity.version = version + '+' + identity.shortRevision
@@ -304,16 +313,13 @@ async function main () {
   await quit(c, program)
 
   // ---- Killed at any moment of the installation (the first version again).
-  publish(['--remove', v2]); assert.equal(setup(one, WINDOWS ? '/S' : '--check'), WINDOWS ? 4 : 0) // silently over a newer version
-  assert.equal(versionOf('app'), v2, 'an older version replaced a newer one')
-  const lower = (dir) => execFileSync(path.join(dir, 'launcher', path.basename(launcher)), ['--install-from', dir, '--to', install, '--allow-older'], { env, stdio: 'inherit' })
-  const payload = path.join(work, 'payload-one'); fs.cpSync(path.join(install, 'app.previous'), payload, { recursive: true, force: true })
-  if (!fs.existsSync(path.join(payload, 'MANIFEST.json'))) { fs.rmSync(payload, { recursive: true, force: true }); fs.mkdirSync(payload); if (WINDOWS) powershell(`Copy-Item '${file(one, '.update.zip')}' '${payload}.zip'; Expand-Archive '${payload}.zip' '${payload}' -Force`); else execFileSync('python3', ['-I', '-c', 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', file(one, '.update.zip'), payload]) }
-  if (!WINDOWS) for (const n of ['eridion', 'launcher/eridion-launcher']) fs.chmodSync(path.join(payload, n), 0o755)
-  publish(['--add', file(two, '.update.zip')])
+  assert.equal(setup(one), 4, 'the installer must not replace a newer version silently')
+  assert.equal(versionOf('app'), v2); note('an older installer does not replace a newer version by itself')
+  const payload = applicationFolder(one, 'payload-one')
+  const lower = () => execFileSync(path.join(payload, 'launcher', path.basename(launcher)), ['--install-from', payload, '--to', install, '--allow-older'], { env, stdio: 'inherit' })
   const kills = []
   for (const wait of [0, 400, 900, 1600, 2600, 4000]) {
-    lower(payload); assert.equal(versionOf('app'), v1)
+    lower(); assert.equal(versionOf('app'), v1)
     start(launcher, args); c = await connect(program)
     s = await act(c, 'checkGoUpdates'); if (s.phase !== 'ready') s = await act(c, 'downloadGoUpdate'); assert.equal(s.phase, 'ready', JSON.stringify(s.error))
     await c.rpc('installGoUpdate'); c.close()
@@ -331,7 +337,7 @@ async function main () {
   // ---- Too little space (Linux: a small volume of its own).
   if (!WINDOWS && process.env.ERIDION_E2E_VOLUME) {
     const small = process.env.ERIDION_E2E_VOLUME; const root = path.join(small, 'eridion')
-    lower(payload); execFileSync(path.join(payload, 'launcher/eridion-launcher'), ['--install-from', payload, '--to', root], { env, stdio: 'inherit' })
+    lower(); execFileSync(path.join(payload, 'launcher/eridion-launcher'), ['--install-from', payload, '--to', root], { env, stdio: 'inherit' })
     start(path.join(root, 'eridion-launcher'), args); const exe = path.join(root, 'app/eridion'); c = await connect(exe)
     await act(c, 'checkGoUpdates'); s = await act(c, 'downloadGoUpdate'); assert.equal(s.error.code, 'storage')
     assert.ok(await c.rpc('getJournalSummary')); note('too little space is reported and changes nothing', { text: s.error.text }); await quit(c, exe)
@@ -339,7 +345,7 @@ async function main () {
   }
 
   // ---- Repair and removal.
-  if (versionOf('app') !== v1) lower(payload)
+  if (versionOf('app') !== v1) lower()
   fs.appendFileSync(path.join(install, 'app/README.txt'), 'damage'); assert.notEqual(spawnSync(launcher, ['--verify'], { env }).status, 0)
   assert.equal(setup(one), 0); assert.match(execFileSync(launcher, ['--verify'], { env, encoding: 'utf8' }), /all files are as released/); note('installing again repairs the files')
   assert.equal(setup(two), 0); assert.equal(versionOf('app'), v2); note('a newer installer upgrades', { version: v2 })
