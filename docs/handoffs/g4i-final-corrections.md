@@ -1052,6 +1052,20 @@ Commodities, Shipyard and Outfitting **stay**. The review of 22 December said th
 - **Commander page.** Each card shows the commander's last system instead of "Verified local journal" when it is known.
 - **Text in the concept's words, new pages:** the nine states of the maintainer's fifth point use the centered composition.
 
+### Tests
+
+- **Host.** Slow, failed and empty checks; locating the game by hand (cancel, wrong folder, right folder); journal folders judged by content; a missing commander; several commanders without a silent choice; interruption and resume with nothing granted; a partly reset and a damaged profile; no map data before the answer; every connection change and the override.
+- **Atlases.** A running transfer stops on a metered connection and completes on an unmetered one; the startup check waits; the full offline atlas pauses and continues.
+- **Bindings and sign-in.** The preview is exact and writes nothing; stale previews are refused; conflict, unreadable, running game and built-in presets; declined, failed, expired, forged and successful Frontier returns.
+- **Launcher (`first-run-setup.test.js`).** Every page and branch, no request for a declined service, a refused key kept for correction and dropped with the page, one save per page.
+- **Rendered (`g4i-first-run-visual.cjs`, CI, Windows and Linux).**
+  - Every page at 1366 × 768 and 480 × 860 without sideways scrolling; keyboard focus and Enter; reduced motion.
+  - The ignition is checked frame by frame (every 40 ms) and recorded in `boot-animation.webm`.
+  - Eight pages are compared with the concept in both windows: 14 style properties and the size of 38 kinds of element. Differences fail the run.
+  - The screenshots are in the canonical artifacts under `temp/g4i-first-run-visual/`.
+
+Changed by mandate (noted in place): the tests of the 21 December setup page, the journal folder test that accepted an empty folder, and the map state test that expected the setting alone to pause.
+
 ### Limits
 
 - Write permission alone cannot be checked with EDSM or Inara before the first upload: their account check is a read. The page then says "Credentials saved".

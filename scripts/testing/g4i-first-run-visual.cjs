@@ -331,6 +331,7 @@ async function main () {
     await press('Finish setup →')
     await page('complete')
     await has('Your choices are saved')
+    await delay(450)
     await capture(String(++shots).padStart(2, '0') + '-complete')
     await wait('!!document.querySelector(".go-launcher .go-launcher-actions")', 'the usual launcher')
     await delay(500)

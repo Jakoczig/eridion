@@ -48,7 +48,7 @@ const executable = "EliteDangerous64.exe"
 const maxEntries = 512
 
 // errNotGame: the folder is readable and is not an installation.
-var errNotGame = errors.New("Elite Dangerous was not found in this folder")
+var errNotGame = errors.New("Elite Dangerous was not found in this folder.")
 
 func isFile(path string) (bool, error) {
 	info, err := os.Stat(path)

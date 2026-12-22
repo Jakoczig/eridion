@@ -1414,6 +1414,12 @@ html:has(.efl)::after, body:has(.efl)::before, body:has(.efl)::after, body:has(.
   margin-top: 24px;
 }
 
+.efl.efl.efl .efl-center > .efl-notice, .efl.efl.efl .efl-boot-checks .efl-notice {
+  width: fit-content;
+  margin-right: auto;
+  margin-left: auto;
+}
+
 .efl.efl.efl .efl-field-error {
   margin: 10px 0 0;
   font-size: 13px;
