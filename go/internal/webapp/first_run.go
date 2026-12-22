@@ -109,6 +109,13 @@ func (s *Server) setupStatus() map[string]any {
 	if record.Version == 1 {
 		out["completedAt"] = record.CompletedAt
 	}
+	if s.companion != nil {
+		s.companion.mu.Lock()
+		if v := s.companion.config.GalaxyMap; v != nil {
+			out["galaxyMap"] = *v // the answer given so far
+		}
+		s.companion.mu.Unlock()
+	}
 	if notice != "" {
 		out["notice"] = notice
 	}

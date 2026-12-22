@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { project } from '../lib/go-display-controller'
+import { pausedState } from './go-atlas'
 // Exact XYZ semantics: frozen G3A spatial.py/local_view.py, GPL-3.0,
 // 5d1cbf1aee7a707259000e57ea963175f7cd4f3b. Positions are not spectral classes.
 export function spatialFrame (center, span, thickness, depth = span) { return Object.fromEntries('xyz'.split('').map((a, i) => [a, [Math.max(-1e6, center[i] - [span, thickness, depth][i] / 2), Math.min(1e6, center[i] + [span, thickness, depth][i] / 2)]])) }
@@ -128,7 +129,7 @@ export function spatialState (v, enabled) {
   if (v.offlineComplete) return 'Offline atlas complete'
   if (v.updateAvailable) return 'Update available'
   if (v.bubbleInstalled) return 'Bubble available offline'
-  if (v.metered) return 'Paused on metered connection'
+  if (v.paused) return pausedState(v)
   return v.error ? 'Not installed' : 'Installing soon'
 }
 // 19 December (maintainer request and approved prototype): the index,
@@ -204,7 +205,7 @@ export function SpatialSettings ({ role, sendEvent, onChange, enabled = true }) 
         </div>
       </fieldset>
       {(checked || value?.updateAvailable) && <p className='go-map-notice' role='status'>{value?.updateAvailable ? 'A newer verified release is available.' : value?.busy ? checked : 'The installed release is up to date.'}</p>}
-      {(error || (enabled && (value?.offlineError || value?.error))) && <p role='alert'>{error || value.offlineError || value.error}</p>}
+      {(error || (enabled && !value?.paused && (value?.offlineError || value?.error))) && <p role='alert'>{error || value.offlineError || value.error}</p>}
     </section>
   )
 }

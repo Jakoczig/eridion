@@ -138,12 +138,5 @@ html:has(.go-launcher){zoom:1}
 .go-launcher .go-map-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
 .go-launcher .go-map-offline{border-top:1px solid var(--color-primary-dark);margin-top:.75rem;padding-top:.75rem}
 .go-launcher .go-map-notice{font-size:.8rem;opacity:.8}
-/* 21 December (clean installation): first-run setup, in the launcher's own panel style. */
-.go-launcher .go-first-run-steps{list-style:none;margin:1rem 0;padding:0;border-top:1px solid var(--color-primary)}
-.go-launcher .go-first-run-steps>li{padding:.6rem;border-bottom:1px solid #5a3e20}
-.go-launcher .go-first-run-steps h3{color:var(--color-info);margin:.2rem 0 .5rem}
-.go-launcher .go-first-run-steps h3 small{color:var(--color-primary);font-size:.8em;margin-left:.5rem}
-.go-launcher .go-first-run-steps code{overflow-wrap:anywhere}
-.go-launcher .go-first-run-steps>li>button{margin:.2rem .5rem .2rem 0}
-.go-launcher .go-first-run .go-provider-heading small{opacity:.85;font-size:.9rem}
-.go-launcher .go-first-run .go-provider-heading:disabled{opacity:.6}
+/* 22 December: map downloads that wait for the connection type. */
+.go-launcher .go-map-connection{border-left:3px solid var(--color-primary);margin:.6rem 0;padding:.1rem .8rem}

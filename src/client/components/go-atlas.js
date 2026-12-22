@@ -27,6 +27,9 @@ export function AtlasTiles ({ atlas, axes, frame, width, height, pixels = 320, p
 // Sizes as in the approved prototype: MiB below 1 GiB, otherwise GiB.
 const mebibytes = v => (Math.max(0, v || 0) / 1048576).toFixed(2) + ' MiB'
 export const mapSize = v => { const n = Math.max(0, v || 0) / 1048576; return n >= 1024 ? (n / 1024).toFixed(2) + ' GiB' : n.toFixed(2) + ' MiB' }
+// 22 December: a pause says why: a metered connection, or a connection whose
+// cost the system does not report.
+export const pausedState = v => v.connection === 'unknown' ? 'Paused · connection type unknown' : 'Paused on metered connection'
 // 19 December (maintainer request and approved prototype): the Galaxy atlas
 // is installed and kept while the Galaxy Map is on; the host installs it
 // without a separate step. The owner sets only the update checks: Check for
@@ -36,7 +39,7 @@ export function atlasState (v, enabled) {
   if (!v) return ''
   if (v.busy) return v.estimated ? `Installing · ${Math.min(100, Math.round(100 * (v.downloaded || 0) / v.estimated))}%` : 'Working…'
   if (v.installed) return v.updateAvailable ? 'Update available' : 'Installed · offline ready'
-  if (v.metered) return 'Paused on metered connection'
+  if (v.paused) return pausedState(v)
   return v.error ? 'Not installed' : 'Installing soon'
 }
 export function AtlasSettings ({ role, sendEvent, enabled = true }) {
@@ -76,7 +79,7 @@ export function AtlasSettings ({ role, sendEvent, enabled = true }) {
           target; only a larger visible working set may exceed it, up to a
           fixed maximum. Said only while that happens. */}
       {enabled && value?.detailBudgetBytes > 128 * 1048576 && <p className='go-map-notice' role='status'>Visible high-resolution tiles need {mebibytes(value.visibleDetailBytes)}. Only this working set may exceed the 128 MiB target; at most {mebibytes(value.workingSetLimitBytes)}.</p>}
-      {(error || (enabled && value?.error)) && <p role='alert'>{error || value.error}</p>}
+      {(error || (enabled && value?.error && !value.paused)) && <p role='alert'>{error || value.error}</p>}
     </section>
   )
 }

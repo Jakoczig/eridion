@@ -1438,7 +1438,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			} else {
 				response["message"] = value
 			}
-		case "getGoAccounts", "setGoAccounts", "getGoCommanderOverview", "setGoAvatar", "chooseGoAvatar":
+		case "getGoAccounts", "setGoAccounts", "getGoCommanderOverview", "setGoAvatar", "chooseGoAvatar", "removeGoAvatar":
 			value, err := s.accountRPC(readCtx, request.Name, request.Message)
 			if err != nil {
 				response["error"] = err.Error()

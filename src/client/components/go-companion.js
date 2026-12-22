@@ -30,6 +30,17 @@ function GalaxyMapSettings (props) {
   const { config: c, save, sendEvent } = props
   const [notice, setNotice] = useState('')
   const galaxy = c.galaxyMap !== false; const local = c.localAtlas !== false
+  // 22 December: "Pause on metered connection" follows the connection the
+  // operating system reports. When it reports none, the downloads that wait
+  // for it are named here, and only the owner's switch lets them run.
+  const [connection, setConnection] = useState(null)
+  useEffect(() => {
+    let active = true
+    const load = () => sendEvent('getGoAtlasStatus').then(async a => { const s = await sendEvent('getGoSpatialStatus').catch(() => null); if (active) setConnection({ cost: a?.connection, waits: !!a?.metered || !!s?.metered }) }).catch(() => {})
+    load()
+    const stop = visibleInterval(load, 5000)
+    return () => { active = false; stop() }
+  }, [sendEvent])
   const turnOff = async () => {
     setNotice('')
     await save({ ...c, galaxyMap: false })
@@ -50,6 +61,12 @@ function GalaxyMapSettings (props) {
       <h3>Galaxy Map</h3>
       <label className='go-setting-row'><input type='checkbox' checked={galaxy} onChange={e => e.target.checked ? save({ ...c, galaxyMap: true }) : turnOff()} /> Enable Galaxy Map</label>
       <label className='go-setting-row' aria-disabled={!galaxy}><input type='checkbox' disabled={!galaxy} checked={galaxy && local} onChange={e => save({ ...c, localAtlas: e.target.checked })} /> Enable detailed local atlas</label>
+      {galaxy && connection?.cost === 'unknown' && (connection.waits || c.mapsUnknownCost) && (
+        <div className='go-map-connection' data-map-connection='unknown'>
+          <p role='status'>{c.mapsUnknownCost ? 'This computer does not report whether the connection is metered. Map downloads run anyway, as you allowed.' : 'Map downloads are waiting: this computer does not report whether the connection is metered.'}</p>
+          <label className='go-setting-row'><input type='checkbox' checked={!!c.mapsUnknownCost} onChange={e => save({ ...c, mapsUnknownCost: e.target.checked })} /> Download when the connection type is unknown</label>
+        </div>
+      )}
       {notice && <p role='status'>{notice}</p>}
       <AtlasSettings {...props} enabled={galaxy} />
       <SpatialSettings {...props} enabled={galaxy && local} />
@@ -82,14 +99,27 @@ export default function GoCompanion (props) {
   const { value: journal } = useGoProjection(props, 'getJournalSummary', 'journalSummaryChanged')
   const [accounts, setAccounts] = useState(null)
   const [state, setState] = useState(null); const [panel, setPanel] = useState(''); const [error, setError] = useState('')
-  // 21 December (clean installation): the first-run setup screen replaces the launcher until the
-  // host records a completed setup (new, upgraded or partly reset profiles).
+  // The first launch replaces the launcher until the host records a completed
+  // setup (new, upgraded or partly reset profiles).
   const [setup, setSetup] = useState(null)
-  useEffect(() => { let active = true; props.sendEvent('getGoSetup').then(v => { if (active) setSetup(v) }).catch(() => { if (active) setSetup({ completed: true, unavailable: true }) }); return () => { active = false } }, [props.sendEvent])
+  useEffect(() => {
+    if (!props.connected) return
+    let active = true; let timer
+    const load = () => props.sendEvent('getGoSetup').then(v => { if (active) setSetup(old => old || v) }).catch(e => {
+      if (!active) return
+      // A host without a private profile has no setup; an interrupted
+      // request is asked again, so a first launch is never skipped by it.
+      if (/unavailable/i.test(e?.message || '')) setSetup(old => old || { completed: true, unavailable: true })
+      else timer = setTimeout(load, 1000)
+    })
+    load()
+    return () => { active = false; clearTimeout(timer) }
+  }, [props.sendEvent, props.connected])
   useEffect(() => { let active = true; const update = () => props.sendEvent('getGoLauncher').then(v => { if (active) setState(v) }).catch(() => { if (active) setError('Service status unavailable') }); update(); const stopTimer = visibleInterval(update, 5000); return () => { active = false; stopTimer() } }, [props.sendEvent])
   // The reply is the launcher state, including real native window visibility.
   const action = name => props.sendEvent('desktopAction', { action: name }).then(v => { if (v) setState(v) }).catch(() => setError('Native window action unavailable'))
-  const header = <h1><img className='go-emblem' src='/eridion-logo.svg' alt='' aria-hidden='true' /> ERIDION</h1>
-  if (setup && !setup.completed) return <main className='go-launcher scrollable' tabIndex={0} aria-label='Native companion launcher' onClickCapture={pressFeedback}>{header}<FirstRun {...props} setup={setup} onDone={setSetup} /></main>
-  return <main className='go-launcher scrollable' tabIndex={0} aria-label='Native companion launcher' onClickCapture={pressFeedback}>{header}<h2>Native Companion · experimental</h2>{setup?.tested && <p role='status'>Setup saved. {setup.tested.length ? `Checking the services you allowed: ${setup.tested.length}. See the dots under Live Services.` : 'No online service is allowed; you can set them up in Settings › External Services.'}</p>}<GoAccounts {...props} cardsOnly onState={setAccounts} /><p className={props.connected && props.ready ? 'text-success' : 'text-danger'} role='status'>{props.connected ? props.ready ? 'SERVICE READY' : 'CONNECTING' : 'DISCONNECTED'}</p><dl><div><dt>Journal</dt><dd>{journalLabel(journal)}</dd></div><div><dt>{state?.lan ? 'Connected LAN displays' : 'Paired / connected devices'}</dt><dd>{state?.lan ? (state?.connectedDevices ?? 0) : (state?.devices?.length ?? '—') + ' / ' + (state?.connectedDevices ?? '—')}</dd></div><div><dt>Live Services</dt><dd><LauncherServices {...props} /><PublicationSession {...props} /></dd></div></dl><div className='go-launcher-actions'><button aria-expanded={panel === 'settings'} onClick={() => setPanel(panel === 'settings' ? '' : 'settings')}>Settings</button>{state && <button aria-expanded={panel === 'pairing'} onClick={() => setPanel(panel === 'pairing' ? '' : 'pairing')}>{state.lan ? 'Remote Display Server' : 'Pairing'}</button>}{state?.native ? <button disabled={!accounts || accounts.choiceRequired} data-active={state.windows?.dashboard ? 'true' : undefined} title={state.windows?.dashboard ? 'The dashboard window is open' : undefined} onClick={() => action('dashboard')}>Open Dashboard</button> : accounts && !accounts.choiceRequired ? <a href='/ship/status'>Open Dashboard (browser preview)</a> : <button disabled>Choose commander to open dashboard</button>}<button onClick={() => action('quit')}>Quit service</button></div>{panel === 'settings' && <CompanionSettings {...props} launcher />}{panel === 'pairing' && <RemoteDisplays />}{error && <p role='alert'>{error}</p>}</main>
+  // Nothing is shown until the host has said whether this is a first launch.
+  if (!setup && props.connected) return null
+  if (setup && !setup.completed) return <FirstRun {...props} setup={setup} onDone={setSetup} />
+  return <main className='go-launcher scrollable' tabIndex={0} aria-label='Native companion launcher' onClickCapture={pressFeedback}><h1><img className='go-emblem' src='/eridion-logo.svg' alt='' aria-hidden='true' /> ERIDION</h1><h2>Native Companion · experimental</h2>{setup?.tested && <p role='status'>Setup saved. {setup.tested.length ? `Checking the services you allowed: ${setup.tested.length}.` : 'No online service is allowed; you can set them up in Settings › External Services.'}</p>}<GoAccounts {...props} cardsOnly onState={setAccounts} /><p className={props.connected && props.ready ? 'text-success' : 'text-danger'} role='status'>{props.connected ? props.ready ? 'SERVICE READY' : 'CONNECTING' : 'DISCONNECTED'}</p><dl><div><dt>Journal</dt><dd>{journalLabel(journal)}</dd></div><div><dt>{state?.lan ? 'Connected LAN displays' : 'Paired / connected devices'}</dt><dd>{state?.lan ? (state?.connectedDevices ?? 0) : (state?.devices?.length ?? '—') + ' / ' + (state?.connectedDevices ?? '—')}</dd></div><div><dt>Live Services</dt><dd><LauncherServices {...props} /><PublicationSession {...props} /></dd></div></dl><div className='go-launcher-actions'><button aria-expanded={panel === 'settings'} onClick={() => setPanel(panel === 'settings' ? '' : 'settings')}>Settings</button>{state && <button aria-expanded={panel === 'pairing'} onClick={() => setPanel(panel === 'pairing' ? '' : 'pairing')}>{state.lan ? 'Remote Display Server' : 'Pairing'}</button>}{state?.native ? <button disabled={!accounts || accounts.choiceRequired} data-active={state.windows?.dashboard ? 'true' : undefined} title={state.windows?.dashboard ? 'The dashboard window is open' : undefined} onClick={() => action('dashboard')}>Open Dashboard</button> : accounts && !accounts.choiceRequired ? <a href='/ship/status'>Open Dashboard (browser preview)</a> : <button disabled>Choose commander to open dashboard</button>}<button onClick={() => action('quit')}>Quit service</button></div>{panel === 'settings' && <CompanionSettings {...props} launcher />}{panel === 'pairing' && <RemoteDisplays />}{error && <p role='alert'>{error}</p>}</main>
 }

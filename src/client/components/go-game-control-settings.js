@@ -6,10 +6,12 @@ const keyName = key => key ? key.replace(/^Key_/, '').replace(/([a-z])([A-Z])/g,
 // binding files for Spansh auto-targeting. Second round: compatible
 // bindings are ready by themselves; the button repairs incompatible ones and
 // reports when nothing is needed.
-const SETUP = 'Check and repair the bindings for Spansh auto-targeting?\n\n' +
-  'If your bindings are already compatible, nothing is changed. Otherwise ERIDION puts UI navigation (UI Panel Up, Down, Left and Right) on the arrow keys, using an empty slot where there is one. Your Galaxy Map camera keys stay as they are. ' +
-  'If an earlier ERIDION setup moved the Galaxy Map translation to the arrow keys, it is moved back to your previous keys where you have not changed it since. ' +
-  'Every other binding stays as it is, and a built-in preset is never changed (ERIDION then creates a copy named ERIDION).\n\n' +
+// 22 December: the confirmation lists the exact changes the host planned, and
+// only those are written.
+export const setupQuestion = preview => 'Change these bindings for Spansh auto-targeting?\n\n' +
+  preview.changes.map(c => `${c.control} (${c.slot}): ${c.before || 'empty'} → ${c.after || 'empty'}`).join('\n') + '\n\n' +
+  (preview.copy ? `Your built-in preset ${preview.preset} is not changed; ERIDION creates a copy named ${preview.copy}. ` : '') +
+  'Every other binding stays as it is.\n\n' +
   'Close Elite Dangerous first. A backup is kept, and Restore my bindings reverses only ERIDION\'s changes.\n\n' +
   'Route to next stop and Auto-target send a sequence of key presses to the game (open the map, search, plot, close). ' +
   'Frontier\'s terms restrict automation; Frontier has not approved this feature. Use it at your own discretion.'
@@ -34,12 +36,25 @@ function TargetingSetup ({ sendEvent }) {
       setNotice(next.message || '')
     } catch (error) { setNotice(error.message) } finally { setBusy(false) }
   }
+  async function setUp () {
+    setBusy(true)
+    setNotice('')
+    try {
+      const preview = await sendEvent('previewG4FTargeting')
+      if (preview.state === 'compatible') { setNotice('Your bindings are already compatible. No changes are necessary.'); return }
+      if (preview.state !== 'changes') { setNotice(preview.note || 'Your bindings could not be checked.'); return }
+      if (!window.confirm(setupQuestion(preview))) return
+      const next = await sendEvent('setupG4FTargeting', { acknowledge: true, preview: preview.digest })
+      setView(next)
+      setNotice(next.message || '')
+    } catch (error) { setNotice(error.message) } finally { setBusy(false) }
+  }
   if (!view) return notice ? <p role='status'>{notice}</p> : null
   return (
     <div className='go-targeting-setup' aria-label='Spansh auto-targeting' data-targeting-ready={view.ready ? 'true' : 'false'}>
       <p className='go-setting-help'>Spansh auto-targeting: {view.ready ? 'ready — your bindings are compatible' : view.note || 'unavailable'}{view.preset ? ' · General preset ' + view.preset : ''}</p>
       {view.migrate && <p className='go-setting-help' data-targeting-migrate>An earlier setup moved the Galaxy Map translation to the arrow keys. Set up again to restore it and use the arrow keys for UI navigation instead.</p>}
-      <button type='button' disabled={busy || !view.supported} onClick={() => act('setupG4FTargeting', SETUP)}>Set up Spansh auto-targeting</button>
+      <button type='button' disabled={busy || !view.supported} onClick={setUp}>Set up Spansh auto-targeting</button>
       {view.restore && <button type='button' disabled={busy} onClick={() => act('restoreG4FTargeting', RESTORE)}>Restore my bindings</button>}
       {notice && <p role='status'>{notice}</p>}
     </div>

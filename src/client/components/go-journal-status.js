@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 
 export async function journalAction (action, values = {}) {
   const response = await window.fetch('/owner/journal', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Eridion-Scope': 'launcher' }, body: JSON.stringify({ ...values, action }) })
+  // The host says why a folder was refused (22 December: it must hold real
+  // journals); only its own JSON {error} is shown.
+  if (response.status === 400 && /application\/json/.test(response.headers?.get?.('Content-Type') || '')) {
+    const body = await response.json().catch(() => null)
+    if (typeof body?.error === 'string' && body.error) throw new Error(body.error)
+  }
   if (!response.ok) throw new Error('Journal directory change failed. Choose an existing readable absolute folder, or repair the private Go profile.')
   return response.json()
 }

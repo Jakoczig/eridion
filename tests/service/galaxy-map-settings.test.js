@@ -18,12 +18,17 @@ test('Galaxy Map data sizes and section states', () => {
     assert.equal(atlasState({ busy: true, estimated: 200, downloaded: 50 }, true), 'Installing · 25%')
     assert.equal(atlasState({ installed: 'a', updateAvailable: true }, true), 'Update available')
     assert.equal(atlasState({ installed: 'a' }, true), 'Installed · offline ready')
-    assert.equal(atlasState({ metered: true }, true), 'Paused on metered connection')
+    // Changed by mandate (22 December): the state follows the connection the
+    // system reports, not the setting alone (this asserted metered: true).
+    assert.equal(atlasState({ metered: true, paused: true, connection: 'metered' }, true), 'Paused on metered connection')
+    assert.equal(atlasState({ metered: true, paused: true, connection: 'unknown' }, true), 'Paused · connection type unknown')
+    assert.equal(atlasState({ metered: true, paused: false, connection: 'unmetered' }, true), 'Installing soon')
     const { spatialState, offlineConfirmation, offlineControls } = spatial.exports
     assert.equal(spatialState({ offlineRunning: true, offlineBytes: 50, offlineTotal: 100 }, true), 'Downloading offline atlas · 50%')
     assert.equal(spatialState({ offlineComplete: true, bubbleInstalled: true }, true), 'Offline atlas complete')
     assert.equal(spatialState({ bubbleInstalled: true }, true), 'Bubble available offline')
     assert.equal(spatialState({ bubbleInstalled: true }, false), 'Off')
+    assert.equal(spatialState({ metered: true, paused: true, connection: 'unknown' }, true), 'Paused · connection type unknown')
     // 22 December (review): no fallback requirement any more (this asserted
     // offlineRequirement): confirmation waits for the host's plan of the
     // exact target and carries its release, signed total and download size.
@@ -59,4 +64,30 @@ test('the detailed local atlas is greyed out while the Galaxy Map is off', async
     assert.doesNotMatch(html, /Show Map During FSD|Open local dashboard|Advanced map management|Clear map data/)
     assert.match(html, /aria-label="Galaxy atlas" aria-disabled="true"/)
   } finally { h.unmount() }
+})
+
+// 22 December: a system that does not say whether the connection is metered
+// must not leave the downloads waiting without a word.
+test('an unknown connection type is said and offers an explicit override', async () => {
+  const saved = []
+  const config = { closeMode: 'tray', galaxyMap: true, localAtlas: true }
+  let connection = 'unknown'
+  const h = harness('go-companion', name => name === 'getGoLauncher' ? { config } : name === 'getGoAtlasStatus' || name === 'getGoSpatialStatus' ? { metered: true, paused: connection !== 'unmetered', connection } : {}, 'CompanionSettings')
+  h.props.role = 'owner'
+  const send = h.props.sendEvent
+  h.props.sendEvent = async (name, message) => { if (name === 'setGoCompanion') { saved.push(message); Object.assign(config, message); return { config } } return send(name, message) }
+  const open = async () => { h.html(); await h.flush(); h.elements('button').find(b => b.props.children === 'Galaxy Map').props.onClick(); h.html(); await h.flush(); await h.flush(); return h.html() }
+  try {
+    const html = await open()
+    assert.match(html, /Map downloads are waiting: this computer does not report whether the connection is metered\./)
+    assert.match(html, /<input type="checkbox"\/> Download when the connection type is unknown/)
+    assert.deepEqual(saved, [], 'the override is never set by itself')
+  } finally { h.unmount() }
+  connection = 'metered'
+  const known = harness('go-companion', name => name === 'getGoLauncher' ? { config } : { metered: true, paused: true, connection }, 'CompanionSettings')
+  known.props.role = 'owner'
+  try {
+    known.html(); await known.flush(); known.elements('button').find(b => b.props.children === 'Galaxy Map').props.onClick(); known.html(); await known.flush(); await known.flush()
+    assert.doesNotMatch(known.html(), /connection type is unknown/)
+  } finally { known.unmount() }
 })

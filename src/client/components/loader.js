@@ -5,15 +5,15 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 // colours; the original loader's blink keyframes, 1 s period and staggered
 // negative delays are retained, flowing down the stellar river. The glow is
 // a blur of each part in its own colour, never a tint.
-const MIRROR = 'translate(1000 0) scale(-1 1)'
-const WINGS = [
+export const MIRROR = 'translate(1000 0) scale(-1 1)'
+export const WINGS = [
   ['M 70 174 C 223 194 362 257 426 372 L 446 408 L 405 475 C 342 374 239 329 145 290 Z', 174],
   ['M 151 326 C 251 359 337 421 390 496 L 351 561 C 306 490 245 446 195 422 Z', 326],
   ['M 226 466 C 284 502 320 552 338 598 L 303 658 C 282 595 249 550 226 466 Z', 466]
 ]
-const RIVER = '514,245 454,321 497,391 526,435 508,504 465,563 491,644 500,747'
-const STARS = [[514, 245, 17], [454, 321, 14], [497, 391, 14], [526, 435, 17], [508, 504, 14], [465, 563, 14], [491, 644, 14]]
-const ACHERNAR = 'M 500 699 L 513 734 L 548 747 L 513 760 L 500 795 L 487 760 L 452 747 L 487 734 Z'
+export const RIVER = '514,245 454,321 497,391 526,435 508,504 465,563 491,644 500,747'
+export const STARS = [[514, 245, 17], [454, 321, 14], [497, 391, 14], [526, 435, 17], [508, 504, 14], [465, 563, 14], [491, 644, 14]]
+export const ACHERNAR = 'M 500 699 L 513 734 L 548 747 L 513 760 L 500 795 L 487 760 L 452 747 L 487 734 Z'
 
 // A part at height y (viewBox units) peaks y/1000 of a period after the top.
 const delay = y => ({ animationDelay: (-y / 1000).toFixed(3) + 's' })
