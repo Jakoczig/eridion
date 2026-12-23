@@ -117,7 +117,7 @@ test('the library is excluded from the compiled binary and the shipped packages'
   assert.ok(embeds.length > 0)
   for (const e of embeds) assert.doesNotMatch(e, /api-reference|\.\.\//, e)
   // Preview and release packaging copy only named documents.
-  for (const file of ['.github/workflows/go-desktop.yml', '.github/workflows/release.yml', 'scripts/build/package-go-preview.cjs']) {
+  for (const file of ['.github/workflows/go-desktop.yml', '.github/workflows/release-candidate.yml', '.github/workflows/release-build.yml', 'scripts/build/package-go-preview.cjs', 'scripts/release/assemble.cjs']) {
     const text = fs.readFileSync(path.join(root, file), 'utf8')
     assert.doesNotMatch(text, /docs\/api-reference\/|cp -r docs|docs\/\*\*/, file)
   }

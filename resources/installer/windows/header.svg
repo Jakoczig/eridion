@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="114" viewBox="0 0 300 114">
+<rect width="300" height="114" fill="#05090c"/>
+<svg x="14" y="12" width="90" height="90" viewBox="0 0 1000 1000">
+  <title id="title">ERIDION stellar river emblem</title>
+  <desc id="desc">Swept symmetrical wings enclose a stylized stellar river ending in a radiant star, inspired by Eridanus and Imperial heraldry.</desc>
+  <g fill="#FA9600">
+    <path d="M 70 174 C 223 194 362 257 426 372 L 446 408 L 405 475 C 342 374 239 329 145 290 Z"/>
+    <path d="M 151 326 C 251 359 337 421 390 496 L 351 561 C 306 490 245 446 195 422 Z"/>
+    <path d="M 226 466 C 284 502 320 552 338 598 L 303 658 C 282 595 249 550 226 466 Z"/>
+    <g transform="translate(1000 0) scale(-1 1)">
+    <path d="M 70 174 C 223 194 362 257 426 372 L 446 408 L 405 475 C 342 374 239 329 145 290 Z"/>
+    <path d="M 151 326 C 251 359 337 421 390 496 L 351 561 C 306 490 245 446 195 422 Z"/>
+    <path d="M 226 466 C 284 502 320 552 338 598 L 303 658 C 282 595 249 550 226 466 Z"/>
+    </g>
+  </g>
+  <polyline points="514,245 454,321 497,391 526,435 508,504 465,563 491,644 500,747" fill="none" stroke="#8CCFE9" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#D9F6FF">
+    <circle cx="514" cy="245" r="17"/>
+    <circle cx="454" cy="321" r="14"/>
+    <circle cx="497" cy="391" r="14"/>
+    <circle cx="526" cy="435" r="17"/>
+    <circle cx="508" cy="504" r="14"/>
+    <circle cx="465" cy="563" r="14"/>
+    <circle cx="491" cy="644" r="14"/>
+  </g>
+  <path d="M 500 699 L 513 734 L 548 747 L 513 760 L 500 795 L 487 760 L 452 747 L 487 734 Z" fill="#D9F6FF"/>
+</svg>
+<text x="112" y="62" font-family="Jura" font-weight="700" font-size="30" letter-spacing="4" fill="#fa9600">ERIDION</text>
+<text x="113" y="86" font-family="Jura" font-weight="700" font-size="14" letter-spacing="4" fill="#d9f6ff">TERMINAL</text>
+</svg>

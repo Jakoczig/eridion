@@ -8,14 +8,19 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const SCHEMA = 'eridion-build-identity/1'
-const MILESTONE = /^g[0-9][a-z](-[a-z])?$/
+// A development milestone, a release candidate, or 'release' for the version
+// of package.json itself, which is built only on request (docs/release/README.md).
+const RELEASE = 'release'
+const MILESTONE = /^(g[0-9][a-z](-[a-z])?|rc\.[1-9][0-9]{0,3}|release)$/
 const SHA = /^[0-9a-f]{40}$/
 const OS = { Windows: 'windows', Linux: 'linux', windows: 'windows', linux: 'linux' }
 const PKG = 'github.com/Jakoczig/eridion/go/internal/buildinfo'
 
-// Version policy (correction plan F13): <package version>-<milestone>+<12-hex revision>.
-function deriveVersion (base, milestone, revision) { return `${base}-${milestone}+${revision.slice(0, 12)}` }
-function artifactName (id) { return `eridion-${id.baseVersion}-${id.milestone}-${id.shortRevision}-${id.target.os}-${id.target.arch}-experimental-unsigned-preview` }
+// Version policy (correction plan F13): <package version>-<milestone>+<12-hex
+// revision>, and <package version>+<revision> for a release.
+function deriveVersion (base, milestone, revision) { return `${base}${milestone === RELEASE ? '' : '-' + milestone}+${revision.slice(0, 12)}` }
+// Milestones are for development; candidates and releases carry their version only.
+function artifactName (id) { return `eridion-${id.version.split('+')[0]}-${id.shortRevision}-${id.target.os}-${id.target.arch}${/^g/.test(id.milestone) ? '-development' : ''}` }
 function executableName (os) { return os === 'windows' ? 'eridion.exe' : 'eridion' }
 // Windows starts the program without a console window (22 December): what it
 // reports is in its diagnostic log, and its command-line modes still print.
@@ -89,4 +94,4 @@ function main () {
 if (require.main === module) {
   try { main() } catch (error) { console.error(error.message); process.exitCode = 1 }
 }
-module.exports = { SCHEMA, generate, validateIdentity, deriveVersion, artifactName, executableName, ldflags }
+module.exports = { RELEASE, SCHEMA, generate, validateIdentity, deriveVersion, artifactName, executableName, ldflags }

@@ -8,7 +8,7 @@
 // file's Properties show "ERIDION" and the build version. No third-party
 // tool is involved; the layout follows the PE/COFF specification.
 //
-// Usage: node scripts/build/windows-version-resource.cjs <version> [output]
+// Usage: node scripts/build/windows-version-resource.cjs <version> [output] [original file name]
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -159,15 +159,15 @@ function coffObject (resources) {
   return Buffer.concat([header, sectionHeader, section, relocation, symbol, strings])
 }
 
-function build (version, icon = fs.readFileSync(ICON)) {
-  return coffObject([{ type: 16, id: 1, data: versionInfo({ version }) }, ...iconResources(icon)])
+function build (version, icon = fs.readFileSync(ICON), names = {}) {
+  return coffObject([{ type: 16, id: 1, data: versionInfo({ version, ...names }) }, ...iconResources(icon)])
 }
 
 if (require.main === module) {
   const version = process.argv[2]
   if (!version) throw new Error('version required')
   const out = process.argv[3] || path.join(__dirname, '../../go/cmd/daedalus/rsrc_windows_amd64.syso')
-  fs.writeFileSync(out, build(version))
+  fs.writeFileSync(out, build(version, undefined, process.argv[4] ? { original: process.argv[4] } : {}))
   console.log('Windows version resource written: ' + path.relative(process.cwd(), out))
 }
 

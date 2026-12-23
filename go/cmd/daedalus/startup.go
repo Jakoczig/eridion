@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -9,6 +12,10 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
+	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/notice"
+	"github.com/Jakoczig/eridion/go/internal/privatefs"
+	"github.com/Jakoczig/eridion/go/internal/update"
 )
 
 // The Windows program has no console (22 December, final polish): it is a
@@ -16,6 +23,61 @@ import (
 // Explorer. What used to appear in the console goes to the diagnostic log,
 // a start that fails says so in a message, and the command-line modes print
 // where they are called from.
+
+// exitCode ends a command-line mode with a code of its own.
+type exitCode int
+
+func (e exitCode) Error() string { return fmt.Sprintf("exit code %d", int(e)) }
+
+// Answers of --check-data, which the launcher program asks an earlier
+// version before it puts that version back.
+const (
+	dataUsable  exitCode = 0
+	dataNewer   exitCode = 3
+	dataUnknown exitCode = 4
+)
+
+// checkData reports whether this version can use the profile; it changes
+// nothing.
+func checkData(profile string, out io.Writer) error {
+	settings, err := update.SettingsUsable(profile)
+	database := false
+	if err == nil {
+		database, err = history.Usable(profile)
+	}
+	switch {
+	case err != nil:
+		fmt.Fprintln(out, "unknown:", err)
+		return dataUnknown
+	case !settings || !database:
+		fmt.Fprintln(out, "newer")
+		return dataNewer
+	}
+	fmt.Fprintln(out, "usable")
+	return nil
+}
+
+// restoreData puts back what a newer version kept before it converted the
+// profile. The newer data stays in the profile's backups.
+func restoreData(ctx context.Context, profile, since string) error {
+	began, err := time.Parse(time.RFC3339, since)
+	if err != nil {
+		return errors.New("--restore-data needs the time the update began")
+	}
+	release, err := privatefs.Lock(profile)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if usable, err := history.Usable(profile); err != nil {
+		return err
+	} else if !usable {
+		if err = history.StageEarlier(ctx, profile, began); err != nil {
+			return err
+		}
+	}
+	return update.RestoreSettings(profile, began, time.Now())
+}
 
 // printsAndExits: a command-line mode, whose answer is its output. Only
 // these use the terminal they were started from; the application itself
@@ -43,7 +105,7 @@ func reportFailure(err error, args []string) {
 	if dir := diaglog.Dir(); dir != "" {
 		message += "\n\nThe diagnostic log is in\n" + dir
 	}
-	showFailure(message)
+	notice.Error(message)
 }
 
 const (

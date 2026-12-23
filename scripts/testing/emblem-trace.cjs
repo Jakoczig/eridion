@@ -28,14 +28,26 @@ const tracer = `(async (click, ms) => {
     }
     frames.push({ t: Math.round(performance.now()), path: location.pathname, transition: !!document.querySelector('.eridion-transition'), items })
   }
+  // The overlay's lifetime is taken from the document's own changes (release
+  // preparation, 22 December): frames alone lose up to one frame at each end,
+  // and a dropped frame of 52 ms made a transition of about 1000 ms look
+  // like 949 ms. The limit is unchanged.
+  const lifetime = { on: null, off: null }
+  const changes = new MutationObserver(() => {
+    const on = !!document.querySelector('.eridion-transition')
+    if (on && lifetime.on === null) lifetime.on = performance.now()
+    if (on) lifetime.off = null; else if (lifetime.on !== null && lifetime.off === null) lifetime.off = performance.now()
+  })
+  changes.observe(document.documentElement, { childList: true, subtree: true })
   let running = true
   const loop = () => { if (!running) return; sample(); requestAnimationFrame(loop) }
   requestAnimationFrame(loop)
   const start = Math.round(performance.now())
   click()
   await new Promise(resolve => setTimeout(resolve, ms))
-  running = false
-  return { start, frames }
+  running = false; changes.disconnect()
+  const transitionMs = lifetime.on === null ? 0 : Math.round((lifetime.off ?? performance.now()) - lifetime.on)
+  return { start, frames, transitionMs }
 })`
 
 // contentCentre is where the emblem belongs: the centre of the terminal
@@ -49,8 +61,6 @@ function analyse (trace, centre) {
   const all = visible.flatMap(f => f.items)
   const distinct = items => items.reduce((groups, i) => groups.some(g => Math.abs(g.cx - i.cx) <= 2 && Math.abs(g.cy - i.cy) <= 2 && Math.abs(g.w - i.w) <= 2) ? groups : [...groups, i], []).length
   const span = list => list.length ? list[list.length - 1].t - list[0].t : 0
-  // The overlay's lifetime (its fade-in and fade-out included).
-  const transition = trace.frames.filter(f => f.transition)
   let gap = 0
   for (let i = 1; i < visible.length; i++) gap = Math.max(gap, visible[i].t - visible[i - 1].t)
   const summary = {
@@ -61,7 +71,7 @@ function analyse (trace, centre) {
     dx: all.length ? Math.max(...all.map(i => Math.abs(i.cx - centre.cx))) : null,
     dy: all.length ? Math.max(...all.map(i => Math.abs(i.cy - centre.cy))) : null,
     widths: all.length ? [Math.min(...all.map(i => i.w)), Math.max(...all.map(i => i.w))] : null,
-    transitionMs: span(transition),
+    transitionMs: trace.transitionMs, // the overlay's lifetime, its fade-in and fade-out included
     presentationMs: span(visible),
     largestGapMs: gap,
     containers: [...new Set(all.map(i => i.where))]

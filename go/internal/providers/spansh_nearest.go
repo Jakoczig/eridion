@@ -13,6 +13,8 @@ import (
 
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/history"
+
+	"github.com/Jakoczig/eridion/go/internal/buildinfo"
 )
 
 // SpanshNearestSpacing is ERIDION's own spacing for nearest-system reads.
@@ -62,7 +64,7 @@ func (m *Manager) NearestSpanshSystem(ctx context.Context, x, y, z float64) (Nea
 		return NearestSystem{}, err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "ERIDION-Go/2 (nearest known system)")
+	req.Header.Set("User-Agent", buildinfo.UserAgent("nearest known system"))
 	started := m.opts.Now()
 	req, connected := traceConnection(req)
 	res, err := m.client.Do(req)

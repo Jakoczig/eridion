@@ -167,10 +167,41 @@ static class Probe {
     return 0;
   }
 
+  // ---- Windows' own dialogs, for pictures of the installer.
+  delegate bool ChildProc(IntPtr window, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, ChildProc callback, IntPtr data);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+  static IntPtr Dialog(string title) { foreach (var w in Windows()) if (Text(w, true) == "#32770" && Text(w, false).StartsWith(title)) return w; return IntPtr.Zero; }
+  static IntPtr Button(IntPtr dialog, string label) {
+    IntPtr found = IntPtr.Zero;
+    ChildProc look = (w, d) => { if (IsWindowVisible(w) && Text(w, true) == "Button" && Text(w, false).Replace("&", "") == label) { found = w; return false; } return true; };
+    EnumChildWindows(dialog, look, IntPtr.Zero); GC.KeepAlive(look); return found;
+  }
+  static int Ui(string what, string title, string value) {
+    for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 120000; Thread.Sleep(150)) {
+      var w = Dialog(title); if (w == IntPtr.Zero) { if (what == "gone") return 0; continue; }
+      if (what == "shot") {
+        SetForegroundWindow(w); Thread.Sleep(500); RECT r; GetWindowRect(w, out r); int width = r.right - r.left, height = r.bottom - r.top;
+        using (var b = new Bitmap(width, height, PixelFormat.Format24bppRgb)) { using (var g = Graphics.FromImage(b)) { IntPtr target = g.GetHdc(), screen = GetDC(IntPtr.Zero); BitBlt(target, 0, 0, width, height, screen, r.left, r.top, 0x40CC0020); ReleaseDC(IntPtr.Zero, screen); g.ReleaseHdc(target); } b.Save(value, ImageFormat.Png); }
+        return 0;
+      }
+      if (what == "click" || what == "wait") {
+        var button = Button(w, value); if (button == IntPtr.Zero || !IsWindowEnabled(button)) continue;
+        if (what == "click") PostMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
+        Thread.Sleep(400); return 0;
+      }
+    }
+    Console.WriteLine("not found: " + what + " " + title + " " + value); return 1;
+  }
+
   static int Main(string[] args) {
     SetThreadDpiAwarenessContext(new IntPtr(-4));
     switch (args.Length > 0 ? args[0] : "") {
       case "animations": return Animations(args[1] == "on");
+      case "ui": return Ui(args[1], args[2], args.Length > 3 ? args[3] : "");
       case "mode": return Mode(int.Parse(args[1]), int.Parse(args[2]));
       case "scale": return Scale(int.Parse(args[1]));
       case "pixels": { var points = new string[args.Length - 2]; Array.Copy(args, 2, points, 0, points.Length); return Pixels(args[1], points); }

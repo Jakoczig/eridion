@@ -45,6 +45,10 @@ async function main () {
     await sourceArchive.close()
   }
   await fs.unlink(archive)
+  // The log page's markup escapes journal text (23 December, security review).
+  const format = path.join(original, 'src/client/lib/format.js')
+  if ((await fs.readFile(format, 'utf8')).split('function objectToHtml (').length !== 2) throw Error('Pinned log formatter changed')
+  await fs.copyFile(path.join(root, 'src/client/lib/format.js'), format)
   // Video is an approved removal from the canonical dashboard.
   const navigation = path.join(original, 'src/client/lib/navigation-items.js')
   const navSource = await fs.readFile(navigation, 'utf8')
@@ -309,6 +313,13 @@ function engineeringEvents (callback) {
   await stageBioValue(original)
   await stageG4I(original)
   await stageDisplay(original)
+  // The pinned interface is built with this repository's tools, not with those
+  // of its own old lock file, which have known vulnerabilities. The libraries
+  // that become part of the interface have the same versions in both.
+  for (const file of ['package.json', 'package-lock.json']) await fs.copyFile(path.join(root, file), path.join(original, file))
+  const config = await fs.readFile(path.join(root, 'src/client/next.config.js'), 'utf8')
+  if (!config.includes("'reference'")) throw Error('The build ID of the interface is not set')
+  await fs.writeFile(path.join(original, 'src/client/next.config.js'), config.replace("'reference'", "'canonical'"))
   npm(['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--loglevel=error'], original)
   npm(['run', 'build:client'], original)
   await overlayExports(path.join(original, 'build/client'), path.join(root, 'build/client'), overlay)
@@ -322,13 +333,17 @@ function engineeringEvents (callback) {
       if (err.code !== 'ENOENT') throw err
     }
   }
+  // Files of the pinned source that no page uses are not distributed.
+  const unused = ['images/textures/noise.png', ...(await fs.readdir(path.join(overlay, 'device-svgs'))).filter(n => n.endsWith('.py')).map(n => 'device-svgs/' + n)]
+  for (const file of unused) await fs.unlink(path.join(overlay, file))
   await fs.writeFile(path.join(overlay, 'canonical-frontend.txt'), pin + '\n')
   await exportAssets({ sourceDir: overlay, destinationDir: path.join(root, 'go/internal/frontend/dist') })
   if (process.argv.includes('--assets-only')) return
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const sourceDate = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const info = 'github.com/Jakoczig/eridion/go/internal/buildinfo'
-  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4f', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=2.2.0-g4f+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
+  const { version } = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
+  const flags = ['-X main.compatibilityTrial=g4a', '-X ' + info + '.Milestone=g4f', '-X ' + info + '.Revision=' + revision, '-X ' + info + '.Version=' + version + '-g4f+' + revision.slice(0, 12), '-X ' + info + '.SourceDate=' + sourceDate]
   const executable = 'bin/eridion-g4a' + (process.platform === 'win32' ? '.exe' : '')
   run('go', ['-C', 'go', 'build', '-ldflags=' + flags.join(' '), '-o', executable, './cmd/daedalus'], root)
   console.log('Unsigned compatibility preview: go/' + executable)

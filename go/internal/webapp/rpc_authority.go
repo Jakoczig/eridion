@@ -48,6 +48,7 @@ var launcherRPC = setOf(
 	"getG4FTargetTiming", "setG4FTargetTiming",
 	"getGoLauncher", "setGoCompanion", "desktopAction", "getGoSetup", "checkGoSetup", "chooseGoGameFolder", "chooseGoJournalFolder", "setGoSetupStep", "setGoSetupGalaxy", "reportGoLauncherDisplay", "completeGoSetup",
 	"getGoDiagnostics", "getGoServiceRound", "testGoService", "testGoServices", "setGoVerboseLogging", "exportGoDiagnostics", "copyGoDiagnostics", "openGoLogFolder",
+	"getGoUpdates", "checkGoUpdates", "downloadGoUpdate", "cancelGoUpdate", "installGoUpdate", "postponeGoUpdate", "setGoUpdates", "dismissGoUpdateResult", "openGoReleasePage",
 	"getGoAccounts", "setGoAccounts", "setGoAvatar", "chooseGoAvatar", "removeGoAvatar",
 	"getGoPublicationSession", "shareGoPublicationSession", "stopGoPublicationSession",
 	"getGoProviders", "configureGoProvider", "setGoProviderCredential", "disconnectGoProvider", "readGoProvider", "connectGoFrontier", "completeGoFrontierReturn", "setGoFrontierClient", "previewGoHistorical", "confirmGoHistorical",

@@ -12,7 +12,9 @@ import (
 	"io/fs"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -20,6 +22,8 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/desktop"
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/frontend"
+	"github.com/Jakoczig/eridion/go/internal/notice"
+	"github.com/Jakoczig/eridion/go/internal/update"
 	"github.com/Jakoczig/eridion/go/internal/webapp"
 	"github.com/Jakoczig/eridion/go/internal/webviewdata"
 )
@@ -59,6 +63,8 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	dataDir := flags.String("data-dir", "", "private Go profile directory (legacy profile is never used)")
 	journalDir := flags.String("journal-dir", "", "local owner journal directory override")
 	buildInfo := flags.Bool("build-info", false, "print the embedded build identity and exit; opens no window, profile or network")
+	checkOnly := flags.Bool("check-data", false, "report whether this version can use --data-dir and exit; changes nothing")
+	restoreSince := flags.String("restore-data", "", "put back what was kept in --data-dir before the update that began at this time, and exit")
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
 		return errors.New("usage: eridion [--smoke-test | --desktop-smoke-test | --build-info]")
 	}
@@ -70,6 +76,15 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 		}
 		_, err := out.Write(buildinfo.JSON())
 		return err
+	}
+	if *checkOnly || *restoreSince != "" {
+		if flags.NFlag() != 2 || *dataDir == "" || !filepath.IsAbs(*dataDir) {
+			return errors.New("--check-data and --restore-data need exactly an absolute --data-dir")
+		}
+		if *checkOnly {
+			return checkData(*dataDir, out)
+		}
+		return restoreData(ctx, *dataDir, *restoreSince)
 	}
 	if compatibilityTrial == "g4a" && (*dataDir == "" || *journalDir == "" || *diagnostic != "") {
 		return errors.New("G4A requires explicit disposable --data-dir and synthetic --journal-dir")
@@ -141,6 +156,57 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	if modes == 0 || *nativeCompanionSmoke {
 		ctx = desktop.WithController(ctx, controller)
 	}
+	var updates *update.Manager
+	installation, installed := update.Layout{}, false
+	busy := func() string { return "" }
+	if modes == 0 {
+		if usable, err := update.SettingsUsable(*dataDir); err != nil {
+			return fmt.Errorf("The settings in ERIDION's profile could not be read: %w", err)
+		} else if !usable {
+			return errors.New("These settings were written by a newer version of ERIDION, which this version cannot read. Install the newest version. Nothing was changed.")
+		}
+		var err error
+		if program, e := os.Executable(); e == nil {
+			installation, installed = update.Detect(program)
+		}
+		// Started past the launcher program (a pinned icon) during an update.
+		if installed && os.Getenv(update.ConfirmVariable) == "" && installation.Pending() && startDetached(installation.Launcher(), args) == nil {
+			return nil
+		}
+		if installed {
+			// Not from inside its own folder, which an update renames: the web
+			// view's processes would keep it in use on Windows for a while.
+			for _, path := range []*string{dataDir, journalDir} {
+				if *path != "" {
+					if *path, err = filepath.Abs(*path); err != nil {
+						return err
+					}
+				}
+			}
+			if home, e := os.UserHomeDir(); e == nil {
+				_ = os.Chdir(home)
+			}
+		}
+		kept := []string{}
+		if !usualProfile {
+			kept = append(kept, "--data-dir", *dataDir)
+		}
+		if *journalDir != "" {
+			kept = append(kept, "--journal-dir", *journalDir)
+		}
+		options := update.Options{Version: identity.Version, Profile: *dataDir, Args: kept, Busy: func() string { return busy() },
+			Quit: func() { _ = controller.Action("quit") }, Launch: startDetached,
+			Log: func(event, text string, attrs ...any) { diaglog.Info(event, text, attrs...) }}
+		if installed {
+			options.Layout = &installation
+		}
+		if updates, err = update.New(options); err != nil {
+			diaglog.Warn("update.unavailable", "Updates are unavailable", "error", err.Error())
+			updates = nil
+		} else if r := updates.State().Result; r != nil {
+			diaglog.Info("update.result", "The last update", "outcome", r.Outcome, "version", r.Version, "from", r.From, "reason", r.Reason)
+		}
+	}
 	gameInput := desktop.GameInput
 	gameRunning := desktop.GameRunning
 	if modes != 0 {
@@ -158,7 +224,11 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	if modes == 0 {
 		networkCost = netcost.Current
 	}
-	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{SaveDiagnostics: saveDiagnostics, CopyDiagnostics: copyDiagnostics, OpenLogFolder: openLogFolder, GameInput: gameInput, GameRunning: gameRunning, LANRemote: canonicalFrontend(assets), LegacyTrial: canonicalFrontend(assets) || compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, AutoInstallMaps: modes == 0, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, ChooseFolder: controller.ChooseFolder, NetworkCost: networkCost, DesktopCloseMode: controller.SetCloseMode, DesktopWindows: controller.WindowState, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
+	var updater webapp.Updates
+	if updates != nil {
+		updater = updates
+	}
+	service, err := webapp.StartLocalWithOptions(ctx, assets, webapp.Options{Updates: updater, OpenReleasePage: desktop.OpenReleasePage, SaveDiagnostics: saveDiagnostics, CopyDiagnostics: copyDiagnostics, OpenLogFolder: openLogFolder, GameInput: gameInput, GameRunning: gameRunning, LANRemote: canonicalFrontend(assets), LegacyTrial: canonicalFrontend(assets) || compatibilityTrial == "g4a", OpenAuthorization: desktop.OpenAuthorizationURL, AutoInstallMaps: modes == 0, DesktopAction: controller.Action, CopyWaypoint: controller.CopyWaypoint, SaveFieldCSV: controller.SaveFieldCSV, ChooseAvatar: controller.ChooseAvatar, ChooseFolder: controller.ChooseFolder, NetworkCost: networkCost, DesktopCloseMode: controller.SetCloseMode, DesktopWindows: controller.WindowState, StorageDir: *dataDir, EnableJournal: !*smoke && !*nativeSmoke, EnableNavigation: !*smoke && !*nativeSmoke && !*journalSmoke && !*nativeJournalSmoke, EnableDashboard: modes == 0 || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableParity: modes == 0 || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, EnableExploration: modes == 0 || *explorationSmoke || *nativeExplorationSmoke || *terminalSmoke || *nativeTerminalSmoke || *paritySmoke || *nativeParitySmoke || *nativeCompanionSmoke, NavigationSmoke: *nativeNavigationSmoke || *nativeExplorationSmoke || *nativeTerminalSmoke || *nativeParitySmoke || *nativeCompanionSmoke, JournalDir: *journalDir})
 	if err != nil {
 		return fmt.Errorf("The local service could not start. ERIDION may already be running; look for its icon in the notification area. (%w)", err)
 	}
@@ -169,6 +239,15 @@ func run(ctx context.Context, args []string, assets fs.FS, launch launcher, out 
 	}
 	defer stop()
 	// The service holds the profile's lock from here on.
+	if modes == 0 {
+		busy = service.UpdateBusy
+		if err := update.RecordFormat(*dataDir); err != nil {
+			diaglog.Warn("profile.format", "The format of the settings could not be recorded", "error", err.Error())
+		}
+		if installed {
+			go confirmStart(ctx, service, installation)
+		}
+	}
 	shell := desktop.Shell{WebData: webData(*dataDir, usualProfile, service)}
 	if modes == 0 {
 		shell.Failed = func(err error) { reportFailure(err, nil) }
@@ -343,15 +422,41 @@ func webData(profile string, usual bool, service *webapp.Server) string {
 	return r.Dir
 }
 
+// confirmStart tells the launcher program that this version works, which
+// completes an update, and then brings the launcher program up to date.
+func confirmStart(ctx context.Context, service *webapp.Server, l update.Layout) {
+	select {
+	case <-service.Working():
+	case <-service.Done():
+		return
+	}
+	if err := l.Confirm(os.Getenv(update.ConfirmVariable)); err != nil {
+		diaglog.Warn("update.confirm", "The start of this version could not be confirmed", "error", err.Error())
+	}
+	version, _, _ := strings.Cut(buildinfo.Current().Version, "+")
+	if err := registerVersion(l.Root, version); err != nil {
+		diaglog.Warn("update.registration", "The version in the list of installed programs could not be changed", "error", err.Error())
+	}
+	limited, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	if err := l.RefreshLauncher(limited); err != nil && ctx.Err() == nil {
+		diaglog.Warn("update.launcher", "The launcher program could not be brought up to date", "error", err.Error())
+	}
+}
+
 func main() {
 	if printsAndExits(os.Args[1:]) {
-		useCallersConsole()
+		notice.UseCallersConsole()
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	assets, err := frontend.FS()
 	if err == nil {
 		err = run(ctx, os.Args[1:], assets, desktop.Run, os.Stdout)
+	}
+	var code exitCode
+	if errors.As(err, &code) {
+		os.Exit(int(code))
 	}
 	if err != nil {
 		reportFailure(err, os.Args[1:])

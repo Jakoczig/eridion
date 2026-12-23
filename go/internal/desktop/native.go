@@ -43,8 +43,8 @@ func newNativeHost(stop func(), shell Shell) (windowHost, error) {
 	}
 	host := &nativeHost{}
 	host.app = application.New(application.Options{
-		Name:        "ERIDION Companion Preview",
-		Description: "Native local-first companion",
+		Name:        "ERIDION",
+		Description: "Companion terminal for Elite Dangerous",
 		// The approved ERIDION emblem (13 December): the Linux window icon,
 		// and the Windows fallback when the executable's icon resource is
 		// missing (normally Wails loads icon group 3 from the executable).
@@ -147,7 +147,7 @@ func (h *nativeHost) Open(localURL string) error {
 	if h.companion {
 		initial.StartState = application.WindowStateNormal
 	}
-	h.launcher = h.app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "ERIDION — Experimental Go Preview", Width: width, Height: height, StartState: initial.StartState, URL: localURL})
+	h.launcher = h.app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "ERIDION", Width: width, Height: height, StartState: initial.StartState, URL: localURL})
 	if !h.companion {
 		h.rememberDashboard(h.launcher)
 	}
@@ -197,7 +197,7 @@ func (h *nativeHost) Action(action string) error {
 		d := h.dashboard.Load()
 		if d == nil {
 			options := h.dashboardOptions()
-			options.Title = "ERIDION Dashboard — Experimental"
+			options.Title = "ERIDION Dashboard"
 			options.URL = h.base + "/nav/route"
 			d = h.app.Window.NewWithOptions(options)
 			h.dashboard.Store(d)

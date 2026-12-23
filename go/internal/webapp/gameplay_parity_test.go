@@ -82,7 +82,7 @@ func TestAuditRPCClassificationComplete(t *testing.T) {
 	// Windows checkouts may use CRLF; parse line structure independently.
 	src := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	start := strings.Index(src, "switch request.Name {")
-	end := strings.Index(src[start:], "default:\n\t\t\tresponse[\"error\"] = \"Not implemented")
+	end := strings.Index(src[start:], "default:\n\t\t\tresponse[\"error\"] = \"This request is not known")
 	if start < 0 || end < 0 {
 		t.Fatal("dispatch switch not found")
 	}

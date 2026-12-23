@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/Jakoczig/eridion/go/internal/buildinfo"
 )
 
 const maxAstronomyPayload = 4 << 20
@@ -53,7 +55,7 @@ func (m *Manager) ReadSpanshAstronomy(ctx context.Context, address string) ([]by
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "ERIDION-Go/2 (bounded astronomy lookup)")
+	req.Header.Set("User-Agent", buildinfo.UserAgent("bounded astronomy lookup"))
 	started := m.opts.Now()
 	req, connected := traceConnection(req)
 	res, err := m.client.Do(req)

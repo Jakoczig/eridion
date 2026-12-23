@@ -38,6 +38,7 @@ async function main () {
   async function visit (display, origin, page) {
     await display.client.call('Page.navigate', { url: origin + page })
     await wait(display, 'location.pathname===' + JSON.stringify(page) + ' && document.readyState === "complete" && (!document.querySelector("#loader") || Number(getComputedStyle(document.querySelector("#loader")).opacity) < 0.05)', 'page ' + page)
+    if (page === '/launcher') await wait(display, 'document.querySelector(".go-launcher")?.textContent.includes("SERVICE READY")', 'connected launcher') // it is replaced once while it connects
   }
   async function shot (display, name) {
     await evaluate(display, 'document.fonts.ready.then(()=>true)')

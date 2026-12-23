@@ -33,7 +33,11 @@ type Options struct {
 	// desktop build); nil leaves it unknown. DiscoverGame replaces the
 	// installation search and ChooseFolder is the native folder dialog ("" on
 	// cancel); both serve the first launch (22 December).
-	NetworkCost         func() netcost.State
+	NetworkCost func() netcost.State
+	// Updates (desktop build and fixtures): the application's updater.
+	// OpenReleasePage opens the website's download page for portable copies.
+	Updates             Updates
+	OpenReleasePage     func() error
 	NetworkCostInterval time.Duration
 	DiscoverGame        func(context.Context, gameinstall.Result) gameinstall.Result
 	ChooseFolder        func(title string) (string, error)
@@ -129,6 +133,7 @@ func (s *Server) startGame(ctx context.Context, opts Options) {
 			s.remote.selectAccount(fid, verifiedSingle)
 		}
 	}, StorageDir: persistentDir, OnHistoryReady: func(db *history.Store, seed history.ProviderSeed) {
+		s.historyOnce.Do(func() { close(s.historyReady) })
 		s.restoreProviderHistory(db, seed)
 
 		if s.community != nil {

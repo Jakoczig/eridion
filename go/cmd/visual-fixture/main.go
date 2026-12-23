@@ -234,7 +234,8 @@ func main() {
 	_ = diaglog.Init(filepath.Join(root, "profile"), false)
 	defer diaglog.Close()
 	diaglog.Info("app.start", "Synthetic visual fixture starting", "stage", *stage)
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{ChooseAvatar: options.ChooseAvatar, DiscoverGame: options.DiscoverGame, ChooseFolder: options.ChooseFolder, NetworkCost: options.NetworkCost, OpenAuthorization: options.OpenAuthorization, GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, FixtureCommander: *communityFixture || g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	updates := newUpdates()
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{Updates: updates, OpenReleasePage: func() error { return updates.asked("release page") }, ChooseAvatar: options.ChooseAvatar, DiscoverGame: options.DiscoverGame, ChooseFolder: options.ChooseFolder, NetworkCost: options.NetworkCost, OpenAuthorization: options.OpenAuthorization, GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, FixtureCommander: *communityFixture || g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
 	}
@@ -248,7 +249,7 @@ func main() {
 		var g4dMarket []byte
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
-			if setup != nil && setup.command(scanner.Text()) {
+			if setup != nil && setup.command(scanner.Text()) || updates.command(scanner.Text()) {
 				continue
 			}
 			if !legacyTrial && filepath.Base(*fixture) != "g2g" && filepath.Base(*fixture) != "g2h" && filepath.Base(*fixture) != "g2k" && filepath.Base(*fixture) != "g2l" {

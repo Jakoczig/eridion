@@ -5,13 +5,17 @@ import (
 	"context"
 	"net/http"
 	"time"
+
+	"github.com/Jakoczig/eridion/go/internal/buildinfo"
 )
 
 const InaraApplicationName = "ERIDION"                        // exact name approved by Inara
 var FrontierClientID = "3a7cd51a-f629-4fec-b0c7-967bb7e2fa53" // public client identifier; never a shared secret
 const FrontierRedirectURI = "https://eridion.fitoserver.org/auth/frontier/callback"
 const software = "ERIDION"
-const version = "2.2.0"
+
+// version is what services are told; it is this build's own.
+var version = buildinfo.Public()
 
 var ids = []string{"edsm", "inara", "edastro", "eddn", "frontier", "spansh", "elitebgs", "raven", "canonn", "edsm-reference"}
 

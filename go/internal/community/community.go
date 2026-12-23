@@ -25,6 +25,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/Jakoczig/eridion/go/internal/buildinfo"
 )
 
 const ttl = 6 * time.Hour
@@ -754,7 +756,7 @@ func (m *Manager) getParams(ctx context.Context, path string, params url.Values,
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "ERIDION-Go-Preview/1 (read-only system lookup)")
+	req.Header.Set("User-Agent", buildinfo.UserAgent("read-only system lookup"))
 	req.Header.Set("Accept", "application/json")
 	if account != nil && account.db != nil && astronomy {
 		// One lookup may send a second EDSM request (metadata, then bodies);

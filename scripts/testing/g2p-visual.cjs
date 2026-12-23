@@ -24,7 +24,7 @@ async function main () {
       if (Math.abs(home.height - home.viewport) > 2 || home.overflow > 2 || home.preview || !home.buttons.every(Boolean) || home.rows.join('|') !== 'Journal|Paired / connected devices|Live Services') throw Error('Launcher home clipped or cluttered: ' + JSON.stringify(home))
       await screenshot(name + '-home'); await click('Settings')
       const names = await evaluate('Array.from(document.querySelectorAll(".go-companion-settings>button")).map(b=>b.textContent)')
-      if (names.join('|') !== 'General|Journal & Commander|External Services|Galaxy Map|Advanced|Credits') throw Error('Settings category contract')
+      if (names.join('|') !== 'General|Journal & Commander|External Services|Galaxy Map|Advanced|Privacy|Credits') throw Error('Settings category contract')
       for (const category of names) {
         await click(category)
         await waitFor(() => evaluate('document.querySelectorAll(".go-companion-settings>button[aria-expanded=true]").length===1'))
@@ -44,6 +44,8 @@ async function main () {
         // sections directly, without Advanced map management, the second atlas switch or Clear map data
         // (previously expected here), and without the launcher's FSD display rules.
         if (category === 'Galaxy Map') { await waitFor(() => evaluate('["Enable Galaxy Map","Enable detailed local atlas","Galaxy atlas","Spatial atlas","Offline mode"].every(t=>document.body.textContent.includes(t))&&!["Advanced map management","Enable Galaxy Atlas","Clear map data","Show Map During FSD","Open local dashboard","Restore previous"].some(t=>document.querySelector(".go-companion-settings").textContent.includes(t))')) }
+        // 23 December (maintainer request): the privacy notice, readable without a connection.
+        if (category === 'Privacy') { await waitFor(() => evaluate('document.querySelectorAll("[aria-label=\\"Privacy notice\\"] article").length>=8')) }
         if (category === 'Credits') {
           await evaluate('document.querySelector("[aria-label=Credits] a:last-of-type")?.focus()')
           await evaluate('(()=>{const a=Array.from(document.querySelectorAll("[aria-label=Credits] a")).at(-1);a.focus()})()')

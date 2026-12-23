@@ -36,6 +36,12 @@ function eliteDateTime (timestamp = Date.now()) {
   return dateTimeObject
 }
 
+// Journal text (names of commanders, carriers, squadrons) is written by other
+// players: it is shown as text, never as markup.
+function escapeHtml (value) {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
 function objectToHtml (obj, depth = 0, type = null, previousPropertyName) {
   const tag = 'div'
   let str = ''
@@ -57,22 +63,23 @@ function objectToHtml (obj, depth = 0, type = null, previousPropertyName) {
       propertyValue = eliteDateTime(propertyValue).dateTime
     }
 
+    const label = name => escapeHtml(name.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').trim())
     let propertyLabel
     if (type === 'array') {
       if (typeof propertyValue === 'object') {
-        propertyLabel = `<label class="text-muted">${previousPropertyName.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').trim()} #${propertyName.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').trim()}</label>`
+        propertyLabel = `<label class="text-muted">${label(previousPropertyName)} #${label(propertyName)}</label>`
       } else {
         propertyLabel = '<label> ■</label>'
       }
     } else {
-      propertyLabel = `<label>${propertyName.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').trim()}</label>`
+      propertyLabel = `<label>${label(propertyName)}</label>`
     }
 
     str += `<div class="text-formatted-object-property" data-depth="${depth}" style="padding-left: ${(depth)}rem;">`
 
     switch (typeof propertyValue) {
       case 'string':
-        str += propertyLabel + ' <span class="text-formatted-object-value">' + propertyValue.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').replace(/^\$/, '').replace(/;$/, '').trim() + '</span>'
+        str += propertyLabel + ' <span class="text-formatted-object-value">' + escapeHtml(propertyValue.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').replace(/^\$/, '').replace(/;$/, '').trim()) + '</span>'
         break
       case 'number':
       case 'boolean':

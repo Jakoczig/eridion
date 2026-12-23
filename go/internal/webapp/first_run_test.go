@@ -44,6 +44,7 @@ type setupRig struct {
 	folder         string // what the native dialog returns
 	cost           netcost.State
 	discoveryRoots string // Saved Games for the automatic journal discovery
+	updates        Updates
 }
 
 const (
@@ -72,7 +73,7 @@ func (r *setupRig) start() *Server {
 		r.mu.Unlock()
 		return nil, errors.New("no network in this test")
 	})
-	options := Options{StorageDir: r.profile, JournalDir: r.dir, EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: true, EnableParity: true,
+	options := Options{Updates: r.updates, StorageDir: r.profile, JournalDir: r.dir, EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: true, EnableParity: true,
 		Discovery: journal.DiscoveryOptions{Roots: []string{}, SavedGames: r.discoveryRoots}, PollInterval: 5 * time.Millisecond,
 		CommunityClient: &http.Client{Transport: transport},
 		ProviderOptions: providers.Options{Vault: &accountTestVault{}, Manual: true, Client: &http.Client{Transport: transport}},
@@ -105,7 +106,9 @@ func (r *setupRig) call(name string, message any) (setupView, string) {
 func (r *setupRig) wait(what string, ok func(setupView) bool) setupView {
 	r.t.Helper()
 	deadline := time.Now().Add(fixtureReadyTimeout)
-	for {
+	// Each question opens a session, and the host allows 128: a slow machine
+	// is asked less and less often.
+	for pause := 5 * time.Millisecond; ; pause = min(pause*5/4, 300*time.Millisecond) {
 		v, failure := r.call("getGoSetup", map[string]any{})
 		if failure == "" && ok(v) {
 			return v
@@ -113,7 +116,7 @@ func (r *setupRig) wait(what string, ok func(setupView) bool) setupView {
 		if time.Now().After(deadline) {
 			r.t.Fatalf("%s: %+v %s", what, v, failure)
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(pause)
 	}
 }
 
