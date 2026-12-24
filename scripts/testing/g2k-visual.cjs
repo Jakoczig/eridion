@@ -26,6 +26,9 @@ async function main () {
     for (const [name, width, height] of [['desktop', 1366, 768], ['launcher', 680, 580]]) {
       await c.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       await navigate('/nav/route', 'IMPORTED ITINERARY')
+      // The panel is part of the page's first HTML and can be pressed before
+      // the connection exists; such a request is refused, not kept (24 December).
+      await waitFor(() => evaluate('/Current: Fixture Alpha/i.test(document.querySelector(".go-field-metrics")?.innerText)'))
       await evaluate('document.querySelector(".go-field-ops details").open=true')
       const csv = path.join(output, 'fixture-' + name + '.csv'); await fs.writeFile(csv, 'System Name,Neutron,Refuel\nFixture Alpha,false,false\nFixture Beta,true,true\n')
       const doc = await c.call('DOM.getDocument'); const node = await c.call('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '.go-field-ops input[type="file"]' }); await c.call('DOM.setFileInputFiles', { nodeId: node.nodeId, files: [csv] })

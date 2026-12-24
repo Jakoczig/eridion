@@ -50,7 +50,10 @@ func NewStaticHandler(assets fs.FS) http.Handler {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			// The address stays the same across updates (local_port.go), so a
 			// page the web view kept must not outlive the version it came from.
-			w.Header().Set("Cache-Control", "no-cache")
+			// Paired displays keep nothing at all: no-store is set before this.
+			if w.Header().Get("Cache-Control") == "" {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			http.ServeContent(w, r, candidate, time.Time{}, bytes.NewReader(data))
 			return
 		}

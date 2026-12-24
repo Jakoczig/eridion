@@ -85,6 +85,10 @@ async function main () {
       await has(display, 'Medium Criminal')
       await shot(display, 'system-' + name)
     }
+    // The service accepts four connections of one device. Pages that the
+    // display has left must not hold them (24 December: a changed cache
+    // header let the browser keep such pages alive).
+    for (const page of ['/cmdr/overview', '/ship/status', '/ship/modules', '/nav/map', '/cmdr/overview', '/ship/status']) await visit(viewer, lan, page)
     assert.deepEqual(report.exceptions, [])
     report.passed = true
   } finally {
