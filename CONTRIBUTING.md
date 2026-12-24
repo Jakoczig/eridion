@@ -1,77 +1,44 @@
 # Contributing to ERIDION
 
-ERIDION continues DAEDALUS and ICARUS while developing a native Go/Wails application. Preserve the project and component licenses, attribution, and data provenance when changing inherited work.
+ERIDION continues DAEDALUS Terminal and ICARUS Terminal as a native Go application. You are free to fork it and to make your own application from it; see [LICENSE](LICENSE). Keep the licences, credits and origins of what you change.
 
-## Choose the correct implementation
+How it is built is in [BUILD.md](BUILD.md). The rules for work on external services, for people and coding agents alike, are in [AGENTS.md](AGENTS.md). A green build is not a permission to publish: releases are the maintainer's ([docs/release](docs/release/README.md)).
 
-Read the [project status](README.md#project-status) and [build guide](BUILD.md) first. Native work is currently on [the G3F branch][native-branch], inspected at `864c724057a7fe28d9d42f5985fa5e1828d3b030`; `main` still contains the inherited application plus current project documentation.
+## Where things are
 
-For native feature work, branch from the agreed native head and keep the change scoped to the relevant development stack. Existing draft PRs, releases, deployment, and publisher operations remain separate maintainer decisions. A passing build is not permission to publish a release.
-
-For documentation changes, identify whether a statement describes the legacy application, an implemented native feature, or planned work. Use pinned source links for historical evidence. Update [the mining roadmap](docs/roadmap/mining.md) when its native coverage changes rather than restoring retired implementation transcripts.
-
-## Native feature work
-
-Use the existing shared Go ingestion and history architecture. Do not add a separate journal watcher or browser-side accounting engine for a new page.
-
-| Concern | Native source area |
+| Concern | Place |
 | --- | --- |
-| Journal/state/history | `go/internal/journal/`, `gamestate/`, domain projections, and `history/`. |
-| External services | `go/internal/providers/`, with shared consent, identity, caching, and request controls. |
-| Native API | `go/internal/webapp/`; validate requests and account/session attribution on the host. |
-| Primary navigation | `src/client/components/primary-navigation.js`. |
-| Side navigation | `src/client/lib/navigation-items.js`. |
-| Native page routing | `src/client/components/go-terminal.js` and its delegated native workspaces. |
-| Presentation | Native `go-*` React components and styles under `src/client/`. |
+| Journal, game state, history | `go/internal/journal`, `gamestate` and its projections, `history` |
+| External services | `go/internal/providers`: shared consent, identity, spacing and storage of answers |
+| ERIDION's own website address | `go/internal/site`, and nowhere else |
+| Requests of the interface | `go/internal/webapp`; `rpc_authority.go` says what a paired display may ask |
+| Updates | `go/internal/update`, `go/cmd/eridion-launcher` |
+| Interface | `src/client`: `go-*` components are ERIDION's; the inherited pages are adapted by `scripts/build` |
+| Navigation | `src/client/components/primary-navigation.js`, `src/client/lib/navigation-items.js` |
 
-These paths refer to the native branch. Adding a Next.js route or a Node `getHandlers()` entry alone does not implement a native feature.
+A new page in `src/client/pages` or a handler in the Node service alone does not make a feature of ERIDION: the data comes from the Go service.
 
-When adding a workspace:
+## A new workspace
 
-1. Extend the appropriate native projection or bounded history query; preserve source and unknown/partial states.
-2. Expose the operation through the host's validated API and reuse existing update subscriptions.
-3. Add navigation, routing, and presentation to the shared interface.
-4. Verify selected-commander behavior, paired-display behavior, reconnection, and the relevant empty/offline states.
+1. Extend the existing projection or a bounded history query. Do not add a second journal reader or do accounting in the browser.
+2. Offer it through a checked request in `webapp`, and decide what paired displays may do.
+3. Add navigation and page.
+4. Test the selected commander, a change of commander, a paired display, a reconnection, and the empty, unknown and offline states.
 
-### Product requirements for new work
+## Rules that hold everywhere
 
-These are the agreed correction targets; existing code does not yet satisfy all of them.
+- Live facts of Frontier come first, then the journal and status files, then all other services equally.
+- Unknown stays unknown. Never show a guess or a zero instead.
+- Nothing is sent without the permission for it and a shared game session. Tests contact no service.
+- An action in the game follows an explicit choice of the player. ERIDION never flies the ship or triggers a jump.
+- Settings, sign-ins and permissions belong to the launcher on the game computer.
 
-- Valid live Frontier facts take priority, followed by journal/Status evidence, then Inara and other providers equally. Compare matching identities and observation freshness, not only fetch time.
-- Main and trusted paired displays receive equivalent gameplay information and operational permissions. Configuration belongs in the launcher.
-- Single-commander mode should automatically select its configured default. Account changes must not mix old state or outstanding replies.
-- Preserve separate ship, suit, SRV, and fighter identities. Unknown catalogue fields remain unknown.
-- Keep ingestion and state shared. Normal display work follows the visible tab; any low-latency prewarming remains bounded and shared.
-- Route and game-control operations are explicit user actions through the configured host service. Their planned existence does not imply they are implemented.
+## Checks
 
-## Legacy fixes and reference code
+Run what fits the change; the commands are in [BUILD.md](BUILD.md#checks). Every pull request, into any branch, runs all suites on Windows and Linux. Add a test that fails without your change. Use invented data: never put a real journal, key or answer of an account into the repository.
 
-The inherited tab pattern remains useful for deliberately scoped legacy fixes:
+Note the source, version and licence of every rule or data set you bring in ([docs/licenses](docs/licenses/ASSETS.md)).
 
-- Primary tabs are defined in `src/client/components/primary-navigation.js`, with side navigation in `src/client/lib/navigation-items.js`.
-- Next.js pages under `src/client/pages/` provide routes and index redirects.
-- Legacy Node handler classes expose `getHandlers()` and are registered by `src/service/lib/event-handlers.js`.
-- Native behavior must be checked separately when a shared React component changes.
+## The inherited application
 
-The former `CONTRIB.md` pointed at the wrong primary-navigation file and described the Node route as a universal architecture. This guide replaces it; the original remains in Git history.
-
-## Verification
-
-Choose checks that address the actual change and report what they establish.
-
-- Documentation: validate links, paths, commands, branch scope, and factual status. Do not run a full gameplay cycle solely for wording changes.
-- Native logic: add focused behavioral regressions for the failure or contract being changed, including relevant attribution, replay, ordering, and boundary cases.
-- UI behavior: inspect affected layouts and interaction at desktop and resized/touch sizes; preserve keyboard focus and unknown states.
-- Integration changes: use synthetic fixtures and documented contracts; separate fixture/schema coverage from live-service acceptance.
-- Performance changes: measure the affected workload, including additional displays when relevant. Report what was included and excluded.
-
-The [build guide](BUILD.md) and [native workflow][native-workflow] list commands. Run broader CI gates when required by the affected development branch. Preserve useful evidence without uploading real journals, credentials, or private account responses.
-
-## Upstream references and data
-
-Record the source, revision, license, and transformation when importing algorithms or datasets. A familiar plugin name or an old “implemented” checkmark is not proof of native parity.
-
-Keep vendor notices beside retained code. Do not rewrite upstream component READMEs as if they were ERIDION's own product instructions. The [inherited-file audit](docs/maintenance/inherited-files-audit.md) records which material was retained, remade, integrated, or removed.
-
-[native-branch]: https://github.com/Jakoczig/eridion/tree/go/g3f-galaxy-viewport-slices
-[native-workflow]: https://github.com/Jakoczig/eridion/blob/864c724057a7fe28d9d42f5985fa5e1828d3b030/.github/workflows/go-desktop.yml
+`src/service` and `src/app` are kept as a reference. Their handlers offer `getHandlers()` and are registered in `src/service/lib/event-handlers.js`. If you change a shared component, check ERIDION and this service separately.

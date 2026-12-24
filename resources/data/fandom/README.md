@@ -6,7 +6,7 @@ The inherited notice identifies the material as **Creative Commons Attributionâ€
 
 ## Why the snapshot is kept
 
-The snapshot is still a build input. [scripts/build/build-data.js](../../../scripts/build/build-data.js) reads:
+The snapshot is still a build input. [scripts/assets/build-data.js](../../../scripts/assets/build-data.js) reads:
 
 ```text
 elite_dangerousfandomcom-20220527-wikidump/

@@ -1,0 +1,106 @@
+{
+  "status": "draft",
+  "updated": "2026-12-24",
+  "title": "Privacy notice",
+  "summary": "ERIDION works on your computer. It has no accounts, no advertising, no analytics and no telemetry. Information leaves your computer only for the services you allow, for maps, updates and the Galnet news page, and to the displays you pair.",
+  "sections": [
+    {
+      "id": "operator",
+      "title": "Who is responsible",
+      "body": [
+        "ERIDION is free software. The person responsible for the website eridion.org, its downloads, its update information and its map files is: [[name and postal or other legally sufficient address of the operator]].",
+        "Contact for privacy questions: [[contact address]].",
+        "What the program keeps on your computer is under your control. The project cannot see it."
+      ]
+    },
+    {
+      "id": "local",
+      "title": "What stays on your computer",
+      "body": [
+        "ERIDION reads the journal files that Elite Dangerous writes, and keeps what it needs in one folder: %APPDATA%\\eridion-go on Windows, ~/.config/eridion-go on Linux. It contains:",
+        { "list": [
+          "A history of your game in a database: commander names and identifiers, journeys, ships, finances, scans, missions and similar events. Some events name other players, for example members of your wing, crew or squadron. Chat messages are not stored.",
+          "Your settings, permissions, routes and wish lists, and a profile picture if you chose one. The picture is never sent to a service.",
+          "Copies of answers from services you allowed, and downloaded maps.",
+          "Paired displays: their names and what is needed to recognise them.",
+          "Copies of the database made before it is converted for a new version. They contain your full history and are kept until you delete them.",
+          "Diagnostic logs of at most about 16 MB; the oldest are overwritten. Known secrets are removed before a line is written. A diagnostic report is a file you save yourself; it is sent to nobody."
+        ] },
+        "A program or person with access to your user account on this computer can read this folder."
+      ]
+    },
+    {
+      "id": "credentials",
+      "title": "Sign-ins and keys",
+      "body": [
+        "The sign-in to Frontier and your personal keys for Inara and EDSM are encrypted with the protection of your operating system: Windows data protection, or the secret service of your Linux desktop. Without such a service ERIDION does not store them. They are sent only to the service they belong to, and never to a paired display.",
+        "You sign in to Frontier on Frontier's own page, in your browser. ERIDION never sees your password. Frontier returns a short-lived code through a page of the ERIDION website, which hands it to the program on the same computer. The page keeps nothing and removes the code from the address."
+      ]
+    },
+    {
+      "id": "services",
+      "title": "Services you can allow",
+      "body": [
+        "Each service is allowed or refused separately, for each commander, at the first launch and later in Settings › External Services. At the first launch the choices are suggested as allowed; nothing is allowed or sent until you continue, and each can be switched off there.",
+        "Reading: ERIDION asks a service for information. The service sees your internet address, the program's name and version, and the question, for example the name of a star system. A question to your own account also carries your sign-in or key. For a service you allowed, ERIDION also asks by itself: for example, it looks up the systems of your route.",
+        "Writing: ERIDION sends events from your game to a service. This needs the permission to write, a choice of what is sent, and your confirmation for each game session that you want to share. Your earlier history is not sent by itself. What a service has received, and may have published, cannot be taken back by ERIDION.",
+        { "list": [
+          "Frontier (reading): your commander, market, shipyard, carrier and community goals.",
+          "EDSM (reading and writing): public star system information; with your key your flight log, and the travel, exploration, ship, material and rank events you choose.",
+          "Inara (reading and writing, with your key): your commander, community goals, and the travel, ship, material, rank and credit information you choose.",
+          "EDDN (writing): discoveries and station data for the whole community. Your commander name is not included. A random number identifies the installation. EDDN passes messages on to everybody who listens.",
+          "EDAstro (reading and writing): system information; organic scans and carrier events you choose.",
+          "Spansh, EliteBGS, Canonn and Raven Colonial (reading): routes, systems, factions, science sites and construction projects. While Canonn is allowed, displays load pictures of species from Canonn's storage at Google.",
+          "Galnet news: opening the news page reads public articles from Frontier's server. No permission is asked and nothing about your game is sent."
+        ] },
+        "These services are independent of ERIDION and have privacy notices of their own. Some are outside the European Union."
+      ]
+    },
+    {
+      "id": "updates",
+      "title": "Updates and maps",
+      "body": [
+        "ERIDION looks for a new version once after it starts, on eridion.org. This can be switched off in Settings › General. The request says only that an ERIDION updater is asking; it contains no identifier, no version and nothing about your game. An update is downloaded and installed only when you approve it.",
+        "If the Galaxy Map is enabled, ERIDION looks for new map files on the same server, at most once a day, and downloads the parts of the map you look at. The detailed map is requested by region, so the server could tell roughly which parts of the galaxy were viewed. Automatic checks and downloads can be switched off in Settings › Galaxy Map."
+      ]
+    },
+    {
+      "id": "website",
+      "title": "The website",
+      "body": [
+        "The website consists of plain files. It uses no cookies, no analytics, no advertising and nothing from other servers. The page that returns you from Frontier uses a small script of its own.",
+        "To answer a request, a server has to process your internet address. The web server of the ERIDION website keeps no access log. In front of it is a proxy of the same operator: [[whether the proxy keeps access logs, what they contain, and for how many days]]. Error and security records: [[what is kept and for how many days]].",
+        "The legal basis for this processing is: [[legal basis chosen by the operator, for example the legitimate interest in delivering and protecting the site]].",
+        "Links to GitHub and other sites lead away from this website; their own notices apply there."
+      ]
+    },
+    {
+      "id": "displays",
+      "title": "Displays in your network",
+      "body": [
+        "You can show ERIDION on other devices in your network. A device has to be paired with a code first, and keeps a cookie for up to 180 days that identifies it. Paired displays see your current game, your routes and parts of your history. They can plan routes and use the game controls you switched on. They cannot see sign-ins and keys or change permissions.",
+        "The connection between ERIDION and a display is not encrypted. Somebody who can watch your network can read what is shown and could take over the display's access. Use it only in a network you trust, never through the internet, and remove displays you no longer use in the launcher."
+      ]
+    },
+    {
+      "id": "control",
+      "title": "Changing your mind",
+      "body": [
+        { "list": [
+          "Take back a permission: Settings › External Services. Removing a service's sign-in or key deletes it from this computer. You can also withdraw ERIDION's access in your Frontier, Inara or EDSM account.",
+          "Remove a paired display: Remote Display Server in the launcher.",
+          "Delete everything: close ERIDION and delete the folder named above, or choose \"Delete my settings and data\" when you uninstall it on Windows. Uninstalling alone keeps your data.",
+          "Data you have sent to a service: ask that service."
+        ] }
+      ]
+    },
+    {
+      "id": "rights",
+      "title": "Your rights",
+      "body": [
+        "Where data protection law such as the European GDPR applies, you can ask the operator named above which personal data the website holds about you, and ask to have it corrected, deleted, restricted or handed over. You can object to processing that rests on a legitimate interest. Because there are no accounts, the operator can usually not connect a record with a person; an internet address and a time may be needed.",
+        "You can complain to a data protection authority, for example where you live. The authority responsible for the operator is: [[supervisory authority]]."
+      ]
+    }
+  ]
+}

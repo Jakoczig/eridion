@@ -1,5 +1,7 @@
 # Inherited-file audit and cleanup
 
+> **History.** This describes `main` at `40d07eb3`, on 22 November 2026, before ERIDION's native application was merged. What became of each point is in [integration-1.0.0.md](../release/integration-1.0.0.md).
+
 **Reviewed:** 22 November 2026. **Age cutoff:** last committed file change before 22 October 2026.
 
 **Default-branch baseline:** [eff5fe7][main-before], containing the inherited application plus the rewritten ERIDION README. **Native comparison:** [G3F `864c724`][native-source]. Existing native draft PRs remain pinned to their reviewed source; this cleanup does not merge that stack into `main`.

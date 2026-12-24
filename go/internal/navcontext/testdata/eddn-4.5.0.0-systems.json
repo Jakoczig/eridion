@@ -1,0 +1,125 @@
+{
+ "source": "EDDN public relay (tcp://eddn.edcd.io:9500), journal/1 messages from game version 4.5.0.0, recorded 2026-12-10. Uploader identifiers, software names and all fields not listed here were discarded.",
+ "records": [
+  {
+   "timestamp": "2026-12-10T19:12:42Z",
+   "event": "FSDJump",
+   "StarSystem": "CU Cancri",
+   "SystemAddress": 27059233564065,
+   "StarPos": [
+    10.5625,
+    14.5,
+    -22.3125
+   ],
+   "SystemAllegiance": "Federation",
+   "SystemGovernment": "$government_Corporate;",
+   "SystemSecurity": "$SYSTEM_SECURITY_low;",
+   "Population": 9368
+  },
+  {
+   "timestamp": "2026-12-10T19:12:42Z",
+   "event": "FSDJump",
+   "StarSystem": "Byeia Ain CK-I d9-4538",
+   "SystemAddress": 155935204970451,
+   "StarPos": [
+    1106.09375,
+    -4.9375,
+    16410.03125
+   ],
+   "SystemAllegiance": "",
+   "SystemGovernment": "$government_None;",
+   "SystemSecurity": "$GAlAXY_MAP_INFO_state_anarchy;",
+   "Population": 0
+  },
+  {
+   "timestamp": "2026-12-10T19:12:44Z",
+   "event": "Location",
+   "StarSystem": "HIP 14031",
+   "SystemAddress": 908620337866,
+   "StarPos": [
+    74.21875,
+    -156.46875,
+    -45.8125
+   ],
+   "SystemAllegiance": "Independent",
+   "SystemGovernment": "$government_Anarchy;",
+   "SystemSecurity": "$GALAXY_MAP_SECURITY_medium_criminal;",
+   "Population": 14861579
+  },
+  {
+   "timestamp": "2026-12-10T19:12:44Z",
+   "event": "FSDJump",
+   "StarSystem": "Xinca",
+   "SystemAddress": 4408557439331,
+   "StarPos": [
+    123.90625,
+    -6.40625,
+    -48.9375
+   ],
+   "SystemAllegiance": "Empire",
+   "SystemGovernment": "$government_Feudal;",
+   "SystemSecurity": "$SYSTEM_SECURITY_high;",
+   "Population": 3470814797
+  },
+  {
+   "timestamp": "2026-12-10T19:12:48Z",
+   "event": "Location",
+   "StarSystem": "LP 811-17",
+   "SystemAddress": 670685996481,
+   "StarPos": [
+    -22.15625,
+    -14.125,
+    73.09375
+   ],
+   "SystemAllegiance": "Independent",
+   "SystemGovernment": "$government_Anarchy;",
+   "SystemSecurity": "$GALAXY_MAP_SECURITY_high_criminal;",
+   "Population": 6832752
+  },
+  {
+   "timestamp": "2026-12-10T19:12:55Z",
+   "event": "Location",
+   "StarSystem": "Synuefe YQ-C b45-0",
+   "SystemAddress": 672295626113,
+   "StarPos": [
+    97.03125,
+    -322.96875,
+    -99.34375
+   ],
+   "SystemAllegiance": "Empire",
+   "SystemGovernment": "$government_Dictatorship;",
+   "SystemSecurity": "$SYSTEM_SECURITY_medium;",
+   "Population": 2131858
+  },
+  {
+   "timestamp": "2026-12-10T19:13:43Z",
+   "event": "Location",
+   "StarSystem": "SPF-LF 1",
+   "SystemAddress": 22661187052961,
+   "StarPos": [
+    2.90625,
+    6.3125,
+    -9.5625
+   ],
+   "SystemAllegiance": "Independent",
+   "SystemGovernment": "$government_Prison;",
+   "SystemSecurity": "$SYSTEM_SECURITY_high;",
+   "Population": 0
+  },
+  {
+   "timestamp": "2026-12-10T19:14:49Z",
+   "event": "FSDJump",
+   "StarSystem": "Hyades Sector ZU-Y d68",
+   "SystemAddress": 2346939582803,
+   "StarPos": [
+    -51.84375,
+    10.15625,
+    -205.3125
+   ],
+   "SystemAllegiance": "Independent",
+   "SystemGovernment": "$government_Anarchy;",
+   "SystemSecurity": "$GALAXY_MAP_SECURITY_low_criminal;",
+   "Population": 374207851
+  }
+ ]
+}

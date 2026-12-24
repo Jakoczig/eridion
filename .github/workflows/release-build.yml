@@ -1,0 +1,244 @@
+# Builds the files of one release candidate from one exact commit and tests
+# them as installations. Called by release-candidate.yml. It has no secret,
+# no write permission and no step that signs, publishes or deploys.
+name: Release build
+on:
+  workflow_call:
+    inputs:
+      commit:
+        required: true
+        type: string
+      candidate:
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  # The physically accepted portable build that installations upgrade from.
+  ACCEPTED: 36c798b5ae19c2a6c4f32f9771df9b9116449c82
+  # The approved candidate with the inherited number 2.2.0 (PR #44).
+  DEVELOPMENT: 877b8d8f56bbf04473c41564fa603fe54120abc2
+jobs:
+  platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CGO_ENABLED: "1"
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Check the commit
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: test "$(git rev-parse HEAD)" = "$COMMIT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.22.1'
+          cache: npm
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: go/go.sum
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus-x11 desktop-file-utils gnome-keyring libsecret-tools
+      - name: Install NSIS
+        if: runner.os == 'Windows'
+        run: |
+          [ -x "/c/Program Files (x86)/NSIS/makensis.exe" ] || choco install nsis --version 3.10.0 -y --no-progress
+          echo 'MAKENSIS=C:\Program Files (x86)\NSIS\makensis.exe' >> "$GITHUB_ENV"
+      - run: npm ci --ignore-scripts --loglevel=error
+      - run: git fetch --no-tags --depth=1 origin 06a69635623c5bfacff51785a33fbb5f09948c9d "$ACCEPTED" "$DEVELOPMENT"
+      - run: npm run build:go-assets
+      - name: Check Microsoft's WebView2 installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $s = Get-AuthenticodeSignature resources/installer/windows/MicrosoftEdgeWebview2Setup.exe
+          "$($s.Status) $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'not signed by Microsoft' }
+
+      - name: Build the release candidate
+        id: candidate
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: node scripts/release/build.cjs --candidate "$CANDIDATE" --out "$RUNNER_TEMP/candidate"
+      - name: Build the candidate a second time, from nothing, and compare
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          mkdir -p temp/reproducibility
+          GOCACHE="$RUNNER_TEMP/second-cache" node scripts/release/build.cjs --candidate "$CANDIDATE" --out "$RUNNER_TEMP/again"
+          node scripts/release/compare.cjs "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/again" | tee temp/reproducibility/result.txt
+          rm -rf "$RUNNER_TEMP/again" "$RUNNER_TEMP/second-cache"
+      - name: Build the versions for the update test
+        run: |
+          node scripts/release/build.cjs --candidate 9001 --out "$RUNNER_TEMP/one" --test-trust
+          node scripts/release/build.cjs --candidate 9002 --out "$RUNNER_TEMP/two" --test-trust
+      - name: Build the accepted portable version
+        env:
+          GOTOOLCHAIN: auto
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/accepted" "$ACCEPTED"
+          rm -rf "$RUNNER_TEMP/accepted/go/internal/frontend/dist"
+          cp -r go/internal/frontend/dist "$RUNNER_TEMP/accepted/go/internal/frontend/dist"
+          go -C "$RUNNER_TEMP/accepted/go" build -o "$RUNNER_TEMP/accepted/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }}" ./cmd/daedalus
+
+      - name: Build the approved 2.2.0 candidate with its own scripts
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/development-source" "$DEVELOPMENT"
+          cd "$RUNNER_TEMP/development-source"
+          rm -rf go/internal/frontend/dist && cp -r "$GITHUB_WORKSPACE/go/internal/frontend/dist" go/internal/frontend/dist
+          cp -r "$GITHUB_WORKSPACE/node_modules" node_modules
+          # A fixture for the test, not this run's candidate: it claims no CI run.
+          env -u GITHUB_ACTIONS node scripts/release/build.cjs --candidate 1 --out "$RUNNER_TEMP/development"
+
+      - name: Upload the files of this platform
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: candidate-${{ runner.os }}-${{ inputs.commit }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Prepare a small volume (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/small"
+          sudo mount -t tmpfs -o size=400m,uid=$(id -u),mode=700 tmpfs "$RUNNER_TEMP/small"
+          sudo tee /etc/apparmor.d/eridion-accepted > /dev/null <<PROFILE
+          abi <abi/4.0>,
+          include <tunables/global>
+          "$RUNNER_TEMP/accepted/bin/eridion-canonical" flags=(unconfined) {
+            userns,
+          }
+          "$RUNNER_TEMP/small/eridion/app/eridion" flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          sudo apparmor_parser -r /etc/apparmor.d/eridion-accepted
+      - name: Install, update, break, restore and remove ERIDION
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ERIDION_E2E_APPARMOR: ${{ runner.os == 'Linux' && '1' || '' }}
+          ERIDION_E2E_VOLUME: ${{ runner.os == 'Linux' && format('{0}/small', runner.temp) || '' }}
+        run: |
+          T="$RUNNER_TEMP"
+          RUN="node scripts/testing/release-e2e.cjs --accepted '$T/accepted/bin/eridion-canonical${{ runner.os == 'Windows' && '.exe' || '' }}' --development '$T/development' --one '$T/one' --two '$T/two' --tools go/bin/release-test --out temp/release-e2e"
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a dbus-run-session -- bash -c "echo -n e2e | gnome-keyring-daemon --unlock --components=secrets > /dev/null; $RUN"
+          else
+            bash -c "$RUN"
+          fi
+      - name: Look at the installer and the candidate (Windows)
+        if: runner.os == 'Windows'
+        run: node scripts/testing/installer-shots.cjs --setup "$RUNNER_TEMP/candidate" --out temp/installer
+      - name: Check the candidate's Linux package
+        if: runner.os == 'Linux'
+        run: |
+          mkdir "$RUNNER_TEMP/try" && tar -xzf "$RUNNER_TEMP"/candidate/*-installer.tar.gz -C "$RUNNER_TEMP/try"
+          cd "$RUNNER_TEMP"/try/* && ./install.sh --check && ./install.sh --to "$RUNNER_TEMP/tried/eridion"
+          "$RUNNER_TEMP/tried/eridion/eridion-launcher" --verify
+          "$RUNNER_TEMP/tried/eridion/eridion-launcher" --uninstall && test ! -e "$RUNNER_TEMP/tried/eridion"
+          objdump -T payload/eridion | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-evidence-${{ runner.os }}-${{ inputs.commit }}
+          path: |
+            temp/release-e2e/
+            temp/installer/
+            temp/reproducibility/
+          if-no-files-found: warn
+          retention-days: 14
+
+  collect:
+    needs: platform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.22.1'
+          cache: npm
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: go/go.sum
+      - run: npm ci --ignore-scripts --loglevel=error
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: candidate-*
+          path: ${{ runner.temp }}/files
+          merge-multiple: true
+      - name: Check both platforms, add the sources and prepare a staging site
+        env:
+          FILES: ${{ runner.temp }}/files
+        run: |
+          (cd "$FILES" && cat SHA256SUMS-windows SHA256SUMS-linux | sha256sum --check --strict)
+          VERSION=$(node -p "require('$FILES/provenance-linux.json').version")
+          git fetch --no-tags --depth=1 origin 06a69635623c5bfacff51785a33fbb5f09948c9d
+          node scripts/release/sources.cjs --version "$VERSION" --out "$FILES"
+          node scripts/release/site.cjs --files "$FILES" --notes docs/release/notes-candidate.md --date "$(git show -s --format=%cs HEAD)" --out "$RUNNER_TEMP/site" --staging
+          mkdir "$RUNNER_TEMP/target" && echo staging > "$RUNNER_TEMP/target/.eridion-release-target"
+          node scripts/release/publish.cjs --site "$RUNNER_TEMP/site" --target "$RUNNER_TEMP/target"
+          (cd "$RUNNER_TEMP/target/releases/$VERSION" && sha256sum --check --strict SHA256SUMS)
+          (cd "$FILES" && sha256sum -- * > SHA256SUMS)
+      - name: Try the hosting of the container, with synthetic keys
+        env:
+          FILES: ${{ runner.temp }}/files
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          CGO_ENABLED=0 go -C go build -trimpath -ldflags '-s -w' -o "$RUNNER_TEMP/tools/eridion-release" ./cmd/eridion-release
+          (cd "$RUNNER_TEMP/tools" && sha256sum eridion-release | tee SHA256SUMS)
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx
+          node scripts/testing/hosting-e2e.cjs --tool "$RUNNER_TEMP/tools/eridion-release" --files "$FILES" --out temp/hosting
+      - name: Upload the maintainer's release program and the hosting files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: maintainer-tools-${{ inputs.commit }}
+          path: |
+            ${{ runner.temp }}/tools/
+            deploy/ct111/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the hosting evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hosting-evidence-${{ inputs.commit }}
+          path: temp/hosting/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-candidate-${{ inputs.commit }}
+          path: ${{ runner.temp }}/files/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: staging-pages-${{ inputs.commit }}
+          path: |
+            ${{ runner.temp }}/target/releases/**/*.html
+            ${{ runner.temp }}/target/releases/**/release.json
+            ${{ runner.temp }}/target/releases/assets/
+          retention-days: 14

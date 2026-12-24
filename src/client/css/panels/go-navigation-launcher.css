@@ -1,0 +1,161 @@
+/* G2G keeps the original orange/cyan hierarchy and bounded 2D rendering. */
+.go-launcher .go-provider-heading{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;gap:1rem}.go-service-dot{display:inline-block;width:.7rem;height:.7rem;border:2px solid #999;border-radius:50%;flex:none}.go-service-dot.verified{border-color:#65d697}.go-service-dot.error{border-color:#ff7468}.go-service-dot.pending{border-color:#f0b03c}.go-provider-expanded{padding:.6rem}.go-provider-expanded label,.go-companion-settings form label{display:block;margin:.5rem 0}.go-companion-settings input:not([type=checkbox]){width:100%;box-sizing:border-box}.go-launcher article{min-width:0;overflow-wrap:anywhere}.go-launcher #launcher-settings-content{padding-top:.5rem}.go-launcher{width:100%;height:100dvh!important;max-height:100dvh!important}.go-launcher>h1{font-size:2rem}.go-launcher>h2{font-size:1rem}.go-launcher .go-companion-settings>button{margin:.2rem;font-size:1rem;padding:.5rem}.go-launcher .go-provider-settings>article{border-bottom:1px solid #5a3e20}
+.go-launcher{padding:1.5rem;max-width:58rem;margin:auto;font-family:Jura,sans-serif;color:var(--color-info);line-height:1.5;box-sizing:border-box}
+.go-launcher h1{font-size:2.7rem;color:var(--color-info);margin:.3rem 0}.go-launcher h1 .go-emblem{width:1em;height:1em;margin:0 .05em 0 .12em;vertical-align:baseline}.go-launcher h2{font-size:1.25rem;color:var(--color-primary)}.go-launcher dl{margin:1rem 0;border-top:1px solid var(--color-primary)}.go-launcher dl>div{display:grid;grid-template-columns:1fr 1.5fr;gap:1rem;padding:.6rem;border-bottom:1px solid #5a3e20}.go-launcher dd{margin:0}.go-launcher-actions{display:flex;flex-wrap:wrap;gap:.5rem}.go-launcher button,.go-launcher a{font-size:1.15rem;padding:.7rem}.go-launcher p{font-size:1.05rem}.go-launcher section{margin-top:1rem}
+.go-companion-settings{padding:.5rem;line-height:1.5;font-size:1.05rem}.go-companion-settings>label{display:flex;gap:.7rem;align-items:center;margin:.7rem 0}.go-companion-settings input[type=checkbox]{appearance:auto;width:1.2rem;height:1.2rem}.go-data-providers{margin:1rem 0}.go-data-providers>summary{font-size:1.2rem;color:var(--color-secondary);cursor:pointer}
+.go-terminal .go-parity-ship:has(.go-flight-deck){height:100%;min-height:0;gap:.4rem;overflow:hidden}.go-terminal .go-parity-ship .go-flight-switches{padding:.2rem 0;gap:.5rem}.go-terminal .go-parity-ship .go-flight-switches .checkbox{min-height:5.7rem;gap:.35rem}.go-terminal .go-parity-ship .go-flight-deck{padding:.3rem 0;gap:.7rem;min-height:0}.go-terminal .go-parity-ship .go-flight-dial .dial-background{height:min(10rem,21vh);width:min(10rem,21vh);margin:.2rem auto}.go-terminal .go-parity-ship .go-flight-dial small{font-size:.85rem}.go-terminal .go-parity-ship .go-flight-power progress{height:4rem}.go-terminal .go-parity-ship .go-flight-power>div{padding:.4rem 0}.go-terminal .go-parity-ship .go-flight-indicators{padding:.2rem;gap:.5rem}.go-terminal .go-parity-ship .go-flight-indicators>div{font-size:1rem;gap:.1rem}.go-terminal .go-parity-ship .go-evidence-foot{font-size:.8rem;line-height:1.2;flex:none}
+.go-terminal .go-cartography{min-height:0;overflow:hidden}.go-terminal .go-cartography .go-workspace{min-height:0;grid-template-columns:minmax(0,1fr) minmax(22rem,32%)}.go-terminal .go-cartography .go-workspace__main{min-height:0}.go-terminal .go-cartography .go-chart{min-height:0;flex:1;max-height:100%;aspect-ratio:1;align-self:center;width:100%;max-width:calc(100vh - 19rem)}.go-terminal .go-cartography .go-chart__viewport{inset:2.8rem .2rem 2rem}.go-terminal .go-cartography .go-body-list{flex:1;min-height:0;overflow:auto}.go-terminal .go-cartography .go-body-strip{max-height:2.5rem}.go-terminal .go-cartography .go-body-strip button{font-size:.85rem;padding:.2rem .4rem}.go-terminal .go-cartography .go-page__heading small{color:var(--color-info);font-size:.95rem}.go-terminal .go-view-system{font-size:1.2rem;background:none;padding:.1rem;color:var(--color-info);text-align:left}.go-terminal .go-copy-name{font-size:.75rem;padding:.2rem .5rem;margin-left:.5rem}
+.go-terminal .go-galaxy{height:100%;min-height:0;gap:.45rem;overflow:auto}.go-terminal .go-galaxy-projections{display:grid;grid-template-columns:minmax(0,1fr) minmax(17rem,32%);gap:1rem;flex:1;min-height:0}.go-terminal .go-galaxy-plane{margin:0;min-width:0;display:flex;flex-direction:column}.go-terminal .go-galaxy-plane>svg{width:100%;min-height:0;flex:1;background:#01050d;border:1px solid #6a420b}.go-terminal .go-galaxy-plane figcaption{font-size:1rem;color:var(--color-primary);padding:.3rem}.go-terminal .go-galaxy-sides{display:flex;flex-direction:column;justify-content:center;gap:1rem}.go-terminal .go-galaxy-sides svg{aspect-ratio:4.3333}.go-terminal .go-galaxy-source{font-size:.9rem;color:#c3b58f;line-height:1.4}.go-terminal .go-galaxy-detail{font-size:1rem;flex-shrink:0}.go-terminal .go-galaxy-detail p{margin:.3rem 0}.go-terminal .go-galaxy-detail button{font-size:.95rem;padding:.4rem}.go-terminal .go-fsd{height:100%;display:flex;flex-direction:column;gap:.5rem}.go-terminal .go-fsd-columns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(18rem,1fr);gap:1rem;flex:1;min-height:0}.go-terminal .go-fsd .go-route{min-height:0}.go-terminal .go-fsd .go-route .go-toolbar,.go-terminal .go-fsd .go-route>.go-page__heading{display:none}.go-terminal .go-fsd .go-waypoints{min-height:5rem}.go-terminal .go-fsd .go-galaxy:not(.go-g3d) .go-galaxy-projections{display:block}.go-terminal .go-fsd .go-galaxy:not(.go-g3d) .go-galaxy-xz{height:100%}
+@media(max-width:1050px){.go-terminal .go-cartography{height:auto;overflow:visible}.go-terminal .go-cartography .go-workspace{display:flex;min-height:45rem}.go-terminal .go-cartography .go-chart{height:32rem;min-height:25rem;max-width:none}.go-terminal .go-cartography .go-body-list{max-height:35rem}.go-terminal .go-galaxy-projections,.go-terminal .go-fsd-columns{grid-template-columns:1fr}.go-terminal .go-galaxy-xz{min-height:28rem}.go-terminal .go-galaxy-sides{display:grid;grid-template-columns:1fr 1fr}.go-terminal .go-parity-ship .go-flight-power progress{height:.8rem}.go-terminal .go-parity-ship:has(.go-flight-deck){height:100%;overflow:visible}.go-terminal .go-parity-ship .go-flight-deck{flex:1}}
+
+body:has(.go-launcher)::before,body:has(.go-launcher)::after,.go-launcher *{animation:none!important}
+
+/* SVG intrinsic dimensions must not expand the bounded dashboard grid. */
+.go-terminal .go-cartography .go-chart{flex:0 1 auto;height:auto}
+.go-terminal .go-galaxy-projections{flex:1 1 0;grid-template-rows:minmax(0,1fr);overflow:hidden}.go-terminal .go-galaxy-plane{min-height:0}.go-terminal .go-galaxy-plane>svg{height:0;flex:1 1 0}.go-terminal .go-galaxy-sides{min-height:0}.go-terminal .go-galaxy-sides .go-galaxy-plane{flex:1 1 0}
+@media(max-width:1050px){.go-terminal .go-galaxy-projections{flex:none;overflow:visible;grid-template-rows:32rem 10rem}.go-terminal .go-cartography .go-chart{height:32rem}}
+
+
+/* The native launcher is intentionally compact. Settings can exceed its fixed
+   window height; keep scrolling inside the launcher because the legacy body
+   uses overflow:clip for dashboard windows. */
+.go-launcher{height:100vh;max-height:100vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable}
+
+/* The legacy dashboard body zoom must not shrink the launcher's scrollport. */
+body:has(.go-launcher){zoom:1}
+html:has(.go-launcher){zoom:1}
+.go-launcher{scrollbar-width:auto;scrollbar-color:var(--color-primary) #100b06}
+.go-launcher :focus-visible{outline:2px solid var(--color-info);outline-offset:3px}
+.go-launcher:focus-visible{outline-offset:-3px}
+.go-launcher input,.go-launcher select{min-width:0;max-width:100%}
+.go-launcher .go-provider-card{min-width:0;overflow-wrap:anywhere}
+.go-launcher .go-provider-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+
+/* G2M-B: the same X and Z axes align across the three genuine projections. */
+.go-terminal .go-galaxy-area{flex:1 1 0;min-height:210px;min-width:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.go-terminal .go-galaxy-projections{display:grid;flex:none;grid-template-columns:minmax(0,1fr) max(32px,8%);grid-template-rows:minmax(0,1fr) max(32px,8%);gap:6px;overflow:hidden;max-width:100%;box-sizing:border-box}
+.go-terminal .go-galaxy-xz{grid-column:1;grid-row:1;min-height:0}
+.go-terminal .go-galaxy-xy{grid-column:1;grid-row:2}
+.go-terminal .go-galaxy-yz{grid-column:2;grid-row:1}
+.go-terminal .go-galaxy-plane{position:relative;min-height:0;overflow:hidden}
+.go-terminal .go-galaxy-plane>svg{height:100%;width:100%;flex:none;display:block;box-sizing:border-box;touch-action:none}
+.go-terminal .go-galaxy-plane figcaption{position:absolute;z-index:1;top:0;left:0;pointer-events:none;padding:2px 4px;background:#0009;font-size:11px;line-height:1.2}
+.go-terminal .go-galaxy-yz figcaption{writing-mode:vertical-rl;max-height:100%;white-space:nowrap}
+.go-terminal .go-galaxy-controls{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center;font-size:.85rem;flex:none}
+.go-terminal .go-galaxy-controls small{font-size:.75rem;flex-basis:100%}
+.go-terminal .go-galaxy-source{font-size:.75rem;margin:0;flex:none}
+.go-terminal .go-galaxy-detail{font-size:.85rem}
+/* Legacy compact map only; the unified map (.go-g3d) keeps its fixed three-panel grid in FSD and compact layouts (Task 3 / F03). */
+.go-terminal .go-galaxy.is-compact:not(.go-g3d) .go-galaxy-area{min-height:0;width:100%}
+.go-terminal .go-galaxy.is-compact:not(.go-g3d) .go-galaxy-projections{display:block;width:100%;height:100%}
+.go-terminal .go-galaxy.is-compact:not(.go-g3d) .go-galaxy-xz{height:100%;min-height:0}
+.go-spansh-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.7rem}
+.go-spansh-options label{display:flex;flex-direction:column;gap:.3rem}
+.go-spansh-options input,.go-spansh-options textarea{width:100%;box-sizing:border-box;min-width:0}
+.go-spansh pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.go-context-activity{flex:none;margin:.5rem 0}
+.go-context-activity summary{color:var(--color-primary);font-size:1.2rem;cursor:pointer}
+.go-terminal .go-route>.go-field-ops{font-size:.9rem;flex:none;margin-top:.5rem}
+.go-terminal .go-route>.go-field-ops h3{font-size:1.1rem}
+.go-terminal .go-route>.go-field-ops details>summary{cursor:pointer}
+.go-launcher .go-launcher-commander{display:flex;align-items:center;gap:.5rem;margin:-.4rem 0 .2rem;font-size:1rem;line-height:1.4;min-width:0;overflow-wrap:anywhere}.go-launcher .go-launcher-commander img{border-radius:50%;flex:none}.go-launcher .go-launcher-commander span::before{content:"· "}
+/* G4H launcher layout: one setting per row, help text below its control,
+   original-case text in inputs and readable commander cards. */
+.go-launcher #launcher-settings-content h3{font-size:1.15rem;margin:.8rem 0 .4rem;color:var(--color-info)}
+.go-launcher #launcher-settings-content h4{font-size:1rem;margin:1rem 0 .3rem;color:var(--color-secondary);text-transform:uppercase;letter-spacing:.05em}
+.go-launcher .go-setting-row{display:flex;align-items:center;gap:.7rem;margin:.45rem 0;font-size:1.05rem;line-height:1.4;height:auto}
+.go-launcher .go-setting-row input[type=checkbox]{flex:none;margin:0}
+.go-launcher .go-setting-help{margin:.1rem 0 .7rem 1.9rem;font-size:.95rem;line-height:1.45;opacity:.85;max-width:46rem}
+.go-launcher input,.go-launcher select,.go-launcher textarea{text-transform:none}
+.go-launcher .go-companion-settings select{font-size:1rem}
+.go-launcher .go-account-cards article{display:flex;flex-direction:column;align-items:flex-start;gap:.25rem;padding:.6rem .8rem;border:1px solid #5a3e20;min-width:0}
+.go-launcher .go-account-cards article small{opacity:.85}
+/* G4H diagnostic workspace */
+.go-launcher .go-diagnostics{margin-top:.5rem}
+.go-launcher .go-diagnostics__notice{border:1px solid var(--color-secondary);padding:.6rem .8rem;line-height:1.45}
+.go-launcher .go-diagnostics__actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.8rem 0}
+.go-launcher .go-diagnostics__actions button{font-size:1rem;padding:.55rem .8rem}
+.go-launcher .go-diagnostics__services{margin:.6rem 0;border-top:1px solid #5a3e20}
+.go-launcher .go-diagnostics__service{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) auto;gap:.4rem 1rem;padding:.6rem .2rem;border-bottom:1px solid #5a3e20;font-size:.98rem;line-height:1.4;text-transform:none}
+.go-launcher .go-diagnostics__service>div{min-width:0;overflow-wrap:anywhere}
+.go-launcher .go-diagnostics__service strong,.go-launcher .go-diagnostics__service span,.go-launcher .go-diagnostics__service small{display:block;text-transform:none;text-shadow:none}
+.go-launcher .go-diagnostics__service strong{font-weight:normal;color:var(--color-info)}
+.go-launcher .go-diagnostics__service strong.text-success{color:var(--color-success,#65d697)}
+.go-launcher .go-diagnostics__service strong.text-danger{color:var(--color-danger,#ff7468)}
+.go-launcher .go-diagnostics__service small{opacity:.8;font-size:.85rem;margin-top:.15rem}
+.go-launcher .go-diagnostics__service button{font-size:.95rem;padding:.4rem .7rem}
+@media (max-width:760px){.go-launcher .go-diagnostics__service{grid-template-columns:minmax(0,1fr) auto}.go-launcher .go-diagnostics__service>div:nth-child(2){grid-column:1/-1;grid-row:2}}
+.go-launcher .go-diagnostics__log ol{list-style:none;margin:.5rem 0;padding:.5rem;max-height:22rem;overflow:auto;background:rgba(0,0,0,.35);font-size:.85rem;line-height:1.45}
+.go-launcher .go-diagnostics__log li{padding:.15rem 0;border-bottom:1px solid rgba(255,255,255,.06);overflow-wrap:anywhere}
+.go-launcher .go-diagnostics__log time{opacity:.75}
+.go-launcher .go-diagnostics__log code{font-family:monospace;color:var(--color-info)}
+.go-launcher .go-diagnostics__log-warn b,.go-launcher .go-diagnostics__log-error b{color:var(--color-danger,#ff7468)}
+.go-launcher .go-maintenance{margin-top:1.2rem}
+.go-launcher .go-maintenance>summary{font-size:1.1rem;color:var(--color-secondary);cursor:pointer}
+.go-launcher .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+.go-launcher .go-diagnostics__log label{font-size:1rem;display:flex;gap:.6rem;align-items:center;margin:.4rem 0}
+.go-launcher .go-diagnostics__job{color:var(--color-secondary);font-size:.9rem;margin-bottom:.2rem}
+/* G4H follow-up: launcher control states. Focus and hover are not active
+   states: an open panel (aria-expanded), an open native window (data-active)
+   and an open <details> stay highlighted; a press is highlighted for about
+   500 ms (.go-pressed); keyboard focus shows an outline only. Scoped to the
+   launcher; the gameplay terminal's buttons are unchanged. */
+.go-launcher button:focus:not([disabled]):not(:active):not([aria-expanded=true]):not([data-active=true]):not(.go-pressed):not(.button--active),.go-launcher button:hover:not([disabled]):not(:active):not([aria-expanded=true]):not([data-active=true]):not(.go-pressed):not(.button--active){background:var(--color-primary-dark);color:var(--color-primary);text-shadow:var(--text-shadow);box-shadow:0 0 1.5rem .5rem rgba(0,0,0,.3) inset;filter:none}
+.go-launcher button:hover:not([disabled]):not(:active):not([aria-expanded=true]):not([data-active=true]):not(.go-pressed):not(.button--active){box-shadow:0 0 1.5rem .5rem rgba(0,0,0,.3) inset,0 0 0 1px var(--color-primary)}
+.go-launcher button[aria-expanded=true]:not([disabled]),.go-launcher button[data-active=true]:not([disabled]),.go-launcher button.go-pressed:not([disabled]){background:var(--color-primary);color:var(--color-primary-dark);text-shadow:0 0 1rem var(--color-primary-dark),0 0 2rem var(--color-primary-dark);box-shadow:0 0 1.5rem .5rem rgba(var(--color-primary-dark-r),var(--color-primary-dark-g),var(--color-primary-dark-b),.3) inset,0 0 .25rem var(--color-primary);filter:var(--filter-active-element)}
+.go-launcher button:focus-visible,.go-launcher summary:focus-visible{outline:2px solid var(--color-info);outline-offset:2px}
+.go-launcher button:focus:not(:focus-visible),.go-launcher summary:focus:not(:focus-visible){outline:none}
+.go-launcher details>summary{border-left:3px solid transparent;padding-left:.4rem}
+.go-launcher details[open]>summary,.go-launcher summary.go-pressed{border-left-color:var(--color-primary);color:var(--color-primary)}
+/* 15 December: Spansh targeting timings (Advanced, verbose logging only). */
+.go-launcher .go-target-timings{margin:.6rem 0 1rem;padding:.6rem .8rem;border:1px solid var(--color-primary-dark,#7a4a12)}
+.go-launcher .go-target-timings h4{margin:.1rem 0 .3rem}
+.go-launcher .go-target-timings fieldset{margin:.5rem 0;padding:.3rem .6rem;border:1px solid rgba(255,255,255,.12)}
+.go-launcher .go-target-timings legend{padding:0 .3rem;font-size:.95rem;text-transform:uppercase;letter-spacing:.06em}
+.go-launcher .go-target-timings .go-setting-row{display:grid;grid-template-columns:minmax(10rem,1fr) 6.5rem minmax(9rem,auto);gap:.6rem}
+.go-launcher .go-target-timings input[type=number]{width:6.5rem}
+.go-launcher .go-target-timings small{opacity:.7}
+@media (max-width:640px){.go-launcher .go-target-timings .go-setting-row{grid-template-columns:1fr 6rem}.go-launcher .go-target-timings small{grid-column:1/-1}}
+
+/* 19 December (approved prototype): Galaxy Map settings sections. */
+.go-launcher .go-map-section{border-top:1px solid var(--color-primary-dark);padding:.9rem 0 .8rem}
+.go-launcher .go-map-section[aria-disabled=true]{opacity:.5}
+.go-launcher .go-setting-row[aria-disabled=true]{opacity:.5}
+.go-launcher .go-map-section__head{display:flex;align-items:center;justify-content:space-between;gap:.8rem}
+.go-launcher .go-map-section__head h3{margin:0}
+.go-launcher .go-map-section__head small{color:var(--color-success);font-size:.8rem;letter-spacing:.05em;text-transform:uppercase;text-align:right}
+.go-launcher .go-map-section fieldset{border:0;margin:0;padding:0;min-width:0}
+.go-launcher .go-map-section p{margin:.35rem 0 .7rem;font-size:.9rem}
+.go-launcher .go-map-storage{display:flex;justify-content:space-between;align-items:baseline;gap:.9rem;padding:.45rem 0;border-bottom:1px solid var(--color-primary-dark);font-size:.9rem}
+.go-launcher .go-map-storage b{font-weight:500;color:var(--color-info);text-align:right}
+.go-launcher .go-map-meter{height:.5rem;border:1px solid var(--color-primary-dark);background:rgba(0,0,0,.3);margin-top:.5rem}
+.go-launcher .go-map-meter span{display:block;height:100%;background:var(--color-primary)}
+.go-launcher .go-map-cache{display:flex;justify-content:space-between;align-items:center;gap:.9rem;margin:.7rem 0;font-size:.9rem}
+.go-launcher .go-map-cache select{max-width:50%}
+.go-launcher .go-map-options{display:flex;flex-wrap:wrap;gap:.6rem 1.5rem;margin:.8rem 0}
+.go-launcher .go-map-options label,.go-launcher .go-map-offline>label{display:flex;align-items:center;gap:.6rem;font-size:.9rem}
+.go-launcher .go-map-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
+.go-launcher .go-map-offline{border-top:1px solid var(--color-primary-dark);margin-top:.75rem;padding-top:.75rem}
+.go-launcher .go-map-notice{font-size:.8rem;opacity:.8}
+/* 22 December: map downloads that wait for the connection type. */
+.go-launcher .go-map-connection{border-left:3px solid var(--color-primary);margin:.6rem 0;padding:.1rem .8rem}
+/* Release preparation: application updates, first in General. */
+.go-launcher .go-updates{border-top:0;border-bottom:1px solid var(--color-primary-dark);margin-top:.4rem;padding-top:.4rem;text-transform:none}
+.go-launcher .go-updates strong{font-weight:500;color:var(--color-info);text-align:right;overflow-wrap:anywhere}
+.go-launcher .go-updates__offer{border-left:3px solid var(--color-primary);margin:.7rem 0;padding:.1rem .8rem .5rem}
+.go-launcher .go-updates__offer ul{margin:.2rem 0 .4rem;padding-left:1.2rem;font-size:.92rem;line-height:1.5}
+.go-launcher .go-updates__progress{display:flex;align-items:center;gap:.8rem;margin:.7rem 0;font-size:.9rem}
+.go-launcher .go-updates__progress progress{flex:1;min-width:6rem;height:.7rem;appearance:none;border:1px solid var(--color-primary-dark);background:rgba(0,0,0,.3)}
+.go-launcher .go-updates__progress progress::-webkit-progress-bar{background:transparent}
+.go-launcher .go-updates__progress progress::-webkit-progress-value{background:var(--color-primary)}
+.go-launcher .go-updates__actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.7rem 0}
+.go-launcher .go-updates__actions button,.go-launcher .go-updates__result button,.go-launcher .go-update-notice button{font-size:1rem;padding:.5rem .8rem}
+.go-launcher .go-updates [role=alert]{color:var(--color-danger,#ff7468)}
+.go-launcher .go-updates__result{display:flex;align-items:center;justify-content:space-between;gap:.8rem;border:1px solid var(--color-primary-dark);padding:.1rem .8rem;margin:.6rem 0}
+.go-launcher .go-updates__result[data-outcome=installed]{border-color:var(--color-success,#65d697)}
+.go-launcher .go-update-notice{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem;border-left:3px solid var(--color-primary);padding:.2rem .8rem;margin:.6rem 0;text-transform:none}
+.go-launcher .go-privacy{max-width:60rem;text-transform:none;line-height:1.6}
+.go-launcher .go-privacy ul{margin:.3rem 0 .8rem;padding-left:1.2rem}
+.go-launcher .go-privacy li{margin:.35rem 0}
+.go-launcher .go-privacy em{color:var(--color-primary);font-style:normal}

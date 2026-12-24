@@ -1,0 +1,13 @@
+ALTER TABLE itineraries ADD COLUMN route_uid TEXT;
+ALTER TABLE itineraries ADD COLUMN kind TEXT NOT NULL DEFAULT 'imported';
+ALTER TABLE itineraries ADD COLUMN source TEXT NOT NULL DEFAULT 'csv_import';
+ALTER TABLE itineraries ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE itineraries ADD COLUMN lifecycle TEXT NOT NULL DEFAULT 'in_progress';
+ALTER TABLE itineraries ADD COLUMN planner_json TEXT NOT NULL DEFAULT '{}';
+UPDATE itineraries SET route_uid=lower(hex(randomblob(16))) WHERE route_uid IS NULL;
+UPDATE itineraries SET lifecycle=CASE WHEN active=1 THEN 'in_progress' ELSE 'suspended' END;
+CREATE UNIQUE INDEX itinerary_route_uid ON itineraries(route_uid);
+CREATE TABLE itinerary_stops(itinerary_id INTEGER NOT NULL REFERENCES itineraries(id),stop_id TEXT NOT NULL,ordinal INTEGER NOT NULL,kind TEXT NOT NULL,system_name TEXT NOT NULL,system_address TEXT NOT NULL DEFAULT '',coordinates TEXT,body_name TEXT NOT NULL DEFAULT '',body_id TEXT NOT NULL DEFAULT '',station_name TEXT NOT NULL DEFAULT '',market_id TEXT NOT NULL DEFAULT '',refuel INTEGER NOT NULL DEFAULT 0,neutron INTEGER NOT NULL DEFAULT 0,objective_json TEXT NOT NULL DEFAULT '{}',completed_at TEXT,completion TEXT NOT NULL DEFAULT '',completion_event INTEGER REFERENCES journal_events(event_id),PRIMARY KEY(itinerary_id,ordinal),UNIQUE(itinerary_id,stop_id));
+INSERT INTO itinerary_stops(itinerary_id,stop_id,ordinal,kind,system_name,system_address,coordinates,refuel,neutron,completed_at,completion) SELECT w.itinerary_id,printf('s%04d',w.ordinal+1),w.ordinal,'travel',w.name,w.address,nullif(w.coordinates,''),w.refuel,w.neutron,CASE WHEN w.ordinal<i.next_hop THEN coalesce((SELECT max(at) FROM itinerary_edits e WHERE e.itinerary_id=i.id),i.created_at) END,CASE WHEN w.ordinal<i.next_hop THEN 'migrated_cursor' ELSE '' END FROM itinerary_waypoints w JOIN itineraries i ON i.id=w.itinerary_id;
+CREATE TABLE planner_jobs(job_id TEXT PRIMARY KEY,commander_fid TEXT NOT NULL,account_epoch INTEGER NOT NULL,family TEXT NOT NULL,input_hash TEXT NOT NULL,request_revision INTEGER NOT NULL,provider_job TEXT NOT NULL DEFAULT '',status TEXT NOT NULL,reason TEXT NOT NULL DEFAULT '',input_json TEXT NOT NULL,result_json TEXT,route_id INTEGER REFERENCES itineraries(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX planner_jobs_commander ON planner_jobs(commander_fid,created_at DESC);

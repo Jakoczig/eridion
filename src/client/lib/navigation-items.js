@@ -233,6 +233,11 @@ function CmdrPanelNavItems (activePanel) {
       url: '/cmdr/overview'
     },
     {
+      name: 'Exosuit',
+      icon: 'shield',
+      url: '/cmdr/exosuit'
+    },
+    {
       name: 'Session',
       icon: 'trending-up-chart',
       url: '/cmdr/session'
@@ -337,11 +342,6 @@ function MediaPanelNavItems (activePanel) {
       name: 'GalNet',
       icon: 'info',
       url: '/media/galnet'
-    },
-    {
-      name: 'Video',
-      icon: 'sound',
-      url: '/media/video'
     },
     {
       name: 'Music',

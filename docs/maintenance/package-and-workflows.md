@@ -1,5 +1,7 @@
 # Package and workflow maintenance
 
+> **History.** This describes `main` at `ffc5f663`, on 22 November 2026, before ERIDION's native application was merged. What became of each point is in [integration-1.0.0.md](../release/integration-1.0.0.md).
+
 Reviewed 22 November 2026, following the inherited-file cleanup at `40d07eb38a1614b6dd63cd1ab3e55556a7f6da15`.
 
 ## Why these files needed correction
