@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process')
 
 // 24 December: the website moved from eridion.fitoserver.org to eridion.org.
 const root = path.join(__dirname, '../..')
-const read = file => fs.readFileSync(path.join(root, file), 'utf8')
+const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n')
 const holding = text => {
   const found = execFileSync('git', ['grep', '-lIiF', '--untracked', '-e', text, '--', '.'], { cwd: root, encoding: 'utf8' })
   return found.trim().split('\n').sort()
