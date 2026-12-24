@@ -14,7 +14,11 @@ import (
 func ownerClient(t *testing.T, s *Server) *http.Client {
 	t.Helper()
 	jar, _ := cookiejar.New(nil)
-	client := &http.Client{Jar: jar, Timeout: 3 * time.Second}
+	// Its own connections, like each process of the web view: a profile keeps
+	// its address, and the shared client may still hold a connection to the
+	// service that ran there before.
+	client := &http.Client{Jar: jar, Timeout: 3 * time.Second, Transport: &http.Transport{}}
+	t.Cleanup(client.CloseIdleConnections)
 	req, _ := http.NewRequest("POST", s.URL()+"/auth/session", strings.NewReader(`{"role":"viewer"}`))
 	req.Header.Set("Origin", s.URL())
 	response, err := client.Do(req)

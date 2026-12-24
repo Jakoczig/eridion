@@ -21,7 +21,7 @@ func TestG2EWorkspaceOptInAndViewerAllowlist(t *testing.T) {
 	s, _, v, u, _ := startGameFixture(t, dir, true, "Fixture Alpha", true, true, true)
 	// Location becomes visible before replay completes. Wait for the actual
 	// loadout projection, rather than racing a legitimate replaying response.
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(fixtureReadyTimeout)
 	for len(s.game.Workspace().Parity.Modules) != 1 {
 		if time.Now().After(deadline) {
 			t.Fatal("loadout projection did not finish replaying")
