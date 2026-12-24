@@ -75,6 +75,9 @@ class Window {
     const target = await until('the ' + this.name + ' page', async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(t => t.type === 'page' && (this.name === 'launcher') === /\/launcher$/.test(t.url) && /^http:\/\/127/.test(t.url) && !taken.has(t.id)), 60000)
     taken.add(target.id)
     this.client = cdp(target.webSocketDebuggerUrl); this.client.socket.on('error', () => {}); await this.client.ready
+    // The port lists a window with its address while it still shows
+    // about:blank, whose origin is the text "null".
+    await this.wait('/^http:/.test(location.origin)', 'its first page')
   }
 
   async evaluate (expression) {

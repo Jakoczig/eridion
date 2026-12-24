@@ -19,7 +19,7 @@ jobs:
     # 21 December: the Windows job took 32.5 minutes on 20 December and hit
     # the former 35-minute limit in the motion suite on 21 December (runner
     # variance plus the new offline, consent and service-status tests).
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
