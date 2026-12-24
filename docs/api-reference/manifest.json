@@ -434,7 +434,7 @@
       "integrations": [
         {
           "code": "go/internal/atlas/protocol.go",
-          "use": "Signed galaxy atlas client (eridion.fitoserver.org)"
+          "use": "Signed galaxy atlas client (eridion.org)"
         },
         {
           "code": "docs/protocols/eridion-frontier-website-return.md",

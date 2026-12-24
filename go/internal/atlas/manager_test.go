@@ -40,7 +40,7 @@ func TestInstallOfflineAndFailureRecovery(t *testing.T) {
 	bad := false
 	client := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
 		calls++
-		if r.URL.Host != "eridion.fitoserver.org" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+		if r.URL.Host != "eridion.org" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
 			t.Fatal("private request")
 		}
 		p := r.URL.Path

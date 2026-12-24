@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"os/exec"
 	"runtime"
+
+	"github.com/Jakoczig/eridion/go/internal/site"
 )
 
 // Only the server-generated, fixed Frontier PKCE URL may open the system browser.
@@ -17,7 +19,7 @@ func OpenAuthorizationURL(raw string) error {
 }
 
 // ReleasePage is where portable copies of ERIDION are downloaded.
-const ReleasePage = "https://eridion.fitoserver.org/releases/"
+const ReleasePage = site.Origin + "/releases/"
 
 // OpenReleasePage opens exactly that page.
 func OpenReleasePage() error { return openBrowser(ReleasePage) }

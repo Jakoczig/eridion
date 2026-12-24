@@ -7,11 +7,15 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/buildinfo"
+	"github.com/Jakoczig/eridion/go/internal/site"
 )
 
 const InaraApplicationName = "ERIDION"                        // exact name approved by Inara
 var FrontierClientID = "3a7cd51a-f629-4fec-b0c7-967bb7e2fa53" // public client identifier; never a shared secret
-const FrontierRedirectURI = "https://eridion.fitoserver.org/auth/frontier/callback"
+
+// FrontierRedirectURI is registered with Frontier character for character. It is
+// sent with the authorization request and again with the code exchange.
+const FrontierRedirectURI = site.Origin + "/auth/frontier/callback"
 const software = "ERIDION"
 
 // version is what services are told; it is this build's own.

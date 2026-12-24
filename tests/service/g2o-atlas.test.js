@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { harness } = require('../helpers/go-panel-harness.cjs')
 test('atlas tiles accept only constrained authenticated local references', () => {
   const h = harness('go-atlas')
-  try { const { safeTileURL } = h.exports; assert.equal(safeTileURL('/atlas/assets/0123456789abcdef01234567/tiles/xz/7/4-5.png'), true); for (const value of ['https://eridion.fitoserver.org/a', '/atlas/assets/../../private', '/images/galaxy-density/galaxy-xz.png', '/atlas/assets/0123456789abcdef01234567/xz/7/0-0.png?x=1']) assert.equal(safeTileURL(value), false) } finally { h.unmount() }
+  try { const { safeTileURL } = h.exports; assert.equal(safeTileURL('/atlas/assets/0123456789abcdef01234567/tiles/xz/7/4-5.png'), true); for (const value of ['https://eridion.org/a', 'https://eridion.fitoserver.org/a', '/atlas/assets/../../private', '/images/galaxy-density/galaxy-xz.png', '/atlas/assets/0123456789abcdef01234567/xz/7/0-0.png?x=1']) assert.equal(safeTileURL(value), false) } finally { h.unmount() }
 })
 // 19 December: the section heading follows the approved prototype ("Galaxy
 // atlas"; previously "Galaxy Atlas").

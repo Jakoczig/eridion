@@ -10,6 +10,7 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [authenticode.md](authenticode.md) | Windows publisher signatures, which are something else than update signatures |
 | [hosting.md](hosting.md) | The static download site and its update repository |
 | [ct111.md](ct111.md) | Installing and running both in the existing container |
+| [domain-migration.md](domain-migration.md) | The change to `eridion.org`: references, what the former address must keep doing, deployment and rollback |
 | [privacy.md](privacy.md) | The privacy notice and its open points |
 | [security-review.md](security-review.md) | Dependencies, targeted review, repository settings |
 | [ASSETS.md](../licenses/ASSETS.md) | Origin and licence of every picture and font |

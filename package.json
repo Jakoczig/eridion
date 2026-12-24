@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "ERIDION, a companion terminal for Elite Dangerous",
-  "homepage": "https://eridion.fitoserver.org/",
+  "homepage": "https://eridion.org/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Jakoczig/eridion.git"

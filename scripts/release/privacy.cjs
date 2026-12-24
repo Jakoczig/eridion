@@ -9,6 +9,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const root = path.resolve(__dirname, '../..')
+const { homepage } = require('../../package.json')
 
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const text = v => esc(v).replace(/\[\[(.*?)\]\]/g, '<strong>[to be completed: $1]</strong>')
@@ -27,6 +28,7 @@ function page (notice) {
 <meta name="description" content="What ERIDION and its website do with information: local game data, sign-ins, services you allow, updates, maps and paired displays.">
 <meta name="theme-color" content="#080b10">
 <title>Privacy &amp; Frontier — ERIDION Terminal</title>
+<link rel="canonical" href="${homepage}privacy.html">
 <link rel="icon" type="image/svg+xml" href="/assets/eridion-logo.svg">
 <link rel="stylesheet" href="/assets/portal.css">
 </head>

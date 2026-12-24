@@ -166,7 +166,7 @@ func TestG2HOAuthPKCEStateRedirectExpiryAndOneUse(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		form, _ := url.ParseQuery(string(b))
 		sum := sha256.Sum256([]byte(form.Get("code_verifier")))
-		if base64.RawURLEncoding.EncodeToString(sum[:]) != expectedChallenge || form.Get("redirect_uri") != "https://eridion.fitoserver.org/auth/frontier/callback" {
+		if base64.RawURLEncoding.EncodeToString(sum[:]) != expectedChallenge || form.Get("redirect_uri") != "https://eridion.org/auth/frontier/callback" {
 			t.Fatal("PKCE binding")
 		}
 		return reply(`{"access_token":"ACCESS_SECRET","refresh_token":"REFRESH_SECRET","token_type":"Bearer","expires_in":3600}`, 200), nil
@@ -182,7 +182,7 @@ func TestG2HOAuthPKCEStateRedirectExpiryAndOneUse(t *testing.T) {
 	auth, _ := url.Parse(u)
 	q := auth.Query()
 	expectedChallenge = q.Get("code_challenge")
-	if q.Get("redirect_uri") != "https://eridion.fitoserver.org/auth/frontier/callback" || !strings.HasPrefix(q.Get("state"), "erid1.12345.") || q.Get("scope") != "auth capi" || q.Get("code_challenge_method") != "S256" {
+	if q.Get("redirect_uri") != "https://eridion.org/auth/frontier/callback" || !strings.HasPrefix(q.Get("state"), "erid1.12345.") || q.Get("scope") != "auth capi" || q.Get("code_challenge_method") != "S256" {
 		t.Fatal("scopes/PKCE")
 	}
 	redirect := "http://127.0.0.1:12345/owner/frontier-callback"

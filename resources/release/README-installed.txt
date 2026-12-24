@@ -21,6 +21,6 @@ License: GNU General Public License, version 3 (LICENSE.txt). Components of
 others are listed in THIRD-PARTY-NOTICES.txt. The complete source code of this
 version is offered beside the downloads:
 
-  https://eridion.fitoserver.org/releases/
+  https://eridion.org/releases/
 
 ERIDION is not affiliated with or endorsed by Frontier Developments.

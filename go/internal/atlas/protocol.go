@@ -20,9 +20,12 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/Jakoczig/eridion/go/internal/site"
 )
 
-const Origin = "https://eridion.fitoserver.org"
+// Origin serves the signed releases.
+const Origin = site.Origin
 const protocol = "eridion-atlas-signed-v2"
 const sourceURL = "https://www.edsm.net/dump/systemsWithCoordinates.json.gz"
 

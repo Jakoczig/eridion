@@ -2,7 +2,7 @@
 
 How to install and run it: [ct111.md](ct111.md). **Prepared only.** The live website has not been changed and no metadata has been deployed.
 
-Both are static files on the existing origin `https://eridion.fitoserver.org`, beside the Frontier return page (`/auth/…`) and the atlas files, which they do not touch.
+Both are static files on the existing origin `https://eridion.org`, beside the Frontier return page (`/auth/…`) and the atlas files, which they do not touch.
 
 ```text
 /releases/                       list of versions
@@ -21,7 +21,7 @@ Both are static files on the existing origin `https://eridion.fitoserver.org`, b
 
 What a web server must do for installations, whichever it is ([`eridion-releases.conf`](../../deploy/ct111/nginx/eridion-releases.conf) does):
 
-- HTTPS only, without a redirect to another host: installations refuse one.
+- HTTPS only, without a redirect to another host: installations refuse one. This also holds for the former address `eridion.fitoserver.org`, which has to serve the same files itself ([domain-migration.md](domain-migration.md)).
 - `404` for a metadata number that does not exist yet, and no caching of that answer. Installations look for the next root that way; a friendly page with status 200 would break updates.
 - Range requests, so that downloads can continue.
 - `.gz` files as they are, without `Content-Encoding`.

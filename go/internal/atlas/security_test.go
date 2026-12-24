@@ -148,7 +148,7 @@ func TestConditionalDailyAndDisabledChecks(t *testing.T) {
 }
 func TestRedirectAndHTTPFailures(t *testing.T) {
 	m, _, _ := fixtureManager(t)
-	for _, target := range []string{"https://evil.invalid/atlas/latest.json", "http://eridion.fitoserver.org/atlas/latest.json", "https://eridion.fitoserver.org/auth/frontier/callback"} {
+	for _, target := range []string{"https://evil.invalid/atlas/latest.json", "http://eridion.org/atlas/latest.json", "https://eridion.org/auth/frontier/callback", "https://www.eridion.org/atlas/latest.json", "https://eridion.fitoserver.org/atlas/latest.json"} {
 		req, _ := http.NewRequest("GET", target, nil)
 		if m.client.CheckRedirect(req, nil) == nil {
 			t.Fatal("unsafe redirect")

@@ -56,7 +56,7 @@ func TestSpatialSignedInstallOfflineRestartAndViewerNoNetwork(t *testing.T) {
 	var calls atomic.Int32
 	client := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
 		calls.Add(1)
-		if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" || r.URL.Host != "eridion.fitoserver.org" {
+		if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" || r.URL.Host != "eridion.org" {
 			t.Error("private traffic")
 		}
 		b, ok := files[strings.TrimPrefix(r.URL.Path, "/atlas/spatial/")]

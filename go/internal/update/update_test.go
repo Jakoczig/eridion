@@ -470,6 +470,43 @@ func TestReplayedMetadataIsRefused(t *testing.T) {
 	}
 }
 
+// The repository moved to another address (24 December): what an installation
+// accepted at the former one still counts at the new one. It finds newer
+// versions there, refuses older information, and follows no redirect between
+// the two.
+func TestRepositoryMovesToAnotherAddress(t *testing.T) {
+	o := newOrigin(t)
+	o.publish(releasetool.Change{Add: []releasetool.Package{pack(t, runtime.GOOS, "2.0.0")}})
+	old := t.TempDir()
+	o.check(os.CopyFS(old, os.DirFS(o.repo.Dir)))
+	o.publish(releasetool.Change{Add: []releasetool.Package{pack(t, runtime.GOOS, "2.0.1")}})
+	dir := t.TempDir()
+	o.check(o.source(dir).Check())
+
+	at := func(h http.Handler) error {
+		moved := httptest.NewTLSServer(h)
+		defer moved.Close()
+		s, err := update.NewSource(o.root, moved.URL+"/", dir, moved.Client())
+		o.check(err)
+		return s.Check()
+	}
+	if err := at(http.FileServer(http.Dir(o.repo.Dir))); err != nil {
+		t.Fatal("the same repository at a new address:", err)
+	}
+	if at(http.FileServer(http.Dir(old))) == nil {
+		t.Fatal("older information was accepted at the new address")
+	}
+	if at(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, o.server.URL+r.URL.Path, http.StatusMovedPermanently)
+	})) == nil {
+		t.Fatal("a redirect to another host was followed")
+	}
+	o.publish(releasetool.Change{Add: []releasetool.Package{pack(t, runtime.GOOS, "2.0.2")}})
+	if err := at(http.FileServer(http.Dir(o.repo.Dir))); err != nil {
+		t.Fatal("a newer list at the new address:", err)
+	}
+}
+
 // A description belongs to its own file: a valid package cannot be offered
 // as another version, revision or platform.
 func TestDescriptionsBelongToTheirFile(t *testing.T) {
