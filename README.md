@@ -10,7 +10,7 @@ A companion terminal for [Elite Dangerous](https://www.elitedangerous.com/) on W
 
 - Follows the journal files of the game and keeps your history on your computer.
 - Shows your route, the systems on it, bodies, biological signals and sampling distances, your ship, modules, materials and engineers, and your carrier and activities.
-- Plans routes with Spansh and, if you switch it on, selects the next stop in the game. It never flies the ship or triggers a jump.
+- Plans routes with Spansh and, if you switch it on, selects the next stop in the game. It never flies the ship or triggers a jump. Automated targeting is **not approved for public release** pending clarification of Frontier's automation rules.
 - Runs on a second screen, tablet or phone that you pair with a code. The connection is not encrypted: use it only in a network you trust.
 - Works with Frontier, EDSM, Inara, EDDN, EDAstro, Spansh, EliteBGS, Canonn and Raven Colonial, each only if you allow it. What is read and what is shared is in the privacy notice (Settings › Privacy).
 - Looks for new versions and installs one only when you approve it.

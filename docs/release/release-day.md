@@ -2,14 +2,14 @@
 
 One list for the application, the website, the atlas, the signed files, the updates and the way back. Prepared on 24 December 2026; nothing here has been done. The linked documents have the details. **Stop at any line that does not give the expected result.**
 
-Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) and [#45](https://github.com/Jakoczig/eridion/pull/45) (domain), website `eridion-website` #1 (domain, at any time) and #2 (**only in step D**), atlas `Eridion-Galaxy-Painter` #4.
+Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) and [#45](https://github.com/Jakoczig/eridion/pull/45) (domain), both contained in the integration [#47](https://github.com/Jakoczig/eridion/pull/47), and the audit corrections on top of it (G5D); website `eridion-website` #1 (domain, at any time) and #2 (**only in step D**), atlas `Eridion-Galaxy-Painter` #4.
 
 ## A. Before the day
 
 **Decisions, only yours**
 
 - [ ] Privacy notice: six answers and approval ([privacy.md](privacy.md)). A stable version cannot be built without them.
-- [ ] Pictures of the game (O3) and the sentence about Frontier's policy (O7): [decisions-o3-o7.md](decisions-o3-o7.md).
+- [ ] Pictures of the game (O3) and automatic route plotting (P1 and O7): [decisions-o3-o7.md](decisions-o3-o7.md). First launch, README, release notes and website then say the same.
 - [ ] Release notes: read and correct [notes-1.0.0.md](notes-1.0.0.md). At most 12 lines of 240 characters.
 - [ ] Release date. Not the 2nd of a month: the atlas is generated that night.
 
