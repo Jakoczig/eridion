@@ -10,6 +10,7 @@
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
+const { homepage } = require('../../package.json') // the canonical address; the old one serves the same files
 const root = path.resolve(__dirname, '../..')
 
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -35,8 +36,8 @@ h1{font-size:2rem;margin:2rem 0 .2rem}h2{margin:2.4rem 0 .6rem;color:var(--orang
 .files a{display:inline-block;margin:.5rem 0;padding:.5rem .9rem;border:1px solid var(--cyan);text-decoration:none;overflow-wrap:anywhere}.files small{display:block;color:var(--muted);overflow-wrap:anywhere}
 pre,code{font:14px/1.5 ui-monospace,monospace;background:#0a1318}pre{padding:1rem;overflow:auto;border:1px solid var(--line)}code{overflow-wrap:anywhere}`
 
-const page = (title, body) => `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${esc(title)}</title><link rel="icon" href="/releases/assets/eridion-logo.svg"><link rel="stylesheet" href="/releases/assets/style.css"></head>
+const page = (title, address, body) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${esc(title)}</title><link rel="canonical" href="${homepage}${esc(address)}"><link rel="icon" href="/releases/assets/eridion-logo.svg"><link rel="stylesheet" href="/releases/assets/style.css"></head>
 <body><main><header><img src="/releases/assets/eridion-logo.svg" alt=""><div><b>ERIDION</b><span>TERMINAL</span></div></header>
 ${body}
 <h2>About</h2><p class="muted">ERIDION is a companion terminal for Elite Dangerous. It is free software under the GNU General Public License, version 3, and continues DAEDALUS Terminal by Varzeki and contributors and ICARUS Terminal by Iain Collins and contributors. Every download contains the license and the notices of the components it uses. ERIDION is not affiliated with or endorsed by Frontier Developments; Elite Dangerous is a trademark of Frontier Developments plc.</p>
@@ -51,7 +52,7 @@ const REQUIREMENTS = `<h2>Requirements</h2><ul>
 
 function versionPage (r, staging) {
   const group = name => { const list = r.files.filter(f => f.group === name); return list.length ? `<h2>${name}</h2><ul class="files">${list.map(f => `<li><b>${esc(f.kind)}</b> <span class="muted">${mib(f.bytes)}</span><br>${esc(f.text)}<br><a href="${esc(encodeURI(f.name))}">Download</a><small>${esc(f.name)}</small><small>SHA-256 ${f.sha256}</small></li>`).join('')}</ul>` : '' }
-  return page('ERIDION ' + r.version, `${staging ? '<p class="staging">Staging copy for review. This is not a public release.</p>' : ''}
+  return page('ERIDION ' + r.version, `releases/${r.version}/`, `${staging ? '<p class="staging">Staging copy for review. This is not a public release.</p>' : ''}
 <h1>ERIDION ${esc(r.version)}</h1><p class="muted">${esc(r.date)} · <a href="/releases/">All versions</a></p>
 <h2>What is new</h2><ul>${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
 ${group('Windows')}${group('Linux')}${REQUIREMENTS}
@@ -96,7 +97,7 @@ function site ({ files, notes, date, out, repository, staging }) {
   fs.copyFileSync(path.join(root, 'docs/licenses/fonts/Jura-OFL.txt'), path.join(assets, 'Jura-OFL.txt'))
   fs.writeFileSync(path.join(assets, 'style.css'), STYLE)
   const all = fs.readdirSync(path.join(out, 'releases')).filter(n => fs.existsSync(path.join(out, 'releases', n, 'release.json'))).map(n => JSON.parse(fs.readFileSync(path.join(out, 'releases', n, 'release.json'), 'utf8'))).sort((a, b) => a.date < b.date || (a.date === b.date && a.version.localeCompare(b.version, 'en', { numeric: true }) < 0) ? 1 : -1)
-  fs.writeFileSync(path.join(out, 'releases/index.html'), page('ERIDION downloads', `${staging ? '<p class="staging">Staging copy for review. This is not a public release.</p>' : ''}<h1>Downloads</h1><ul class="files">${all.map((r, i) => `<li><b>ERIDION ${esc(r.version)}</b> <span class="muted">${esc(r.date)}${i === 0 ? ' · newest' : ''}</span><br>${esc(r.notes[0] || '')}<br><a href="/releases/${esc(r.version)}/">Open</a></li>`).join('')}</ul>${REQUIREMENTS}`))
+  fs.writeFileSync(path.join(out, 'releases/index.html'), page('ERIDION downloads', 'releases/', `${staging ? '<p class="staging">Staging copy for review. This is not a public release.</p>' : ''}<h1>Downloads</h1><ul class="files">${all.map((r, i) => `<li><b>ERIDION ${esc(r.version)}</b> <span class="muted">${esc(r.date)}${i === 0 ? ' · newest' : ''}</span><br>${esc(r.notes[0] || '')}<br><a href="/releases/${esc(r.version)}/">Open</a></li>`).join('')}</ul>${REQUIREMENTS}`))
   if (repository) fs.cpSync(repository, path.join(out, 'updates'), { recursive: true })
   return release
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/Jakoczig/eridion/go/internal/netcost"
 	"github.com/Jakoczig/eridion/go/internal/privatefs"
+	"github.com/Jakoczig/eridion/go/internal/site"
 	"io"
 	"net/http"
 	"os"
@@ -143,7 +144,7 @@ func newManager(ctx context.Context, root string, client *http.Client, key []byt
 	c.Timeout = 30 * time.Second
 	c.Jar = nil
 	c.CheckRedirect = func(r *http.Request, via []*http.Request) error {
-		if len(via) > 2 || r.URL.Scheme != "https" || r.URL.Host != "eridion.fitoserver.org" || r.URL.User != nil || r.URL.RawQuery != "" || !strings.HasPrefix(r.URL.Path, "/atlas/") || !networkPath(strings.TrimPrefix(r.URL.Path, "/atlas/")) || r.URL.RawPath != "" {
+		if len(via) > 2 || r.URL.Scheme != "https" || r.URL.Host != site.Host || r.URL.User != nil || r.URL.RawQuery != "" || !strings.HasPrefix(r.URL.Path, "/atlas/") || !networkPath(strings.TrimPrefix(r.URL.Path, "/atlas/")) || r.URL.RawPath != "" {
 			return errors.New("atlas redirect rejected")
 		}
 		return nil

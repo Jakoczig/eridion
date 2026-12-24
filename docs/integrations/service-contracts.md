@@ -27,7 +27,7 @@ No status below is live-verified. Automated tests never call production services
 | Item | Contract |
 | --- | --- |
 | Endpoints | `https://auth.frontierstore.net/auth` (browser) and `/token`. `GET https://companion.orerve.net/{profile,market,shipyard,fleetcarrier,communitygoals}`. |
-| Auth | OAuth2 authorization code with PKCE. Redirect `https://eridion.fitoserver.org/auth/frontier/callback`; bearer access token. Refresh happens 30 s before expiry; a failed refresh asks the owner to reconnect. |
+| Auth | OAuth2 authorization code with PKCE. Redirect `https://eridion.org/auth/frontier/callback`; bearer access token. Refresh happens 30 s before expiry; a failed refresh asks the owner to reconnect. |
 | Gate | Needs Frontier developer approval of the client. Read-only: there are no write endpoints. |
 | Identity | `profile` must be read and match the selected, journal-witnessed commander (FID and name) before any other endpoint is used. CAPI module IDs are applied to the journal loadout only after commander, ship ID and slot are all verified, and the ship binding is rechecked on every use (G3I Task 16). A verified ID the catalogue does not know leaves the module unresolved. |
 | Freshness | Snapshots carry the fetch time and outrank the journal while fresh (D0). |

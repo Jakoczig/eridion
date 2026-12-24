@@ -1,6 +1,6 @@
 {
   "status": "draft",
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "title": "Privacy notice",
   "summary": "ERIDION works on your computer. It has no accounts, no advertising, no analytics and no telemetry. Information leaves your computer only for the services you allow, for maps, updates and the Galnet news page, and to the displays you pair.",
   "sections": [
@@ -8,7 +8,7 @@
       "id": "operator",
       "title": "Who is responsible",
       "body": [
-        "ERIDION is free software. The person responsible for the website eridion.fitoserver.org, its downloads, its update information and its map files is: [[name and postal or other legally sufficient address of the operator]].",
+        "ERIDION is free software. The person responsible for the website eridion.org, its downloads, its update information and its map files is: [[name and postal or other legally sufficient address of the operator]].",
         "Contact for privacy questions: [[contact address]].",
         "What the program keeps on your computer is under your control. The project cannot see it."
       ]
@@ -60,7 +60,7 @@
       "id": "updates",
       "title": "Updates and maps",
       "body": [
-        "ERIDION looks for a new version once after it starts, on eridion.fitoserver.org. This can be switched off in Settings › General. The request says only that an ERIDION updater is asking; it contains no identifier, no version and nothing about your game. An update is downloaded and installed only when you approve it.",
+        "ERIDION looks for a new version once after it starts, on eridion.org. This can be switched off in Settings › General. The request says only that an ERIDION updater is asking; it contains no identifier, no version and nothing about your game. An update is downloaded and installed only when you approve it.",
         "If the Galaxy Map is enabled, ERIDION looks for new map files on the same server, at most once a day, and downloads the parts of the map you look at. The detailed map is requested by region, so the server could tell roughly which parts of the galaxy were viewed. Automatic checks and downloads can be switched off in Settings › Galaxy Map."
       ]
     },

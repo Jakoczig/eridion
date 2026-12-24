@@ -25,7 +25,7 @@ SetCompressor /SOLID lzma
 
 !define NAME "ERIDION"
 !define PUBLISHER "ERIDION contributors"
-!define WEBSITE "https://eridion.fitoserver.org/"
+!define WEBSITE "https://eridion.org/"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ERIDION"
 !define WEBVIEW_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
