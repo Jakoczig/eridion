@@ -64,7 +64,9 @@ jobs:
           cd go
           if [ "$RUNNER_OS" = Windows ]; then
             # Avoid contending for SQLite and credential-store I/O across suites.
-            go test -p 1 -count=1 -timeout=4m ./...
+            # The limit is for a test that hangs: ordinary Windows runners need
+            # up to 237 s for one package, slow ones more (24 December).
+            go test -p 1 -count=1 -timeout=10m ./...
           else
             go test -count=1 -timeout=4m ./...
           fi
