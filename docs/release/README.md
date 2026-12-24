@@ -16,6 +16,7 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [ASSETS.md](../licenses/ASSETS.md) | Origin and licence of every picture and font |
 | [verification.md](verification.md) | What is tested, where, and what is not |
 | [blockers.md](blockers.md) | Release blocker register |
+| [release-day.md](release-day.md) | Checklist for 1.0.0, from the decisions to the way back |
 
 ## Who may do what
 
