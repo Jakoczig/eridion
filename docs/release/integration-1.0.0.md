@@ -2,7 +2,7 @@
 
 24 December 2026, branch `integration/1.0.0`. It joins `docs/release-day-1.0.0` (`ba7a0eb5`, the end of the development line) and `main` (`722e1f58`) in one merge commit with both as parents. Nothing here is released, signed or deployed.
 
-**The program did not change by the merge.** `go`, `src`, `deploy`, `tests`, `scripts/release`, `scripts/build` and the installers are those of the development line, except for three `.bak` files that `main` had deleted, and one test added here. All 391 locked packages are the audited ones.
+**The program did not change by the merge.** `go`, `src`, `deploy`, `tests`, `scripts/release`, `scripts/build` and the installers are those of the development line, except for three `.bak` files that `main` had deleted, one test added here, and one browser suite that waits correctly (below). All 391 locked packages are the audited ones.
 
 ## What it contains
 
@@ -37,6 +37,10 @@ The line is one chain. Every pull request from #4 to #46, except #20, builds on 
 | `docs/maintenance/development-tools.md` | Said that `@xmldom/xmldom` is in the lockfile; it is not | Corrected |
 | `.env-example` | Offered signing options for a removed script | Only what the inherited service reads |
 | `docs/maintenance/package-and-workflows.md`, `inherited-files-audit.md`, `docs/plans/README.md` | Describe `main` before the merge | A note on top |
+
+## Found by CI on the candidate
+
+The first full run (`ac1153ff`) passed on Linux and failed on Windows in `g2e-visual.cjs`: "Cannot read properties of undefined (reading 'click')". The program was not at fault. The suite saw the launcher's Settings button and pressed it in a second step; the launcher is replaced once while it connects, and in that moment the button did not exist. G5A had corrected the same mistake in the other suites (`fac780e2`), but this one had its own copy of the wait. It now uses the shared one, which waits for "SERVICE READY". No check was weakened or removed.
 
 Noticed, not changed: `npm run clean` calls a script that G5B removed.
 
