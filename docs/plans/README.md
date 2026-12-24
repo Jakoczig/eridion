@@ -1,5 +1,7 @@
 # ERIDION development plans
 
+> **History.** These plans of 22 November 2026 were carried out in the milestones G3G to G5B ([docs/handoffs](../handoffs)). For the release see [docs/release](../release/README.md).
+
 Updated **22 November 2026**. This is the canonical repository planning set for the next native correction work and its handoff to Claude.
 
 **Status:** planning and handoff complete; native corrections and performance optimizations remain pending. Findings describe native G3F commit `864c724057a7fe28d9d42f5985fa5e1828d3b030`. The documentation is published on `main`, where the inherited application remains separate from the native development stack.

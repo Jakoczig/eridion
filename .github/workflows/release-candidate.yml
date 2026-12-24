@@ -16,7 +16,7 @@ on:
         required: true
         type: string
   pull_request:
-    branches: [go/g4i-physical-corrections, go/g5a-release-preparation, main]
+    branches: [go/g4i-physical-corrections, go/g5a-release-preparation, main, '**']
     paths:
       - '.github/workflows/release-*.yml'
       - 'scripts/release/**'

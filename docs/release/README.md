@@ -16,6 +16,8 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [ASSETS.md](../licenses/ASSETS.md) | Origin and licence of every picture and font |
 | [verification.md](verification.md) | What is tested, where, and what is not |
 | [blockers.md](blockers.md) | Release blocker register |
+| [integration-1.0.0.md](integration-1.0.0.md) | Joining the development line and `main`: contents, conflicts, order of merging |
+| [decisions-o3-o7.md](decisions-o3-o7.md) | Pictures of the game and the sentence about automation: evidence and options |
 | [release-day.md](release-day.md) | Checklist for 1.0.0, from the decisions to the way back |
 
 ## Who may do what

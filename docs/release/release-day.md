@@ -9,8 +9,7 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 **Decisions, only yours**
 
 - [ ] Privacy notice: six answers and approval ([privacy.md](privacy.md)). A stable version cannot be built without them.
-- [ ] Pictures of the game (O3 in [blockers.md](blockers.md)).
-- [ ] The sentence about Frontier's policy in the first launch (O7).
+- [ ] Pictures of the game (O3) and the sentence about Frontier's policy (O7): [decisions-o3-o7.md](decisions-o3-o7.md).
 - [ ] Release notes: read and correct [notes-1.0.0.md](notes-1.0.0.md). At most 12 lines of 240 characters.
 - [ ] Release date. Not the 2nd of a month: the atlas is generated that night.
 
@@ -25,11 +24,13 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 - [ ] Rehearsal, then the ceremony. Every copy of every key was opened once.
 - [ ] `go/internal/update/trust/root.json` is in a reviewed pull request of its own. The fingerprint was compared on two computers.
 
-**Merge into `main`**
+**Merge into `main`** ([integration-1.0.0.md](integration-1.0.0.md#order-of-merging))
 
-- [ ] The development line does **not** merge cleanly. On 24 December `main` had five commits of its own, with conflicts in `ci.yml`, `release.yml` (deleted here: keep it deleted), `BUILD.md`, `CONTRIB.md`, `README.md`, `package.json` and `package-lock.json`. Resolve them on a branch, normally in favour of the development line, and review what `main` alone contains.
-- [ ] One pull request from that branch into `main`, all checks green on Windows and Linux. Use a merge commit, not a squash: the earlier draft pull requests and the pinned commits of the upgrade tests stay reachable.
-- [ ] Afterwards *Actions* offers **Release candidate** › *Run workflow*; before the merge it cannot.
+- [ ] Tag the last state of `main` before the merge, and set the branch rules.
+- [ ] Merge the integration pull request with a merge commit, all checks green on Windows and Linux. The conflicts are resolved in it.
+- [ ] The push to `main` ran *CI* and *ERIDION Go desktop* again, green.
+- [ ] Afterwards the results of O3 and O7, the privacy notice and the trust root, each as a small pull request into `main`.
+- [ ] *Actions* now offers **Release candidate** › *Run workflow*; before the merge it cannot.
 
 **Last candidate**
 

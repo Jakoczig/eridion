@@ -1,13 +1,26 @@
 name: CI
 
+# The shared interface, the inherited Node service and the inherited Windows
+# wrapper. The Go application is checked by go-desktop.yml.
+#
+# "**" covers a pull request into any branch: until 24 December 2026 a target
+# that was missing from the list was skipped without a word. The names before
+# it are history, and go-workflow.test.cjs still asserts them.
 on:
   push:
     branches: [main, go/g4g-final-acceptance, go/g4h-physical-feedback, docs/api-reference-library, go/g4i-physical-corrections, go/g5a-release-preparation, go/g5c-eridion-org-domain]
   pull_request:
-    branches: [main, security/phase-1a-foundations, go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g2e-feature-parity, go/g2f-usability-edsm, go/g2g-navigation-launcher, go/g2h-unified-navigation-integrations, go/g2j-persistent-history-integrations, go/g2k-native-field-operations, go/g2l-fleet-economy-commander-operations, go/g2m-a-eridion-identity-frontier, go/g2m-b-navigation-field-context, go/g2m-c-live-audit-functional-corrections, go/g2n-commander-fleet-completion, go/g2o-signed-galaxy-atlas-client, go/g2p-launcher-settings-frontier, go/g2q-galaxy-map-fidelity, go/g3c-hybrid-spatial-galaxy, go/g3d-unified-galaxy-map, go/g3e-galaxy-geometry-search, go/g3f-galaxy-viewport-slices, go/g3g-audit-corrections, go/g3h-provider-export-corrections, go/g3i-catalog-provider-modernization, go/g3j-bioscan-correctness, go/g3k-native-performance, go/g4a-original-frontend-trial, go/g4b-functional-restoration, 'go/g4c-*', 'go/g4d-*', 'go/g4e-*', go/g4f-native-integrations]
+    branches: [main, security/phase-1a-foundations, go/g1a-desktop-foundation, go/g1b-secure-remote-displays, go/g2a-journal-ingestion, go/g2b-local-nav-exploration, go/g2c-exploration-parity, go/g2d-original-ui-parity, go/g2e-feature-parity, go/g2f-usability-edsm, go/g2g-navigation-launcher, go/g2h-unified-navigation-integrations, go/g2j-persistent-history-integrations, go/g2k-native-field-operations, go/g2l-fleet-economy-commander-operations, go/g2m-a-eridion-identity-frontier, go/g2m-b-navigation-field-context, go/g2m-c-live-audit-functional-corrections, go/g2n-commander-fleet-completion, go/g2o-signed-galaxy-atlas-client, go/g2p-launcher-settings-frontier, go/g2q-galaxy-map-fidelity, go/g3c-hybrid-spatial-galaxy, go/g3d-unified-galaxy-map, go/g3e-galaxy-geometry-search, go/g3f-galaxy-viewport-slices, go/g3g-audit-corrections, go/g3h-provider-export-corrections, go/g3i-catalog-provider-modernization, go/g3j-bioscan-correctness, go/g3k-native-performance, go/g4a-original-frontend-trial, go/g4b-functional-restoration, 'go/g4c-*', 'go/g4d-*', 'go/g4e-*', go/g4f-native-integrations, '**']
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24.22.1'
 
 jobs:
   regression-tests:
@@ -16,89 +29,84 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
+      # The exact source commit, not GitHub's synthetic merge.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24'
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --ignore-scripts --loglevel=error
       - run: npm run test:unit
       - run: npm run lint:security
 
+  # Findings in inherited files are shown and do not block.
   lint:
     runs-on: ubuntu-latest
-    continue-on-error: true
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24'
-
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: node_modules
-          key: node-modules-linux-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci --ignore-scripts --loglevel=error
-
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts --loglevel=error
       - name: Lint JavaScript (advisory)
-        run: npx standard "src/**/*.js" || true
+        continue-on-error: true
+        run: npx --no-install standard "src/**/*.js"
 
   build-client:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24'
-
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: node_modules
-          key: node-modules-linux-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci --ignore-scripts --loglevel=error
-
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Check that package.json and the lockfile agree
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict')
+          const pkg = require('./package.json')
+          const lock = require('./package-lock.json')
+          for (const key of ['name', 'version']) assert.equal(lock[key], pkg[key], `lockfile ${key}`)
+          for (const key of ['name', 'version', 'license', 'engines', 'dependencies', 'devDependencies']) assert.deepEqual(lock.packages[''][key], pkg[key], `lockfile root ${key}`)
+          NODE
+      - run: npm ci --ignore-scripts --loglevel=error
       - name: Cache Next.js build
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: src/client/.next/cache
-          key: nextjs-${{ hashFiles('src/client/**/*.js', 'src/client/**/*.css') }}
-          restore-keys: nextjs-
-
+          key: nextjs-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/client/**/*.js', 'src/client/**/*.css') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}-
       - name: Build client
-        run: cd src/client && npx next build && npx next export -o ../../build/client
+        run: npm run build:client
 
   build-app:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.22'
-
-      - name: Compile Go app
+          go-version: '1.26.10'
+          cache-dependency-path: src/app/go.sum
+      - name: Compile the inherited Windows wrapper
         run: cd src/app && go build -ldflags="-H windowsgui -s -w" -o ../../build/test-app.exe
-
-      - name: Smoke test app binary
+      - name: Check that the wrapper starts
         run: .\build\test-app.exe --smoke-test

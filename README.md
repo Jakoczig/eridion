@@ -19,16 +19,60 @@ A companion terminal for [Elite Dangerous](https://www.elitedangerous.com/) on W
 
 Windows 10 or 11 (64-bit), or Linux with glibc 2.39, GTK 4 and WebKitGTK 6.0. [Installers and portable files](docs/release/installers.md) explains both. The Windows files are not signed by a publisher, so Windows may warn before the first start; compare the checksum first.
 
+## A second screen
+
+In the launcher, open *Remote Display Server*, choose your private network, and enter the pairing code on the other device. The connection is unencrypted HTTP: pairing controls access, it does not encrypt. Never expose the port to the internet. More: [paired displays](docs/integrations/lan-remote-displays.md).
+
+## What is sent
+
+Reading and writing are separate permissions for each service. Events from your game are sent only after you choose *Share this game session*, and again for each new session. Earlier history is not sent. Services see your internet address, as with any request. What this can and cannot guarantee is in the [publication trust model](docs/integrations/publication-trust-model.md).
+
 ## Building and contributing
 
-[BUILD.md](BUILD.md), [CONTRIB.md](CONTRIB.md), [AGENTS.md](AGENTS.md). Please report a security problem privately, through GitHub's *Report a vulnerability*, not in an issue.
+[BUILD.md](BUILD.md), [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md). Please report a security problem privately, through GitHub's *Report a vulnerability*, not in an issue. In a bug report, name the installed version, your system and the steps, and remove private data; never include keys or sign-in codes.
+
+## Support ERIDION
+
+ERIDION is free and open source. If you find it useful and would like to support its continued development, voluntary donations are appreciated. Donations are entirely optional and do not unlock features or confer special access.
+
+### Bitcoin (BTC on-chain)
+
+Bitcoin mainnet address (Taproot, compatible with Bitcoin Core and other Taproot-capable wallets):
+
+```text
+bc1pf2ukcljllwmscdzfml6us6lae2suy2pqvjtsvwhgezpx0wqnwccsel4wac
+```
+
+### Bitcoin Lightning Network
+
+**[Hungary]Privacyiscoolnow**
+
+[View the Lightning node on Amboss](https://amboss.space/node/0284e3ca3753632c51a7d9a156370161ce2a19af41dbf4966eecf74bf3f7ba0a79)
+
+Node public key:
+
+```text
+0284e3ca3753632c51a7d9a156370161ce2a19af41dbf4966eecf74bf3f7ba0a79
+```
+
+This is a Lightning node identifier, not a payment invoice or Lightning address. Use a compatible payment method supported by your wallet and the receiving node.
+
+### Ethereum (ETH)
+
+Ethereum mainnet address:
+
+```text
+0x08852aa729393d2996db5c7E6455e9191Ad7b017
+```
+
+Please verify the destination and network in your wallet before sending. Cryptocurrency payments may be irreversible.
 
 ## Credits
 
 ERIDION continues two projects and would not exist without them. **DAEDALUS Terminal** is a fork of [ICARUS Terminal](https://github.com/iaincollins/icarus), and ERIDION is a native successor of DAEDALUS Terminal.
 
 - **[DAEDALUS Terminal](https://github.com/Varzeki/daedalus)** by Varzeki and contributors (GPL-3.0)
-- **[ICARUS Terminal](https://github.com/iaincollins/icarus)** by Iain Collins and contributors ([ISC](docs/licenses/ICARUS-LICENSE.txt))
+- **[ICARUS Terminal](https://github.com/iaincollins/icarus)** by Iain Collins and contributors ([ISC](docs/licenses/ICARUS-LICENSE.txt)). Its name was suggested by [SpaceNinjaBear](https://www.reddit.com/user/SpaceNinjaBear).
 
 It also builds on the work of these people and communities:
 
@@ -36,6 +80,8 @@ It also builds on the work of these people and communities:
 - **[Elite Dangerous Odyssey Materials Helper](https://github.com/jixxed/ed-odyssey-materials-helper)** by jixxed: engineering workflow, and the pictures of the engineers (MIT; the pictures are the game's)
 - **[EDRefCard](https://github.com/richardbuckle/EDRefCard)** by Richard Buckle and contributors: controller drawings and binding names ([MIT](docs/licenses/EDRefCard-LICENSE.txt))
 - **[EDMC-BioScan](https://github.com/Silarn/EDMC-BioScan)** and **[ExploData](https://github.com/Silarn/EDMC-ExploData)** by Jeremy Rimpo (Silarn): species rules and distances (GPL)
+- **[BGS-Tally](https://github.com/aussig/BGS-Tally)** and **[Neutron Dancer](https://github.com/dwomble/EDMC-NeutronDancer)**: references for the activity log and for itineraries
+- **[Serge Zaitsev](https://github.com/zserge)**: foundational WebView work used by the inherited Windows application
 - **[EDCD](https://github.com/EDCD)**: FDevIDs, Coriolis data and EDDN
 - **[LandingPad](https://github.com/bgol/LandingPad)**: reference for docking pads
 - **[EliteDangerousRegionMap](https://github.com/klightspeed/EliteDangerousRegionMap)** by Ben Peddell (MIT)

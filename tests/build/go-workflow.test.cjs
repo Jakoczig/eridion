@@ -248,3 +248,19 @@ test('G3L checks G3K and binds build, executable and preview to one generated id
   assert.equal(steps[pack].env.ERIDION_EXPECTED_ARTIFACT, expr('steps.identity.outputs.artifact'))
   for (const s of steps) assert.ok(!String(s.with?.name).includes('eridion-g3e-' + expr('runner.os') + '-x64'), 'stale G3E preview name')
 })
+
+// 24 December: pull requests into a branch that was not listed were skipped
+// silently, and the desktop workflow did not know main.
+test('no pull request and no push to main escapes CI', () => {
+  const read = name => YAML.parse(fs.readFileSync(path.join(__dirname, '../../.github/workflows', name), 'utf8'))
+  for (const name of ['ci.yml', 'go-desktop.yml']) {
+    const { on, jobs } = read(name)
+    assert.ok(on.pull_request.branches.includes('**'), name + ': any target')
+    assert.ok(on.push.branches.includes('main'), name + ': main itself')
+    for (const event of [on.pull_request, on.push]) for (const key of ['paths', 'paths-ignore', 'branches-ignore', 'types']) assert.equal(event[key], undefined, `${name}: ${key}`)
+    for (const [id, job] of Object.entries(jobs)) assert.equal(job.if, undefined, `${name}: ${id}`)
+  }
+  const rehearsal = read('release-candidate.yml').on.pull_request
+  assert.ok(rehearsal.branches.includes('**'))
+  for (const p of ['.github/workflows/release-*.yml', 'scripts/release/**', 'go/internal/update/**', 'deploy/**']) assert.ok(rehearsal.paths.includes(p), p)
+})
