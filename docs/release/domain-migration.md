@@ -32,7 +32,7 @@ State of `c9749a0c` (head of draft PR #44): 29 lines in 25 files. The earlier mi
 | `deploy/ct111/nginx/eridion-releases.conf` | Active, a comment | Names the new host |
 | `docs/release/ct111.md`, `hosting.md`, service contracts, Frontier return protocol, API reference (3) | Active documentation | `eridion.org`; three of them also explain the former address |
 | `docs/testing/g2p-…`, `g3c-…`, `g4e-…` | History | Unchanged |
-| Tests of the atlas, the providers and the atlas canvas (7) | Fixture | `eridion.org`; the former host is now among the refused addresses |
+| Tests of the atlas, the providers and the atlas canvas (6) | Fixture | `eridion.org`; the former host is now among the refused addresses |
 
 Looked for and not found: CORS rules, content security policies, trusted-origin or host lists of the application that name the website (they concern the local service only), GitHub Actions steps or variables used by a workflow, encoded or binary occurrences.
 
