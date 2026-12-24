@@ -19,6 +19,7 @@ const FORMER = {
   'docs/release/ct111.md': 'legacy: the server answers both names',
   'docs/release/domain-migration.md': 'legacy: what the former address must keep doing',
   'docs/release/hosting.md': 'legacy: no redirect from the former address',
+  'docs/release/release-day.md': 'legacy: both addresses are checked on the day',
   'docs/testing/g2p-launcher-settings-preview.md': 'history: instructions for one old preview',
   'docs/testing/g3c-hybrid-spatial-preview.md': 'history: instructions for one old preview',
   'docs/testing/g4e-signed-atlas-evidence.md': 'history: evidence of 29 November',

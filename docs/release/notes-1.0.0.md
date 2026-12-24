@@ -1,0 +1,7 @@
+- First stable version of ERIDION, for Windows and Linux.
+- Route, systems, bodies, biological signals, ship, fleet, engineering, missions and carrier, from the journal files of the game.
+- Plan routes with Spansh. On Windows, optional auto-routing can plot the next stop in the game; it never flies the ship or jumps.
+- Galaxy Map with a density view and a local XYZ view; its files can be kept for offline use.
+- Pair a tablet, laptop or phone as a second screen in a network you trust.
+- Each online service is your choice, separately for reading and writing.
+- Installers need no administrator rights. New versions are offered in the program and installed only when you approve them.
