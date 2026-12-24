@@ -5,7 +5,9 @@
 // notification switches, the LandingPad switch, automatic exploration
 // switching with the Galaxy Map during FSD, the last page and each tab's
 // remembered subpage. They persist across refresh, browser close and host
-// or ERIDION restarts.
+// or ERIDION restarts: this storage belongs to the page's address, which the
+// host therefore keeps the same (webapp/local_port.go; until 24 December the
+// main terminal's changed at every start, and its settings with it).
 //
 // Displays on one device share the origin's localStorage, so each display
 // has an identity and its own namespace (17 December, review correction):
@@ -20,7 +22,9 @@
 //     page's lifetime (released when the window closes, whatever its timers
 //     do); a heartbeat claim in localStorage is only the hint used to choose
 //     before the lock is confirmed, and the fallback where Web Locks are
-//     missing. A window that finds its slot held by another (a duplicated
+//     missing. A program that ended unexpectedly leaves claims behind, but
+//     no locks: a window that had to pass over such a slot returns to it. A
+//     window that finds its slot held by another (a duplicated
 //     tab, or two windows started together) moves to a free slot and
 //     reloads. Slots follow the order in which windows are opened: they do
 //     not identify a physical screen, so windows reopened in another order
@@ -40,6 +44,8 @@ const TAB = 'eridion:display-tab'
 const SINCE = 'eridion:display-since'
 const NAME = 'eridion:display-name'
 const MOVES = 'eridion:display-moves'
+const START = 'eridion:display-start'
+const START_PAGE = '/nav/route' // where the desktop terminal window opens
 const LOCK = 'eridion-display-slot-'
 const HEARTBEAT_MS = 5000
 // Background tabs may run their timers only once a minute: a claim is
@@ -109,8 +115,13 @@ function chooseName () {
 
 // moveTo takes another slot (or a temporary display) and reloads, so that
 // every part of the page uses the new identity from the start. A window
-// that keeps colliding stops moving and uses a temporary display.
+// that keeps colliding stops moving and uses a temporary display. A page
+// moves once: while it closes, its outstanding lock request is aborted
+// (WebKitGTK), which says nothing about the slot.
+let moving = false
 function moveTo (slot) {
+  if (moving) return
+  moving = true
   const store = local()
   const own = session()
   const moves = Number(get(own, MOVES)) || 0
@@ -150,6 +161,23 @@ function confirmSlot (slot) {
   }).catch(error => { if (error?.name === 'AbortError') relocate() })
 }
 
+// returnSlot moves to the lowest passed-over slot that no window holds or
+// waits for: its claim was left behind by a program that ended unexpectedly,
+// and its settings are this display's.
+function returnSlot (slot) {
+  const opened = justOpened()
+  const locks = window.navigator?.locks
+  if (slot === '1' || !locks || typeof locks.query !== 'function') return
+  locks.query().then(state => {
+    const taken = new Set([...(state?.held || []), ...(state?.pending || [])].map(entry => entry.name))
+    for (let n = 1; n < Number(slot); n++) {
+      if (taken.has(LOCK + n)) continue
+      if (opened) set(session(), START, '1')
+      return moveTo(String(n))
+    }
+  }).catch(() => {})
+}
+
 function claimSlot () {
   const store = local()
   const own = session()
@@ -167,7 +195,9 @@ function claimSlot () {
     return !claim || claim.tab === tab || Date.now() - claim.at > STALE_MS
   }
   let slot = get(own, SLOT)
+  let chosen = false
   if (!slotNumber(slot) || !free(slot)) {
+    chosen = true
     slot = ''
     for (let n = 1; n <= MAX_SLOTS; n++) {
       if (free(String(n))) { slot = String(n); break }
@@ -199,6 +229,7 @@ function claimSlot () {
   })
   window.addEventListener('pageshow', renew)
   confirmSlot(slot)
+  if (chosen) returnSlot(slot)
   return slot
 }
 
@@ -318,6 +349,54 @@ if (browser()) {
       try { window.dispatchEvent(new CustomEvent(PREFS_EVENT, { detail: readPrefs() })) } catch {}
     }
   })
+}
+
+// The last page. The desktop terminal window always opens on START_PAGE and
+// goes on to this display's last page. A reload can come in between (the
+// return to its display above, or the wishlist's when the journal has told
+// the ship), so the window remembers that it is still on its way, and the
+// page it only passes through is not taken for the last one.
+function justOpened () {
+  try { return window.history.length === 1 && !document.referrer && performance.getEntriesByType('navigation')[0]?.type === 'navigate' } catch { return false }
+}
+
+// pageToRestore: the page a just opened window goes on to, or ''.
+export function pageToRestore (path, known) {
+  if (!browser() || moving) return ''
+  const own = session()
+  const { lastPath } = readPrefs()
+  if (path === START_PAGE && (get(own, START) === '1' || justOpened()) && lastPath && lastPath !== path && known(lastPath) && !sectionHidden(lastPath)) {
+    set(own, START, '1')
+    return lastPath
+  }
+  try { own.removeItem(START) } catch {}
+  return ''
+}
+
+// passingThrough: this page is only on the way there. Any other page ends
+// the way, whoever opened it.
+export function passingThrough (path) {
+  if (!browser()) return false
+  if (moving) return true
+  const own = session()
+  if (get(own, START) !== '1') return false
+  if (path === START_PAGE) return true
+  try { own.removeItem(START) } catch {}
+  return false
+}
+
+// goToLastPage takes a just opened window to its last page. A route change
+// can be cancelled by another one while the terminal starts, so it is asked
+// for again until the window has left START_PAGE, by itself or by its user.
+export function goToLastPage (router, known) {
+  const last = pageToRestore(router.pathname, known)
+  let left = last ? 5 : 0
+  const go = () => {
+    if (left-- <= 0 || !passingThrough(window.location.pathname)) return
+    Promise.resolve(router.replace(last)).catch(() => {})
+    window.setTimeout(go, 2000)
+  }
+  go()
 }
 
 // Section visibility. The sections themselves come from the primary

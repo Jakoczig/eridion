@@ -147,7 +147,7 @@ func (h *nativeHost) Open(localURL string) error {
 	if h.companion {
 		initial.StartState = application.WindowStateNormal
 	}
-	h.launcher = h.app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "ERIDION", Width: width, Height: height, StartState: initial.StartState, URL: localURL})
+	h.launcher = h.app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "ERIDION", Width: width, Height: height, StartState: initial.StartState, URL: localURL, JS: windowScript("launcher")})
 	if !h.companion {
 		h.rememberDashboard(h.launcher)
 	}
@@ -199,6 +199,7 @@ func (h *nativeHost) Action(action string) error {
 			options := h.dashboardOptions()
 			options.Title = "ERIDION Dashboard"
 			options.URL = h.base + "/nav/route"
+			options.JS = windowScript("dashboard")
 			d = h.app.Window.NewWithOptions(options)
 			h.dashboard.Store(d)
 			h.rememberDashboard(d)
