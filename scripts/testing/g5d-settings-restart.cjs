@@ -5,7 +5,7 @@
 // process is killed, after all of its processes are killed at once, and
 // after its files are replaced by another build. No browser suite could see
 // the defect this guards against, because they all reopen pages of one
-// running service.
+// running service. At the end, a long route in the same windows.
 //
 // It needs a build with the tag nativeprobe (never distributed), which lets
 // the test work in the window's pages. The paired display runs in the
@@ -247,6 +247,39 @@ function check (name, state, step) {
   assert.equal(state.lastPath, want.last, step + ': ' + name + ' last page')
 }
 
+// Physical testing (25 December): with 202 systems plotted in the game and an
+// imported route followed, the Route page stopped the whole window, also
+// after a restart. The tabs only changed the address, and the log was silent.
+const section = name => `document.querySelector('#primaryNavigation button[data-section="${name}"]')`
+async function longRoute (run, dash) {
+  const iso = back => new Date(Date.now() - back * 1000).toISOString().replace(/\.\d+Z/, 'Z')
+  const system = i => i ? 'Fixture Sector AB-C d' + i : 'Fixture Alpha'
+  const systems = 202; const plotted = iso(10)
+  const position = { StarSystem: system(0), SystemAddress: 1000, StarPos: [0, 0, 0] }
+  fs.writeFileSync(path.join(journals, 'NavRoute.json'), JSON.stringify({ timestamp: plotted, event: 'NavRoute', Route: Array.from({ length: systems }, (_, i) => ({ StarSystem: system(i), SystemAddress: 1000 + i, StarPos: [i * 50, 0, 0], StarClass: 'K' })) }))
+  fs.writeFileSync(path.join(journals, 'Journal.' + iso(0).slice(0, 19).replaceAll(':', '') + '.01.log'), [{ timestamp: iso(60), event: 'Fileheader', part: 1, gameversion: '4.5.0.1', build: 'r337574/r0 ' }, { timestamp: iso(59), event: 'LoadGame', FID: 'SYNTHETIC-W', Commander: 'Fixture Writer', Odyssey: true }, { timestamp: iso(58), event: 'Location', ...position }, { timestamp: plotted, event: 'NavRoute' }].map(e => JSON.stringify(e) + '\n').join(''))
+  const rows = 'document.querySelectorAll("[data-g4j-route-list] tbody tr")'
+  const whole = `(() => { const r = ${rows}; return r.length === ${systems} && r[1].innerText.includes('50 Ly') && r[${systems - 1}].innerText.replace(/\\D/g, '').endsWith('10050') })()`
+  await until('the plotted route', async () => (await run.service.rpc('getGoNavigation')).hops.length === systems)
+  await dash.visit('/nav/route'); await dash.wait(whole, 'every distance of the long route')
+  // Followed as after a Spansh import: every fourth system.
+  const stops = Array.from({ length: 47 }, (_, i) => `${system(i * 4)},${i * 200},${(46 - i) * 200},No,${i && 4}\n`)
+  await run.service.rpc('importGoItinerary', { name: 'Spansh · Fixture', csv: 'System Name,Distance To Arrival,Distance Remaining,Neutron Star,Jumps\n' + stops.join('') })
+  await dash.visit('/ship/status'); await dash.visit('/nav/route')
+  await dash.wait('document.body.innerText.includes("Spansh · Fixture") || document.body.innerText.includes("SPANSH · FIXTURE")', 'the followed route')
+  assert.equal(await dash.evaluate('!!document.querySelector("[data-page-failed]") || /application error/i.test(document.body.innerText)'), false, 'the Route page draws')
+  await dash.evaluate(section('/ship') + '.click()'); await dash.shown('/ship/status')
+
+  // Any page that fails: the tabs keep working and the log names the error.
+  await dash.evaluate('window.__format = Number.prototype.toLocaleString; Number.prototype.toLocaleString = () => { throw Error("Fixture page failure") }; window.next.router.push("/nav/route"); 1')
+  await dash.wait('!!document.querySelector("[data-page-failed]")', 'the failed page\'s message')
+  await dash.evaluate('Number.prototype.toLocaleString = window.__format; ' + section('/ship') + '.click()')
+  await dash.shown('/ship/status'); assert.equal(await dash.evaluate('!!document.querySelector("[data-page-failed]")'), false, 'another tab opens')
+  const log = path.join(profile, 'logs/eridion.log')
+  await until('the page\'s error in the log', () => fs.readFileSync(log, 'utf8').split('\n').some(l => l.includes('Display reported a frontend error') && l.includes('Fixture page failure')))
+  note('a long game route, a followed route and a failed page', { systems, stops: stops.length })
+}
+
 async function main () {
   fs.rmSync(output, { recursive: true, force: true })
   for (const dir of [output, journals, home]) fs.mkdirSync(dir, { recursive: true })
@@ -338,6 +371,7 @@ async function main () {
       await again('after an update to another version', false)
       note('updated', { from: versions[0], to: built(exe) })
     }
+    await longRoute(run, dash)
     await ends.quit(run)
   } catch (error) {
     report.failure = { error: error.message }

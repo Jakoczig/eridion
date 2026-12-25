@@ -452,6 +452,9 @@ func (s *Server) legacyOrbitalView(point *navcontext.Point, survey explorestate.
 	return legacyOrbitalWithCommunity(&p, survey, external)
 }
 
+// legacyRoute lists every system of the plotted route. Positions belong to the
+// route; the context's points only fill in for a route restored without them.
+// A distance is null while it is unknown.
 func legacyRoute(n navstate.NavigationView, v navcontext.View) map[string]any {
 	points := make(map[string]navcontext.Point, len(v.Points))
 	for _, p := range v.Points {
@@ -462,13 +465,16 @@ func legacyRoute(n navstate.NavigationView, v navcontext.View) map[string]any {
 	rows := make([]map[string]any, 0, len(n.Hops))
 	var destination any
 	for i, hop := range n.Hops {
-		p := points[hop.Address]
+		position := hop.Coordinates
+		if position == nil {
+			position = points[hop.Address].Coordinates
+		}
 		var distance any
-		if p.Coordinates != nil && v.Current != nil && v.Current.Coordinates != nil {
-			a, b := *p.Coordinates, *v.Current.Coordinates
+		if position != nil && v.Current != nil && v.Current.Coordinates != nil {
+			a, b := *position, *v.Current.Coordinates
 			distance = math.Hypot(math.Hypot(a[0]-b[0], a[1]-b[1]), a[2]-b[2])
 		}
-		row := map[string]any{"system": hop.Name, "address": hop.Address, "position": p.Coordinates, "starClass": hop.StarClass, "distance": distance, "isCurrentSystem": hop.IsCurrent}
+		row := map[string]any{"system": hop.Name, "address": hop.Address, "position": position, "starClass": hop.StarClass, "distance": distance, "isCurrentSystem": hop.IsCurrent}
 		rows = append(rows, row)
 		if i == len(n.Hops)-1 {
 			destination = row

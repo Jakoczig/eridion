@@ -175,7 +175,7 @@ guard is restored unchanged. Unknown/missing source values, invalid rewrites,
 exact large IDs, two FIDs, out-of-system scans, DSS semantics, route clears,
 replay coalescing, source selection and cancelled subscriptions are covered.
 
-Bounds: 2,048 route entries; 256 KiB per public DTO; 512 retained bodies/system,
+Bounds: 2,048 route entries; 256 KiB per public DTO (route: 512 KiB since 25 December, so that the longest route fits); 512 retained bodies/system,
 eight systems total and 64 identity contexts. Oversized route DTOs hide all hops
 and destination with an explicit partial warning; body view truncation is marked
 partial. Signals/genus arrays are bounded at 32 per event and strings at 128 runes.

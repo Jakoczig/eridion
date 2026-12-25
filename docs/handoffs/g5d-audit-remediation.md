@@ -62,6 +62,49 @@ The existing way of storing settings stays, and there is no second one. The host
 - **Linux:** WebKitGTK keeps the storage in `~/.local/share/<name of the program>`, not in the profile. The installed program is always called `eridion`; a renamed portable file starts with defaults.
 - Displays follow the order in which windows are opened, as before. For a fixed one: `?display=<name>`.
 
+## A long route stopped the terminal
+
+Found in physical testing on 25 December, with `1a30ddcf`: after a Spansh route was imported and followed, the terminal stopped and did not recover, also after a restart.
+
+### Root cause
+
+The import was not the cause. The commander also had a route of 202 systems plotted in the game.
+
+- **Missing distances.** The service took the distance of each system on the Route page from the point list of the Galaxy Map (`navigationContextLocked`). That list ended at 192 points, and it knows only the last 64 systems visited. From the 192nd remaining system on, or after about 65 jumps of a longer route, the distance was missing.
+- **The page expected a number.** It called `toLocaleString` on the missing distance. The same happened with an imported route followed, because the game route is prepared behind it.
+- **Nothing contained the error.** It removed the whole page tree. The tabs changed the address only. The window opens on its last page, which was Route again, so a restart ended the same way.
+- **The log was silent,** because React errors while drawing a page do not reach the handlers that report to the service.
+
+Before the correction, the real WebKitGTK window worked with 192 systems and stopped with 193 and 202, and also with 100 systems after 80 jumps. The defect is older than this branch: it is in #47 as well.
+
+### Correction
+
+- **Distances come from the route itself** (`Hop.Coordinates`, `legacyRoute`), for each system, whatever the length and progress. The Exploration route uses the same rows.
+- **The limit of 192 is gone.** Map, context and Route page hold the complete route, up to the 2,048 systems the route reader accepts. The size limit of a route was raised from 256 to 512 KiB: above about 1,900 systems the whole route was withheld. The map also draws every waypoint (was 256) and every stop of a planned itinerary (was 192).
+- **An unknown distance is a dash** on the Route page.
+- **A page that fails is replaced alone** (`scripts/build/g4i/page-boundary.js`): "This page stopped working", with *Try again*. Header and tabs keep working, and the log says `Display reported a frontend error` with `kind: page`.
+
+### Evidence
+
+| Test | What it shows |
+| --- | --- |
+| `go/internal/webapp/route_long_test.go` | Every distance and position with 193, 202 and 2,048 systems, and with 100 systems after 80 jumps, on both route pages. With the old lookup and limit it fails, for 193 and 202 at system 192. |
+| `go/internal/navstate/model_test.go`, `go/internal/gamestate/g2h_test.go` | The longest route fits; the context holds the complete route |
+| `tests/build/g5d-long-route.test.cjs` | The dash, the guard around the page, no limit left in the map |
+| `scripts/testing/g5d-settings-restart.cjs` | **The real window**, Windows and Linux: 202 systems plotted, an imported route followed, then a page made to fail: message, tabs, log |
+
+Measured on Linux without graphics acceleration:
+
+| Systems | Route page opens | Map redraws |
+| --- | --- | --- |
+| 202 | 0.3 s | 20 ms |
+| 600 | 1.1 s | 40 ms |
+| 2,048 | 3.8 s | 110 ms |
+
+### Limit
+
+The guard covers pages. An error in the header or the window frame itself still stops the window.
+
 ## Other corrections
 
 | Item | Now |
