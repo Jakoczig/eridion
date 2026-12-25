@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-func TestG2HDestinationSurvivesBoundedGalaxyContext(t *testing.T) {
+// The context holds the complete route (25 December; it was cut at 192).
+func TestG2HGalaxyContextHoldsTheCompleteRoute(t *testing.T) {
 	dir := g2bSource(t)
 	var route struct {
 		Timestamp string           `json:"timestamp"`
@@ -39,11 +40,11 @@ func TestG2HDestinationSurvivesBoundedGalaxyContext(t *testing.T) {
 	s := startService(t, dir)
 	waitProjection(t, s, func() bool { return len(s.Navigation().Hops) == 220 })
 	v := s.NavigationContext()
-	if len(v.Points) > 192 {
-		t.Fatal("unbounded context")
+	if len(v.Points) < 219 || len(v.Points) > contextPoints {
+		t.Fatal("remaining systems missing from the context", len(v.Points))
 	}
-	if r := v.GalaxyRoute; r == nil || len(r.Positions) != 192 || r.CurrentIndex != 0 || !r.Truncated || r.Bounds[1][0] != 219 || r.Destination.Name != "Fixture Route 219" {
-		t.Fatalf("bounded overlay or remaining route frame: %+v", r)
+	if r := v.GalaxyRoute; r == nil || len(r.Positions) != 220 || r.CurrentIndex != 0 || r.Truncated || r.Bounds[1][0] != 219 || r.Destination.Name != "Fixture Route 219" {
+		t.Fatalf("complete overlay or remaining route frame: %+v", r)
 	}
 	found := false
 	for _, p := range v.Points {
@@ -57,7 +58,7 @@ func TestG2HDestinationSurvivesBoundedGalaxyContext(t *testing.T) {
 	appendEvent(t, dir, `{"event":"FSDJump","timestamp":"2026-01-01T00:00:20Z","StarSystem":"Fixture Route 210","SystemAddress":9007199254741203,"StarPos":[210,0,0]}`)
 	waitProjection(t, s, func() bool { return s.Navigation().CurrentSystem == "Fixture Route 210" })
 	v = s.NavigationContext()
-	if len(v.Points) > 192 {
+	if len(v.Points) > contextPoints {
 		t.Fatal("unbounded remaining context")
 	}
 	if r := v.GalaxyRoute; r == nil || r.CurrentIndex != 16 || r.Truncated || r.Bounds[0][0] != 210 || r.Positions[0][0] != 194 {

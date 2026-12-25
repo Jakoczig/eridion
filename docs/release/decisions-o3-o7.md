@@ -41,8 +41,8 @@ With a written yes, Frontier's own form would be: "ERIDION was created using ass
 - The [licence of the game](https://www.frontier.co.uk/legal/eula) forbids "automation software". It binds the player, not only ERIDION.
 - Frontier's customer support has written in its [forum](https://forums.frontier.co.uk/threads/ai-copilot-system-chatgpt-style-for-immersive-gameplay.639289/) that automation is not permitted, and that it means **more than one action in the game per button press**.
 - Auto-routing does that: it opens the Galaxy Map, enters the system and plots the route. The five ship switches send one key each.
-- The register records Frontier's consent as "maintainer confirmed" (P1). The repository holds no copy, and it is not known here whether it covers this sequence of keys, and all players of a public program.
-- `main` said until this integration that automated targeting is "not approved for public release".
+- The register recorded Frontier's consent as "maintainer confirmed" (P1) and closed the question. The repository holds no copy, and it is not known here whether it covers this sequence of keys, and all players of a public program. **P1 is open again since 24 December.**
+- `main`'s README says that automated targeting is "not approved for public release". The integration had left the sentence out without being authorized to; it is back.
 
 | Option | Wording or effect | Right if |
 | --- | --- | --- |

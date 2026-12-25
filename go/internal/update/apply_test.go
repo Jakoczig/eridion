@@ -533,6 +533,7 @@ func TestSettingsAreKeptAndRestored(t *testing.T) {
 	get := func(name string) string { raw, _ := privatefs.Read(profile, name); return string(raw) }
 	put("companion.json", "old")
 	put("lan-remote.json", "pairing 1")
+	put("local-port.json", "address 1")
 	put("provider-vault.bin", "vault 1")
 	if err := update.RecordFormat(profile); err != nil {
 		t.Fatal(err)
@@ -550,6 +551,7 @@ func TestSettingsAreKeptAndRestored(t *testing.T) {
 	put("data-format.json", `{"version":99}`)
 	put("added.json", "x")
 	put("lan-remote.json", "pairing 2")
+	put("local-port.json", "address 2")
 	put("provider-vault.bin", "vault 2")
 	if usable, err := update.SettingsUsable(profile); usable || err != nil {
 		t.Fatal("a newer format counts as usable", err)
@@ -560,7 +562,7 @@ func TestSettingsAreKeptAndRestored(t *testing.T) {
 	if err := update.RestoreSettings(profile, began, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if get("companion.json") != "old" || get("added.json") != "" || get("lan-remote.json") != "pairing 2" || get("provider-vault.bin") != "vault 2" {
+	if get("companion.json") != "old" || get("added.json") != "" || get("lan-remote.json") != "pairing 2" || get("local-port.json") != "address 2" || get("provider-vault.bin") != "vault 2" {
 		t.Fatal(get("companion.json"), get("added.json"), get("lan-remote.json"), get("provider-vault.bin"))
 	}
 	if usable, _ := update.SettingsUsable(profile); !usable {

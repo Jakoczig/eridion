@@ -61,7 +61,7 @@ Proposed as a separate step after 1.0.0: move to a supported static build. Next 
 
 ## Recommended repository settings
 
-The maintainer's to change; nothing was changed. *Settings* on GitHub:
+The maintainer's to change; nothing was changed. The reasons and the order for *Actions* are in [actions-permissions.md](actions-permissions.md). *Settings* on GitHub:
 
 | Where | Setting |
 | --- | --- |

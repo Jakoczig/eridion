@@ -334,8 +334,31 @@ func TestRoutePublicPayloadHasByteBudget(t *testing.T) {
 	m.ApplySidecar(file(raw))
 	v := m.View("A")
 	data, _ := json.Marshal(v)
-	if len(data) > 256<<10 || !v.Truncated || len(v.Hops) != 0 || v.DestinationSystem != "" {
+	if len(data) > publicBytes || !v.Truncated || len(v.Hops) != 0 || v.DestinationSystem != "" {
 		t.Fatal("unbounded/fake partial route", len(data), len(v.Hops), v.Truncated)
+	}
+}
+
+// The longest accepted route with names of ordinary length is shown whole.
+func TestLongestRouteFitsTheByteBudget(t *testing.T) {
+	hops := make([]string, MaxHops)
+	for i := range hops {
+		hops[i] = fmt.Sprintf(`{"StarSystem":"Fixture Sector Name AB-C d%d-%d","SystemAddress":%d,"StarPos":[%d.03125,%d.5,-7.15625],"StarClass":"TTS"}`, i%200, i, 9007199254740993+i, i*9, i%50)
+	}
+	m := NewModel()
+	session(t, m, "A")
+	marker(t, m, "A")
+	m.ApplySidecar(file(`{"event":"NavRoute","timestamp":"2026-01-01T00:00:02Z","Route":[` + strings.Join(hops, ",") + `]}`))
+	v := m.View("A")
+	raw, _ := json.Marshal(v)
+	t.Log("bytes", len(raw))
+	if v.Truncated || len(v.Hops) != MaxHops {
+		t.Fatal("the longest route was cut", len(v.Hops), v.Truncated)
+	}
+	for i, h := range v.Hops {
+		if h.Coordinates == nil || h.Coordinates[0] != float64(i*9)+0.03125 {
+			t.Fatalf("system %d without its position", i+1)
+		}
 	}
 }
 

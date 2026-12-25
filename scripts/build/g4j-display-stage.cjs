@@ -76,15 +76,12 @@ export default function PrimaryNavigation () {
   useEffect(() => {
     if (restoredStart) return
     restoredStart = true
-    let fresh = false
-    try { fresh = window.history.length === 1 && !document.referrer && performance.getEntriesByType('navigation')[0]?.type === 'navigate' } catch {}
-    const last = readPrefs().lastPath
-    if (fresh && router.pathname === '/nav/route' && last && last !== router.pathname && isSection(last) && !readPrefs().hiddenTabs.includes(sectionOf(last))) router.replace(last)
+    goToLastPage(router, isSection)
   }, [])
 
   // Remember the current page, and the sub-page for this tab.
   useEffect(() => {
-    if (!router.pathname || hidden || !isSection(router.pathname)) return
+    if (!router.pathname || hidden || !isSection(router.pathname) || passingThrough(router.pathname)) return
     previous.current = router.pathname
     const now = readPrefs()
     if (now.lastPath === router.pathname && (router.pathname === currentPath || now.pages[currentPath] === router.pathname)) return
@@ -187,7 +184,7 @@ const SHIP_STATS = `            <tr className='hidden-medium' >
 
 const patches = [
   ['components/primary-navigation.js', [
-    ["import { useEffect } from 'react'\n", "import { useEffect, useRef, useState } from 'react'\nimport { PREFS_EVENT, keepNamedAddress, readPrefs, sectionOf, updatePrefs } from 'lib/g4j-display-prefs'\n"],
+    ["import { useEffect } from 'react'\n", "import { useEffect, useRef, useState } from 'react'\nimport { PREFS_EVENT, goToLastPage, keepNamedAddress, passingThrough, readPrefs, sectionOf, updatePrefs } from 'lib/g4j-display-prefs'\n"],
     ['const NAV_BUTTONS = [', 'export const NAV_BUTTONS = ['],
     [{ from: "const TAB_MEMORY_PREFIX = 'daedalus:lastPage:'", to: null }, navigationBody]
   ]],

@@ -26,10 +26,31 @@ async function stagePairing (original) {
   ])
 }
 
+// A page that fails to draw is replaced alone (g4i/page-boundary.js).
+const boundaryPatches = [
+  ["import G4IMotion from 'components/g4i-motion'\n", "import G4IMotion from 'components/g4i-motion'\nimport PageBoundary from 'components/g4i-page-boundary'\n"],
+  ['        <Component {...pageProps} />\n', '        <PageBoundary key={this.props.router.pathname}>\n          <Component {...pageProps} />\n        </PageBoundary>\n']
+]
+
+async function stageBoundary (original) {
+  await fs.copyFile(path.join(__dirname, 'g4i/page-boundary.js'), path.join(original, 'src/client/components/g4i-page-boundary.js'))
+  await patchFile(original, 'src/client/pages/_app.js', boundaryPatches)
+}
+
+// The host sends no distance while a position is unknown (25 December): the
+// Route page shows a dash for it and keeps the destination's name.
+const routeDistancePatches = [
+  ['export default function NavListPage () {\n', "const distanceText = value => Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' Ly' : '—'\n\nexport default function NavListPage () {\n"],
+  ['{navRoute?.destination?.distance > 0\n', '{navRoute?.destination?.distance !== 0\n'],
+  ['{route.distance.toLocaleString(undefined, { maximumFractionDigits: 2 })} Ly</span>', '{distanceText(route.distance)}</span>'],
+  ['{navRoute.destination.distance.toLocaleString(undefined, { maximumFractionDigits: 2 })} Ly\n', '{distanceText(navRoute.destination?.distance)}\n']
+]
+
 // Clear planned route on the Route page, under its heading. It re-reads the
 // route when ERIDION has hidden it.
 async function stageRoute (original) {
   await patchFile(original, 'src/client/pages/nav/route.js', [
+    ...routeDistancePatches,
     ["import { ActiveRoute } from 'components/panels/g4d/native-planner'", "import { ActiveRoute, ClearPlannedRoute } from 'components/panels/g4d/native-planner'"],
     ['        <h2>Route Plan</h2>\n', "        <h2>Route Plan</h2>\n        <ClearPlannedRoute shown={navRoute?.route?.length > 0} onCleared={() => sendEvent('getNavRoute').then(next => next && setNavRoute(next))} />\n"]
   ])
@@ -96,9 +117,10 @@ async function stageMotion (original) {
 async function stageTerminal (original) {
   await stagePairing(original)
   await stageMotion(original)
+  await stageBoundary(original)
   await stageRoute(original)
   await stageEngineering(original)
   await stageWishlist(original)
 }
 
-module.exports = { engineeringIntros, motionPatches, patchFile, stageTerminal }
+module.exports = { boundaryPatches, engineeringIntros, motionPatches, patchFile, routeDistancePatches, stageTerminal }

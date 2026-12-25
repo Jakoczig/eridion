@@ -32,7 +32,7 @@ func TestG2FViewersCannotEnableOrTriggerProvider(t *testing.T) {
 		return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 	})}
 	s, _, v, u, _ := startGameFixtureWithOptions(t, dir, true, "Fixture Alpha", client, true, true, true)
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(fixtureReadyTimeout)
 	for name, _ := s.game.SystemIdentity(); name != "Fixture Alpha"; name, _ = s.game.SystemIdentity() {
 		if time.Now().After(deadline) {
 			t.Fatal("current system identity not ready")

@@ -80,7 +80,7 @@ func freshProfile(dir string) bool {
 	}
 	for _, e := range entries {
 		switch e.Name() {
-		case "logs", "identity-v1.json", "profile.lock", webviewdata.Folder, webviewdata.Record:
+		case "logs", "identity-v1.json", "profile.lock", localPortFile, webviewdata.Folder, webviewdata.Record:
 		default:
 			return false
 		}

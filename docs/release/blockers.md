@@ -1,6 +1,6 @@
 # Release blocker register
 
-State: 23 December 2026, ERIDION 1.0.0-rc.1. **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
+State: 24 December 2026, integration branch of ERIDION 1.0.0 ([#47](https://github.com/Jakoczig/eridion/pull/47)) with the corrections of G5D. **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
 
 Two kinds of evidence are kept apart:
 
@@ -16,14 +16,14 @@ Two kinds of evidence are kept apart:
 | **O3** | **Pictures of the game**: 38 engineer portraits, 13 Powerplay portraits, the galaxy background and some symbols | Maintainer | Confirm that Frontier's rules for fan projects cover them, or that Frontier's consent does: [ASSETS.md](../licenses/ASSETS.md#open-question-pictures-of-the-game). |
 | **O4** | **CT 111** is prepared, not set up | Maintainer | [ct111.md](ct111.md), including the facts about the container and the proxy that cannot be seen from here |
 | **O5** | **Physical acceptance** of 1.0.0-rc.1 | Maintainer | [Checklist](verification.md#physical-checks) |
-| **O7** | **One sentence in the first launch**: "Frontier's policy is not settled for this feature." With Frontier's consent it is outdated. It belongs to the approved design and speaks about Frontier, so it was not changed. | Maintainer | Proposed: "**Optional automation.** ERIDION assists route plotting only — it never flies your ship or performs jumps." Yes or no is enough. |
-| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1 to O5 and O7 |
+| **P1** | **Approval of automation and automatic targeting. Reopened on 24 December.** It had been closed as "Frontier's consent, maintainer confirmed". The repository holds no copy, and it is not known whether the consent covers automatic route plotting by every user of a public version. The maintainer calls the question unresolved. The feature stays in the program, off by default. | Maintainer | Together with O7: [decisions-o3-o7.md](decisions-o3-o7.md#o7-the-sentence-about-frontiers-policy). Until then the README says that automated targeting is not approved for public release. |
+| **O7** | **What the program and the pages say about automatic route plotting.** The first launch says "Frontier's policy is not settled for this feature." The [draft release notes](notes-1.0.0.md) and the website's #2 describe the feature without that remark. | Maintainer | Decide P1 first, then one wording for all four places: first launch, README, release notes, website. Options: [decisions-o3-o7.md](decisions-o3-o7.md#o7-the-sentence-about-frontiers-policy). |
+| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1 to O5, O7 and P1 |
 
 ## Closed
 
 | # | Item | Settled by | Evidence |
 | --- | --- | --- | --- |
-| P1 | Automation, automatic targeting | Frontier's consent | **Maintainer confirmed.** Not in the repository. The features stay off by default and are chosen by the player. |
 | P2 | Public CAPI integration, client ID in public source | Frontier's consent | **Maintainer confirmed.** The ID is a public PKCE client without a secret (verified: `go/internal/providers/types.go`). |
 | P3–P6 | Inara, Spansh, EDSM, EDDN, EDAstro, EliteBGS, Canonn, Raven Colonial | The providers' consent | **Maintainer confirmed**, for all providers together. Which provider agreed to what, and whether limits were named, is not recorded here. ERIDION keeps its own careful spacing either way. |
 | L2 | 41 controller drawings (the register said 47; six of those files were scripts) | MIT licence of EDRefCard | **Verified.** Source and licence: [ASSETS.md](../licenses/ASSETS.md) |
@@ -34,7 +34,7 @@ Two kinds of evidence are kept apart:
 | H5 | Version | 1.0.0 | **Maintainer decision.** [Version numbers](README.md#version-numbers) |
 | H3, H4 | Hosting and renewal | CT 111 | **Maintainer decision.** Tested with synthetic keys in the candidate workflow. |
 | S1 | Go vulnerabilities | Go 1.27.5 | [Security review](security-review.md) |
-| S5 | Workflow actions and rights | Pinned, read-only | Verified by a test. The [repository settings](security-review.md#recommended-repository-settings) are the maintainer's to change. |
+| S5 | Workflow actions and rights | Pinned, read-only | Verified by a test. The [repository settings](security-review.md#recommended-repository-settings) are the maintainer's to change; the proposal for Actions is in [actions-permissions.md](actions-permissions.md). |
 | — | Appearance | Approved | **Maintainer confirmed** for installer, Updates section and download pages. New since then: a *Privacy* tab and the website's privacy page. |
 
 ## Accepted limits

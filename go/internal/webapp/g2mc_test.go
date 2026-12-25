@@ -19,7 +19,7 @@ func TestG2MCViewerSnapshotAllowlistAndPrivateLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, _, viewer, url, _ := startGameFixture(t, dir, true, "Fixture Alpha", true, true, true)
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(fixtureReadyTimeout)
 	for s.game.Workspace().Parity.Materials.State != "known" {
 		if time.Now().After(deadline) {
 			t.Fatal("startup not reconstructed")

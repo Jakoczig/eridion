@@ -23,7 +23,7 @@ func TestG2CViewerBodyDetailsAndBiologyAreAllowlisted(t *testing.T) {
 		}
 	}
 	s, _, viewer, url, _ := startGameFixture(t, dir, true, "Fixture Alpha", true)
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(fixtureReadyTimeout)
 	for {
 		v := s.game.Exploration()
 		complete := false

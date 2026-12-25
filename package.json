@@ -13,7 +13,6 @@
     "build:assets": "npm install --prefix scripts/assets && node scripts/assets/build-assets.js && npm run build:data",
     "build:data": "node scripts/assets/build-data.js",
     "start": "npm run dev",
-    "clean": "npm run build:clean",
     "dev": "node src/service/main.js --dev",
     "lint": "npm run lint:go && npm run lint:javascript",
     "lint:go": "go fmt src/app/main.go",
