@@ -85,6 +85,9 @@ if [ "$check_only" = yes ]; then
   exit 0
 fi
 
+cat "$here/notice.txt"
+echo
+
 mkdir -p "$(dirname -- "$target")"
 code=0
 "$payload/launcher/eridion-launcher" --install-from "$payload" --to "$target" --integrate $older || code=$?

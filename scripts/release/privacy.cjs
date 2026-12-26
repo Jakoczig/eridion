@@ -50,7 +50,7 @@ ${notice.status === 'approved' ? '' : `<div class="doc-callout"><strong>Draft fo
 </main>
 <footer class="footer"><div class="shell">
 <div class="footer-main"><a class="brand" href="/" aria-label="ERIDION home"><img src="/assets/eridion-logo.svg" alt="" width="58" height="58"><span>ERIDION<small>TERMINAL</small></span></a><p>Independent. Open source.<br>Built for commanders.</p><div class="footer-links"><a href="/docs.html">Documentation</a><a href="/privacy.html" aria-current="page">Privacy &amp; Frontier</a><a href="https://github.com/Jakoczig/eridion/blob/main/LICENSE">GPL-3.0-or-later</a><a href="https://github.com/Jakoczig/eridion">Source code ↗</a></div></div>
-<p class="fineprint">ERIDION continues DAEDALUS Terminal by Varzeki and ICARUS Terminal by Iain Collins. Unofficial community software, not affiliated with or endorsed by Frontier Developments plc. Elite Dangerous and its trademarks belong to their respective owners.</p>
+<p class="fineprint">ERIDION continues DAEDALUS Terminal by Varzeki and ICARUS Terminal by Iain Collins. Unofficial community software, not affiliated with or endorsed by Frontier Developments. ERIDION uses imagery from Elite Dangerous, which is copyright Frontier Developments plc. The GPL covers ERIDION's own code, not that imagery. Elite Dangerous and its trademarks belong to their respective owners.</p>
 </div></footer>
 </body>
 </html>

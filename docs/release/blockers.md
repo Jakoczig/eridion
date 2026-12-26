@@ -1,6 +1,6 @@
 # Release blocker register
 
-State: 24 December 2026, integration branch of ERIDION 1.0.0 ([#47](https://github.com/Jakoczig/eridion/pull/47)) with the corrections of G5D. **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
+State: 26 December 2026, after the maintainer's decisions on the domain, automatic route plotting, the pictures of the game and the privacy notice ([#49](https://github.com/Jakoczig/eridion/pull/49), on top of #47 and #48). **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
 
 Two kinds of evidence are kept apart:
 
@@ -12,18 +12,20 @@ Two kinds of evidence are kept apart:
 | # | Item | Who | What to do |
 | --- | --- | --- | --- |
 | **O1** | **Production keys** do not exist | Maintainer | [Key ceremony](key-ceremony.md). A stable build refuses to run without the trust root: 1.0.0 could never update itself. |
-| **O2** | **Privacy notice** is a draft with six open points | Maintainer | Fill them in and approve it: [privacy.md](privacy.md). A stable build refuses a draft. |
-| **O3** | **Pictures of the game**: 38 engineer portraits, 13 Powerplay portraits, the galaxy background and some symbols | Maintainer | Confirm that Frontier's rules for fan projects cover them, or that Frontier's consent does: [ASSETS.md](../licenses/ASSETS.md#open-question-pictures-of-the-game). |
+| **O2** | **Privacy notice** is a draft. Operator, contact account and the access logs are entered; six points are open: a postal address, a private contact route, the retention of the proxy's error log, other infrastructure records, the legal basis and the supervisory authority | Maintainer | [privacy.md](privacy.md#open-points). A stable build refuses a draft. |
 | **O4** | **CT 111** is prepared, not set up | Maintainer | [ct111.md](ct111.md), including the facts about the container and the proxy that cannot be seen from here |
-| **O5** | **Physical acceptance** of 1.0.0-rc.1 | Maintainer | [Checklist](verification.md#physical-checks) |
-| **P1** | **Approval of automation and automatic targeting. Reopened on 24 December.** It had been closed as "Frontier's consent, maintainer confirmed". The repository holds no copy, and it is not known whether the consent covers automatic route plotting by every user of a public version. The maintainer calls the question unresolved. The feature stays in the program, off by default. | Maintainer | Together with O7: [decisions-o3-o7.md](decisions-o3-o7.md#o7-the-sentence-about-frontiers-policy). Until then the README says that automated targeting is not approved for public release. |
-| **O7** | **What the program and the pages say about automatic route plotting.** The first launch says "Frontier's policy is not settled for this feature." The [draft release notes](notes-1.0.0.md) and the website's #2 describe the feature without that remark. | Maintainer | Decide P1 first, then one wording for all four places: first launch, README, release notes, website. Options: [decisions-o3-o7.md](decisions-o3-o7.md#o7-the-sentence-about-frontiers-policy). |
-| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1 to O5, O7 and P1 |
+| **O5** | **Physical acceptance** of the last candidate. The first launch and both installers have changed since the builds tested so far. | Maintainer | [Checklist](verification.md#physical-checks) |
+| **O8** | **GitHub's contact routes are off.** On 26 December the repository had neither *Issues* nor *Private vulnerability reporting*, but the README and the website send people there. | Maintainer | Switch both on (*Settings › General › Features* and *Settings › Security*), or decide on another route; then the texts have to change. |
+| **O9** | **Release at GitHub** does not exist. The website and the README will link to its files. | Maintainer | [release-day.md](release-day.md#d-github-release-website-and-readme). The website's helper refuses the pages until every file is there and is the approved one. |
+| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1, O2, O4, O5 and O8; O9 belongs to the release day |
 
 ## Closed
 
 | # | Item | Settled by | Evidence |
 | --- | --- | --- | --- |
+| O3 | Pictures of the game | They stay | **Maintainer decision, 26 December:** has reviewed Frontier's media policy and considers this use permitted. No written permission is documented or claimed. Attribution and non-affiliation in installers, website, README, Credits and notices. [ASSETS.md](../licenses/ASSETS.md#pictures-of-the-game) |
+| P1, O7 | Automatic route plotting, and what is said about it | Part of 1.0.0, optional and off by default, with its safeguards unchanged | **Maintainer decision, 26 December.** One notice everywhere: Frontier's rules restrict automation, turning it on is the player's decision, it neither flies nor jumps. No approval by Frontier is claimed. A test compares the texts. [decisions-o3-o7.md](decisions-o3-o7.md) |
+| D1 | Official domain | `eridion.org` alone | **Maintainer decision, 26 December.** No build was given to others that needs the former address. Verified by tests in both repositories. [domain-migration.md](domain-migration.md) |
 | P2 | Public CAPI integration, client ID in public source | Frontier's consent | **Maintainer confirmed.** The ID is a public PKCE client without a secret (verified: `go/internal/providers/types.go`). |
 | P3–P6 | Inara, Spansh, EDSM, EDDN, EDAstro, EliteBGS, Canonn, Raven Colonial | The providers' consent | **Maintainer confirmed**, for all providers together. Which provider agreed to what, and whether limits were named, is not recorded here. ERIDION keeps its own careful spacing either way. |
 | L2 | 41 controller drawings (the register said 47; six of those files were scripts) | MIT licence of EDRefCard | **Verified.** Source and licence: [ASSETS.md](../licenses/ASSETS.md) |
@@ -35,7 +37,7 @@ Two kinds of evidence are kept apart:
 | H3, H4 | Hosting and renewal | CT 111 | **Maintainer decision.** Tested with synthetic keys in the candidate workflow. |
 | S1 | Go vulnerabilities | Go 1.27.5 | [Security review](security-review.md) |
 | S5 | Workflow actions and rights | Pinned, read-only | Verified by a test. The [repository settings](security-review.md#recommended-repository-settings) are the maintainer's to change; the proposal for Actions is in [actions-permissions.md](actions-permissions.md). |
-| — | Appearance | Approved | **Maintainer confirmed** for installer, Updates section and download pages. New since then: a *Privacy* tab and the website's privacy page. |
+| — | Appearance | Approved | **Maintainer confirmed** for installer, Updates section and download pages. New since then: a *Privacy* tab, the website's privacy page, and one page of text in the Windows installer (the notice above). |
 
 ## Accepted limits
 

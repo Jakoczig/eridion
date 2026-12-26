@@ -12,6 +12,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { site } = require('../release/site.cjs')
+const { prepare } = require('../release/github.cjs')
 
 if (process.env.CI !== 'true') throw new Error('This test installs services: run it only on a disposable computer')
 const opt = name => path.resolve(process.argv[process.argv.indexOf('--' + name) + 1])
@@ -95,6 +96,7 @@ async function main () {
   note('staging needs a listed address and a password, and is not on the public site')
 
   const final = path.join(work, 'final'); site({ files, notes, date, out: final, repository: prepared })
+  assert.equal(prepare({ site: final, version: made.version, out: path.join(out, 'github'), readme: path.join(root, 'README.md') }).assets.length, 11)
   assert.throws(() => publish('--site', staged, '--target', SITE, '--approve-production', made.version)); assert.throws(() => publish('--site', final, '--target', SITE))
   // As an interrupted publisher left it before 26 December: one file only.
   put(`${SITE}/releases/${made.version}/SHA256SUMS`, fs.readFileSync(path.join(final, 'releases', made.version, 'SHA256SUMS')))

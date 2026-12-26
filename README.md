@@ -4,13 +4,17 @@
 
 A companion terminal for [Elite Dangerous](https://www.elitedangerous.com/) on Windows and Linux: navigation, exploration, exobiology, ship and fleet, engineering and trade, in windows of its own and on other displays in your network.
 
-**No stable version has been published yet.** 1.0.0 is being prepared; see [docs/release](docs/release/README.md).
+## Downloads
+
+<!-- downloads -->
+**No version has been published yet.** 1.0.0 for Windows and Linux is being prepared ([state](docs/release/blockers.md)). Its files, checksums and source archives will be in this repository's [releases](https://github.com/Jakoczig/eridion/releases) and at <https://eridion.org/>, and nowhere else. The artifacts of workflow runs are test builds.
+<!-- /downloads -->
 
 ## What it does
 
 - Follows the journal files of the game and keeps your history on your computer.
 - Shows your route, the systems on it, bodies, biological signals and sampling distances, your ship, modules, materials and engineers, and your carrier and activities.
-- Plans routes with Spansh and, if you switch it on, selects the next stop in the game. It never flies the ship or triggers a jump. Automated targeting is **not approved for public release** pending clarification of Frontier's automation rules.
+- Plans routes with Spansh. On Windows it can also plot the next stop in the game's Galaxy Map (auto-routing). It is off until you set it up. **Frontier's rules restrict automation in the game, and turning auto-routing on is your own decision.** ERIDION plots routes only: it does not fly your ship or start hyperspace jumps.
 - Runs on a second screen, tablet or phone that you pair with a code. The connection is not encrypted: use it only in a network you trust.
 - Works with Frontier, EDSM, Inara, EDDN, EDAstro, Spansh, EliteBGS, Canonn and Raven Colonial, each only if you allow it. What is read and what is shared is in the privacy notice (Settings › Privacy).
 - Looks for new versions and installs one only when you approve it.
@@ -97,4 +101,4 @@ The origin of every distributed picture and font is in [docs/licenses/ASSETS.md]
 
 ERIDION as a whole is under the [GNU General Public License, version 3](LICENSE) or later. Pictures of the game are not: they belong to Frontier Developments.
 
-ERIDION uses imagery from Elite Dangerous, which is copyright Frontier Developments plc. It is not endorsed by nor reflects the views or opinions of Frontier Developments and no employee of Frontier Developments was involved in the making of it.
+ERIDION uses imagery from Elite Dangerous, which is copyright Frontier Developments plc. It is not endorsed by nor reflects the views or opinions of Frontier Developments and no employee of Frontier Developments was involved in the making of it. ERIDION is unofficial community software, not affiliated with or endorsed by Frontier Developments.

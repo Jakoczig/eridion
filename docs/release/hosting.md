@@ -26,10 +26,16 @@ Both are static files on the existing origin `https://eridion.org`, beside the F
 
 What a web server must do for installations, whichever it is ([`eridion-releases.conf`](../../deploy/ct111/nginx/eridion-releases.conf) does):
 
-- HTTPS only, without a redirect to another host: installations refuse one. This also holds for the former address `eridion.fitoserver.org`, which has to serve the same files itself ([domain-migration.md](domain-migration.md)).
+- HTTPS only, at `eridion.org`, without a redirect to another host: installations refuse one. Only `www.eridion.org` redirects, to `eridion.org`; no installation asks it.
 - `404` for a metadata number that does not exist yet, and no caching of that answer. Installations look for the next root that way; a friendly page with status 200 would break updates.
 - Range requests, so that downloads can continue.
 - `.gz` files as they are, without `Content-Encoding`.
 - `timestamp.json` never cached.
+
+## The same files at GitHub
+
+The website's buttons and the README link to the release `v<version>` at GitHub, whose addresses do not expire as those of workflow artifacts do. It holds exactly the files of `/releases/<version>/` except the page: the four programs, three source archives, both provenance records, `SHA256SUMS` and `release.json`. `scripts/release/github.cjs` writes its text and the README's list from the prepared site; the maintainer creates it by hand ([release-day.md](release-day.md#d-github-release-website-and-readme)). The website's helper compares every file there with the approved checksums before a page may link to it.
+
+Installed copies get their updates from `eridion.org/updates/` only. GitHub has no part in that, and update packages are not offered there.
 
 The Release candidate workflow prepares a staging copy without signatures as the artifact `staging-pages-<commit>`.

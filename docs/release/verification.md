@@ -10,6 +10,7 @@
 | `tests/build/release-tools.test.cjs` | Unit tests | Assembly, site, publication order, workflow rules, no DAEDALUS branding |
 | `tests/build/release-inputs.test.cjs` | Unit tests | What the download site refuses: foreign, missing, extra, changed, swapped and test files |
 | `tests/build/release-publish.test.cjs` | Unit tests | Publication: disk errors, a kill before and after every step, repeating, conflicts, two publishers, older versions. The kill and lock tests run on Linux, as the server does |
+| `tests/build/release-statements.test.cjs` | Unit tests | The same notice about automation, pictures and affiliation in every place; the text and files of the GitHub release; the privacy notice stays blocked while a point is open |
 | `tests/build/release-triggers.test.cjs` | Unit tests | Every direct input of a release starts the candidate workflow |
 | `scripts/testing/release-e2e.cjs` | **Real programs**, Windows and Linux, in the *Release candidate* workflow | The table below |
 | `go/internal/update/renew_test.go`, `renumber_test.go` | Unit tests | What the renewal service refuses; the one-time change from 2.2.0 |
