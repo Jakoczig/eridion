@@ -199,6 +199,9 @@ async function configure (page, want) {
   await page.visit(want.last)
 }
 
+// A window is this display, and its place is confirmed (display-prefs.js).
+const settled = (page, n) => page.wait(`sessionStorage.getItem('eridion:display-slot') === '${n}' && sessionStorage.getItem('eridion:display-moves') === '0' && navigator.locks.query().then(s => s.held.some(l => l.name === 'eridion-display-slot-${n}'))`, 'its own display ' + n)
+
 const OPTIONS = 'daedalus-socket-options'
 // What is stored for this display (all of it), and what the page shows.
 const STATE = `(() => {
@@ -290,6 +293,12 @@ async function main () {
     // ---- Set up differently on each display.
     run = await start('first start'); const address = run.address
     dash = await dashboard(run)
+    // Two windows that start at the same moment can both choose the first
+    // display; the later one moves by itself after three seconds and reloads.
+    // What is set before that belongs to the other display, so each window
+    // has to hold its own first.
+    await settled(dash, 1)
+    await run.launcher.visit('/ship/status'); await settled(run.launcher, 2); await run.launcher.shown('/ship/status')
     await configure(run.launcher, WANT.launcher)
     await configure(dash, WANT.dashboard)
     await dash.evaluate(CONTROLS.toolbar + '.click()')
@@ -313,6 +322,19 @@ async function main () {
     assert.equal(shared.toolbar, 'true')
     report.kept = kept; report.shared = shared
     note('set up through the terminal\'s own controls', { address, displays: Object.keys(kept) })
+
+    // ---- A reload, as after a wishlist change: twice, young and old pages.
+    for (const wait of [0, 3500]) {
+      await delay(wait)
+      for (const [name, page] of Object.entries({ launcher: run.launcher, dashboard: dash, paired: display })) {
+        if (!page) continue
+        await page.evaluate('window.__left = true; setTimeout(() => location.reload(), 0); 1')
+        await page.shown(WANT[name].last)
+        if (page !== display) await settled(page, kept[name].slot)
+        assert.deepEqual(await page.evaluate(STATE), kept[name], 'after a reload: ' + name)
+      }
+    }
+    note('kept over reloads')
 
     // ---- A new process each time.
     const again = async (step, crashed) => {

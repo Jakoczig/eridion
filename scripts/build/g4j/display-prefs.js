@@ -116,11 +116,17 @@ function chooseName () {
 // moveTo takes another slot (or a temporary display) and reloads, so that
 // every part of the page uses the new identity from the start. A window
 // that keeps colliding stops moving and uses a temporary display. A page
-// moves once: while it closes, its outstanding lock request is aborted
-// (WebKitGTK), which says nothing about the slot.
+// moves once, and not at all when it goes away: its lock request is aborted
+// then (WebKitGTK, also one granted long ago), which says nothing about the
+// slot, and `window` is already the window's next page, which would be moved.
 let moving = false
+let leaving = false
+if (browser()) {
+  window.addEventListener('pagehide', () => { leaving = true })
+  window.addEventListener('pageshow', () => { leaving = false })
+}
 function moveTo (slot) {
-  if (moving) return
+  if (moving || leaving) return
   moving = true
   const store = local()
   const own = session()
