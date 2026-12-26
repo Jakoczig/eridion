@@ -6,7 +6,7 @@
 //
 // Usage: node scripts/testing/hosting-e2e.cjs --tool PROGRAM --files DIR --out DIR
 const assert = require('node:assert/strict')
-const { execFileSync, spawnSync } = require('node:child_process')
+const { execFileSync, spawn, spawnSync } = require('node:child_process')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
@@ -22,7 +22,7 @@ const note = (step, facts = {}) => { report.steps.push({ step, ...facts }); cons
 const sudo = (...a) => execFileSync('sudo', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 })
 const tried = (...a) => spawnSync('sudo', a, { encoding: 'utf8' }).status
 const put = (file, text) => { const f = path.join(work, 'put'); fs.writeFileSync(f, text); sudo('install', '-D', '-m', '644', f, file) }
-const BASE = '/srv/eridion-release'; const SITE = BASE + '/site'; const METADATA = SITE + '/updates/metadata'
+const BASE = '/srv/eridion-release'; const SITE = BASE + '/site'; const METADATA = SITE + '/updates/metadata'; const LOCK = SITE + '/.eridion-release-target'
 const URL80 = 'http://127.0.0.1'
 const get = async (p, options = {}, base = URL80) => { const r = await fetch(base + p, { redirect: 'manual', ...options }); return { status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) } }
 const stable = r => ({ status: r.status, body: r.body.toString('base64'), headers: Object.fromEntries(Object.entries(r.headers).filter(([k]) => !['date', 'connection', 'keep-alive'].includes(k))) })
@@ -127,6 +127,28 @@ async function main () {
   // ---- Renewal, and what it refuses.
   sudo('systemctl', 'start', 'eridion-renew.service'); sudo('systemctl', 'start', 'eridion-renew.service'); assert.deepEqual(versions(), { timestamp: 3, snapshot: 3, targets: 1 })
   assert.equal(alerts(), 0)
+
+  // ---- A renewal and a publication at the same time.
+  const E = '/etc/eridion-release'; const renew = (repository, ...a) => sudo('flock', '--timeout', '300', LOCK, '/usr/local/lib/eridion-release/eridion-release', 'renew', '--repository', repository, '--root', E + '/root.json', '--snapshot-key', E + '/snapshot.key', '--timestamp-key', E + '/timestamp.key', '--passphrase-file', E + '/passphrase', ...a)
+  const state = () => spawnSync('systemctl', ['show', '--property=ActiveState', '--value', 'eridion-renew.service'], { encoding: 'utf8' }).stdout.trim()
+  let start = versions()
+  const holder = spawn('sudo', ['flock', LOCK, 'sh', '-c', 'echo held; exec cat'], { stdio: ['pipe', 'pipe', 'inherit'] }); await new Promise(resolve => holder.stdout.once('data', resolve))
+  sudo('systemctl', 'start', '--no-block', 'eridion-renew.service'); await new Promise(resolve => setTimeout(resolve, 3000))
+  assert.equal(state(), 'activating', 'the renewal did not wait'); assert.deepEqual(versions(), start)
+  assert.throws(() => publish('--site', final, '--target', SITE, '--approve-production', made.version), 'published while the lock was held')
+  holder.stdin.end(); await until('the waiting renewal', () => state() === 'inactive'); assert.deepEqual(versions(), { ...start, timestamp: start.timestamp + 1, snapshot: start.snapshot + 1 })
+  // The site is prepared from a copy that was renewed elsewhere, and the
+  // service starts immediately before the publisher's last renaming.
+  start = versions(); const again = path.join(work, 'again'); sudo('cp', '-a', SITE, again); renew(again + '/updates')
+  const hook = path.join(work, 'renew-before-the-last-step.cjs')
+  fs.writeFileSync(hook, `const fs = require('node:fs'); const { execFileSync } = require('node:child_process'); const rename = fs.renameSync
+fs.renameSync = (a, b) => { if (b === ${JSON.stringify(METADATA + '/timestamp.json')}) { execFileSync('systemctl', ['start', '--no-block', 'eridion-renew.service']); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000); console.log('renewal started') } return rename(a, b) }`)
+  assert.match(sudo(process.execPath, '--require', hook, path.join(root, 'scripts/release/publish.cjs'), '--site', again, '--target', SITE, '--approve-production', made.version), /renewal started/)
+  await until('the renewal during a publication', () => state() === 'inactive')
+  assert.deepEqual(versions(), { ...start, timestamp: start.timestamp + 2, snapshot: start.snapshot + 2 }, 'the publication and the renewal did not follow each other')
+  sudo('/usr/local/lib/eridion-release/eridion-release', 'verify', '--repository', SITE + '/updates', '--root', E + '/root.json'); assert.equal(alerts(), 0)
+  note('a renewal waits for the lock of the target, and one that starts during a publication continues from it', versions())
+
   sign(run('targets', '--repository', prepared, '--remove', made.version), 'targets'); const next = path.join(prepared, 'metadata/2.targets.json')
   const signed = fs.readFileSync(next); const forged = JSON.parse(signed); forged.signed.targets = { ...list }; forged.signed.targets[name].length++
   put(METADATA + '/2.targets.json', JSON.stringify(forged)); sudo('systemctl', 'start', 'eridion-renew.service'); assert.equal(versions().targets, 1, 'a renewal took a new list')
@@ -143,7 +165,7 @@ async function main () {
   sudo('sh', '-c', `: > ${METADATA}/2.targets.json`); assert.notEqual(tried('systemctl', 'start', 'eridion-check.service'), 0); await until('the alert', () => alerts() === found + 1)
   assert.notEqual(tried('systemctl', 'start', 'eridion-renew.service'), 0, 'renewed a damaged repository')
   sudo('rm', '-r', METADATA); sudo('tar', '-C', SITE, '-xpf', copy, 'updates/metadata')
-  sudo('/usr/local/lib/eridion-release/eridion-release', 'renew', '--repository', SITE + '/updates', '--root', '/etc/eridion-release/root.json', '--snapshot-key', '/etc/eridion-release/snapshot.key', '--timestamp-key', '/etc/eridion-release/timestamp.key', '--passphrase-file', '/etc/eridion-release/passphrase', '--beyond', String(seen.timestamp))
+  renew(SITE + '/updates', '--beyond', String(seen.timestamp))
   assert.ok(versions().timestamp > seen.timestamp); sudo('systemctl', 'start', 'eridion-renew.service'); sudo('systemctl', 'start', 'eridion-check.service')
   note('damage is reported; a restored copy continues above the numbers installations have seen', versions())
   sudo('systemctl', 'enable', '--now', 'eridion-renew.timer', 'eridion-check.timer')

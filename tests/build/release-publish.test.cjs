@@ -158,6 +158,63 @@ test('two publishers do not disturb each other', { skip: !LINUX }, async t => {
   publish({ site: p.both, target, approve: NEW }); finished(target, p.both)
 })
 
+// The services that sign new dates, with the commands their units really
+// run: only the folders of the server and the signing program are replaced.
+const UNITS = path.resolve(__dirname, '../../deploy/ct111/systemd'); const SERVER = '/srv/eridion-release/site'
+const writers = fs.readdirSync(UNITS).filter(n => / renew /.test(fs.readFileSync(path.join(UNITS, n), 'utf8')))
+function service (unit, target, runtime, program) {
+  const command = /^ExecStart=(.*)$/m.exec(fs.readFileSync(path.join(UNITS, unit), 'utf8'))[1]
+  const words = command.split(' ').map(w => w.replace('/usr/local/lib/eridion-release/eridion-release', program).replace(SERVER, target).replace('/run/eridion-release', runtime).replace(/\$\{CREDENTIALS_DIRECTORY\}/, runtime).replace('%i', '2'))
+  assert.ok(!words.some(w => /^\/(srv|run)\//.test(w)), words.join(' ')); return words
+}
+
+test('a renewal or acceptance during a publication is never undone', { skip: !LINUX }, async t => {
+  const p = prepare(t); assert.deepEqual(writers.sort(), ['eridion-accept@.service', 'eridion-renew.service'])
+  for (const unit of writers) {
+    const target = p.target(); const runtime = temp(t); const log = path.join(runtime, 'log'); const program = path.join(runtime, 'renew'); const stamp = path.join(target, 'updates/metadata/timestamp.json')
+    // Two numbers higher than what is published, as after two renewals: 3 before the publication's 2.
+    fs.writeFileSync(program, `#!${process.execPath}
+const fs = require('node:fs'); const f = process.argv[process.argv.indexOf('--repository') + 1] + '/metadata/timestamp.json'
+const version = JSON.parse(fs.readFileSync(f, 'utf8')).signed.version + 2
+fs.writeFileSync(f + '.new', JSON.stringify({ signed: { version } })); fs.renameSync(f + '.new', f); fs.appendFileSync(${JSON.stringify(log)}, version + '\\n')`, { mode: 0o755 })
+    const [command, ...args] = service(unit, target, runtime, program); let ended; const rename = fs.renameSync
+    // It starts immediately before the publisher's last step and has a second to do its work.
+    const mock = t.mock.method(fs, 'renameSync', (a, b) => {
+      if (b === stamp) { const c = spawn(command, args, { stdio: ['ignore', 'inherit', 'inherit'] }); ended = new Promise(resolve => c.once('close', resolve)); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000) }
+      return rename(a, b)
+    })
+    publish({ site: p.both, target, approve: NEW }); mock.mock.restore()
+    assert.equal(await ended, 0, unit); const written = Number(fs.readFileSync(log, 'utf8')); const now = JSON.parse(fs.readFileSync(stamp, 'utf8')).signed.version
+    assert.ok(now >= written, `${unit}: publication reported success and replaced version ${written} with ${now}`); assert.equal(now, 4, unit + ' continues from what was published')
+  }
+})
+
+test('a publication does not start while a service writes', { skip: !LINUX }, async t => {
+  const p = prepare(t)
+  for (const unit of writers) {
+    const target = p.target(); const runtime = temp(t); const program = path.join(runtime, 'renew'); fs.writeFileSync(program, '#!/bin/sh\necho started; exec cat\n', { mode: 0o755 }); const before = tree(target)
+    const [command, ...args] = service(unit, target, runtime, program)
+    const c = spawn(command, args, { stdio: ['pipe', 'pipe', 'inherit'] }); const ended = new Promise(resolve => c.once('close', resolve)); await new Promise(resolve => c.stdout.once('data', resolve))
+    try { assert.throws(() => publish({ site: p.both, target, approve: NEW }), /renewal/, unit); assert.deepEqual(tree(target), before) } finally { c.stdin.end(); await ended }
+    publish({ site: p.both, target, approve: NEW }); finished(target, p.both)
+  }
+})
+
+test('newer update metadata from a program without the lock stops the publication', t => {
+  const p = prepare(t); const target = p.target(); const stamp = path.join(target, 'updates/metadata/timestamp.json'); const newer = JSON.stringify({ signed: { version: 3 } }); const rename = fs.renameSync
+  const mock = t.mock.method(fs, 'renameSync', (a, b) => { rename(a, b); if (b === path.join(target, 'releases/index.html')) fs.writeFileSync(stamp, newer) })
+  assert.throws(() => publish({ site: p.both, target, approve: NEW }), /timestamp\.json was not replaced/); mock.mock.restore()
+  assert.equal(fs.readFileSync(stamp, 'utf8'), newer); assert.ok(!fs.readdirSync(target).some(n => n.startsWith('.publishing-')))
+})
+
+test('every described renewal takes the lock of the target', () => {
+  const lock = `${SERVER}/${MARK}`
+  for (const n of writers) { const text = fs.readFileSync(path.join(UNITS, n), 'utf8'); assert.match(text, new RegExp(`^ExecStart=/usr/bin/flock --timeout \\d+ ${lock.replaceAll('.', '\\.')} `, 'm'), n); assert.doesNotMatch(text, /\/run\//, n) }
+  const docs = path.resolve(__dirname, '../../docs/release'); let found = 0
+  for (const n of fs.readdirSync(docs).filter(n => n.endsWith('.md'))) for (const line of fs.readFileSync(path.join(docs, n), 'utf8').split('\n')) if (/^\S.*eridion-release renew --/.test(line)) { found++; assert.ok(line.startsWith(`flock --timeout 300 ${lock} `), `${n}: ${line}`) }
+  assert.equal(found, 1)
+})
+
 test('staging needs no approval and stays apart from production', t => {
   const p = prepare(t); const staging = p.empty('staging'); assert.deepEqual(publish({ site: p.both, target: staging }).added.sort(), [OLD, NEW]); finished(staging, p.both)
   const review = temp(t); fs.cpSync(path.join(p.first, 'releases'), path.join(review, 'releases'), { recursive: true }); publish({ site: review, target: staging }) // a smaller review copy is allowed there

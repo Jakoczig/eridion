@@ -16,8 +16,11 @@
 //
 // The target must be marked by its owner with a file .eridion-release-target
 // that contains "staging" or "production"; for production the exact version
-// has to be approved on the command line. Only one publication runs at a
-// time. Nothing calls this script automatically.
+// has to be approved on the command line. That file is also the lock for
+// everything that writes below the target: only one publication runs at a
+// time, and none while the server's services renew or accept update metadata
+// (deploy/ct111/systemd takes the same lock). Nothing calls this script
+// automatically.
 //
 // Usage: node scripts/release/publish.cjs --site DIR --target DIR
 //          [--approve-production VERSION]
@@ -53,10 +56,11 @@ function sync (f) {
   } finally { if (fd !== undefined) fs.closeSync(fd) }
 }
 
-// alone runs work while no other publication can. On Linux the system holds
-// the lock for this process and drops it however the process ends.
+// alone runs work while no other publication, renewal or acceptance can. On
+// Linux the system holds the lock for this process and drops it however the
+// process ends.
 function alone (target, work) {
-  const busy = new Error('Another publication is running for this target. Nothing was changed; try again when it has ended.')
+  const busy = new Error('Another publication is running for this target, or a renewal of its update metadata. Nothing was changed; try again when it has ended.')
   if (process.platform === 'linux') {
     const fd = fs.openSync(path.join(target, MARK), 'r')
     try {
@@ -124,6 +128,7 @@ function locked ({ site, target, approve, mark }) {
     const lost = published.filter(v => !versions.includes(v))
     if (lost.length) throw new Error(`the site does not contain ${lost.join(', ')}, which the target has: its list would hide it. Prepare the new version in a copy of the published site.`)
   }
+  const stamp = () => kind(at(TIMESTAMP)) && sum(at(TIMESTAMP)); const found = stamp()
   if (sums.has(TIMESTAMP) && differs(TIMESTAMP)) {
     const [ours, theirs] = [path.join(site, TIMESTAMP), at(TIMESTAMP)].map(metadataVersion)
     if (ours < theirs) throw new Error('the target has newer update metadata')
@@ -156,7 +161,11 @@ function locked ({ site, target, approve, mark }) {
       place(made('releases/' + v), 'releases/' + v)
     }
     for (const f of single.filter(changes).sort((a, b) => (a === LISTING) - (b === LISTING))) place(made(f), f)
-    if (wanted.includes(TIMESTAMP)) place(made(TIMESTAMP), TIMESTAMP)
+    if (wanted.includes(TIMESTAMP)) {
+      // Nothing that takes the lock can cause this; it is for a program that does not.
+      if (stamp() !== found) throw new Error('something that does not take the lock of the target wrote new update metadata during this publication: timestamp.json was not replaced. Everything else was published. Look at what wrote it, then check the repository.')
+      place(made(TIMESTAMP), TIMESTAMP)
+    }
   } finally { fs.rmSync(stage, { recursive: true, force: true }) }
   return { mark, added, files: files.length }
 }

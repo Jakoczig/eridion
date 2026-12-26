@@ -48,6 +48,8 @@ $run install -d -m 700 "$base/incoming"
 # The two renewal keys, their passphrase and the trust root.
 $run install -d -m 700 "$config"
 
+# The mark is also the lock of everything that writes there: an existing one
+# is never replaced, because a new file would be another lock.
 mark() {
   if [ -e "$1/.eridion-release-target" ]; then return; fi
   if [ -n "$run" ]; then echo "mark $1 as $2"; else echo "$2" > "$1/.eridion-release-target"; fi

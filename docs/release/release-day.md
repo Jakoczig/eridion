@@ -78,8 +78,13 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 ## D. Website and repository
 
 - [ ] In `eridion-website` #2, `site/privacy.html` is generated again from the released commit. The command must print `approved; open: nothing`.
+- [ ] In the same pull request, name the approved release. On the signing computer, from the `site/` folder of step B and **not** from the server; then compare `revision` in its `release.json` with the SHA of step B:
+
+  ```sh
+  ( cd site && sha256sum releases/1.0.0/SHA256SUMS releases/1.0.0/release.json ) > approved-release.sha256   # commit as deploy/approved-release.sha256
+  ```
 - [ ] Merge #1 (if still open, with a merge commit), then #2.
-- [ ] In CT 111, install the helper **of #2** by hand, then deploy. It refuses a draft notice, checks under both names that the version on the home page can be downloaded complete before it changes anything, and restores the old site if a later check fails:
+- [ ] In CT 111, install the helper **of #2** by hand, then deploy. It refuses a draft notice, checks under both names that exactly the approved release can be downloaded complete before it changes anything, prints its revision, and restores the old site if a later check fails:
 
   ```sh
   git -C /opt/eridion-website fetch origin main
