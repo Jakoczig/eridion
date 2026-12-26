@@ -1,6 +1,5 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const crypto = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -11,6 +10,7 @@ const { ready } = require('../../scripts/release/build.cjs')
 const { site } = require('../../scripts/release/site.cjs')
 const { publish, MARK } = require('../../scripts/release/publish.cjs')
 const { validateIdentity } = require('../../scripts/build/go-build-identity.cjs')
+const { releaseFiles, identity: releaseIdentity } = require('../helpers/release-fixture.cjs')
 
 const root = path.resolve(__dirname, '../..')
 const REVISION = '0123456789abcdef0123456789abcdef01234567'
@@ -54,16 +54,7 @@ test('every interface library and data source has its licence', () => {
   for (const n of ['react', 'react-dom', 'next', 'react-hot-toast', 'scheduler', 'goober']) assert.ok(npmPackages().some(p => p.name === n), n)
 })
 
-function files (t, { version = '1.0.0-rc.3', trust = 'as embedded in this revision', revision = REVISION } = {}) {
-  const dir = temp(t); const put = (n, text) => { fs.writeFileSync(path.join(dir, n), text); return { name: n, bytes: text.length, sha256: crypto.createHash('sha256').update(text).digest('hex') } }
-  for (const [os, names] of [['windows', ['windows-amd64-setup.exe', 'windows-amd64-portable.zip']], ['linux', ['linux-amd64-installer.tar.gz', 'linux-amd64-portable.tar.gz']]]) {
-    const subjects = names.map(n => put(`eridion-${version}-${n}`, n + version)); subjects.push(put(`eridion-${version}-${os}-amd64.update.zip`, 'package'))
-    put(`provenance-${os}.json`, JSON.stringify({ version, identity: { ...identity(os), revision }, subjects, updateTrust: trust, authenticode: 'unsigned' }))
-  }
-  for (const n of ['source', 'upstream-interface-source', 'dependencies-source']) put(`eridion-${version}-${n}.tar.gz`, n)
-  put('SHA256SUMS-linux', 'x'); put('notes.md', '- First <b>note</b>\n- Second')
-  return dir
-}
+const files = (t, options) => releaseFiles(temp(t), options)
 
 test('the site offers every file with its checksum, source and terms, and nothing for tests', t => {
   const out = temp(t); const from = files(t)
@@ -79,10 +70,10 @@ test('the site offers every file with its checksum, source and terms, and nothin
   const refused = (options, why) => { const f = files(t, options); assert.throws(() => site({ files: f, notes: path.join(f, 'notes.md'), date: '2027-01-31', out: temp(t) }), why) }
   refused({ trust: 'test repository only' }, /test builds/)
   const missing = files(t); fs.rmSync(path.join(missing, 'eridion-1.0.0-rc.3-source.tar.gz'))
-  assert.throws(() => site({ files: missing, notes: path.join(missing, 'notes.md'), date: '2027-01-31', out: temp(t) }), /Source ERIDION file is missing/)
+  assert.throws(() => site({ files: missing, notes: path.join(missing, 'notes.md'), date: '2027-01-31', out: temp(t) }), /missing for ERIDION 1\.0\.0-rc\.3: eridion-1\.0\.0-rc\.3-source/)
   const changed = files(t); fs.appendFileSync(path.join(changed, 'eridion-1.0.0-rc.3-windows-amd64-setup.exe'), 'x')
   assert.throws(() => site({ files: changed, notes: path.join(changed, 'notes.md'), date: '2027-01-31', out: temp(t) }), /not the file that was built/)
-  const mixed = files(t); const p = path.join(mixed, 'provenance-linux.json'); const v = JSON.parse(fs.readFileSync(p)); v.identity.revision = 'f'.repeat(40); fs.writeFileSync(p, JSON.stringify(v))
+  const mixed = files(t); const p = path.join(mixed, 'provenance-linux.json'); const v = JSON.parse(fs.readFileSync(p)); v.identity = releaseIdentity('linux', '1.0.0-rc.3', 'f'.repeat(40)); v.source.revision = 'f'.repeat(40); fs.writeFileSync(p, JSON.stringify(v))
   assert.throws(() => site({ files: mixed, notes: path.join(mixed, 'notes.md'), date: '2027-01-31', out: temp(t) }), /different releases/)
 })
 
