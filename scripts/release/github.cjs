@@ -11,7 +11,7 @@
 // Writes release.md and, from FILE, a README.md with the downloads.
 const fs = require('node:fs')
 const path = require('node:path')
-const { parseSums, sha256 } = require('./inputs.cjs')
+const { verifyPrepared } = require('./inputs.cjs')
 const { homepage } = require('../../package.json')
 const root = path.resolve(__dirname, '../..')
 
@@ -24,12 +24,10 @@ function statements () {
 }
 
 function prepare ({ site, version, out, readme }) {
-  const folder = path.join(site, 'releases', version); const page = fs.readFileSync(path.join(folder, 'index.html'), 'utf8')
-  if (page.includes('Staging copy')) throw new Error('this is a staging copy')
-  const release = JSON.parse(fs.readFileSync(path.join(folder, 'release.json'), 'utf8')); if (release.version !== version) throw new Error('release.json is of another version')
-  const sums = parseSums(fs.readFileSync(path.join(folder, 'SHA256SUMS'), 'utf8')); const assets = fs.readdirSync(folder).filter(n => n !== 'index.html').sort()
-  const listed = assets.filter(n => n !== 'SHA256SUMS' && n !== 'release.json')
-  if (listed.length !== sums.size || listed.some(n => sums.get(n) !== sha256(fs.readFileSync(path.join(folder, n)))) || release.files.some(f => sums.get(f.name) !== f.sha256)) throw new Error('the files are not those that SHA256SUMS names')
+  const folder = path.join(site, 'releases', version)
+  if (fs.readFileSync(path.join(folder, 'index.html'), 'utf8').includes('Staging copy')) throw new Error('this is a staging copy')
+  const { release, assets } = verifyPrepared(folder, version) // everything, before the first text is written
+  const old = readme && fs.readFileSync(readme, 'utf8'); if (readme && !MARKS.test(old)) throw new Error('the README has no marked list of downloads')
 
   const address = name => `${REPOSITORY}/releases/download/v${version}/${name}`
   const mib = n => (n / 1048576).toFixed(1) + ' MiB'
@@ -62,8 +60,7 @@ Built from commit \`${release.revision}\`. How is recorded in provenance-windows
 ${statements()}
 `)
   if (readme) {
-    const text = fs.readFileSync(readme, 'utf8'); if (!MARKS.test(text)) throw new Error('the README has no marked list of downloads')
-    fs.writeFileSync(path.join(out, 'README.md'), text.replace(MARKS, () => `<!-- downloads -->
+    fs.writeFileSync(path.join(out, 'README.md'), old.replace(MARKS, () => `<!-- downloads -->
 **ERIDION ${version}** (${release.date}) for Windows and Linux:
 
 ${table(['Windows', 'Linux'])}

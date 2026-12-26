@@ -27,7 +27,7 @@
 const { spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
-const { parseSums, sha256 } = require('./inputs.cjs')
+const { sha256, verifyPrepared } = require('./inputs.cjs')
 
 const MARK = '.eridion-release-target'
 const LOCK = '.eridion-release-lock'
@@ -75,17 +75,6 @@ function alone (target, work) {
   try { return work() } finally { fs.rmSync(lock, { force: true }) }
 }
 
-// checkVersion: a version folder of the site holds what its own records say.
-function checkVersion (site, version, files, sums) {
-  const at = `releases/${version}/`; const own = files.filter(f => f.startsWith(at)).map(f => f.slice(at.length))
-  for (const n of ['release.json', 'SHA256SUMS', 'index.html']) if (!own.includes(n)) throw new Error(`${at} in the site is incomplete: ${n} is missing`)
-  const listed = parseSums(fs.readFileSync(path.join(site, at, 'SHA256SUMS'), 'utf8'), at + 'SHA256SUMS')
-  const rest = own.filter(n => !['release.json', 'SHA256SUMS', 'index.html'].includes(n))
-  if (rest.length !== listed.size || rest.some(n => listed.get(n) !== sums.get(at + n))) throw new Error(`${at} in the site does not match its SHA256SUMS`)
-  const release = JSON.parse(fs.readFileSync(path.join(site, at, 'release.json'), 'utf8'))
-  if (release.version !== version || !release.files?.length || release.files.some(f => listed.get(f.name) !== f.sha256)) throw new Error(`${at}release.json in the site does not match its files`)
-}
-
 const metadataVersion = f => JSON.parse(fs.readFileSync(f, 'utf8')).signed.version
 
 function publish ({ site, target, approve }) {
@@ -119,7 +108,7 @@ function locked ({ site, target, approve, mark }) {
     }
     if (wanted.some(f => !there.includes(f))) { added.push(v); partial.push(v) }
   }
-  for (const v of versions) checkVersion(site, v, files, sums)
+  for (const v of versions) try { verifyPrepared(path.join(site, 'releases', v), v) } catch (e) { throw new Error(`releases/${v}/ in the site is not a complete, matching release: ${e.message}`) }
   if (mark === 'production') {
     if (files.some(f => f.endsWith('.html') && fs.readFileSync(path.join(site, f), 'utf8').includes('Staging copy'))) throw new Error('this is a staging copy')
     // Without a new version this completes, or repeats, an approved one.

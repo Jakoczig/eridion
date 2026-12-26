@@ -10,22 +10,12 @@
 // never changed. scripts/release/publish.cjs copies the result.
 const fs = require('node:fs')
 const path = require('node:path')
-const { verify, sha256 } = require('./inputs.cjs')
+const { verify, sha256, KINDS, SIGNATURES } = require('./inputs.cjs')
 const { homepage } = require('../../package.json') // the canonical address; the old one serves the same files
 const root = path.resolve(__dirname, '../..')
 
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const mib = n => (n / 1048576).toFixed(1) + ' MiB'
-const KINDS = [
-  [/-windows-amd64-setup\.exe$/, 'Windows', 'Installer', 'For your Windows account, without administrator rights. Updates itself when you approve it.'],
-  [/-windows-amd64-portable\.zip$/, 'Windows', 'Portable', 'Unpack and start eridion.exe. Does not update itself.'],
-  [/-linux-amd64-installer\.tar\.gz$/, 'Linux', 'Installer', 'Unpack and run ./install.sh as yourself. Updates itself when you approve it.'],
-  [/-linux-amd64-portable\.tar\.gz$/, 'Linux', 'Portable', 'Unpack and start eridion. Does not update itself.'],
-  [/-upstream-interface-source\.tar\.gz$/, 'Source', 'Upstream interface', 'The pinned DAEDALUS Terminal interface that this version builds on.'],
-  [/-dependencies-source\.tar\.gz$/, 'Source', 'Libraries', 'Source of the linked libraries.'],
-  [/-source\.tar\.gz$/, 'Source', 'ERIDION', 'The complete source of this version (GPL-3.0).']
-]
-
 const STYLE = `@font-face{font-family:Jura;src:url(/releases/assets/Jura.ttf);font-weight:300 700}
 :root{--orange:#fa9600;--cyan:#8ccfe9;--ice:#d9f6ff;--muted:#89a3b2;--line:#1f323c}
 *{box-sizing:border-box}body{margin:0;background:#05090c;color:var(--ice);font:500 17px/1.6 Jura,system-ui,sans-serif}
@@ -70,7 +60,7 @@ function site ({ files, notes, date, out, repository, staging }) {
   const { version, revision, windows, records, downloads, sums } = verify(files, notes)
   const folder = path.join(out, 'releases', version)
   if (fs.existsSync(folder)) throw new Error('version ' + version + ' is already published; published versions are never changed')
-  const release = { version, date, revision, notes: fs.readFileSync(notes, 'utf8').split('\n').map(l => l.replace(/^\s*-\s*/, '').trim()).filter(Boolean), authenticode: windows.authenticode.startsWith('signed'), records, files: [] }
+  const release = { version, date, revision, notes: fs.readFileSync(notes, 'utf8').split('\n').map(l => l.replace(/^\s*-\s*/, '').trim()).filter(Boolean), authenticode: SIGNATURES[windows.authenticode], records, files: [] }
   for (const name of downloads) {
     const [, group, kind, text] = KINDS.find(([p]) => p.test(name))
     release.files.push({ name, group, kind, text, ...sums.get(name) })

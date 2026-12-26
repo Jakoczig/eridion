@@ -1,6 +1,7 @@
 {
   "status": "draft",
   "updated": "2026-12-26",
+  "open": ["[[whether the operator has to publish an address: section 4 (b) of the Hungarian Act CVIII of 2001, see docs/release/privacy.md]]"],
   "title": "Privacy notice",
   "summary": "ERIDION works on your computer. It has no accounts, no advertising, no analytics and no telemetry. Information leaves your computer only for the services you allow, for maps, updates and the Galnet news page, and to the displays you pair.",
   "sections": [
@@ -8,8 +9,9 @@
       "id": "operator",
       "title": "Who is responsible",
       "body": [
-        "ERIDION is free software. The person responsible for the website eridion.org, its downloads, its update information and its map files is Gergő Jakóczi. [[whether the law requires a postal or other address here, and which one]]",
-        "Contact: the GitHub account https://github.com/Jakoczig. Issues there are public, so never write personal or sensitive information in one. For a private message about your data: [[a private contact route that has been tried; a GitHub account alone does not receive private messages]].",
+        "ERIDION is free software. The person responsible for the website eridion.org, its downloads, its update information and its map files is Gergő Jakóczi.",
+        "For questions about privacy or your data, write to privacy@eridion.org. This address forwards to a mailbox of the operator, so the mail providers involved also process your message. It is used to answer you, and deleted when it is no longer needed for that.",
+        "General contact: the GitHub account https://github.com/Jakoczig. Issues there are public, so never write personal or sensitive information in one.",
         "What the program keeps on your computer is under your control. The project cannot see it."
       ]
     },
@@ -69,8 +71,9 @@
       "title": "The website",
       "body": [
         "The website consists of plain files. It uses no cookies, no analytics, no advertising and nothing from other servers. The page that returns you from Frontier uses a small script of its own.",
-        "To answer a request, a server has to process your internet address. Access logging is switched off for the ERIDION website, on its web server and on the proxy of the same operator in front of it. For the page that returns you from Frontier, errors are not logged either. Otherwise the proxy logs errors. Such an entry can contain the internet address, the time and the requested address, and is kept for [[number of days that the proxy's error log is kept]]. Other records of the servers and the network: [[whether a firewall, the system or a provider records visits, what, and for how many days]].",
-        "The legal basis for this processing is: [[legal basis chosen by the operator, for example the legitimate interest in delivering and protecting the site]].",
+        "To answer a request, a server has to process your internet address. New ordinary requests to the ERIDION website are not written to an access log, neither on its web server nor on the proxy of the same operator in front of it. For the page that returns you from Frontier, errors are not logged either.",
+        "Some records remain. The proxy logs errors; such an entry can contain the internet address, the time and the requested address. Access logs that the proxy wrote earlier can still exist, and the web server has general logs of its own. These files are replaced in turn: the proxy keeps four weekly archives of access logs and ten weekly archives of error logs, the web server fourteen daily archives. These numbers describe the rotation. They do not promise that an entry is deleted on a certain day. Backups, network equipment and providers can keep records of their own.",
+        "The legal basis for this processing is the operator's legitimate interest in operating and securing the website and its associated services (Article 6(1)(f) of the GDPR).",
         "The downloads are also offered at GitHub, and the buttons of this website lead there. GitHub then processes your internet address under its own privacy statement. Links to other sites lead away from this website too; their own notices apply there."
       ]
     },
@@ -98,8 +101,8 @@
       "id": "rights",
       "title": "Your rights",
       "body": [
-        "Where data protection law such as the European GDPR applies, you can ask the operator named above which personal data the website holds about you, and ask to have it corrected, deleted, restricted or handed over. You can object to processing that rests on a legitimate interest. Because there are no accounts, the operator can usually not connect a record with a person; an internet address and a time may be needed.",
-        "You can complain to a data protection authority, for example where you live. The authority responsible for the operator is: [[supervisory authority]]."
+        "Where data protection law such as the European GDPR applies, you can ask the operator, at the address above, which personal data the website holds about you, and ask to have it corrected, deleted, restricted or handed over. You can object to processing that rests on a legitimate interest. Because there are no accounts, the operator can usually not connect a record with a person; an internet address and a time may be needed.",
+        "You can complain to a data protection authority, for example where you live. The authority responsible for the operator is the Hungarian Nemzeti Adatvédelmi és Információszabadság Hatóság (NAIH), the National Authority for Data Protection and Freedom of Information: https://naih.hu/about-the-authority/how-to-make-a-complaint"
       ]
     }
   ]

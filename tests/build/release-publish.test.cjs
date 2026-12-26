@@ -125,9 +125,13 @@ test('published files are never changed, and an incomplete site is refused', t =
   refused(d => put(d, `releases/${OLD}/SHA256SUMS`, 'x'), /already published with other content/)
   refused(d => put(d, 'updates/metadata/1.targets.json', 'x'), /already published with other content/)
   refused(d => fs.rmSync(path.join(d, `releases/${NEW}/release.json`)), /release\.json/)
-  refused(d => fs.rmSync(path.join(d, `releases/${NEW}/eridion-${NEW}-source.tar.gz`)), /SHA256SUMS/)
+  refused(d => fs.rmSync(path.join(d, `releases/${NEW}/eridion-${NEW}-source.tar.gz`)), /missing for .*source\.tar\.gz/)
   refused(d => put(d, `releases/${NEW}/eridion-${NEW}-source.tar.gz`, 'x'), /SHA256SUMS/)
-  refused(d => put(d, `releases/${NEW}/extra.exe`, 'x'), /SHA256SUMS/)
+  refused(d => put(d, `releases/${NEW}/extra.exe`, 'x'), /not a file of .*extra\.exe/)
+  // An entry that is missing from the manifest, or there twice, was accepted.
+  const manifest = edit => d => { const f = path.join(d, `releases/${NEW}/release.json`); const r = JSON.parse(fs.readFileSync(f, 'utf8')); edit(r); fs.writeFileSync(f, JSON.stringify(r, null, 2) + '\n') }
+  refused(manifest(r => { r.files = r.files.filter(f => !f.name.endsWith('setup.exe')) }), /release\.json/)
+  refused(manifest(r => { r.files.push(r.files[0]) }), /release\.json/)
   refused(d => put(d, 'releases/.preparing-x/file', 'x'), /hidden/)
   refused(d => put(d, 'updates/metadata/timestamp.json', JSON.stringify({ signed: { version: 0 } })), /newer update metadata/)
   refused(d => put(d, 'updates/metadata/timestamp.json', JSON.stringify({ signed: { version: 1 }, other: true })), /timestamp/)

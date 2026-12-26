@@ -1,6 +1,6 @@
 # Release blocker register
 
-State: 26 December 2026, after the maintainer's decisions on the domain, automatic route plotting, the pictures of the game and the privacy notice ([#49](https://github.com/Jakoczig/eridion/pull/49), on top of #47 and #48). **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
+State: 26 December 2026, after the maintainer's decisions, the confirmed privacy facts and the independent review of `b2f21fb` ([#49](https://github.com/Jakoczig/eridion/pull/49), on top of #47 and #48). **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
 
 Two kinds of evidence are kept apart:
 
@@ -12,10 +12,10 @@ Two kinds of evidence are kept apart:
 | # | Item | Who | What to do |
 | --- | --- | --- | --- |
 | **O1** | **Production keys** do not exist | Maintainer | [Key ceremony](key-ceremony.md). A stable build refuses to run without the trust root: 1.0.0 could never update itself. |
-| **O2** | **Privacy notice** is a draft. Operator, contact account and the access logs are entered; six points are open: a postal address, a private contact route, the retention of the proxy's error log, other infrastructure records, the legal basis and the supervisory authority | Maintainer | [privacy.md](privacy.md#open-points). A stable build refuses a draft. |
-| **O4** | **CT 111** is prepared, not set up | Maintainer | [ct111.md](ct111.md), including the facts about the container and the proxy that cannot be seen from here |
+| **O2** | **Privacy notice** waits for the maintainer's approval. The confirmed facts are entered. One legal point is open: whether the operator has to publish an address | Maintainer | [privacy.md](privacy.md#open-point). A stable build refuses a draft and an open point. |
+| **O4** | **CT 111** is prepared and checked, but without production credentials, and its timers are off | Maintainer | After O1: the two renewal keys, then the timers on the release day ([ct111.md](ct111.md#3-keys)) |
 | **O5** | **Physical acceptance** of the last candidate. The first launch and both installers have changed since the builds tested so far. | Maintainer | [Checklist](verification.md#physical-checks) |
-| **O8** | **GitHub's contact routes are off.** On 26 December the repository had neither *Issues* nor *Private vulnerability reporting*, but the README and the website send people there. | Maintainer | Switch both on (*Settings › General › Features* and *Settings › Security*), or decide on another route; then the texts have to change. |
+| **O8** | **GitHub's contact routes are off.** On 26 December the repository had neither *Issues* nor *Private vulnerability reporting*, but the README and the website send people there. Questions about privacy have a route of their own now, `privacy@eridion.org`; security reports have none. | Maintainer | Switch both on (*Settings › General › Features* and *Settings › Security*), or decide on another route; then the texts have to change. |
 | **O9** | **Release at GitHub** does not exist. The website and the README will link to its files. | Maintainer | [release-day.md](release-day.md#d-github-release-website-and-readme). The website's helper refuses the pages until every file is there and is the approved one. |
 | **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1, O2, O4, O5 and O8; O9 belongs to the release day |
 
@@ -25,6 +25,8 @@ Two kinds of evidence are kept apart:
 | --- | --- | --- | --- |
 | O3 | Pictures of the game | They stay | **Maintainer decision, 26 December:** has reviewed Frontier's media policy and considers this use permitted. No written permission is documented or claimed. Attribution and non-affiliation in installers, website, README, Credits and notices. [ASSETS.md](../licenses/ASSETS.md#pictures-of-the-game) |
 | P1, O7 | Automatic route plotting, and what is said about it | Part of 1.0.0, optional and off by default, with its safeguards unchanged | **Maintainer decision, 26 December.** One notice everywhere: Frontier's rules restrict automation, turning it on is the player's decision, it neither flies nor jumps. No approval by Frontier is claimed. A test compares the texts. [decisions-o3-o7.md](decisions-o3-o7.md) |
+| O4a | Preparation of CT 111 | Done | **Maintainer confirmed, 26 December:** binaries, units, shared lock, private staging, firewall restrictions and HTTPS checked independently. Not seen from this repository. |
+| O2a | Facts of the privacy notice: operator, private address, logging and its rotation, legal basis, supervisory authority | Entered | **Maintainer confirmed, 26 December.** [privacy.md](privacy.md#confirmed-by-the-maintainer) |
 | D1 | Official domain | `eridion.org` alone | **Maintainer decision, 26 December.** No build was given to others that needs the former address. Verified by tests in both repositories. [domain-migration.md](domain-migration.md) |
 | P2 | Public CAPI integration, client ID in public source | Frontier's consent | **Maintainer confirmed.** The ID is a public PKCE client without a secret (verified: `go/internal/providers/types.go`). |
 | P3–P6 | Inara, Spansh, EDSM, EDDN, EDAstro, EliteBGS, Canonn, Raven Colonial | The providers' consent | **Maintainer confirmed**, for all providers together. Which provider agreed to what, and whether limits were named, is not recorded here. ERIDION keeps its own careful spacing either way. |
@@ -45,6 +47,7 @@ Two kinds of evidence are kept apart:
 | --- | --- | --- |
 | S3 | LAN displays use HTTP without encryption, for trusted networks only | Privacy notice, website, [LAN displays](../integrations/lan-remote-displays.md) |
 | S2 | Next.js 12 gets no more fixes. None of its known vulnerabilities is in what ERIDION distributes. | [Security review](security-review.md#nextjs-12) |
+| S7 | A failed renewal or check is reported in the container's journal only. The maintainer declined delivery to the outside. Installations notice after 14 days without a new timestamp. | [ct111.md](ct111.md#5-what-runs-by-itself) |
 | S6 | Builds are not proven to be reproducible elsewhere. Built twice on the same CI computer, all six files are identical. | [README](README.md#can-a-build-be-repeated) |
 | S4 | Nobody outside the project has reviewed the update system | Here |
 | C3 | Copies of the database before a conversion are kept until the player deletes them | Privacy notice |

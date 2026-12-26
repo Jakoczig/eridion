@@ -8,7 +8,7 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 
 **Decisions, only yours**
 
-- [ ] Privacy notice: the open points and approval ([privacy.md](privacy.md)). A stable version cannot be built without them.
+- [ ] Privacy notice: the open point about an address, and approval of the whole text ([privacy.md](privacy.md)). A stable version cannot be built without them.
 - [x] Pictures of the game (O3) and automatic route plotting (P1 and O7), decided on 26 December: [decisions-o3-o7.md](decisions-o3-o7.md). First launch, installers, README, release notes and website say the same; a test compares them.
 - [ ] GitHub: *Issues* and *Private vulnerability reporting* switched on (both were off on 26 December, O8). The README and the website send people there.
 - [ ] Release notes: read and correct [notes-1.0.0.md](notes-1.0.0.md). At most 12 lines of 240 characters.
@@ -19,7 +19,7 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 - [ ] `eridion.org` answers and `www.eridion.org` redirects to it as [domain-migration.md](domain-migration.md#deployment) says; callback queries are not logged.
 - [ ] CT 111 reaches the internet by HTTPS: `curl -sSo /dev/null -w '%{http_code}\n' https://github.com/Jakoczig/eridion` prints 200. In step D the website's helper loads the release from GitHub, which redirects to a storage host of its own.
 - [ ] A real Frontier sign-in with a build of #45 succeeds.
-- [ ] CT 111 is set up ([ct111.md](ct111.md), steps 1 to 3 without the timers), with a tried alert and a tried restore.
+- [ ] CT 111 is set up ([ct111.md](ct111.md), steps 1 to 3 without the timers), and a restore was tried. Preparation confirmed on 26 December; the keys are missing and the timers are off.
 
 **Keys** ([key-ceremony.md](key-ceremony.md))
 
@@ -75,14 +75,14 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
   ```
 - [ ] The installed candidate finds 1.0.0, downloads, installs, restarts and says so. On Windows **and** Linux. This is the first proof of the live update path.
 - [ ] A new installation of 1.0.0 says that it is up to date. A portable candidate opens the download page.
-- [ ] The outside check of [ct111.md](ct111.md#5-what-runs-by-itself) runs daily on another computer.
+- [ ] `journalctl -p err -t eridion-alert` is empty. Alerts are not sent anywhere: put a weekly look into the calendar ([ct111.md](ct111.md#5-what-runs-by-itself)).
 
 ## D. GitHub release, website and README
 
 In this order: no page may link to a file that is not there yet.
 
 - [ ] Tag `v1.0.0` on the exact SHA of step B. No workflow reacts to it.
-- [ ] Prepare the texts from the `site/` folder of step B, in a checkout of that commit. It stops if a file is not the one that `SHA256SUMS` names:
+- [ ] Prepare the texts from the `site/` folder of step B, in a checkout of that commit. It stops unless files, `SHA256SUMS`, `release.json`, both records and the page describe exactly one release:
 
   ```sh
   node scripts/release/github.cjs --site site --version 1.0.0 --out github --readme README.md
@@ -101,7 +101,7 @@ In this order: no page may link to a file that is not there yet.
   ( cd site && sha256sum releases/1.0.0/SHA256SUMS releases/1.0.0/release.json ) > approved-release.sha256   # commit as deploy/approved-release.sha256
   ```
 - [ ] Merge #1 (if still open), then #2, then #3, each with a merge commit.
-- [ ] In CT 111, install the helper **of #3** by hand, then deploy. It refuses a draft notice, checks that `eridion.org` and the GitHub release offer exactly the approved files before it changes anything, prints the revision, and restores the old site if a later check fails:
+- [ ] In CT 111, install the helper **of #3** by hand, then deploy. It refuses a draft notice and every link to another version or to a workflow artifact, checks that `eridion.org` and the GitHub release offer exactly the approved files before it changes anything, prints the revision, and restores the old site if a later check fails:
 
   ```sh
   git -C /opt/eridion-website fetch origin main
@@ -145,6 +145,6 @@ Decide by what is wrong. A published version number is never used again: the cor
 
 ## F. Afterwards
 
-- [ ] After 1 day: alerts, disk, both timers, GitHub issues. After 14 days: the timestamp was renewed by itself.
+- [ ] After 1 day: the journal (`eridion-alert`), disk, both timers, GitHub issues. After 14 days: the timestamp was renewed by itself.
 - [ ] In the calendar: sign the release list again within **180 days**, the root within **1 year**.
 - [ ] Backup of `site/` outside the container; keys and passphrases back in their places.

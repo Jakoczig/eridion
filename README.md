@@ -33,7 +33,7 @@ Reading and writing are separate permissions for each service. Events from your 
 
 ## Building and contributing
 
-[BUILD.md](BUILD.md), [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md). Please report a security problem privately, through GitHub's *Report a vulnerability*, not in an issue. In a bug report, name the installed version, your system and the steps, and remove private data; never include keys or sign-in codes.
+[BUILD.md](BUILD.md), [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md). Please report a security problem privately, through GitHub's *Report a vulnerability*, not in an issue. In a bug report, name the installed version, your system and the steps, and remove private data; never include keys or sign-in codes. Questions about privacy go to `privacy@eridion.org`, not into an issue.
 
 ## Support ERIDION
 

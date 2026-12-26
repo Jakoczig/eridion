@@ -68,4 +68,4 @@ What a test cannot see. Please use the files of the final candidate and compare 
 
 **Linux**: `./install.sh --check`, install, menu entry, start, `--uninstall`.
 
-**CT 111**, with throwaway keys before the ceremony: [ct111.md](ct111.md), steps 1 and 2, staging, an alert that reaches you, a restore from your backup.
+**CT 111**, with throwaway keys before the ceremony: [ct111.md](ct111.md), steps 1 and 2, staging, a test entry of the alert in the journal, a restore from your backup.

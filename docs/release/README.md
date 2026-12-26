@@ -11,7 +11,7 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [hosting.md](hosting.md) | The static download site and its update repository |
 | [ct111.md](ct111.md) | Installing and running both in the existing container |
 | [domain-migration.md](domain-migration.md) | `eridion.org` as the only official domain: references, separating the former address, deployment and rollback |
-| [privacy.md](privacy.md) | The privacy notice and its open points |
+| [privacy.md](privacy.md) | The privacy notice, its open point and what to read before approving it |
 | [security-review.md](security-review.md) | Dependencies, targeted review, repository settings |
 | [ASSETS.md](../licenses/ASSETS.md) | Origin and licence of every picture and font |
 | [actions-permissions.md](actions-permissions.md) | What the workflows may do, and a proposal for the fewest rights |
