@@ -22,9 +22,7 @@ func TestReaderOlderJournalAppearingLaterReplays(t *testing.T) {
 	}
 	waitReader(t, func() bool { return !r.Stats().ImportInProgress })
 	older := filepath.Join(dir, "Journal.20260101.01.log")
-	if err := os.WriteFile(older, []byte("{\"event\":\"Location\",\"StarSystem\":\"Fixture Copied\",\"timestamp\":\"2099-01-01T00:00:00Z\"}\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeWhole(t, older, "{\"event\":\"Location\",\"StarSystem\":\"Fixture Copied\",\"timestamp\":\"2099-01-01T00:00:00Z\"}\n")
 	if e := nextEvent(t, events); e.Event.SystemName != "Fixture Copied" || e.Phase != Replay {
 		t.Fatalf("copied history became live: %+v", e)
 	}
@@ -47,9 +45,7 @@ func TestReaderRolloverIsLiveRegardlessOfTimestamps(t *testing.T) {
 	}
 	waitReader(t, func() bool { return !r.Stats().ImportInProgress })
 	next := filepath.Join(dir, "Journal.20260101.02.log")
-	if err := os.WriteFile(next, []byte("{\"event\":\"Fileheader\",\"timestamp\":\"2000-01-01T00:00:00Z\"}\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeWhole(t, next, "{\"event\":\"Fileheader\",\"timestamp\":\"2000-01-01T00:00:00Z\"}\n")
 	if e := nextEvent(t, events); e.Phase != Live {
 		t.Fatalf("rollover with an old game timestamp replayed: %+v", e)
 	}

@@ -73,6 +73,20 @@ func expectRecord(t *testing.T, d *memoryDurable, system string, phase Phase, pu
 	t.Fatalf("%s was never committed", system)
 }
 
+// writeWhole makes a journal appear with its complete initial contents
+// (written beside it, then renamed). os.WriteFile creates an empty file
+// first: a poll in between sees that, and what follows is then rightly an
+// append (failed once on CI, 26 December). Discovery ignores the .tmp name.
+func writeWhole(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path+".tmp", []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".tmp", path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func location(system string) string {
 	return `{"event":"Location","StarSystem":"` + system + `","timestamp":"2026-12-03T10:00:00Z"}` + "\n"
 }
@@ -97,9 +111,7 @@ func TestReaderPublicationWatermark(t *testing.T) {
 	// Genuine rollover and a restored journal with the newest name are the
 	// same evidence: initial contents are live for gameplay, never published.
 	rollover := filepath.Join(dir, "Journal.2026-12-03T110000.01.log")
-	if err := os.WriteFile(rollover, []byte("{\"event\":\"Fileheader\",\"part\":1}\n"+location("Rollover Content")), 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeWhole(t, rollover, "{\"event\":\"Fileheader\",\"part\":1}\n"+location("Rollover Content"))
 	expectRecord(t, d, "Rollover Content", Live, false)
 	appendJournal(t, rollover, location("Rollover Append"))
 	expectRecord(t, d, "Rollover Append", Live, true)
@@ -115,9 +127,7 @@ func TestReaderPublicationWatermark(t *testing.T) {
 	expectRecord(t, d, "Restored Newest", Live, false)
 
 	copied := filepath.Join(dir, "Journal.2026-12-01T100000.01.log")
-	if err := os.WriteFile(copied, []byte("{\"event\":\"Fileheader\",\"part\":1}\n"+location("Copied Older")), 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeWhole(t, copied, "{\"event\":\"Fileheader\",\"part\":1}\n"+location("Copied Older"))
 	expectRecord(t, d, "Copied Older", Replay, false)
 	stop()
 
