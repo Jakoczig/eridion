@@ -8,6 +8,9 @@
 | `go/internal/history` (`downgrade_test.go`) | Unit tests | A database converted by a later version, and the way back |
 | `go/internal/webapp` (`updates_test.go`) | Unit tests | Only the local launcher reaches the updater |
 | `tests/build/release-tools.test.cjs` | Unit tests | Assembly, site, publication order, workflow rules, no DAEDALUS branding |
+| `tests/build/release-inputs.test.cjs` | Unit tests | What the download site refuses: foreign, missing, extra, changed, swapped and test files |
+| `tests/build/release-publish.test.cjs` | Unit tests | Publication: disk errors, a kill before and after every step, repeating, conflicts, two publishers, older versions. The kill and lock tests run on Linux, as the server does |
+| `tests/build/release-triggers.test.cjs` | Unit tests | Every direct input of a release starts the candidate workflow |
 | `scripts/testing/release-e2e.cjs` | **Real programs**, Windows and Linux, in the *Release candidate* workflow | The table below |
 | `go/internal/update/renew_test.go`, `renumber_test.go` | Unit tests | What the renewal service refuses; the one-time change from 2.2.0 |
 | `scripts/testing/hosting-e2e.cjs` | **Real** systemd, nginx and release program, Linux, in the *Release candidate* workflow | CT 111: rights, publishing, renewal, refusals, alerts, restore, and that the existing website is unchanged |

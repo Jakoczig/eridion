@@ -96,7 +96,13 @@ async function main () {
 
   const final = path.join(work, 'final'); site({ files, notes, date, out: final, repository: prepared })
   assert.throws(() => publish('--site', staged, '--target', SITE, '--approve-production', made.version)); assert.throws(() => publish('--site', final, '--target', SITE))
+  // As an interrupted publisher left it before 26 December: one file only.
+  put(`${SITE}/releases/${made.version}/SHA256SUMS`, fs.readFileSync(path.join(final, 'releases', made.version, 'SHA256SUMS')))
   publish('--site', final, '--target', SITE, '--approve-production', made.version)
+  const published = sudo('find', SITE, '-type', 'f', '-printf', '%P %s %T@\\n'); publish('--site', final, '--target', SITE, '--approve-production', made.version)
+  assert.equal(sudo('find', SITE, '-type', 'f', '-printf', '%P %s %T@\\n'), published, 'publishing again changed a file')
+  assert.equal(sudo('find', SITE, '-name', '.publishing-*'), '', 'private copies are left')
+  note('an incomplete version was completed, and the same command again changed nothing')
   assert.equal((await get('/updates/metadata/timestamp.json')).status, 404, 'offered before the list was accepted')
   sudo('systemctl', 'start', 'eridion-renew.service'); assert.equal((await get('/updates/metadata/timestamp.json')).status, 404, 'a renewal published the first list')
   sudo('systemctl', 'start', 'eridion-accept@1.service'); assert.deepEqual(versions(), { timestamp: 1, snapshot: 1, targets: 1 })

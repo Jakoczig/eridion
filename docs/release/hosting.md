@@ -14,8 +14,13 @@ Both are static files on the existing origin `https://eridion.org`, beside the F
 ```
 
 - **A published name never changes its content.** Only pages, the style sheet and `timestamp.json` are replaced, each by renaming a complete file into place.
-- **Order.** Files first, pages next. Installations find a version only when the container's service accepts the signed list and replaces `timestamp.json`. An interrupted publication is repeated.
+- **Order.** Everything new is copied and compared in a private folder first (`.publishing-…`, which the web server does not serve). Then packages and metadata, the version as a whole by renaming its folder, and the pages. Installations find a version only when the container's service accepts the signed list and replaces `timestamp.json`.
+- **Interrupted?** Run the same command again, with the same approval; it does what is left. If a version folder is incomplete and everything in it is the same, it is replaced. If something in it differs, nothing is changed and the message names the file. When that version was ever public, keep the folder and publish a higher version; when it never was, move the folder out of the target and repeat.
+- **One at a time.** A second publication is refused while one runs. The system releases the lock when the program ends, however it ends (`flock`, in Debian's `util-linux`).
+- **All versions stay listed.** In production the prepared site must contain every version the target has.
 - The pages use no script, cookie, counter or other server.
+
+`--files` must hold exactly the files of one release: the artifact `release-candidate-<commit>` as it is. Each program is compared with the record of its platform, and the source archives and both records with the artifact's `SHA256SUMS`. Anything missing, extra or changed stops it before a file is written.
 
 `scripts/release/site.cjs` writes the site to a folder, and `scripts/release/publish.cjs` copies it to a target. The target's owner marks it with a file `.eridion-release-target` containing `staging` or `production`; for production the exact version must be given as well. Neither script knows an address or a password.
 

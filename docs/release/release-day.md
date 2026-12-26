@@ -79,7 +79,7 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 
 - [ ] In `eridion-website` #2, `site/privacy.html` is generated again from the released commit. The command must print `approved; open: nothing`.
 - [ ] Merge #1 (if still open, with a merge commit), then #2.
-- [ ] In CT 111, install the helper **of #2** by hand, then deploy. It refuses a draft notice and restores the old site if there are no downloads:
+- [ ] In CT 111, install the helper **of #2** by hand, then deploy. It refuses a draft notice, checks under both names that the version on the home page can be downloaded complete before it changes anything, and restores the old site if a later check fails:
 
   ```sh
   git -C /opt/eridion-website fetch origin main
