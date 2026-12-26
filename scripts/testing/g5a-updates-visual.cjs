@@ -34,7 +34,7 @@ const STATES = {
 // A staging copy of the download site with small synthetic files.
 async function downloadSite () {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'eridion-site-')); const files = path.join(work, 'files'); await fs.mkdir(files)
-  const version = '1.0.0-rc.1'; releaseFiles(files, { version })
+  const version = '1.0.0-rc.1'; releaseFiles(files, { version }); await fs.rm(path.join(files, 'notes.md')) // the candidate's own notes are used
   const out = path.join(work, 'site'); site({ files, notes: path.resolve('docs/release/notes-candidate.md'), date: '2026-12-22', out, staging: true })
   // The privacy page in the frame of the existing website.
   await fs.mkdir(path.join(out, 'assets')); await fs.copyFile('tests/testdata/website/portal.css', path.join(out, 'assets/portal.css')); await fs.copyFile('resources/branding/eridion-logo.svg', path.join(out, 'assets/eridion-logo.svg'))
