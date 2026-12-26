@@ -1,6 +1,19 @@
 # Decisions O3 and O7
 
-For the maintainer. **Neither is decided, and nothing was changed.** Not legal advice. Sources read on 24 December 2026; Frontier's pages through a search engine or a stored copy, so open the links once yourself.
+**Both were decided by the maintainer on 26 December 2026.** The evidence and options below are those of 24 December, kept as the record of what was known. Not legal advice.
+
+| | Decision | Basis | Done |
+| --- | --- | --- | --- |
+| **O3** | The pictures stay (option C). | The maintainer has reviewed Frontier's media policy and considers this use permitted. No written permission is in the repository, and none is claimed. | Attribution, non-affiliation and the distinction from the GPL-covered code in both installers, README, website, Credits and notices ([ASSETS.md](../licenses/ASSETS.md#pictures-of-the-game)) |
+| **O7, P1** | Auto-routing is part of 1.0.0, unchanged: Windows only, off by default, with the existing checks (option B). | The maintainer's decision. No approval by Frontier is claimed. The risk for a player's account remains; a notice does not remove it. | One wording in the first launch, both installers, both read-me files, README, release notes and website |
+
+The wording:
+
+> Frontier's rules restrict automation in the game, and turning auto-routing on is your own decision. ERIDION plots routes only: it does not fly your ship or start hyperspace jumps.
+
+`tests/build/release-statements.test.cjs` compares the places, and fails if one of them claims an approval or permission by Frontier. The message at the end was not sent; nobody contacts Frontier without the maintainer's order.
+
+Sources below were read on 24 December 2026; Frontier's pages through a search engine or a stored copy.
 
 ## O3: Pictures of the game
 
@@ -26,13 +39,13 @@ For the maintainer. **Neither is decided, and nothing was changed.** Not legal a
 | B. Replace the pictures | No permission needed. The approved appearance changes: placeholders in the emblem's style, a generated star field, five new icons. They remain in the Git history. |
 | C. Keep and publish without asking | Fastest. Rests on a reading that the rules do not state. |
 
-**Recommendation: A, with B as the way out** if there is no answer by the date you choose. Not C.
+**Recommendation then: A, with B as the way out** if there is no answer by the date you choose. Not C.
 
 With a written yes, Frontier's own form would be: "ERIDION was created using assets and imagery from Elite Dangerous, with the permission of Frontier Developments plc, for non-commercial purposes", followed by the second sentence above.
 
 ## O7: The sentence about Frontier's policy
 
-**Wording now**, first launch, page "Plot the next stop.", Windows only (`src/client/components/go-first-run.js`):
+**Wording then**, first launch, page "Plot the next stop.", Windows only (`src/client/components/go-first-run.js`):
 
 > **Optional automation.** Frontier’s policy is not settled for this feature. ERIDION assists route plotting only — it never flies your ship or performs jumps.
 
@@ -51,11 +64,11 @@ With a written yes, Frontier's own form would be: "ERIDION was created using ass
 | C. Leave as it is | Unchanged | Only for candidates |
 | D. 1.0.0 without auto-routing | The feature stays out until the consent is clear. Routes, copying the next stop and the ship switches remain. A small change with tests. | The consent does not cover it or cannot be found |
 
-**Recommendation: look at the message from Frontier first.** If it names automatic plotting of routes and a public release, choose **A**. If it does not, choose **D**, and ask Frontier in the same message as for O3. Do not claim an approval in the program or on the website in either case, unless Frontier agrees to be named.
+**Recommendation then: look at the message from Frontier first.** If it names automatic plotting of routes and a public release, choose **A**. If it does not, choose **D**, and ask Frontier in the same message as for O3. Do not claim an approval in the program or on the website in either case, unless Frontier agrees to be named.
 
 The website's text about auto-routing (`eridion-website` #2) has to follow the choice.
 
-## A message to Frontier
+## A message to Frontier (not sent)
 
 > I maintain ERIDION, a free, open-source (GPL-3.0) companion program for Elite Dangerous, and plan its first public release. The website accepts voluntary donations, which unlock nothing. May I ask you to confirm two points in writing?
 >

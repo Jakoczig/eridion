@@ -1,21 +1,23 @@
 # Release day: ERIDION 1.0.0
 
-One list for the application, the website, the atlas, the signed files, the updates and the way back. Prepared on 24 December 2026; nothing here has been done. The linked documents have the details. **Stop at any line that does not give the expected result.**
+One list for the application, the website, the atlas, the signed files, the updates and the way back. Prepared on 24 December 2026, revised on 26 December after the maintainer's decisions; nothing here has been done. The linked documents have the details. **Stop at any line that does not give the expected result.**
 
-Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) and [#45](https://github.com/Jakoczig/eridion/pull/45) (domain), both contained in the integration [#47](https://github.com/Jakoczig/eridion/pull/47), and the audit corrections on top of it (G5D); website `eridion-website` #1 (domain, at any time) and #2 (**only in step D**), atlas `Eridion-Galaxy-Painter` #4.
+Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) and [#45](https://github.com/Jakoczig/eridion/pull/45) (domain), both contained in the integration [#47](https://github.com/Jakoczig/eridion/pull/47), and the corrections on top of it, [#48](https://github.com/Jakoczig/eridion/pull/48) and [#49](https://github.com/Jakoczig/eridion/pull/49); website `eridion-website` #1 (domain, at any time), #2 and #3 (**only in step D**), atlas `Eridion-Galaxy-Painter` #4.
 
 ## A. Before the day
 
 **Decisions, only yours**
 
-- [ ] Privacy notice: six answers and approval ([privacy.md](privacy.md)). A stable version cannot be built without them.
-- [ ] Pictures of the game (O3) and automatic route plotting (P1 and O7): [decisions-o3-o7.md](decisions-o3-o7.md). First launch, README, release notes and website then say the same.
+- [ ] Privacy notice: the open points and approval ([privacy.md](privacy.md)). A stable version cannot be built without them.
+- [x] Pictures of the game (O3) and automatic route plotting (P1 and O7), decided on 26 December: [decisions-o3-o7.md](decisions-o3-o7.md). First launch, installers, README, release notes and website say the same; a test compares them.
+- [ ] GitHub: *Issues* and *Private vulnerability reporting* switched on (both were off on 26 December, O8). The README and the website send people there.
 - [ ] Release notes: read and correct [notes-1.0.0.md](notes-1.0.0.md). At most 12 lines of 240 characters.
 - [ ] Release date. Not the 2nd of a month: the atlas is generated that night.
 
 **Infrastructure and sign-in, by the maintainer**
 
-- [ ] Both host names answer as [domain-migration.md](domain-migration.md#deployment) says; callback queries are not logged.
+- [ ] `eridion.org` answers and `www.eridion.org` redirects to it as [domain-migration.md](domain-migration.md#deployment) says; callback queries are not logged.
+- [ ] CT 111 reaches the internet by HTTPS: `curl -sSo /dev/null -w '%{http_code}\n' https://github.com/Jakoczig/eridion` prints 200. In step D the website's helper loads the release from GitHub, which redirects to a storage host of its own.
 - [ ] A real Frontier sign-in with a build of #45 succeeds.
 - [ ] CT 111 is set up ([ct111.md](ct111.md), steps 1 to 3 without the timers), with a tried alert and a tried restore.
 
@@ -29,7 +31,7 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 - [ ] Tag the last state of `main` before the merge, and set the branch rules.
 - [ ] Merge the integration pull request with a merge commit, all checks green on Windows and Linux. The conflicts are resolved in it.
 - [ ] The push to `main` ran *CI* and *ERIDION Go desktop* again, green.
-- [ ] Afterwards the results of O3 and O7, the privacy notice and the trust root, each as a small pull request into `main`.
+- [ ] Afterwards the privacy notice and the trust root, each as a small pull request into `main`.
 - [ ] *Actions* now offers **Release candidate** › *Run workflow*; before the merge it cannot.
 
 **Last candidate**
@@ -64,7 +66,7 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
   ```sh
   node scripts/release/publish.cjs --site /srv/eridion-release/incoming/site --target /srv/eridion-release/site --approve-production 1.0.0
   ```
-- [ ] From outside, `https://eridion.org/releases/1.0.0/` opens; download every file and compare it with `SHA256SUMS`. The former address serves the same page without a redirect.
+- [ ] From outside, `https://eridion.org/releases/1.0.0/` opens; download every file and compare it with `SHA256SUMS`.
 - [ ] **Offer the version to installations:**
 
   ```sh
@@ -75,11 +77,31 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 - [ ] A new installation of 1.0.0 says that it is up to date. A portable candidate opens the download page.
 - [ ] The outside check of [ct111.md](ct111.md#5-what-runs-by-itself) runs daily on another computer.
 
-## D. Website and repository
+## D. GitHub release, website and README
 
-- [ ] In `eridion-website` #2, `site/privacy.html` is generated again from the released commit. The command must print `approved; open: nothing`.
-- [ ] Merge #1 (if still open, with a merge commit), then #2.
-- [ ] In CT 111, install the helper **of #2** by hand, then deploy. It refuses a draft notice and restores the old site if there are no downloads:
+In this order: no page may link to a file that is not there yet.
+
+- [ ] Tag `v1.0.0` on the exact SHA of step B. No workflow reacts to it.
+- [ ] Prepare the texts from the `site/` folder of step B, in a checkout of that commit. It stops if a file is not the one that `SHA256SUMS` names:
+
+  ```sh
+  node scripts/release/github.cjs --site site --version 1.0.0 --out github --readme README.md
+  ```
+- [ ] Create the release as a **draft** with the text `github/release.md` and the **11 files** that the command printed: everything in `site/releases/1.0.0/` except `index.html`. Not the workflow's artifact, which also has the update packages. For example:
+
+  ```sh
+  cd site/releases/1.0.0
+  gh release create v1.0.0 -R Jakoczig/eridion --draft --verify-tag --title "ERIDION 1.0.0" --notes-file ../../../github/release.md SHA256SUMS release.json provenance-*.json eridion-1.0.0-*
+  ```
+- [ ] Look at the draft, then publish it. If the repository offers *immutable releases*, switch that on first. Download every file without being signed in and check it: `sha256sum --check SHA256SUMS`.
+- [ ] In `eridion-website` #3, `site/privacy.html` is generated again from the released commit. The command must print `approved; open: nothing`.
+- [ ] In the same pull request, name the approved release. On the signing computer, from the `site/` folder of step B and **not** from the server; then compare `revision` in its `release.json` with the SHA of step B:
+
+  ```sh
+  ( cd site && sha256sum releases/1.0.0/SHA256SUMS releases/1.0.0/release.json ) > approved-release.sha256   # commit as deploy/approved-release.sha256
+  ```
+- [ ] Merge #1 (if still open), then #2, then #3, each with a merge commit.
+- [ ] In CT 111, install the helper **of #3** by hand, then deploy. It refuses a draft notice, checks that `eridion.org` and the GitHub release offer exactly the approved files before it changes anything, prints the revision, and restores the old site if a later check fails:
 
   ```sh
   git -C /opt/eridion-website fetch origin main
@@ -89,20 +111,17 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
   /usr/local/sbin/eridion-web-deploy
   ```
 - [ ] Home page, both download buttons, documentation and privacy page, on a computer and a phone. Then one more Frontier sign-in.
-- [ ] Tag `v1.0.0` on the exact SHA of step B. No workflow reacts to it.
-- [ ] README: remove "No stable version has been published yet" in a small pull request. GitHub › *About*: `https://eridion.org/`.
+- [ ] README: replace it by `github/README.md` in a small pull request. Only the list of downloads differs. GitHub › *About*: `https://eridion.org/`.
 - [ ] Close the merged milestone pull requests that GitHub did not close by itself. Repository settings: [security-review.md](security-review.md#recommended-repository-settings).
 
 ## Galaxy Painter
 
 Nothing is published or changed for the release. The atlas has its own key, schedule and way back.
 
-- [ ] On the Proxmox host, from a copy of #4, for both names. Not from the pinned checkouts in CT 112, and do not move those:
+- [ ] On the Proxmox host, from a copy of #4. Not from the pinned checkouts in CT 112, and do not move those:
 
   ```sh
   bash deploy/pve-accept-static-hosting.sh && bash deploy/pve-accept-spatial-hosting.sh
-  ERIDION_HOST=eridion.fitoserver.org bash deploy/pve-accept-static-hosting.sh
-  ERIDION_HOST=eridion.fitoserver.org bash deploy/pve-accept-spatial-hosting.sh
   ```
 - [ ] `expires_at` in `/atlas/latest.json` and `/atlas/spatial/latest.json` is well after the release. A pointer lasts 62 days; an expired one stops new downloads, while installed maps stay usable.
 - [ ] `systemctl list-timers eridion-atlas.timer` in CT 112 shows the next 2nd at 03:00, and the last run succeeded.
@@ -115,14 +134,14 @@ Decide by what is wrong. A published version number is never used again: the cor
 | Problem | Do |
 | --- | --- |
 | Found in A or B | Nothing is public. Correct, build again with the same number. |
-| 1.0.0 must not spread | 1. `eridion-web-deploy --rollback` 2. `eridion-release targets --repository updates --remove 1.0.0`, sign, copy the new `N.targets.json`, `systemctl start eridion-accept@N` 3. `mv /srv/eridion-release/site/releases /srv/eridion-release/releases.withdrawn` 4. Tell people. Those who have it keep it until 1.0.1. |
+| 1.0.0 must not spread | 1. `eridion-web-deploy --rollback`, and set the GitHub release back to *draft*, which ends its links (an immutable one has to be deleted) 2. `eridion-release targets --repository updates --remove 1.0.0`, sign, copy the new `N.targets.json`, `systemctl start eridion-accept@N` 3. `mv /srv/eridion-release/site/releases /srv/eridion-release/releases.withdrawn`, and take the downloads out of the README 4. Tell people. Those who have it keep it until 1.0.1. |
 | 1.0.0 does not start for a player | The program restores the previous version by itself; by hand `ERIDION.exe --restore-previous` or `eridion-launcher --restore-previous`. After a new installation there is no previous version: install the correction over it. Data is kept. |
 | Website wrong, program good | `eridion-web-deploy --rollback`. Downloads and updates are not touched. |
 | Updates unreachable or unverifiable | Installations keep working and say so. `systemctl status eridion-check eridion-renew`. **Do not restore old metadata**: installations refuse lower numbers. If a backup had to be restored, continue above the last number with `renew --beyond` ([ct111.md](ct111.md#6-backup-and-recovery)). |
 | A key is lost or stolen | [key-ceremony.md](key-ceremony.md#if-a-key-is-lost-or-stolen), at once for `targets` or two `root` keys |
 | A bad atlas | Signed rollback in CT 112 with `production_publisher.py rollback` or `spatial_distribution.py rollback`. Never edit `latest.json`. |
-| Frontier sign-in fails | Game data still comes from the journal. Compare the registered callback; do not change the website's return page in a hurry. The former callback works only if it is registered again. |
-| Domain | Both names stay. Never redirect the former one. |
+| Frontier sign-in fails | Game data still comes from the journal. Compare the registered callback; do not change the website's return page in a hurry. |
+| Domain | `eridion.org` is the only one. If it fails, nothing else serves the project: repair DNS, certificate or proxy. Installations keep working and say that updates cannot be reached. |
 
 ## F. Afterwards
 

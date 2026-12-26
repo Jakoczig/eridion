@@ -4,7 +4,6 @@
 // and nothing is asked without a press. The states are synthetic. The pages
 // of the download site are shown too, with synthetic files.
 const assert = require('node:assert/strict')
-const crypto = require('node:crypto')
 const fs = require('node:fs/promises')
 const http = require('node:http')
 const os = require('node:os')
@@ -12,6 +11,7 @@ const path = require('node:path')
 const { browser, delay, fixture, waitFor } = require('./g2d-visual.cjs')
 
 const { site } = require('../release/site.cjs')
+const { releaseFiles } = require('../../tests/helpers/release-fixture.cjs')
 const privacy = require('../release/privacy.cjs')
 const output = path.resolve('temp/g5a-updates-visual')
 const OFFER = { version: '1.1.0', released: '2027-01-31', size: 83 * 1048576, notes: ['Synthetic note: route markers stay visible while the map is moved.', 'Synthetic note: fleet carrier fuel is shown in the header.', 'Synthetic note: several corrections for paired displays.'] }
@@ -34,13 +34,7 @@ const STATES = {
 // A staging copy of the download site with small synthetic files.
 async function downloadSite () {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'eridion-site-')); const files = path.join(work, 'files'); await fs.mkdir(files)
-  const version = '1.0.0-rc.1'; const revision = '0'.repeat(40)
-  const put = async n => { const name = `eridion-${version}-${n}`; const data = crypto.createHash('sha512').update(n).digest(); await fs.writeFile(path.join(files, name), data); return { name, bytes: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex') } }
-  for (const [system, names] of [['windows', ['windows-amd64-setup.exe', 'windows-amd64-portable.zip']], ['linux', ['linux-amd64-installer.tar.gz', 'linux-amd64-portable.tar.gz']]]) {
-    const subjects = []; for (const n of names) subjects.push(await put(n))
-    await fs.writeFile(path.join(files, `provenance-${system}.json`), JSON.stringify({ version, identity: { revision, target: { os: system } }, subjects, updateTrust: 'as embedded in this revision', authenticode: 'unsigned' }))
-  }
-  for (const n of ['source', 'upstream-interface-source', 'dependencies-source']) await put(n + '.tar.gz')
+  const version = '1.0.0-rc.1'; releaseFiles(files, { version }); await fs.rm(path.join(files, 'notes.md')) // the candidate's own notes are used
   const out = path.join(work, 'site'); site({ files, notes: path.resolve('docs/release/notes-candidate.md'), date: '2026-12-22', out, staging: true })
   // The privacy page in the frame of the existing website.
   await fs.mkdir(path.join(out, 'assets')); await fs.copyFile('tests/testdata/website/portal.css', path.join(out, 'assets/portal.css')); await fs.copyFile('resources/branding/eridion-logo.svg', path.join(out, 'assets/eridion-logo.svg'))

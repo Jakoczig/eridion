@@ -15,9 +15,8 @@ LoadCredential=root.json:/etc/eridion-release/root.json
 LoadCredential=snapshot.key:/etc/eridion-release/snapshot.key
 LoadCredential=timestamp.key:/etc/eridion-release/timestamp.key
 LoadCredential=passphrase:/etc/eridion-release/passphrase
-RuntimeDirectory=eridion-release
-RuntimeDirectoryPreserve=yes
-ExecStart=/usr/bin/flock --timeout 300 /run/eridion-release/lock /usr/local/lib/eridion-release/eridion-release renew --repository /srv/eridion-release/site/updates --root ${CREDENTIALS_DIRECTORY}/root.json --snapshot-key ${CREDENTIALS_DIRECTORY}/snapshot.key --timestamp-key ${CREDENTIALS_DIRECTORY}/timestamp.key --passphrase-file ${CREDENTIALS_DIRECTORY}/passphrase --accept %i
+# The lock that scripts/release/publish.cjs holds: one writer at a time.
+ExecStart=/usr/bin/flock --timeout 300 /srv/eridion-release/site/.eridion-release-target /usr/local/lib/eridion-release/eridion-release renew --repository /srv/eridion-release/site/updates --root ${CREDENTIALS_DIRECTORY}/root.json --snapshot-key ${CREDENTIALS_DIRECTORY}/snapshot.key --timestamp-key ${CREDENTIALS_DIRECTORY}/timestamp.key --passphrase-file ${CREDENTIALS_DIRECTORY}/passphrase --accept %i
 ReadWritePaths=/srv/eridion-release/site/updates/metadata
 UMask=0022
 

@@ -1,6 +1,6 @@
 {
   "status": "draft",
-  "updated": "2026-12-24",
+  "updated": "2026-12-26",
   "title": "Privacy notice",
   "summary": "ERIDION works on your computer. It has no accounts, no advertising, no analytics and no telemetry. Information leaves your computer only for the services you allow, for maps, updates and the Galnet news page, and to the displays you pair.",
   "sections": [
@@ -8,8 +8,8 @@
       "id": "operator",
       "title": "Who is responsible",
       "body": [
-        "ERIDION is free software. The person responsible for the website eridion.org, its downloads, its update information and its map files is: [[name and postal or other legally sufficient address of the operator]].",
-        "Contact for privacy questions: [[contact address]].",
+        "ERIDION is free software. The person responsible for the website eridion.org, its downloads, its update information and its map files is Gergő Jakóczi. [[whether the law requires a postal or other address here, and which one]]",
+        "Contact: the GitHub account https://github.com/Jakoczig. Issues there are public, so never write personal or sensitive information in one. For a private message about your data: [[a private contact route that has been tried; a GitHub account alone does not receive private messages]].",
         "What the program keeps on your computer is under your control. The project cannot see it."
       ]
     },
@@ -69,9 +69,9 @@
       "title": "The website",
       "body": [
         "The website consists of plain files. It uses no cookies, no analytics, no advertising and nothing from other servers. The page that returns you from Frontier uses a small script of its own.",
-        "To answer a request, a server has to process your internet address. The web server of the ERIDION website keeps no access log. In front of it is a proxy of the same operator: [[whether the proxy keeps access logs, what they contain, and for how many days]]. Error and security records: [[what is kept and for how many days]].",
+        "To answer a request, a server has to process your internet address. Access logging is switched off for the ERIDION website, on its web server and on the proxy of the same operator in front of it. For the page that returns you from Frontier, errors are not logged either. Otherwise the proxy logs errors. Such an entry can contain the internet address, the time and the requested address, and is kept for [[number of days that the proxy's error log is kept]]. Other records of the servers and the network: [[whether a firewall, the system or a provider records visits, what, and for how many days]].",
         "The legal basis for this processing is: [[legal basis chosen by the operator, for example the legitimate interest in delivering and protecting the site]].",
-        "Links to GitHub and other sites lead away from this website; their own notices apply there."
+        "The downloads are also offered at GitHub, and the buttons of this website lead there. GitHub then processes your internet address under its own privacy statement. Links to other sites lead away from this website too; their own notices apply there."
       ]
     },
     {

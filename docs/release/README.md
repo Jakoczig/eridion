@@ -10,7 +10,7 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [authenticode.md](authenticode.md) | Windows publisher signatures, which are something else than update signatures |
 | [hosting.md](hosting.md) | The static download site and its update repository |
 | [ct111.md](ct111.md) | Installing and running both in the existing container |
-| [domain-migration.md](domain-migration.md) | The change to `eridion.org`: references, what the former address must keep doing, deployment and rollback |
+| [domain-migration.md](domain-migration.md) | `eridion.org` as the only official domain: references, separating the former address, deployment and rollback |
 | [privacy.md](privacy.md) | The privacy notice and its open points |
 | [security-review.md](security-review.md) | Dependencies, targeted review, repository settings |
 | [ASSETS.md](../licenses/ASSETS.md) | Origin and licence of every picture and font |
@@ -18,7 +18,7 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [verification.md](verification.md) | What is tested, where, and what is not |
 | [blockers.md](blockers.md) | Release blocker register |
 | [integration-1.0.0.md](integration-1.0.0.md) | Joining the development line and `main`: contents, conflicts, order of merging |
-| [decisions-o3-o7.md](decisions-o3-o7.md) | Pictures of the game and the sentence about automation: evidence and options |
+| [decisions-o3-o7.md](decisions-o3-o7.md) | Pictures of the game and automatic route plotting: the maintainer's decisions, with the evidence and options before them |
 | [release-day.md](release-day.md) | Checklist for 1.0.0, from the decisions to the way back |
 
 ## Who may do what
@@ -53,6 +53,7 @@ GitHub holds no key. The container holds the two renewal keys, which the web ser
    node scripts/release/site.cjs --files FILES --notes notes.md --date 2027-01-31 --repository updates --out site
    ```
 6. **Publish** in the container, and accept the signed list by its number ([ct111.md](ct111.md#4-publish-a-release)).
+7. **Offer the same files at GitHub**, then the website and the README ([release-day.md](release-day.md#d-github-release-website-and-readme)). Artifacts of workflow runs expire after 14 days and are never linked.
 
 The container renews the dates every day. **Every 180 days** the release list must be signed again, also when nothing was released, and once a year the root. If that is late, installations keep working and say that the update information has expired.
 

@@ -9,6 +9,7 @@
 ; Built by scripts/release/assemble.cjs, which defines:
 ;   VERSION   shown version         NUMERIC   four numbers for Windows
 ;   PAYLOAD   application folder    OUTPUT    the installer to write
+;   NOTICE    ../notice.txt with the line ends of Windows
 ;   SIGN      optional command that signs "%1" (Authenticode)
 
 Unicode true
@@ -66,8 +67,15 @@ VIAddVersionKey "LegalCopyright" "GNU General Public License, version 3"
 !define MUI_HEADERIMAGE_UNBITMAP_STRETCH AspectFitHeight
 
 !define MUI_WELCOMEPAGE_TITLE "Install ERIDION ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "ERIDION is a companion terminal for Elite Dangerous.$\r$\n$\r$\nIt is installed for your Windows account only and needs no administrator rights.$\r$\n$\r$\nIf you used the portable version, close it first. Your settings, history, portraits, maps and paired displays are found and used as they are; afterwards you can delete the portable file.$\r$\n$\r$\nERIDION is not affiliated with Frontier Developments."
+!define MUI_WELCOMEPAGE_TEXT "ERIDION is a companion terminal for Elite Dangerous.$\r$\n$\r$\nIt is installed for your Windows account only and needs no administrator rights.$\r$\n$\r$\nIf you used the portable version, close it first. Your settings, history, portraits, maps and paired displays are found and used as they are; afterwards you can delete the portable file.$\r$\n$\r$\nERIDION is not affiliated with or endorsed by Frontier Developments."
 !insertmacro MUI_PAGE_WELCOME
+; Automation and the pictures of the game: the text that install.sh shows too.
+!define MUI_PAGE_HEADER_TEXT "Before you install"
+!define MUI_PAGE_HEADER_SUBTEXT "Optional automation, and pictures of the game."
+!define MUI_LICENSEPAGE_TEXT_TOP "Please read this. Press Page Down to see the rest."
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "Auto-routing stays off until you set it up in ERIDION."
+!define MUI_LICENSEPAGE_BUTTON "&Next >"
+!insertmacro MUI_PAGE_LICENSE "${NOTICE}"
 !define MUI_LICENSEPAGE_BUTTON "&Next >"
 !define MUI_LICENSEPAGE_TEXT_BOTTOM "ERIDION is free software. You do not have to accept this license to use it."
 !insertmacro MUI_PAGE_LICENSE "${PAYLOAD}\LICENSE.txt"

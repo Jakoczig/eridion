@@ -5,11 +5,12 @@
 //
 // Usage: node scripts/release/site.cjs --files DIR --notes FILE --date DATE
 //          --out DIR [--repository DIR] [--staging]
+// --files holds exactly the files of one release (scripts/release/inputs.cjs).
 // An existing --out is extended by the new version; published versions are
 // never changed. scripts/release/publish.cjs copies the result.
-const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
+const { verify, sha256 } = require('./inputs.cjs')
 const { homepage } = require('../../package.json') // the canonical address; the old one serves the same files
 const root = path.resolve(__dirname, '../..')
 
@@ -65,32 +66,33 @@ ${group('Source')}`)
 
 function site ({ files, notes, date, out, repository, staging }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('--date needs a date')
-  const records = fs.readdirSync(files).filter(n => /^provenance-(windows|linux)\.json$/.test(n)).sort()
-  if (records.length !== 2) throw new Error('both platforms are needed')
-  const provenance = records.map(n => JSON.parse(fs.readFileSync(path.join(files, n), 'utf8')))
-  const [version] = [...new Set(provenance.map(p => p.version))]; const revisions = new Set(provenance.map(p => p.identity.revision))
-  if (new Set(provenance.map(p => p.version)).size !== 1 || revisions.size !== 1) throw new Error('the two platforms are of different releases')
-  if (provenance.some(p => p.updateTrust !== 'as embedded in this revision')) throw new Error('test builds are never offered')
+  // Everything is checked before the first file is written.
+  const { version, revision, windows, records, downloads, sums } = verify(files, notes)
   const folder = path.join(out, 'releases', version)
   if (fs.existsSync(folder)) throw new Error('version ' + version + ' is already published; published versions are never changed')
-  const release = { version, date, revision: [...revisions][0], notes: fs.readFileSync(notes, 'utf8').split('\n').map(l => l.replace(/^\s*-\s*/, '').trim()).filter(Boolean), authenticode: provenance.find(p => p.identity.target.os === 'windows').authenticode.startsWith('signed'), records, files: [] }
-  fs.mkdirSync(folder, { recursive: true })
-  const sums = []
-  for (const name of fs.readdirSync(files).sort()) {
-    const from = path.join(files, name); const kind = KINDS.find(([p]) => p.test(name))
-    if (!kind && !records.includes(name)) continue // update packages are published by the signed repository only
-    const data = fs.readFileSync(from); const sha256 = crypto.createHash('sha256').update(data).digest('hex')
-    const made = provenance.flatMap(p => p.subjects).find(s => s.name === name)
-    if (made && made.sha256 !== sha256) throw new Error(name + ' is not the file that was built')
-    fs.writeFileSync(path.join(folder, name), data); sums.push(`${sha256}  ${name}\n`)
-    if (kind) release.files.push({ name, group: kind[1], kind: kind[2], text: kind[3], bytes: data.length, sha256 })
+  const release = { version, date, revision, notes: fs.readFileSync(notes, 'utf8').split('\n').map(l => l.replace(/^\s*-\s*/, '').trim()).filter(Boolean), authenticode: windows.authenticode.startsWith('signed'), records, files: [] }
+  for (const name of downloads) {
+    const [, group, kind, text] = KINDS.find(([p]) => p.test(name))
+    release.files.push({ name, group, kind, text, ...sums.get(name) })
   }
   const order = ['Installer', 'Portable', 'ERIDION', 'Upstream interface', 'Libraries']
   release.files.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
-  for (const [, group, kind] of KINDS) if (!release.files.some(f => f.group === group && f.kind === kind)) throw new Error(`the ${group} ${kind} file is missing`)
-  fs.writeFileSync(path.join(folder, 'SHA256SUMS'), sums.join(''))
-  fs.writeFileSync(path.join(folder, 'release.json'), JSON.stringify(release, null, 2) + '\n')
-  fs.writeFileSync(path.join(folder, 'index.html'), versionPage(release, staging))
+  // The version appears complete, by renaming, or not at all.
+  fs.mkdirSync(path.join(out, 'releases'), { recursive: true })
+  const stage = fs.mkdtempSync(path.join(out, 'releases/.preparing-'))
+  try {
+    const made = path.join(stage, version); fs.mkdirSync(made)
+    const published = [...downloads, ...records].sort() // update packages are published by the signed repository only
+    for (const name of published) {
+      const data = fs.readFileSync(path.join(files, name))
+      if (sha256(data) !== sums.get(name).sha256) throw new Error(name + ' changed while it was read')
+      fs.writeFileSync(path.join(made, name), data)
+    }
+    fs.writeFileSync(path.join(made, 'SHA256SUMS'), published.map(name => `${sums.get(name).sha256}  ${name}\n`).join(''))
+    fs.writeFileSync(path.join(made, 'release.json'), JSON.stringify(release, null, 2) + '\n')
+    fs.writeFileSync(path.join(made, 'index.html'), versionPage(release, staging))
+    fs.renameSync(made, folder)
+  } finally { fs.rmSync(stage, { recursive: true, force: true }) }
   const assets = path.join(out, 'releases/assets'); fs.mkdirSync(assets, { recursive: true })
   fs.copyFileSync(path.join(root, 'resources/branding/eridion-logo.svg'), path.join(assets, 'eridion-logo.svg'))
   fs.copyFileSync(path.join(root, 'src/client/public/fonts/Jura-VariableFont_wght.ttf'), path.join(assets, 'Jura.ttf'))
