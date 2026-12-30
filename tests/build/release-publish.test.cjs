@@ -138,6 +138,38 @@ test('published files are never changed, and an incomplete site is refused', t =
   refused(d => fs.rmSync(path.join(d, 'releases', OLD), { recursive: true }), new RegExp(OLD))
 })
 
+// Independent review, 30 December: a page with a foreign link or exchanged
+// checksums was published, because both only had to occur somewhere in it.
+test('only pages that follow from the manifest are published', t => {
+  const p = prepare(t); const target = p.target(); const before = tree(target)
+  const refused = (name, change, to = target) => {
+    const site = temp(t); fs.cpSync(p.both, site, { recursive: true }); const f = path.join(site, name); fs.writeFileSync(f, change(fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''))
+    const old = tree(to); assert.throws(() => publish({ site, target: to, approve: NEW }), new RegExp(path.posix.basename(name).replace('.', '\\.')), name); assert.deepEqual(tree(to), old)
+  }
+  const link = s => s.replace('</main>', '<a href="/releases/unapproved.exe">Download</a></main>')
+  const exchanged = s => { const [a, b] = [...s.matchAll(/SHA-256 ([0-9a-f]{64})/g)].map(m => m[1]); return s.replace(a, '?').replace(b, a).replace('?', b) }
+  for (const page of [`releases/${NEW}/index.html`, `releases/${OLD}/index.html`]) for (const change of [link, exchanged]) { refused(page, change); refused(page, change, p.empty('staging')) }
+  refused('releases/index.html', link); refused('releases/index.html', s => s.replaceAll(NEW, '9.9.9'))
+  refused('releases/other.html', () => '<a href="x.exe">x</a>'); refused('releases/assets/style.css', s => s + 'small{display:none}')
+  assert.deepEqual(tree(target), before); publish({ site: p.both, target, approve: NEW }); finished(target, p.both)
+})
+
+// The text of the pages may change between two versions of ERIDION. What was
+// published before that stays as it is, and does not stop the next version.
+test('a page that is already published stays valid, but only as it was published', t => {
+  const p = prepare(t); const page = `releases/${OLD}/index.html`; const earlier = s => s.replace('<h2>About</h2>', '<h2>About ERIDION</h2>')
+  const edit = (dir, change) => fs.writeFileSync(path.join(dir, page), change(fs.readFileSync(path.join(dir, page), 'utf8')))
+  const target = p.target(); edit(target, earlier); const site = temp(t); fs.cpSync(p.both, site, { recursive: true }); edit(site, earlier)
+  publish({ site, target, approve: NEW }); finished(target, site)
+  // Neither the published page nor the one that the manifest gives.
+  const other = p.target(); edit(other, earlier); const before = tree(other); edit(site, s => s.replace('Download</a>', 'Get</a>'))
+  assert.throws(() => publish({ site, target: other, approve: NEW }), /index\.html/); assert.deepEqual(tree(other), before)
+  // A page that was not published yet has no such excuse, also when its version is there in part.
+  edit(site, () => fs.readFileSync(path.join(p.both, page), 'utf8')); const fresh = path.join(site, `releases/${NEW}/index.html`); fs.writeFileSync(fresh, earlier(fs.readFileSync(fresh, 'utf8')))
+  const part = p.target(); fs.mkdirSync(path.join(part, 'releases', NEW)); fs.copyFileSync(fresh, path.join(part, `releases/${NEW}/index.html`))
+  assert.throws(() => publish({ site, target: part, approve: NEW }), /index\.html/)
+})
+
 test('packages come before the metadata, pages after the version, and the timestamp last', t => {
   const p = prepare(t); const target = p.target(); const order = []; const rename = fs.renameSync
   t.mock.method(fs, 'renameSync', (a, b) => { rename(a, b); order.push(path.relative(target, b).split(path.sep).join('/')) })

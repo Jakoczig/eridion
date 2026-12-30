@@ -27,7 +27,7 @@
 const { spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
-const { sha256, verifyPrepared } = require('./inputs.cjs')
+const { sha256, verifyPrepared, verifyPages } = require('./inputs.cjs')
 
 const MARK = '.eridion-release-target'
 const LOCK = '.eridion-release-lock'
@@ -108,7 +108,7 @@ function locked ({ site, target, approve, mark }) {
     }
     if (wanted.some(f => !there.includes(f))) { added.push(v); partial.push(v) }
   }
-  for (const v of versions) try { verifyPrepared(path.join(site, 'releases', v), v) } catch (e) { throw new Error(`releases/${v}/ in the site is not a complete, matching release: ${e.message}`) }
+  for (const v of versions) try { verifyPrepared(path.join(site, 'releases', v), v, added.includes(v) ? undefined : at('releases/' + v)) } catch (e) { throw new Error(`releases/${v}/ in the site is not a complete, matching release: ${e.message}`) }
   if (mark === 'production') {
     if (files.some(f => f.endsWith('.html') && fs.readFileSync(path.join(site, f), 'utf8').includes('Staging copy'))) throw new Error('this is a staging copy')
     // Without a new version this completes, or repeats, an approved one.
@@ -117,6 +117,7 @@ function locked ({ site, target, approve, mark }) {
     const lost = published.filter(v => !versions.includes(v))
     if (lost.length) throw new Error(`the site does not contain ${lost.join(', ')}, which the target has: its list would hide it. Prepare the new version in a copy of the published site.`)
   }
+  if (versions.length) verifyPages(site, target)
   const stamp = () => kind(at(TIMESTAMP)) && sum(at(TIMESTAMP)); const found = stamp()
   if (sums.has(TIMESTAMP) && differs(TIMESTAMP)) {
     const [ours, theirs] = [path.join(site, TIMESTAMP), at(TIMESTAMP)].map(metadataVersion)

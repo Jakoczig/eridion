@@ -82,7 +82,7 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 In this order: no page may link to a file that is not there yet.
 
 - [ ] Tag `v1.0.0` on the exact SHA of step B. No workflow reacts to it.
-- [ ] Prepare the texts from the `site/` folder of step B, in a checkout of that commit. It stops unless files, `SHA256SUMS`, `release.json`, both records and the page describe exactly one release:
+- [ ] Prepare the texts from the `site/` folder of step B, in a checkout of that commit. It stops unless files, `SHA256SUMS`, `release.json`, both records and the page describe exactly one release, and the page and the list are exactly those that follow from `release.json`:
 
   ```sh
   node scripts/release/github.cjs --site site --version 1.0.0 --out github --readme README.md
@@ -95,10 +95,10 @@ In this order: no page may link to a file that is not there yet.
   ```
 - [ ] Look at the draft, then publish it. If the repository offers *immutable releases*, switch that on first. Download every file without being signed in and check it: `sha256sum --check SHA256SUMS`.
 - [ ] In `eridion-website` #3, `site/privacy.html` is generated again from the released commit. The command must print `approved; open: nothing`.
-- [ ] In the same pull request, name the approved release. On the signing computer, from the `site/` folder of step B and **not** from the server; then compare `revision` in its `release.json` with the SHA of step B:
+- [ ] In the same pull request, name the approved release. On the signing computer, from the `site/` folder of step B and **not** from the server; then compare `revision` in its `release.json` with the SHA of step B. The four lines are the two records, the page and the list of releases:
 
   ```sh
-  ( cd site && sha256sum releases/1.0.0/SHA256SUMS releases/1.0.0/release.json ) > approved-release.sha256   # commit as deploy/approved-release.sha256
+  ( cd site && sha256sum releases/1.0.0/SHA256SUMS releases/1.0.0/index.html releases/1.0.0/release.json releases/index.html ) > approved-release.sha256   # commit as deploy/approved-release.sha256
   ```
 - [ ] Merge #1 (if still open), then #2, then #3, each with a merge commit.
 - [ ] In CT 111, install the helper **of #3** by hand, then deploy. It refuses a draft notice and every link to another version or to a workflow artifact, checks that `eridion.org` and the GitHub release offer exactly the approved files before it changes anything, prints the revision, and restores the old site if a later check fails:

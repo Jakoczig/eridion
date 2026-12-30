@@ -11,7 +11,7 @@
 // Writes release.md and, from FILE, a README.md with the downloads.
 const fs = require('node:fs')
 const path = require('node:path')
-const { verifyPrepared } = require('./inputs.cjs')
+const { verifyPrepared, verifyPages } = require('./inputs.cjs')
 const { homepage } = require('../../package.json')
 const root = path.resolve(__dirname, '../..')
 
@@ -26,7 +26,7 @@ function statements () {
 function prepare ({ site, version, out, readme }) {
   const folder = path.join(site, 'releases', version)
   if (fs.readFileSync(path.join(folder, 'index.html'), 'utf8').includes('Staging copy')) throw new Error('this is a staging copy')
-  const { release, assets } = verifyPrepared(folder, version) // everything, before the first text is written
+  const { release, assets } = verifyPrepared(folder, version); verifyPages(site) // everything, before the first text is written
   const old = readme && fs.readFileSync(readme, 'utf8'); if (readme && !MARKS.test(old)) throw new Error('the README has no marked list of downloads')
 
   const address = name => `${REPOSITORY}/releases/download/v${version}/${name}`

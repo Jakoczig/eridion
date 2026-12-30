@@ -10,6 +10,7 @@ const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const { validateIdentity } = require('../build/go-build-identity.cjs')
+const { STYLE, versionPage, listPage, releasesIn } = require('./pages.cjs')
 
 const VERSION = /^\d+\.\d+\.\d+(-rc\.[1-9][0-9]{0,3})?$/
 const LIST = 'SHA256SUMS'
@@ -91,8 +92,11 @@ function verify (dir, notes) {
 // exactly the files of that version. Its four descriptions (the manifest
 // release.json, SHA256SUMS, both records and the page) have to name the same
 // files, once each, with the same sizes, checksums, revision and signature.
+// The page has to be the one that the manifest gives. published is the folder
+// of this version where it is already public: an earlier ERIDION may have
+// written its page in other words, so the page that is there is right as well.
 // Returns the manifest and the names of the files for the release at GitHub.
-function verifyPrepared (folder, version) {
+function verifyPrepared (folder, version, published) {
   if (!VERSION.test(version)) throw new Error(version + ' is not a version')
   const read = n => fs.readFileSync(path.join(folder, n), 'utf8')
   const entries = fs.readdirSync(folder, { withFileTypes: true }); const odd = entries.find(e => !e.isFile()); if (odd) throw new Error(odd.name + ' is not a regular file')
@@ -123,15 +127,33 @@ function verifyPrepared (folder, version) {
   if (!Array.isArray(release.notes) || !release.notes.length || release.notes.some(n => typeof n !== 'string' || !n)) fail('it has no notes')
   if (!Array.isArray(release.records) || !same(release.records, records)) fail('it has to name both records of the builds, once each')
   if (!Array.isArray(release.files) || !same(release.files.map(f => String(f?.name)), downloads)) fail(`it has to name exactly the ${downloads.length} downloads of ERIDION ${version}, once each`)
-  const page = read('index.html')
   for (const f of release.files) {
     const [, group, kind] = KINDS.find(([p]) => p.test(f.name)); const file = files.get(f.name)
     if (!same(Object.keys(f), ['name', 'group', 'kind', 'text', 'bytes', 'sha256']) || f.group !== group || f.kind !== kind || typeof f.text !== 'string' || !f.text) fail(`it describes ${f.name} as something else`)
     if (f.bytes !== file.bytes) fail(`the size of ${f.name} is wrong`)
     if (f.sha256 !== file.sha256) fail(`the checksum of ${f.name} is wrong`)
-    if (!page.includes(`href="${f.name}"`) || !page.includes(f.sha256)) throw new Error(`index.html does not offer ${f.name} with its checksum`)
   }
+  exact(folder, 'index.html', [versionPage(release), versionPage(release, true)], published)
   return { release, assets }
 }
 
-module.exports = { verify, verifyPrepared, parseSums, sha256, KINDS, SIGNATURES, VERSION, LIST }
+// The file has to be one of these texts, or what is published under its name.
+function exact (dir, name, texts, published) {
+  const file = path.join(dir, name); if (!fs.existsSync(file)) throw new Error(name + ' is missing')
+  const text = fs.readFileSync(file); const there = published && path.join(published, name)
+  if (!texts.some(t => text.equals(Buffer.from(t))) && !(there && fs.existsSync(there) && text.equals(fs.readFileSync(there)))) throw new Error(name + ' is not exactly what site.cjs makes for it')
+}
+
+// verifyPages: the list of releases follows from the manifests of the site,
+// and there is no page beside it and those of the versions. published is the
+// folder of the public site, if there is one.
+function verifyPages (site, published) {
+  const all = releasesIn(site)
+  exact(site, 'releases/index.html', [listPage(all), listPage(all, true)], published)
+  exact(site, 'releases/assets/style.css', [STYLE], published)
+  const known = ['releases/index.html', ...all.map(r => `releases/${r.version}/index.html`)]
+  const other = fs.readdirSync(site, { recursive: true }).map(n => n.split(path.sep).join('/')).find(n => /\.html?$/i.test(n) && !known.includes(n))
+  if (other) throw new Error(other + ' is not a page that site.cjs makes')
+}
+
+module.exports = { verify, verifyPrepared, verifyPages, parseSums, sha256, KINDS, SIGNATURES, VERSION, LIST }
