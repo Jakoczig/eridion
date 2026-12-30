@@ -102,7 +102,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           cd go
-          go test -race -count=1 -timeout=4m ./...
+          # For a test that hangs, as on Windows above: under the race detector
+          # the signing tool's key derivation needs 180 s and on a slow runner
+          # more than 240, history up to 190 (30 December).
+          go test -race -count=1 -timeout=10m ./...
           go test -race -count=25 -timeout=4m ./internal/paritystate ./internal/activitystate ./internal/webapp -run 'TestG2E|TestStatusCannot|TestCargo'
           go test -race -count=25 -timeout=4m ./internal/shipstate ./internal/webapp -run 'TestG2D|TestJournalShip|TestShipUnknown'
           go test -race -count=25 -timeout=4m ./internal/explorestate ./internal/gamestate ./internal/webapp -run '^TestG2C'
