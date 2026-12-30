@@ -56,3 +56,5 @@ go/internal/fieldops/predicate-support.json -text
 docs/api-reference/*/vendor/** -text
 go/internal/catalog/supplement-4-5.csv -text
 tests/testdata/bindings/** -text
+# The trust root is compared by its SHA-256 (docs/release/key-ceremony.md).
+go/internal/update/trust/root.json -text
