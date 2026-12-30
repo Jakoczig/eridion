@@ -5,4 +5,4 @@
 - Galaxy Map with a density view and a local XYZ view; its files can be kept for offline use.
 - Pair a tablet, laptop or phone as a second screen in a network you trust.
 - Each online service is your choice, separately for reading and writing.
-- Installers need no administrator rights. New versions are offered in the program and installed only when you approve them.
+- Installers need no administrator rights. Ubuntu 24.04 and later need one system setting, made once; the installer shows it. New versions are offered in the program and installed only when you approve them.

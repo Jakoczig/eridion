@@ -51,6 +51,19 @@ The repository, its keys (three root holders, two sign) and all accounts are syn
 - An update across a real change of the database or settings format, because there is none yet.
 - Authenticode signatures, the production trust root, the production website.
 
+## Results for the last candidate
+
+1.0.0-rc.1 of commit `6b457ea0`, 30 December 2026, with the production trust root. Confirmed by the maintainer; the repository has no record item by item.
+
+| | Passed | Not done, or not known here |
+| --- | --- | --- |
+| **Windows**, the maintainer's computer | Installed; the checks that the maintainer was given | Whether these were all eight points below. What was left out has to be done or accepted before the release |
+| **Linux**, a development computer (Ubuntu) | Archives and checksums, the build record in the program, `./install.sh --check`. It named the AppArmor profile that Ubuntu 24.04 and later need ([installers.md](installers.md)), as intended | **Everything with a screen**: the profile set up, installed, menu entry, first launch, main window, Settings, restart, `--uninstall` |
+| **Updates** | "Cannot be checked" on Windows: the repository is empty and answers 404 for `timestamp.json`. Expected | The update over the real server. It can only be tried on the release day, from this candidate to 1.0.0 |
+| **CT 111** | Both renewal keys opened in the sandbox of the real service; "nothing is published yet" | A restore from a backup |
+
+After this candidate the program changed in one file: the privacy notice is now marked as approved, with its date. CI tests the new commit; that is not a physical check.
+
 ## Physical checks
 
 What a test cannot see. Please use the files of the final candidate and compare their checksums.
@@ -66,6 +79,6 @@ What a test cannot see. Please use the files of the final candidate and compare 
 7. The first launch with an empty `--data-dir`: animation, checks, one service with sign-in.
 8. Uninstall (data kept), install again; the portable file.
 
-**Linux**: `./install.sh --check`, install, menu entry, start, `--uninstall`.
+**Linux**: `./install.sh --check`, on Ubuntu the AppArmor profile it names, install, menu entry, first launch, the main window with a journal, Settings › Privacy and Updates, close and start again, `--uninstall` (data kept).
 
 **CT 111**, with throwaway keys before the ceremony: [ct111.md](ct111.md), steps 1 and 2, staging, a test entry of the alert in the journal, a restore from your backup.

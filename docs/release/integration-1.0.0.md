@@ -50,8 +50,8 @@ Kept: the Node service, the Windows shell, their tests on both systems, and the 
 
 ## Gates that stay closed
 
-- The production trust root (`trust/root.json`) is a pull request of its own. Without it a stable build refuses.
-- Privacy notice: `draft`, one open point ([privacy.md](privacy.md#open-point)). A stable build refuses.
+- The production trust root (`trust/root.json`) is a pull request of its own, [#50](https://github.com/Jakoczig/eridion/pull/50). Without it a stable build refuses.
+- Privacy notice: open until 30 December, then [approved](privacy.md).
 - No workflow has a secret, a right to write, or a step that signs, publishes or deploys. Tests check it.
 - Rollback protection, refusal of redirects and the update transaction are untouched.
 
@@ -61,16 +61,16 @@ Use **merge commits everywhere**, never squash or rebase. The checkouts on CT 11
 
 **`eridion`**
 
-1. Tag `722e1f58`. Set the branch rules for `main` ([security-review.md](security-review.md#recommended-repository-settings)).
+1. Tag `722e1f58`. Set the branch rules for `main` ([security-review.md](security-review.md#recommended-repository-settings)), but "up to date" only after step 4.
 2. Merge the integration pull request into `main`. It replaces merging #2 and #4 to #46 one by one. If one of them changes before, merge its branch into `integration/1.0.0` and run everything again.
 3. Close what GitHub leaves open of #2 to #46, with a link to the integration. Delete no branch before that: GitHub would change the target of the next one.
-4. Then, each as a small pull request into `main`: the result of O3 and O7, the approved privacy notice, and last, alone, the trust root.
-5. Build the next candidate from `main` ([release-day.md](release-day.md)).
+4. Then #48, #49 (it contains the decisions on O3 and O7 and the approved privacy notice) and last, alone, #50 with the trust root. Each was made on top of the one before: change its target to `main` first ([release-day.md](release-day.md#a-before-the-day)).
+5. `main` must then be the same as the head of #50, file for file. A trial of the four merges in a copy of the repository (30 December) gave exactly that. Go on with [release-day.md](release-day.md).
 
 **`eridion-website`**
 
 1. #1 at any time, independently.
-2. #2 only on release day, after the downloads are online. Its privacy page is generated again from the released commit.
+2. #2, then #3 (change its target to `main` first), only on release day, after the downloads are online.
 
 **`Eridion-Galaxy-Painter`** (not needed for the release)
 
