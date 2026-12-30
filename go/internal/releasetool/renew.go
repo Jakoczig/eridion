@@ -170,10 +170,8 @@ func (r Repository) Renew(trusted []byte, snapshotKey, timestampKey *Key, o Rene
 		return Renewed{}, err
 	}
 	root := p.root()
-	for role, key := range map[string]*Key{metadata.SNAPSHOT: snapshotKey, metadata.TIMESTAMP: timestampKey} {
-		if !holds(root, role, key) {
-			return Renewed{}, fmt.Errorf("this is not the %s key of the present root", role)
-		}
+	if err = rightKeys(root, snapshotKey, timestampKey); err != nil {
+		return Renewed{}, err
 	}
 	now := r.now()
 	if root.Signed.IsExpired(now) {
@@ -238,6 +236,15 @@ func (r Repository) Renew(trusted []byte, snapshotKey, timestampKey *Key, o Rene
 		return Renewed{}, err
 	}
 	return out, r.write("timestamp.json", last)
+}
+
+func rightKeys(root *metadata.Metadata[metadata.RootType], snapshotKey, timestampKey *Key) error {
+	for role, key := range map[string]*Key{metadata.SNAPSHOT: snapshotKey, metadata.TIMESTAMP: timestampKey} {
+		if !holds(root, role, key) {
+			return fmt.Errorf("this is not the %s key of the present root", role)
+		}
+	}
+	return nil
 }
 
 func holds(root *metadata.Metadata[metadata.RootType], role string, key *Key) bool {

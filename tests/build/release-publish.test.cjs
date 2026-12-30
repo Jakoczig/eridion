@@ -211,12 +211,28 @@ test('newer update metadata from a program without the lock stops the publicatio
   assert.equal(fs.readFileSync(stamp, 'utf8'), newer); assert.ok(!fs.readdirSync(target).some(n => n.startsWith('.publishing-')))
 })
 
+// Maintainer decision of 30 December: the two renewal keys have different
+// passphrases. A unit loads exactly what its command names.
+test('each renewal key has its own passphrase in both services', () => {
+  assert.equal(writers.length, 2)
+  for (const n of writers) {
+    const text = fs.readFileSync(path.join(UNITS, n), 'utf8'); const command = /^ExecStart=(.*)$/m.exec(text)[1]
+    const loaded = [...text.matchAll(/^LoadCredential=([^:\n]+):(.+)$/gm)]
+    for (const [, name, file] of loaded) assert.equal(file, '/etc/eridion-release/' + name, n)
+    assert.deepEqual([...command.matchAll(/(--[a-z-]+) \$\{CREDENTIALS_DIRECTORY\}\/(\S+)/g)].map(m => m.slice(1)), [['--root', 'root.json'], ['--snapshot-key', 'snapshot.key'], ['--timestamp-key', 'timestamp.key'], ['--snapshot-passphrase-file', 'snapshot.passphrase'], ['--timestamp-passphrase-file', 'timestamp.passphrase']], n)
+    assert.deepEqual(loaded.map(m => m[1]), ['root.json', 'snapshot.key', 'timestamp.key', 'snapshot.passphrase', 'timestamp.passphrase'], n)
+    assert.doesNotMatch(command, / --passphrase-file /, n)
+  }
+})
+
 test('every described renewal takes the lock of the target', () => {
   const lock = `${SERVER}/${MARK}`
   for (const n of writers) { const text = fs.readFileSync(path.join(UNITS, n), 'utf8'); assert.match(text, new RegExp(`^ExecStart=/usr/bin/flock --timeout \\d+ ${lock.replaceAll('.', '\\.')} `, 'm'), n); assert.doesNotMatch(text, /\/run\//, n) }
+  // By hand the same command as in the service, with the files where they lie.
+  const command = /^ExecStart=\/usr\/bin\/(.*)$/m.exec(fs.readFileSync(path.join(UNITS, 'eridion-renew.service'), 'utf8'))[1].replace(/\$\{CREDENTIALS_DIRECTORY\}/g, '$E')
   const docs = path.resolve(__dirname, '../../docs/release'); let found = 0
-  for (const n of fs.readdirSync(docs).filter(n => n.endsWith('.md'))) for (const line of fs.readFileSync(path.join(docs, n), 'utf8').split('\n')) if (/^\S.*eridion-release renew --/.test(line)) { found++; assert.ok(line.startsWith(`flock --timeout 300 ${lock} `), `${n}: ${line}`) }
-  assert.equal(found, 1)
+  for (const n of fs.readdirSync(docs).filter(n => n.endsWith('.md'))) for (const line of fs.readFileSync(path.join(docs, n), 'utf8').split('\n')) if (/^\S.*eridion-release renew --/.test(line)) { found++; assert.ok(line.startsWith(`flock --timeout 300 ${lock} `), `${n}: ${line}`); assert.ok(line === command || line.startsWith(command + ' '), `${n}: ${line}`) }
+  assert.equal(found, 2)
 })
 
 test('staging needs no approval and stays apart from production', t => {

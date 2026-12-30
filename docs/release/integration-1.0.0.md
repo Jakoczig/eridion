@@ -50,7 +50,7 @@ Kept: the Node service, the Windows shell, their tests on both systems, and the 
 
 ## Gates that stay closed
 
-- No production trust root: `trust/root.json` does not exist. A stable build refuses.
+- The production trust root (`trust/root.json`) is a pull request of its own. Without it a stable build refuses.
 - Privacy notice: `draft`, one open point ([privacy.md](privacy.md#open-point)). A stable build refuses.
 - No workflow has a secret, a right to write, or a step that signs, publishes or deploys. Tests check it.
 - Rollback protection, refusal of redirects and the update transaction are untouched.

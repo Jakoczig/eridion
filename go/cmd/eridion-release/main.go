@@ -44,8 +44,12 @@ const usage = `eridion-release <command>
   status      --repository R --root FILE                               dates of what is published; exit code 3 if one is near
   verify      --repository R --root FILE                               read everything as an installation would
 
-Passphrases are asked for. --passphrase-file is for synthetic test keys, and
-for the two keys of the renewal service (docs/release/ct111.md).
+Passphrases are asked for, each key's by itself. The renewal service
+(docs/release/ct111.md) and tests with synthetic keys read them from files:
+
+  refresh, renew   --snapshot-passphrase-file FILE --timestamp-passphrase-file FILE
+                   a file for each key, always both
+  every command    --passphrase-file FILE    one file for every key of the command
 `
 
 var errNear = errors.New("signed information expires soon or has expired")
@@ -78,6 +82,8 @@ func run(args []string) error {
 	snapshotKey := f.String("snapshot-key", "", "")
 	timestampKey := f.String("timestamp-key", "", "")
 	passphrase := f.String("passphrase-file", "", "")
+	snapshotPassphrase := f.String("snapshot-passphrase-file", "", "")
+	timestampPassphrase := f.String("timestamp-passphrase-file", "", "")
 	folder := f.String("folder", "", "")
 	version := f.String("version", "", "")
 	revision := f.String("revision", "", "")
@@ -98,19 +104,38 @@ func run(args []string) error {
 	if f.NArg() != 0 {
 		return errors.New("unexpected argument " + f.Arg(0))
 	}
+	// Before anything is read: which file opens which of the two keys.
+	given := map[string]bool{}
+	f.Visit(func(v *flag.Flag) { given[v.Name] = true })
+	if given["snapshot-passphrase-file"] || given["timestamp-passphrase-file"] {
+		switch {
+		case args[0] != "refresh" && args[0] != "renew":
+			return errors.New("--snapshot-passphrase-file and --timestamp-passphrase-file are only for refresh and renew")
+		case given["passphrase-file"]:
+			return errors.New("give --passphrase-file for both keys, or a file for each key, not both")
+		case *snapshotPassphrase == "" || *timestampPassphrase == "":
+			return errors.New("--snapshot-passphrase-file and --timestamp-passphrase-file belong together, each with a file")
+		}
+	} else {
+		*snapshotPassphrase, *timestampPassphrase = *passphrase, *passphrase
+	}
 	r := releasetool.Repository{Dir: *repository}
 	if strings.Contains("root-new root-renew targets sign refresh renew status verify", args[0]) && *repository == "" {
 		return errors.New("--repository is needed")
 	}
-	load := func(path string) (*releasetool.Key, error) {
+	load := func(path, passphrase string) (*releasetool.Key, error) {
 		if path == "" {
 			return nil, errors.New("a key file is needed")
 		}
-		secret, err := ask("Passphrase for "+filepath.Base(path), *passphrase)
+		secret, err := ask("Passphrase for "+filepath.Base(path), passphrase)
 		if err != nil {
 			return nil, err
 		}
-		return releasetool.LoadKey(path, secret)
+		k, err := releasetool.LoadKey(path, secret)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		}
+		return k, nil
 	}
 	switch args[0] {
 	case "pack":
@@ -196,17 +221,17 @@ func run(args []string) error {
 		}
 		return written(r.NewTargets(change))
 	case "sign":
-		k, err := load(*key)
+		k, err := load(*key, *passphrase)
 		if err != nil {
 			return err
 		}
 		return r.Sign(*file, k)
 	case "refresh":
-		s, err := load(*snapshotKey)
+		s, err := load(*snapshotKey, *snapshotPassphrase)
 		if err != nil {
 			return err
 		}
-		t, err := load(*timestampKey)
+		t, err := load(*timestampKey, *timestampPassphrase)
 		if err != nil {
 			return err
 		}
@@ -219,11 +244,11 @@ func run(args []string) error {
 		if *accept < 0 || *beyond < 0 {
 			return errors.New("versions are positive")
 		}
-		s, err := load(*snapshotKey)
+		s, err := load(*snapshotKey, *snapshotPassphrase)
 		if err != nil {
 			return err
 		}
-		t, err := load(*timestampKey)
+		t, err := load(*timestampKey, *timestampPassphrase)
 		if err != nil {
 			return err
 		}
@@ -322,7 +347,10 @@ func parseRoles(all []string) (map[string]releasetool.Role, error) {
 func ask(what, file string) ([]byte, error) {
 	if file != "" {
 		raw, err := os.ReadFile(file)
-		return bytes.TrimSpace(raw), err
+		if raw = bytes.TrimSpace(raw); err == nil && len(raw) == 0 {
+			err = errors.New("the passphrase file " + file + " is empty")
+		}
+		return raw, err
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return nil, errors.New("passphrases are only read from a terminal")

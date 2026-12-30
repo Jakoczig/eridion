@@ -1,6 +1,6 @@
 # Release blocker register
 
-State: 26 December 2026, after the maintainer's decisions, the confirmed privacy facts and the independent review of `b2f21fb` ([#49](https://github.com/Jakoczig/eridion/pull/49), on top of #47 and #48). **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
+State: 30 December 2026, after the key ceremony ([#49](https://github.com/Jakoczig/eridion/pull/49), on top of #47 and #48). **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
 
 Two kinds of evidence are kept apart:
 
@@ -11,9 +11,9 @@ Two kinds of evidence are kept apart:
 
 | # | Item | Who | What to do |
 | --- | --- | --- | --- |
-| **O1** | **Production keys** do not exist | Maintainer | [Key ceremony](key-ceremony.md). A stable build refuses to run without the trust root: 1.0.0 could never update itself. |
+| **O1** | **Production trust root** is not embedded yet. The keys exist: six, with twelve verified copies (maintainer confirmed, 30 December) | Maintainer | Review and merge the pull request that adds only `trust/root.json`. A stable build refuses to run without it: 1.0.0 could never update itself. |
 | **O2** | **Privacy notice** waits for the maintainer's approval. The confirmed facts are entered. One legal point is open: whether the operator has to publish an address | Maintainer | [privacy.md](privacy.md#open-point). A stable build refuses a draft and an open point. |
-| **O4** | **CT 111** is prepared and checked, but without production credentials, and its timers are off | Maintainer | After O1: the two renewal keys, then the timers on the release day ([ct111.md](ct111.md#3-keys)) |
+| **O4** | **CT 111** is prepared and checked, but without production credentials, and its timers are off | Maintainer | `setup.sh` again with the reviewed program and units, then the two renewal keys with a passphrase each, and the trial there ([ct111.md](ct111.md#3-keys)). The timers on the release day. |
 | **O5** | **Physical acceptance** of the last candidate. The first launch and both installers have changed since the builds tested so far. | Maintainer | [Checklist](verification.md#physical-checks) |
 | **O8** | **GitHub's contact routes are off.** On 26 December the repository had neither *Issues* nor *Private vulnerability reporting*, but the README and the website send people there. Questions about privacy have a route of their own now, `privacy@eridion.org`; security reports have none. | Maintainer | Switch both on (*Settings › General › Features* and *Settings › Security*), or decide on another route; then the texts have to change. |
 | **O9** | **Release at GitHub** does not exist. The website and the README will link to its files. | Maintainer | [release-day.md](release-day.md#d-github-release-website-and-readme). The website's helper refuses the pages until every file is there and is the approved one. |

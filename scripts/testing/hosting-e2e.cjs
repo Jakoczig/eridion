@@ -63,20 +63,24 @@ async function main () {
 
   // ---- The ceremony with synthetic keys, on "the signing computer".
   const keys = path.join(work, 'keys'); fs.mkdirSync(keys); const prepared = path.join(work, 'updates')
-  const secret = path.join(work, 'offline-passphrase'); const online = path.join(work, 'online-passphrase')
-  fs.writeFileSync(secret, 'synthetic offline passphrase'); fs.writeFileSync(online, 'synthetic online passphrase')
+  // The two renewal keys have passphrases of their own, as in production.
+  const phrase = k => path.join(work, (['snapshot', 'timestamp'].includes(k) ? k : 'offline') + '.passphrase')
+  for (const k of ['offline', 'snapshot', 'timestamp']) fs.writeFileSync(path.join(work, k + '.passphrase'), `synthetic ${k} passphrase\n`)
   const run = (...a) => execFileSync(tool, a, { encoding: 'utf8' }).trim()
-  const phrase = k => ['snapshot', 'timestamp'].includes(k) ? online : secret
   const pub = {}; for (const [k, role] of [['root-1', 'root'], ['root-2', 'root'], ['root-3', 'root'], ['targets', 'targets'], ['snapshot', 'snapshot'], ['timestamp', 'timestamp']]) pub[k] = run('key-new', '--role', role, '--out', path.join(keys, k), '--passphrase-file', phrase(k))
   const sign = (name, ...by) => { for (const k of by) run('sign', '--repository', prepared, '--file', name, '--key', path.join(keys, k), '--passphrase-file', phrase(k)) }
   sign(run('root-new', '--repository', prepared, '--role', `root=${pub['root-1']},${pub['root-2']},${pub['root-3']}:2`, ...['targets', 'snapshot', 'timestamp'].flatMap(r => ['--role', `${r}=${pub[r]}:1`])), 'root-1', 'root-3')
   run('root-check', '--file', path.join(prepared, 'metadata/1.root.json'))
   sudo('install', '-m', '644', path.join(prepared, 'metadata/1.root.json'), '/etc/eridion-release/root.json')
+  const unlock = (forSnapshot, forTimestamp) => { for (const [k, file] of [['snapshot', forSnapshot], ['timestamp', forTimestamp]]) sudo('install', '-m', '600', file, `/etc/eridion-release/${k}.passphrase`) }
   for (const k of ['snapshot', 'timestamp']) sudo('install', '-m', '600', path.join(keys, k), `/etc/eridion-release/${k}.key`)
-  sudo('install', '-m', '600', online, '/etc/eridion-release/passphrase')
+  unlock(phrase('snapshot'), phrase('timestamp'))
+  const E = '/etc/eridion-release'; const byHand = (repository, ...a) => ['flock', '--timeout', '300', LOCK, '/usr/local/lib/eridion-release/eridion-release', 'renew', '--repository', repository, '--root', E + '/root.json', '--snapshot-key', E + '/snapshot.key', '--timestamp-key', E + '/timestamp.key', '--snapshot-passphrase-file', E + '/snapshot.passphrase', '--timestamp-passphrase-file', E + '/timestamp.passphrase', ...a]; const renew = (...a) => sudo(...byHand(...a))
+  // The trial of ct111.md: both keys are opened, and nothing can be written.
+  const trial = spawnSync('sudo', byHand(SITE + '/updates'), { encoding: 'utf8' }); assert.notEqual(trial.status, 0); assert.match(trial.stderr, /nothing is published yet/); assert.equal(sudo('ls', '-A', METADATA), '')
 
   // ---- Who can reach what.
-  for (const f of ['snapshot.key', 'timestamp.key', 'passphrase']) for (const user of ['www-data', 'eridion-renew']) assert.notEqual(tried('-u', user, 'cat', '/etc/eridion-release/' + f), 0, `${user} reads ${f}`)
+  for (const f of ['snapshot.key', 'timestamp.key', 'snapshot.passphrase', 'timestamp.passphrase']) for (const user of ['www-data', 'eridion-renew']) assert.notEqual(tried('-u', user, 'cat', '/etc/eridion-release/' + f), 0, `${user} reads ${f}`)
   for (const dir of [SITE, SITE + '/releases', SITE + '/updates/targets', METADATA, BASE + '/staging', BASE + '/incoming']) assert.notEqual(tried('-u', 'www-data', 'touch', dir + '/x'), 0, 'the web server writes to ' + dir)
   for (const dir of [SITE, SITE + '/releases', SITE + '/updates/targets', BASE + '/staging', BASE + '/incoming']) assert.notEqual(tried('-u', 'eridion-renew', 'touch', dir + '/x'), 0, 'the renewal service writes to ' + dir)
   assert.notEqual(tried('-u', 'eridion-renew', 'ls', BASE + '/staging'), 0)
@@ -131,7 +135,6 @@ async function main () {
   assert.equal(alerts(), 0)
 
   // ---- A renewal and a publication at the same time.
-  const E = '/etc/eridion-release'; const renew = (repository, ...a) => sudo('flock', '--timeout', '300', LOCK, '/usr/local/lib/eridion-release/eridion-release', 'renew', '--repository', repository, '--root', E + '/root.json', '--snapshot-key', E + '/snapshot.key', '--timestamp-key', E + '/timestamp.key', '--passphrase-file', E + '/passphrase', ...a)
   const state = () => spawnSync('systemctl', ['show', '--property=ActiveState', '--value', 'eridion-renew.service'], { encoding: 'utf8' }).stdout.trim()
   let start = versions()
   const holder = spawn('sudo', ['flock', LOCK, 'sh', '-c', 'echo held; exec cat'], { stdio: ['pipe', 'pipe', 'inherit'] }); await new Promise(resolve => holder.stdout.once('data', resolve))
@@ -159,6 +162,33 @@ fs.renameSync = (a, b) => { if (b === ${JSON.stringify(METADATA + '/timestamp.js
   put(METADATA + '/2.targets.json', signed); sudo('systemctl', 'start', 'eridion-accept@2.service'); assert.equal(versions().targets, 2)
   assert.notEqual(tried('systemctl', 'start', 'eridion-accept@1.service'), 0, 'went back to an older list'); await until('the alert', () => alerts() === 2)
   note('renewals keep the list; a changed and an older list are refused and reported; a withdrawal works', versions())
+
+  // ---- Mistakes with the passphrases: both services fail, say why, raise
+  // the alert and leave every published file as it is.
+  const folder = () => sudo('sh', '-c', `cd ${METADATA} && find . -printf '%P %m %u %T@\\n' | sort && find . -type f -exec sha256sum {} + | sort`)
+  const wrong = path.join(work, 'wrong.passphrase'); const empty = path.join(work, 'empty.passphrase'); fs.writeFileSync(wrong, 'synthetic wrong passphrase'); fs.writeFileSync(empty, '\n')
+  const intact = folder(); const good = ['snapshot', 'timestamp'].map(phrase); const mistakes = {
+    exchanged: [() => unlock(good[1], good[0]), /snapshot\.key: wrong passphrase/],
+    'the snapshot\'s for both': [() => unlock(good[0], good[0]), /timestamp\.key: wrong passphrase/],
+    'the timestamp\'s for both': [() => unlock(good[1], good[1]), /snapshot\.key: wrong passphrase/],
+    'a wrong one': [() => unlock(good[0], wrong), /timestamp\.key: wrong passphrase/],
+    'an empty file': [() => unlock(empty, good[1]), /passphrase file .* is empty/],
+    'a missing file': [() => { unlock(...good); sudo('rm', E + '/timestamp.passphrase') }, /status=243\/CREDENTIALS/]
+  }
+  for (const [what, [make, reason]] of Object.entries(mistakes)) {
+    make()
+    for (const unit of ['eridion-renew.service', 'eridion-accept@3.service']) {
+      const said = () => sudo('journalctl', '-u', unit, '--no-pager', '-o', 'cat').split('\n').filter(l => reason.test(l)).length
+      tried('systemctl', 'reset-failed', 'eridion-*') // systemd allows few starts in a row
+      const times = said(); const told = alerts()
+      assert.notEqual(tried('systemctl', 'start', unit), 0, `${unit} accepted: ${what}`)
+      await until(`${unit} says why: ${what}`, () => said() > times); await until(`the alert: ${what}`, () => alerts() === told + 1)
+      assert.equal(folder(), intact, `${unit} changed what is published: ${what}`)
+    }
+  }
+  assert.doesNotMatch(sudo('journalctl', '-u', 'eridion-*', '--no-pager', '-o', 'cat'), /synthetic \w+ passphrase/, 'a passphrase is in the journal')
+  unlock(...good); tried('systemctl', 'reset-failed', 'eridion-*'); start = versions(); sudo('systemctl', 'start', 'eridion-renew.service'); assert.equal(versions().timestamp, start.timestamp + 1)
+  note('each renewal key has its own passphrase; exchanged, wrong, empty and missing ones are reported and change nothing', { mistakes: Object.keys(mistakes) })
 
   // ---- Watching, and coming back from a copy.
   sudo('systemctl', 'start', 'eridion-check.service'); const found = alerts()

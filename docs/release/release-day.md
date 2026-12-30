@@ -19,11 +19,11 @@ Pull requests: application [#44](https://github.com/Jakoczig/eridion/pull/44) an
 - [ ] `eridion.org` answers and `www.eridion.org` redirects to it as [domain-migration.md](domain-migration.md#deployment) says; callback queries are not logged.
 - [ ] CT 111 reaches the internet by HTTPS: `curl -sSo /dev/null -w '%{http_code}\n' https://github.com/Jakoczig/eridion` prints 200. In step D the website's helper loads the release from GitHub, which redirects to a storage host of its own.
 - [ ] A real Frontier sign-in with a build of #45 succeeds.
-- [ ] CT 111 is set up ([ct111.md](ct111.md), steps 1 to 3 without the timers), and a restore was tried. Preparation confirmed on 26 December; the keys are missing and the timers are off.
+- [ ] CT 111 is set up ([ct111.md](ct111.md), steps 1 to 3 without the timers), and a restore was tried. Preparation confirmed on 26 December; the keys are missing and the timers are off. `setup.sh` runs again first: since 30 December the program and both services read a passphrase for each renewal key.
 
 **Keys** ([key-ceremony.md](key-ceremony.md))
 
-- [ ] Rehearsal, then the ceremony. Every copy of every key was opened once.
+- [x] Rehearsal, then the ceremony. Every copy of every key was opened once. (Maintainer confirmed, 30 December.)
 - [ ] `go/internal/update/trust/root.json` is in a reviewed pull request of its own. The fingerprint was compared on two computers.
 
 **Merge into `main`** ([integration-1.0.0.md](integration-1.0.0.md#order-of-merging))

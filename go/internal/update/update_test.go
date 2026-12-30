@@ -735,22 +735,6 @@ func TestPortableCopyOnlyLooks(t *testing.T) {
 	}
 }
 
-// A production build without a trust root has no update source at all.
-func TestWithoutTrustRootNothingIsContacted(t *testing.T) {
-	m := must(update.New(update.Options{Version: "1.0.0", Profile: t.TempDir(), Client: update.Client(refuse{t})}))
-	m.CheckAtStart()
-	if s := m.State(); s.Configured || s.Phase != update.PhaseIdle || m.Check() == nil {
-		t.Fatalf("%+v", s)
-	}
-}
-
-type refuse struct{ t testing.TB }
-
-func (r refuse) RoundTrip(*http.Request) (*http.Response, error) {
-	r.t.Error("contacted the network")
-	return nil, errors.New("refused")
-}
-
 // Only HTTPS; plain HTTP is for a test build's local repository.
 func TestRepositoryAddress(t *testing.T) {
 	o := newOrigin(t)

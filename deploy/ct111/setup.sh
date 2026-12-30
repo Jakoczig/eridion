@@ -45,7 +45,7 @@ $run install -d -m 755 -o "$user" -g "$user" "$base/site/updates/metadata"
 # Staging is readable for the web server only; uploads for root only.
 $run install -d -m 750 -g "$web" "$base/staging"
 $run install -d -m 700 "$base/incoming"
-# The two renewal keys, their passphrase and the trust root.
+# The two renewal keys, a passphrase for each, and the trust root.
 $run install -d -m 700 "$config"
 
 # The mark is also the lock of everything that writes there: an existing one

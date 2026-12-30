@@ -321,7 +321,15 @@ func (r Repository) NewTargets(change Change) (string, error) {
 
 // Refresh writes and signs the next snapshot and timestamp for the newest
 // targets file. It is also what keeps an unchanged repository from expiring.
+// Keys that the newest root does not name for these roles write nothing.
 func (r Repository) Refresh(snapshotKey, timestampKey *Key) error {
+	root, err := metadata.Root().FromFile(r.file(versioned(r.Latest(metadata.ROOT), metadata.ROOT)))
+	if err != nil {
+		return fmt.Errorf("the root: %w", err)
+	}
+	if err = rightKeys(root, snapshotKey, timestampKey); err != nil {
+		return err
+	}
 	target := r.Latest(metadata.TARGETS)
 	if target == 0 {
 		return errors.New("there is no targets file")
