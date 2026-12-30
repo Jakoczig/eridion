@@ -231,7 +231,7 @@ test('every described renewal takes the lock of the target', () => {
   // By hand the same command as in the service, with the files where they lie.
   const command = /^ExecStart=\/usr\/bin\/(.*)$/m.exec(fs.readFileSync(path.join(UNITS, 'eridion-renew.service'), 'utf8'))[1].replace(/\$\{CREDENTIALS_DIRECTORY\}/g, '$E')
   const docs = path.resolve(__dirname, '../../docs/release'); let found = 0
-  for (const n of fs.readdirSync(docs).filter(n => n.endsWith('.md'))) for (const line of fs.readFileSync(path.join(docs, n), 'utf8').split('\n')) if (/^\S.*eridion-release renew --/.test(line)) { found++; assert.ok(line.startsWith(`flock --timeout 300 ${lock} `), `${n}: ${line}`); assert.ok(line === command || line.startsWith(command + ' '), `${n}: ${line}`) }
+  for (const n of fs.readdirSync(docs).filter(n => n.endsWith('.md'))) for (const line of fs.readFileSync(path.join(docs, n), 'utf8').split(/\r?\n/)) if (/^\S.*eridion-release renew --/.test(line)) { found++; assert.ok(line.startsWith(`flock --timeout 300 ${lock} `), `${n}: ${line}`); assert.ok(line === command || line.startsWith(command + ' '), `${n}: ${line}`) }
   assert.equal(found, 2)
 })
 
