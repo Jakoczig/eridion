@@ -150,7 +150,7 @@ test('the README offers nothing before there is a release', () => {
   assert.doesNotMatch(text, /releases\/download\/|\/actions\/runs/)
 })
 
-test('the privacy notice names what is confirmed, keeps the rest open and blocks a stable build', () => {
+test('the privacy notice names what is confirmed, and only an approved one without open points allows a stable build', () => {
   const notice = privacy.read(); const text = JSON.stringify(notice)
   assert.match(text, /Gergő Jakóczi/); assert.match(text, /https:\/\/github\.com\/Jakoczig\b/); assert.ok(text.includes(privacy.PRIVACY_CONTACT))
   assert.match(text, /naih\.hu\/about-the-authority\/how-to-make-a-complaint/); assert.match(text, /Article 6\(1\)\(f\) of the GDPR/); assert.match(text, /do not promise that an entry is deleted on a certain day/); assert.match(text, /The proxy logs errors/)
@@ -159,4 +159,15 @@ test('the privacy notice names what is confirmed, keeps the rest open and blocks
   assert.match(text, /issues there are public/i)
   assert.doesNotMatch(text, /no logs|logs? nothing|all logs/i)
   if (notice.status !== 'approved') { assert.ok(privacy.questions(notice).length > 0); assert.ok(ready().some(m => /privacy notice/.test(m))) } else assert.deepEqual(privacy.questions(notice), [])
+})
+
+// 30 December: the approval is for one text. Whoever changes a word of it
+// needs a new one, and a new checksum in the record.
+test('the maintainer approved exactly this privacy notice, and the record claims no more than that', () => {
+  const notice = privacy.read(); const record = plain(read('docs/release/privacy.md'))
+  assert.equal(notice.status, 'approved'); assert.equal(notice.updated, '2026-12-30'); assert.deepEqual(notice.open, [])
+  assert.ok(!ready().some(m => /privacy notice/.test(m)), 'a stable build is still blocked')
+  const { title, summary, sections } = notice; const text = digest(JSON.stringify({ title, summary, sections }))
+  assert.ok(record.includes(text), 'the approved text has the SHA-256 ' + text)
+  assert.match(record, /approved on 30 December 2026/i); assert.match(record, /no legal exemption is claimed/i)
 })

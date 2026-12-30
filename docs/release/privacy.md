@@ -1,6 +1,8 @@
 # Privacy notice
 
-One text, two places: `src/client/data/privacy-notice.json` is shown in the launcher (Settings › Privacy, also without a connection) and written as the website's page by `scripts/release/privacy.cjs`. **The text is complete and waits for the maintainer's approval.** While `status` is not `approved`, or a point is left under `open`, a stable version cannot be built and the website's helper refuses the page.
+One text, two places: `src/client/data/privacy-notice.json` is shown in the launcher (Settings › Privacy, also without a connection) and written as the website's page by `scripts/release/privacy.cjs`.
+
+**Approved on 30 December 2026 by the maintainer**, as it is. No word of the text changed for the approval; only its date and state did. The approval belongs to this text: `title`, `summary` and `sections` have the SHA-256 `d02ab542cab258ec1bb45d642c72638e66052fa11d86210fe0339d6d45cffaac`, and a test compares it. Whoever changes a word sets `status` back to `draft` and asks the maintainer again. While `status` is not `approved`, or a point is left under `open`, a stable version cannot be built and the website's helper refuses the page.
 
 ## Confirmed by the maintainer
 
@@ -17,18 +19,20 @@ On 26 December 2026. The infrastructure cannot be seen from this repository; the
 | Legal basis: legitimate interest in operating and securing the website and associated services | Yes, as Article 6(1)(f) GDPR |
 | Supervisory authority: NAIH, Hungary | Yes, with its page about complaints |
 
-## Open point
+## The decision about an address
 
-**An address.** The notice names a person and an e-mail address, but no postal address, because none may be published without the maintainer's authorization. Read on 26 December 2026:
+The notice names a person, an e-mail address and a GitHub account, but no postal address. **Maintainer decision, 30 December 2026: no home or postal address is published, and the question is closed.** It is closed as a decision, not answered as a question of law:
 
 - Article 13(1)(a) [GDPR](https://gdpr-info.eu/art-13-gdpr/) asks for "the identity and the contact details of the controller". It does not name a postal address.
 - Section 4 of the Hungarian [Act CVIII of 2001](https://njt.jog.gov.hu/jogszabaly/2001-108-00-00) on electronic commerce asks a provider to publish, easily accessible and at all times, among others the name, the **seat or premises or, without these, the home address** (b), and a regularly used e-mail address (c). It applies to services "normally provided for remuneration" (section 2, point 11).
 
-Whether a free program's website, which asks for voluntary donations, is such a service is a question of law that nobody has answered here. If it is, the page needs an address. Ask a Hungarian lawyer or the authority, or decide on an address that may be public, for example a post box if that is sufficient. Then add it to the section *Who is responsible* if needed, and remove the entry under `open`.
+(Both read on 26 December 2026.) Whether a free program's website that asks for voluntary donations is such a service was not decided by a lawyer, an authority or anybody here. **No legal exemption is claimed**, here or in the notice. If it is such a service, the page lacks an address that the law asks for. The voluntary donations stay as they are.
 
-## Please read before approving
+If a lawyer or the authority says otherwise, or an address exists that may be public, it goes into the section *Who is responsible*, with a new approval.
 
-These sentences describe something that was not in the confirmed facts. Change or delete what is not true:
+## What the approval includes
+
+These sentences were not in the confirmed facts of 26 December. The maintainer approved them with the rest of the text:
 
 | Sentence | Why it is there |
 | --- | --- |
@@ -53,4 +57,4 @@ These sentences describe something that was not in the confirmed facts. Change o
 
 ## Publishing it
 
-`node scripts/release/privacy.cjs --out privacy.html` writes a page that replaces `/privacy.html` of the existing site, with its frame, style sheet and link targets. It belongs into `eridion-website` when the notice is approved. To approve it: set `updated` to the day, remove the entry under `open`, set `status` to `approved`, and generate the page again ([release-day.md](release-day.md#d-github-release-website-and-readme)).
+`node scripts/release/privacy.cjs --out privacy.html` writes the page that replaces `/privacy.html` of the existing site, with its frame, style sheet and link targets. It must print `approved; open: nothing`. The page in `eridion-website` #3 was made this way from the approved text. On the release day it is made once more from the released commit and has to be the same ([release-day.md](release-day.md#d-github-release-website-and-readme)).

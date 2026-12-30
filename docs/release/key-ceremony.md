@@ -38,7 +38,7 @@ You need: a computer without a network, started from a trusted medium; `eridion-
    ```
 4. **Try every copy**, also those of the second set: sign a trial list in another folder with each. A copy that was never opened is not a copy.
 5. Compare the printed SHA-256 on two computers. Commit `1.root.json` as `go/internal/update/trust/root.json` through a reviewed pull request that contains nothing else. It holds public keys only.
-6. Copy `snapshot.key`, `timestamp.key` and `1.root.json` to the container and type the passphrases of the two keys there ([ct111.md](ct111.md#3-keys)). Take nothing else there.
+6. Copy `snapshot.key`, `timestamp.key` and `1.root.json` to the container and type the passphrases of the two keys there ([ct111.md](ct111.md#3-keys)). Take nothing else there. (Done on 30 December, maintainer confirmed.)
 7. Write down date, participants, fingerprint and storage places, without passphrases.
 
 Only programs built after step 5 can update themselves, so the ceremony comes before 1.0.0 is built. The first release list is signed when 1.0.0 exists. `eridion-release` never overwrites a key file.

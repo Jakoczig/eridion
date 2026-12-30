@@ -1,7 +1,7 @@
 {
-  "status": "draft",
-  "updated": "2026-12-26",
-  "open": ["[[whether the operator has to publish an address: section 4 (b) of the Hungarian Act CVIII of 2001, see docs/release/privacy.md]]"],
+  "status": "approved",
+  "updated": "2026-12-30",
+  "open": [],
   "title": "Privacy notice",
   "summary": "ERIDION works on your computer. It has no accounts, no advertising, no analytics and no telemetry. Information leaves your computer only for the services you allow, for maps, updates and the Galnet news page, and to the displays you pair.",
   "sections": [

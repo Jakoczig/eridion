@@ -1,23 +1,20 @@
 # Release blocker register
 
-State: 30 December 2026, after the key ceremony ([#49](https://github.com/Jakoczig/eridion/pull/49), on top of #47 and #48). **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
+State: 30 December 2026, after the maintainer's approval of the privacy notice and the preparation of CT 111 ([#49](https://github.com/Jakoczig/eridion/pull/49), on top of #47 and #48). Everything that is left before the release day is O1, the rest of O5, and O6. **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
 
 Two kinds of evidence are kept apart:
 
-- **Maintainer confirmed**: the maintainer says so (G5B instructions, 23 December 2026). The repository holds no copy of the permission. Keep the original messages; they are the proof if somebody asks.
+- **Maintainer confirmed**: the maintainer says so (G5B instructions, 23 December 2026, and the dates named below). The repository holds no copy of the permission. Keep the original messages; they are the proof if somebody asks.
 - **Verified**: checked in the source, a file, a licence text or a test, as named.
 
 ## Open before publication
 
 | # | Item | Who | What to do |
 | --- | --- | --- | --- |
-| **O1** | **Production trust root** is not embedded yet. The keys exist: six, with twelve verified copies (maintainer confirmed, 30 December) | Maintainer | Review and merge the pull request that adds only `trust/root.json`. A stable build refuses to run without it: 1.0.0 could never update itself. |
-| **O2** | **Privacy notice** waits for the maintainer's approval. The confirmed facts are entered. One legal point is open: whether the operator has to publish an address | Maintainer | [privacy.md](privacy.md#open-point). A stable build refuses a draft and an open point. |
-| **O4** | **CT 111** is prepared and checked, but without production credentials, and its timers are off | Maintainer | `setup.sh` again with the reviewed program and units, then the two renewal keys with a passphrase each, and the trial there ([ct111.md](ct111.md#3-keys)). The timers on the release day. |
-| **O5** | **Physical acceptance** of the last candidate. The first launch and both installers have changed since the builds tested so far. | Maintainer | [Checklist](verification.md#physical-checks) |
-| **O8** | **GitHub's contact routes are off.** On 26 December the repository had neither *Issues* nor *Private vulnerability reporting*, but the README and the website send people there. Questions about privacy have a route of their own now, `privacy@eridion.org`; security reports have none. | Maintainer | Switch both on (*Settings › General › Features* and *Settings › Security*), or decide on another route; then the texts have to change. |
+| **O1** | **Production trust root** is not in `main` yet. The keys exist: six, with twelve verified copies (maintainer confirmed, 30 December). The root was reviewed and accepted | Maintainer | Merge [#50](https://github.com/Jakoczig/eridion/pull/50), which adds only `trust/root.json`, as the last one. A stable build refuses to run without it: 1.0.0 could never update itself. |
+| **O5** | **Physical acceptance, the rest.** Windows: the candidate of `6b457ea0` is installed and passed the checks that the maintainer was given. Linux: its files, its build record and `install.sh --check` passed; **nobody has looked at the program on a Linux desktop yet** | Maintainer | [What passed and what is left](verification.md#results-for-the-last-candidate) |
 | **O9** | **Release at GitHub** does not exist. The website and the README will link to its files. | Maintainer | [release-day.md](release-day.md#d-github-release-website-and-readme). The website's helper refuses the pages until every file is there and is the approved one. |
-| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1, O2, O4, O5 and O8; O9 belongs to the release day |
+| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1 and O5; O9 belongs to the release day |
 
 ## Closed
 
@@ -25,7 +22,10 @@ Two kinds of evidence are kept apart:
 | --- | --- | --- | --- |
 | O3 | Pictures of the game | They stay | **Maintainer decision, 26 December:** has reviewed Frontier's media policy and considers this use permitted. No written permission is documented or claimed. Attribution and non-affiliation in installers, website, README, Credits and notices. [ASSETS.md](../licenses/ASSETS.md#pictures-of-the-game) |
 | P1, O7 | Automatic route plotting, and what is said about it | Part of 1.0.0, optional and off by default, with its safeguards unchanged | **Maintainer decision, 26 December.** One notice everywhere: Frontier's rules restrict automation, turning it on is the player's decision, it neither flies nor jumps. No approval by Frontier is claimed. A test compares the texts. [decisions-o3-o7.md](decisions-o3-o7.md) |
-| O4a | Preparation of CT 111 | Done | **Maintainer confirmed, 26 December:** binaries, units, shared lock, private staging, firewall restrictions and HTTPS checked independently. Not seen from this repository. |
+| O2 | Privacy notice | Approved, without a postal address | **Maintainer decision, 30 December.** The text is approved word for word. The maintainer refuses to publish a home or postal address, and closes the question as a decision. Whether Hungarian law asks this website for one was **not** answered: no exemption is confirmed or claimed. [privacy.md](privacy.md#the-decision-about-an-address) |
+| O4 | CT 111 | Fully prepared | **Maintainer confirmed, 30 December:** the reviewed program and units are installed, and both renewal keys with a passphrase each. A trial with the sandbox of the real service opened both keys and ended with "nothing is published yet". Both timers are inactive and disabled; they start on the release day. The encrypted copies used for the transfer were removed. Not seen from this repository. |
+| O4a | Earlier preparation of CT 111 | Done | **Maintainer confirmed, 26 December:** binaries, units, shared lock, private staging, firewall restrictions and HTTPS checked independently. Not seen from this repository. |
+| O8 | GitHub's contact routes | *Issues* and *Private vulnerability reporting* are on | **Maintainer confirmed and verified, 30 December:** read back through GitHub's interface for programs. The README and the website send people there. |
 | O2a | Facts of the privacy notice: operator, private address, logging and its rotation, legal basis, supervisory authority | Entered | **Maintainer confirmed, 26 December.** [privacy.md](privacy.md#confirmed-by-the-maintainer) |
 | D1 | Official domain | `eridion.org` alone | **Maintainer decision, 26 December.** No build was given to others that needs the former address. Verified by tests in both repositories. [domain-migration.md](domain-migration.md) |
 | P2 | Public CAPI integration, client ID in public source | Frontier's consent | **Maintainer confirmed.** The ID is a public PKCE client without a secret (verified: `go/internal/providers/types.go`). |
@@ -50,6 +50,7 @@ Two kinds of evidence are kept apart:
 | S7 | A failed renewal or check is reported in the container's journal only. The maintainer declined delivery to the outside. Installations notice after 14 days without a new timestamp. | [ct111.md](ct111.md#5-what-runs-by-itself) |
 | S6 | Builds are not proven to be reproducible elsewhere. Built twice on the same CI computer, all six files are identical. | [README](README.md#can-a-build-be-repeated) |
 | S4 | Nobody outside the project has reviewed the update system | Here |
+| O2 | The website names a person, an e-mail address and a GitHub account, but no postal address. Whether the law asks for one is unanswered. | [privacy.md](privacy.md#the-decision-about-an-address) |
 | C3 | Copies of the database before a conversion are kept until the player deletes them | Privacy notice |
 | L3 | FDevIDs and Coriolis data: identifiers and numbers of the game, attributed, no licence file at the source | `upstream-sources.lock.json` |
 | L5 | "ERIDION" has not been searched for as a trademark | Here |
