@@ -30,7 +30,7 @@ State of `c9749a0c` (head of draft PR #44): 29 lines in 25 files. The earlier mi
 | `go/internal/desktop/authorization.go`: download page | Active | `eridion.org` |
 | `go/internal/atlas/protocol.go`, `manager.go`: atlas origin and permitted redirect host | Active | `eridion.org` |
 | `package.json`, `eridion.nsi`, both release read-me files | Active | `eridion.org` |
-| `src/client/data/privacy-notice.json` (2), also the source of the website's privacy page | Active | `eridion.org`; still a draft |
+| `src/client/data/privacy-notice.json` (2), also the source of the website's privacy page | Active | `eridion.org`; approved on 30 December |
 | `deploy/ct111/nginx/eridion-releases.conf` | Active, a comment | Names the new host |
 | `docs/release/ct111.md`, `hosting.md`, service contracts, Frontier return protocol, API reference (3) | Active documentation | `eridion.org`; since 26 December only the protocol names the former callback, as history |
 | `docs/testing/g2p-…`, `g3c-…`, `g4e-…` | History | Unchanged |
