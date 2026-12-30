@@ -170,6 +170,22 @@ test('a page that is already published stays valid, but only as it was published
   assert.throws(() => publish({ site, target: part, approve: NEW }), /index\.html/)
 })
 
+test('the list of releases names every version, also when the target has an older one', t => {
+  const p = prepare(t); const list = 'releases/index.html'; const folder = 'releases/' + NEW
+  const old = temp(t); fs.cpSync(p.both, old, { recursive: true }); fs.copyFileSync(path.join(p.first, list), path.join(old, list)); assert.ok(!fs.readFileSync(path.join(old, list), 'utf8').includes(NEW))
+  for (const kind of ['production', 'staging']) {
+    for (const [name, interrupted] of [
+      ['a new publication', () => {}],
+      ['resumed with a part of the version', d => { fs.mkdirSync(path.join(d, folder)); fs.copyFileSync(path.join(p.both, folder, 'SHA256SUMS'), path.join(d, folder, 'SHA256SUMS')) }],
+      ['resumed between the version and the list', d => fs.cpSync(path.join(p.both, folder), path.join(d, folder), { recursive: true })]
+    ]) {
+      const target = p.target(kind); interrupted(target); const before = tree(target)
+      assert.throws(() => publish({ site: old, target, approve: NEW }), /releases\/index\.html is not exactly/, `${kind}, ${name}`); assert.deepEqual(tree(target), before, name)
+      publish({ site: p.both, target, approve: NEW }); finished(target, p.both)
+    }
+  }
+})
+
 test('packages come before the metadata, pages after the version, and the timestamp last', t => {
   const p = prepare(t); const target = p.target(); const order = []; const rename = fs.renameSync
   t.mock.method(fs, 'renameSync', (a, b) => { rename(a, b); order.push(path.relative(target, b).split(path.sep).join('/')) })
