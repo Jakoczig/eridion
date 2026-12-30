@@ -181,9 +181,13 @@ async function main () {
     const plans = () => rpc('getGoFieldView').then(view => view.plans || [])
     const inactive = (await plans()).find(plan => !plan.active)
     const press = label => evaluate('Array.from(document.querySelectorAll("button")).find(b => b.textContent.trim() === ' + JSON.stringify(label) + ' && !b.disabled)?.click()')
+    // Until the page has read the list again, its old rows still offer Delete
+    // for the plan that is now active, which the host refuses (30 December).
+    // Wait for the other plan's button.
+    await evaluate('window.__importedDelete = Array.from(document.querySelectorAll("button")).find(b => b.textContent.trim() === "Delete" && !b.disabled); true')
     await press('Import')
     await waitFor(async () => (await plans()).find(plan => plan.id === inactive.id)?.active === true)
-    await waitFor(() => evaluate('Array.from(document.querySelectorAll("button")).some(b => b.textContent.trim() === "Delete" && !b.disabled)'))
+    await waitFor(() => evaluate('window.__importedDelete.disabled && Array.from(document.querySelectorAll("button")).some(b => b.textContent.trim() === "Delete" && !b.disabled)'))
     await press('Delete')
     await waitFor(async () => (await plans()).length === 1)
     await record('Saved plans import and delete from the planner page.')
