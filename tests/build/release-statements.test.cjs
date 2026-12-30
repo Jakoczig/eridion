@@ -47,7 +47,7 @@ test('both installers show the notice: Windows on a page of its own, Linux befor
 
 test('the pictures keep their attribution, and nobody is said to have approved anything', t => {
   for (const f of [NOTICE, 'README.md', 'src/client/components/go-credits.js', 'scripts/release/privacy.cjs']) assert.ok(plain(read(f)).includes(PICTURES), f)
-  for (const f of [NOTICE, 'README.md', 'scripts/release/privacy.cjs', 'scripts/release/site.cjs', 'resources/release/README-installed.txt', 'resources/release/README-portable.txt']) { assert.match(plain(read(f)), RELATION, f); assert.equal(claims(read(f)), null, f) }
+  for (const f of [NOTICE, 'README.md', 'scripts/release/privacy.cjs', 'scripts/release/pages.cjs', 'resources/release/README-installed.txt', 'resources/release/README-portable.txt']) { assert.match(plain(read(f)), RELATION, f); assert.equal(claims(read(f)), null, f) }
   assert.match(plain(read(NOTICE)), /not covered by the GNU General Public License/)
 })
 
@@ -116,7 +116,19 @@ test('the texts are made only from the exact files, records and manifest of one 
     ['a file that was not built by the recorded build', /not the file that was built/, rebuilt],
     ['a build of another revision', /revision/, record('linux', p => { p.source.revision = p.identity.revision = 'd'.repeat(40); p.identity.shortRevision = 'd'.repeat(12); p.identity.version = `${V}+${'d'.repeat(12)}`; p.identity.artifact = `eridion-${V}-${'d'.repeat(12)}-linux-amd64` })],
     ['a test build', /test builds/, record('windows', p => { p.updateTrust = 'synthetic' })],
-    ['a page without the installer', /index\.html/, text('index.html', s => s.replaceAll(setup, 'other.exe'))]
+    ['a page without the installer', /index\.html/, text('index.html', s => s.replaceAll(setup, 'other.exe'))],
+    // Independent review, 30 December: the page only had to contain every
+    // name and every checksum somewhere, so these were accepted.
+    ['another program offered as well', /index\.html/, text('index.html', s => s.replace('</main>', '<a href="https://example.invalid/unapproved.exe">Download</a></main>'))],
+    ['the checksums of two files exchanged', /index\.html/, text('index.html', s => { const [a, b] = [...s.matchAll(/SHA-256 ([0-9a-f]{64})/g)].map(m => m[1]); return s.replace(a, '?').replace(b, a).replace('?', b) })],
+    ['two links exchanged', /index\.html/, text('index.html', s => { const [a, b] = [...s.matchAll(/href="(eridion-[^"]+)"/g)].map(m => m[0]); return s.replace(a, '?').replace(b, a).replace('?', b) })],
+    ['a link to another place with the right text', /index\.html/, text('index.html', s => s.replace(`href="${setup}"`, `href="https://example.invalid/${setup}" title='href="${setup}"'`))],
+    ['a hidden right checksum beside a wrong one', /index\.html/, text('index.html', s => s.replace(/<small>SHA-256 ([0-9a-f]{64})/, `<small hidden>$1</small><small>SHA-256 ${'0'.repeat(64)}`))],
+    ['another statement about the signature', /index\.html/, text('index.html', s => s.replace('are not signed by a publisher', 'are signed by a publisher'))],
+    ['a space more', /index\.html/, text('index.html', s => s + ' ')],
+    ['a note that is not in the manifest', /index\.html/, manifest(r => { r.notes.push('Another note') })],
+    ['another program in the list of releases', /releases\/index\.html/, at => text('../index.html', s => s.replace('</ul>', '<li><a href="https://example.invalid/unapproved.exe">Download</a></li></ul>'))(at)],
+    ['no list of releases', /releases\/index\.html/, at => fs.rmSync(path.join(at, '../index.html'))]
   ]) {
     await t.test(name, t => { const a = attempt(t, change); assert.throws(a.run, why); assert.equal(fs.existsSync(a.out), false, 'texts were written') })
   }
@@ -125,7 +137,7 @@ test('the texts are made only from the exact files, records and manifest of one 
 test('the only e-mail address in public texts is the approved one for privacy', () => {
   assert.equal(privacy.PRIVACY_CONTACT, 'privacy@eridion.org')
   const page = privacy.page(privacy.read()); assert.ok(page.includes('<a href="mailto:privacy@eridion.org">privacy@eridion.org</a>'))
-  const texts = ['README.md', NOTICE, 'src/client/data/privacy-notice.json', 'src/client/components/go-privacy.js', 'src/client/components/go-credits.js', 'scripts/release/site.cjs', 'scripts/release/github.cjs', ...fs.readdirSync(path.join(root, 'resources/release')).filter(f => f.endsWith('.txt')).map(f => 'resources/release/' + f), ...fs.readdirSync(path.join(root, 'docs/release')).filter(f => f.endsWith('.md')).map(f => 'docs/release/' + f)].map(f => [f, read(f)])
+  const texts = ['README.md', NOTICE, 'src/client/data/privacy-notice.json', 'src/client/components/go-privacy.js', 'src/client/components/go-credits.js', 'scripts/release/site.cjs', 'scripts/release/pages.cjs', 'scripts/release/github.cjs', ...fs.readdirSync(path.join(root, 'resources/release')).filter(f => f.endsWith('.txt')).map(f => 'resources/release/' + f), ...fs.readdirSync(path.join(root, 'docs/release')).filter(f => f.endsWith('.md')).map(f => 'docs/release/' + f)].map(f => [f, read(f)])
   for (const [name, text] of [...texts, ['the page', page]]) {
     // community@frontier.co.uk is Frontier's own, in the record of a decision.
     for (const [address] of text.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}/gi)) assert.ok(address === privacy.PRIVACY_CONTACT || (address === 'community@frontier.co.uk' && name.endsWith('decisions-o3-o7.md')) || /\.(service|timer)$/.test(address), `${name}: an address that is not approved`)

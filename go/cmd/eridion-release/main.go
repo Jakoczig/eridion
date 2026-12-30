@@ -50,6 +50,9 @@ Passphrases are asked for, each key's by itself. The renewal service
   refresh, renew   --snapshot-passphrase-file FILE --timestamp-passphrase-file FILE
                    a file for each key, always both
   every command    --passphrase-file FILE    one file for every key of the command
+
+A file holds the passphrase as one line, exactly as it is typed, with the
+spaces at its ends.
 `
 
 var errNear = errors.New("signed information expires soon or has expired")
@@ -347,10 +350,22 @@ func parseRoles(all []string) (map[string]releasetool.Role, error) {
 func ask(what, file string) ([]byte, error) {
 	if file != "" {
 		raw, err := os.ReadFile(file)
-		if raw = bytes.TrimSpace(raw); err == nil && len(raw) == 0 {
-			err = errors.New("the passphrase file " + file + " is empty")
+		if err != nil {
+			return nil, err
 		}
-		return raw, err
+		// Only the line end belongs to the file. Everything else, spaces at
+		// the ends as well, is the passphrase as it was typed for the key.
+		line, ended := bytes.CutSuffix(raw, []byte("\n"))
+		if ended {
+			line = bytes.TrimSuffix(line, []byte("\r"))
+		}
+		if len(line) == 0 {
+			return nil, errors.New("the passphrase file " + file + " is empty")
+		}
+		if bytes.ContainsAny(line, "\r\n") {
+			return nil, errors.New("the passphrase file " + file + " has more than one line")
+		}
+		return line, nil
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return nil, errors.New("passphrases are only read from a terminal")

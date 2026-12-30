@@ -114,10 +114,12 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 		return nil, errors.New("Provider cooldown active")
 	}
 	if m.history != nil {
-		if err := m.history.AuthorizeRead(ReadBudget(id), kind, m.opts.Now()); err != nil {
+		release, err := authorizeRead(m.history, ReadBudget(id), kind, m.opts.Now())
+		if err != nil {
 			m.mu.Unlock()
 			return nil, err
 		}
+		defer release()
 	}
 	s.busy = true
 	s.next = m.opts.Now().Add(time.Minute)
@@ -215,7 +217,7 @@ func (m *Manager) read(ctx context.Context, id, kind, query string, expected *ga
 	// Account reads succeed only when the provider accepts the account, so
 	// their success is recorded after that check (G4H follow-up).
 	semantic := id == "edsm" || id == "inara" || (id == "frontier" && kind == "profile")
-	raw, status, err := m.request(withRequestTag(requestCtx, id, kind, semantic), method, endpoint, ct, body, bearer)
+	raw, status, err := m.request(withDispatch(withRequestTag(requestCtx, id, kind, semantic), ReadBudget(id)), method, endpoint, ct, body, bearer)
 	noCarrier := id == "frontier" && kind == "fleetcarrier" && status == http.StatusNoContent && err == nil
 	if noCarrier {
 		raw = []byte(`{"owned":false}`)

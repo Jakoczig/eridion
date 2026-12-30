@@ -33,6 +33,9 @@ type Store struct {
 	writer, reader *sql.DB
 	dir, path      string
 	closed         bool
+	// unsent has the admitted request of each budget that is still to be
+	// sent (AuthorizeDispatch).
+	unsent map[string]*int
 }
 type Stats struct {
 	Events, Files, Bytes, LastOffset int64

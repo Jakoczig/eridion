@@ -63,6 +63,30 @@ func (s *Store) AuthorizeReadEvery(budget, parent, kind string, now time.Time, s
 	return s.recordReferenceRead(budget, kind, now, true, spacing, parent)
 }
 
+// AuthorizeDispatch is AuthorizeReadEvery for a request whose sending is
+// recorded with RecordDispatch. Until release is called, which has to follow
+// the sending or the decision not to send, no other lookup is admitted on
+// budget, however much time passes: its spacing has not begun yet.
+func (s *Store) AuthorizeDispatch(budget, parent, kind string, now time.Time, spacing time.Duration) (release func(), err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.admit(budget, kind, now, true, spacing, parent); err != nil {
+		return nil, err
+	}
+	own := new(int)
+	if s.unsent == nil {
+		s.unsent = map[string]*int{}
+	}
+	s.unsent[budget] = own
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.unsent[budget] == own {
+			delete(s.unsent, budget)
+		}
+	}, nil
+}
+
 // ReadAvailabilityEvery is ReadAvailability for a budget with its own spacing
 // and parent backoff. It records nothing.
 func (s *Store) ReadAvailabilityEvery(budget, parent string, now time.Time, spacing time.Duration) (time.Time, string, error) {
@@ -120,6 +144,8 @@ func (s *Store) readAvailability(provider string, now time.Time, spacing time.Du
 	at, reason := now, ""
 	if t, err := time.Parse(time.RFC3339Nano, last); err == nil && spacing > 0 && now.Before(t.Add(spacing)) {
 		at, reason = t.Add(spacing), WaitLocalSpacing
+	} else if spacing > 0 && s.unsent[provider] != nil {
+		at, reason = now.Add(spacing), WaitLocalSpacing // the last request is still to be sent
 	}
 	if t, err := time.Parse(time.RFC3339Nano, backoff); err == nil && t.After(at) {
 		at, reason = t, WaitProviderBackoff
@@ -130,6 +156,14 @@ func (s *Store) readAvailability(provider string, now time.Time, spacing time.Du
 func (s *Store) recordReferenceRead(provider, kind string, now time.Time, first bool, spacing time.Duration, parent string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.admit(provider, kind, now, first, spacing, parent)
+}
+
+// admit needs s.mu.
+func (s *Store) admit(provider, kind string, now time.Time, first bool, spacing time.Duration, parent string) error {
+	if first && s.unsent[provider] != nil {
+		return ErrProviderCooldown
+	}
 	tx, err := s.writer.Begin()
 	if err != nil {
 		return err
@@ -169,6 +203,25 @@ func (s *Store) recordReferenceRead(provider, kind string, now time.Time, first 
 		return err
 	}
 	return tx.Commit()
+}
+
+// RecordDispatch notes when the request that was last admitted on budget was
+// really sent, so that the next spacing counts from there: the transaction
+// that admits a request comes before it and can be slow. The time of an
+// admission only moves forward; nothing is admitted here.
+func (s *Store) RecordDispatch(budget string, sent time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var id int64
+	var admitted string
+	if err := s.writer.QueryRow("SELECT id,requested_at FROM provider_requests WHERE provider=? ORDER BY id DESC LIMIT 1", budget).Scan(&id, &admitted); err != nil {
+		return err
+	}
+	if at, err := time.Parse(time.RFC3339Nano, admitted); err == nil && !sent.After(at) {
+		return nil
+	}
+	_, err := s.writer.Exec("UPDATE provider_requests SET requested_at=? WHERE id=?", sent.UTC().Format(time.RFC3339Nano), id)
+	return err
 }
 
 func (s *Store) RecordReadBackoff(provider string, until time.Time) error {
