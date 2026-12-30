@@ -146,10 +146,10 @@ function exact (dir, name, texts, published) {
 
 // verifyPages: the list of releases follows from the manifests of the site,
 // and there is no page beside it and those of the versions. published is the
-// folder of the public site, if there is one.
+// folder of the public site, if there is one; only its style stays valid.
 function verifyPages (site, published) {
   const all = releasesIn(site)
-  exact(site, 'releases/index.html', [listPage(all), listPage(all, true)], published)
+  exact(site, 'releases/index.html', [listPage(all), listPage(all, true)]) // never the published one: it would hide a new version
   exact(site, 'releases/assets/style.css', [STYLE], published)
   const known = ['releases/index.html', ...all.map(r => `releases/${r.version}/index.html`)]
   const other = fs.readdirSync(site, { recursive: true }).map(n => n.split(path.sep).join('/')).find(n => /\.html?$/i.test(n) && !known.includes(n))

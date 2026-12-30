@@ -22,7 +22,7 @@ Both are static files on the existing origin `https://eridion.org`, beside the F
 
 `--files` must hold exactly the files of one release: the artifact `release-candidate-<commit>` as it is. Each program is compared with the record of its platform, and the source archives and both records with the artifact's `SHA256SUMS`. Anything missing, extra or changed stops it before a file is written.
 
-`scripts/release/site.cjs` writes the site to a folder, and `scripts/release/publish.cjs` copies it to a target. The target's owner marks it with a file `.eridion-release-target` containing `staging` or `production`; for production the exact version must be given as well. `publish.cjs` makes every page again from the manifests and stops if one differs by a single character: a link, a checksum beside another file, a page too many. A page that is already published stays as it is. Neither script knows an address or a password.
+`scripts/release/site.cjs` writes the site to a folder, and `scripts/release/publish.cjs` copies it to a target. The target's owner marks it with a file `.eridion-release-target` containing `staging` or `production`; for production the exact version must be given as well. `publish.cjs` makes every page again from the manifests and stops if one differs by a single character: a link, a checksum beside another file, a page too many. The page of a version that is already published stays as it is; the list of releases always has to name every version of the site. Neither script knows an address or a password.
 
 What a web server must do for installations, whichever it is ([`eridion-releases.conf`](../../deploy/ct111/nginx/eridion-releases.conf) does):
 
