@@ -212,7 +212,10 @@ func newSpatial(ctx context.Context, root string, client *http.Client, key []byt
 	go func() { defer m.wg.Done(); m.checkOfflinePresence(m.ctx) }()
 	// 19 December: a startup check only checks; installing is the host's
 	// initial install or the owner's Update now.
-	if m.state.Automatic && m.allowed() && m.current != nil {
+	m.mu.Lock() // the check above may already be changing the state
+	check := m.state.Automatic && m.allowed() && m.current != nil
+	m.mu.Unlock()
+	if check {
 		_ = m.StartCheck(true)
 	}
 	m.resumeOffline()
