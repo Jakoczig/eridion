@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -64,4 +65,47 @@ func TestRenewalKeysAtATerminal(t *testing.T) {
 	if d.published() != before {
 		t.Error("the published files changed")
 	}
+}
+
+// A passphrase from a file is the one that was typed when the key was made,
+// also with spaces at its ends: only the line end belongs to the file.
+func TestPassphraseFilesKeepSpaces(t *testing.T) {
+	d := newDesk(t, snapshot, stamp)
+	for i, secret := range []string{"  synthetic leading", "synthetic trailing  ", "\tsynthetic tabs\t", "              ", "\u00a0synthetic wide\u3000", "synthetic plain"} {
+		key := d.path(fmt.Sprintf("spaces-%d.key", i))
+		if err := typed(t, []string{"key-new", "--role", "targets", "--out", key}, secret, secret); err != nil {
+			t.Fatalf("%q: %v", secret, err)
+		}
+		opens := func(content string) error {
+			return run([]string{"sign", "--repository", d.repo, "--file", "1.targets.json", "--key", key, "--passphrase-file", d.put("typed", content)})
+		}
+		for _, end := range []string{"", "\n", "\r\n"} {
+			// The key is no key of this repository; it only has to open.
+			if err := opens(secret + end); err != nil && strings.Contains(err.Error(), "passphrase") {
+				t.Errorf("%q with line end %q: %v", secret, end, err)
+			}
+		}
+		if trimmed := strings.TrimSpace(secret); trimmed != secret && trimmed != "" {
+			if err := opens(trimmed); err == nil || !strings.Contains(err.Error(), "wrong passphrase") {
+				t.Errorf("%q opens without its spaces: %v", secret, err)
+			}
+		}
+		if err := opens(" " + secret); err == nil || !strings.Contains(err.Error(), "wrong passphrase") {
+			t.Errorf("%q opens with another space: %v", secret, err)
+		}
+	}
+	// Nobody can type more than one line: such a file is a mistake.
+	for _, content := range []string{offline + "\n\n", "\n" + offline, offline + "\nsecond\n", offline + "\r\r\n"} {
+		d.refused(fmt.Sprintf("%d lines", strings.Count(content, "\n")), "one line", d.command("renew", "--passphrase-file", d.put("lines", content)))
+	}
+}
+
+// The same for the two files of the renewal, as the services read them.
+func TestRenewalKeysWithSpacesInTheirPassphrases(t *testing.T) {
+	d := newDesk(t, "  "+snapshot, stamp+" ")
+	d.run(d.command("renew", append(d.distinct(), "--accept", "1")...)...)
+	if err := typed(t, d.command("renew"), "  "+snapshot, stamp+" "); err != nil {
+		t.Fatal(err)
+	}
+	d.refused("without the leading spaces", "snapshot.key: wrong passphrase", d.command("renew", "--snapshot-passphrase-file", d.put("bare", snapshot), "--timestamp-passphrase-file", d.path("timestamp.passphrase")))
 }
