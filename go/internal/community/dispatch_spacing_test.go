@@ -25,6 +25,15 @@ func stalled(m *Manager, store *history.Store, budget string, spacing time.Durat
 	})
 }
 
+// steadyClock advances exactly as the timers do. The computer's own clock is
+// adjusted while it runs and can read a moment before the end of a wait that
+// is over; the lookup is then refused once and asked again later (a Windows
+// runner, 30 December; docs/release/verification.md).
+func steadyClock() func() time.Time {
+	start := time.Now()
+	return func() time.Time { return start.Add(time.Since(start)) }
+}
+
 // The spacing of separate lookups counts from when the first request was
 // sent, not from when its slot was recorded: a slow transaction between the
 // two shortened it (a Windows runner, 30 December: 70 of 300 ms). The clock
@@ -100,10 +109,11 @@ func TestRouteAstronomyWaitsFromDispatch(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer store.Close()
-			// The computer's clock, put forward by the stall.
+			// A clock that the stall puts forward.
+			steady := steadyClock()
 			var mu sync.Mutex
 			var ahead time.Duration
-			now := func() time.Time { mu.Lock(); defer mu.Unlock(); return time.Now().Add(ahead) }
+			now := func() time.Time { mu.Lock(); defer mu.Unlock(); return steady().Add(ahead) }
 			var sent []time.Time
 			client := &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 				sent = append(sent, now())

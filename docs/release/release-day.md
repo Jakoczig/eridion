@@ -61,7 +61,7 @@ The update packages hold the same program as the installers and portable files, 
 - [ ] Since that candidate only documents, tests, the release notes and the state and date of the privacy notice changed. This must list `src/client/data/privacy-notice.json` and nothing else; otherwise build and try a candidate with the number 2 from `main` first:
 
   ```sh
-  git diff --stat 6b457ea0 origin/main -- go src scripts resources deploy package.json package-lock.json
+  git diff --stat 6b457ea0 origin/main -- go src scripts resources deploy package.json package-lock.json ':!*_test.go'
   ```
 - [ ] From here on nothing changes in `main` until the release is built.
 
@@ -98,7 +98,7 @@ The update packages hold the same program as the installers and portable files, 
 - [ ] The program and units in CT 111 stay as they are if this prints nothing. Otherwise install both from `maintainer-tools-<SHA>` first ([ct111.md](ct111.md#2-install)):
 
   ```sh
-  git diff --stat 6b457ea0 SHA -- go/cmd/eridion-release go/internal/releasetool go/internal/update go/go.mod deploy/ct111
+  git diff --stat 6b457ea0 SHA -- go/cmd/eridion-release go/internal/releasetool go/internal/update go/go.mod deploy/ct111 ':!*_test.go'
   ```
 - [ ] Copy `site/` to `incoming/`, and beside it `scripts/` and `package.json` of the released commit: `publish.cjs` needs them. Then in CT 111 as root (`node --version`: 20 or later):
 

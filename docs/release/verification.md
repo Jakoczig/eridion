@@ -51,6 +51,8 @@ The repository, its keys (three root holders, two sign) and all accounts are syn
 - An update across a real change of the database or settings format, because there is none yet.
 - Authenticode signatures, the production trust root, the production website.
 
+**Known, and not changed after the acceptance of the candidate:** before a lookup on EDSM for a stop of the route, ERIDION waits for its own spacing of 10 seconds. The computer's clock can read a moment before the end of that wait although the timer is over. The lookup is then not sent, the stop is shown as rate limited, and ERIDION asks again by itself 10 seconds later. Nothing is lost and no additional request is sent. This is in the program since 5 December; a slow Windows computer in CI showed it on 30 December. A correction is small, but it would change the accepted program, so the maintainer decides when.
+
 ## Results for the last candidate
 
 1.0.0-rc.1 of commit `6b457ea0`, 30 December 2026, with the production trust root. Confirmed by the maintainer; the repository has no record item by item.

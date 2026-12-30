@@ -26,6 +26,12 @@ type statusGame struct {
 	flags  uint32
 	taps   int
 	silent bool
+	// writing is held for all writes of one key: the late older copy of one
+	// press must not land on the newer record of the next one, which the
+	// reader could then never see (CI under the race detector, 30 December).
+	writing sync.Mutex
+	// writers are waited for before the game's folder is removed.
+	writers sync.WaitGroup
 	// seen reports whether the host has taken in the given lights state
 	// (set once the service runs; nil before).
 	seen func(on bool) bool
@@ -65,7 +71,9 @@ func (g *statusGame) Tap(_ gamecontrol.Window, _ uint16) error {
 	older := statusRecord(now.Add(-time.Hour), g.flags^lightsBit)
 	on, seen := g.flags&lightsBit != 0, g.seen
 	// The game writes in its own time; the host keeps going meanwhile.
-	go func() {
+	g.writers.Go(func() {
+		g.writing.Lock()
+		defer g.writing.Unlock()
 		switch g.write {
 		case "empty-first":
 			g.put(nil)
@@ -90,7 +98,7 @@ func (g *statusGame) Tap(_ gamecontrol.Window, _ uint16) error {
 			}
 			g.put(older)
 		}
-	}()
+	})
 	return nil
 }
 
@@ -125,7 +133,7 @@ func liveStatusService(t *testing.T, game *statusGame) (*Service, func()) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	return s, stop
+	return s, func() { game.writers.Wait(); stop() }
 }
 
 func controls(s *Service, game *statusGame) *gamecontrol.Service {
