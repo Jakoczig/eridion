@@ -243,6 +243,27 @@ func ReadBudget(id string) string {
 	return id
 }
 
+// authorizeRead admits one read. All of EDSM's lookups, those of package
+// community as well, are spaced from when they are sent, so one of them keeps
+// the budget until release (history.AuthorizeDispatch).
+func authorizeRead(store *history.Store, budget, kind string, now time.Time) (release func(), err error) {
+	if budget == "edsm" {
+		return store.AuthorizeDispatch(budget, "", kind, now, time.Minute)
+	}
+	return func() {}, store.AuthorizeRead(budget, kind, now)
+}
+
+type dispatchBudgetKey struct{}
+
+// withDispatch has the request of an admitted EDSM read noted when it is sent
+// (history.RecordDispatch).
+func withDispatch(ctx context.Context, budget string) context.Context {
+	if budget != "edsm" {
+		return ctx
+	}
+	return context.WithValue(ctx, dispatchBudgetKey{}, budget)
+}
+
 // testHosts are the hosts service tests contact.
 var testHosts = map[string]string{"edsm": "www.edsm.net", "edsm-reference": "www.edsm.net", "inara": "inara.cz", "frontier": "companion.orerve.net", "spansh": "spansh.co.uk",
 	"elitebgs": "elitebgs.app", "canonn": canonnHost, "raven": ravenHost, "edastro": "edastro.com"}
@@ -529,7 +550,8 @@ func (m *Manager) testService(ctx context.Context, id, localCommander string) Se
 		return m.waitResult(name, plan.rateID, at, reason)
 	}
 	if store != nil {
-		if err := store.AuthorizeRead(plan.rateID, "diagnostic", m.opts.Now()); err != nil {
+		release, err := authorizeRead(store, plan.rateID, "diagnostic", m.opts.Now())
+		if err != nil {
 			if errors.Is(err, history.ErrProviderCooldown) {
 				// Another lookup took the slot between the check and now.
 				at, reason := m.TestSlot(id)
@@ -537,11 +559,12 @@ func (m *Manager) testService(ctx context.Context, id, localCommander string) Se
 			}
 			return ServiceTest{Status: TestBlockedPolicy, Message: "The local request budget could not be checked.", Action: "Review Data/History in Advanced."}
 		}
+		defer release()
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	started := m.opts.Now()
-	raw, status, err := m.request(withRequestTag(requestCtx, id, plan.operation, true), plan.method, plan.endpoint, plan.contentType, plan.body, plan.bearer)
+	raw, status, err := m.request(withDispatch(withRequestTag(requestCtx, id, plan.operation, true), plan.rateID), plan.method, plan.endpoint, plan.contentType, plan.body, plan.bearer)
 	latency := m.opts.Now().Sub(started).Milliseconds()
 	result := func(t ServiceTest) ServiceTest {
 		t.Operation, t.LatencyMS = plan.operation, latency
