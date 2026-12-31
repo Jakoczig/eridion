@@ -1018,7 +1018,9 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 						}()
 					}
 				}
-				response["message"] = s.legacyOrbitalView(point, survey)
+				system := s.legacyOrbitalView(point, survey)
+				addLegacyNavigationState(system, point, s.game.NavigationContext().Current, survey)
+				response["message"] = system
 			case "getPreferences":
 				// No legacy provider credentials or settings are exported.
 				response["message"] = map[string]any{}

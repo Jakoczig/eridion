@@ -106,4 +106,19 @@ func TestAutoTargetArrivalLifecycle(t *testing.T) {
 	if count() != 1 {
 		t.Fatalf("started after Auto-target was switched off: %d", count())
 	}
+
+	// 1.0.1: a carrier that brings the player to the next waypoint refreshes
+	// the displays, but starts no targeting.
+	if _, err := s.setAutoCopy(on); err != nil {
+		t.Fatal(err)
+	}
+	writeGameEvent(t, dir, `{"event":"CarrierJump","timestamp":"`+stamp(time.Now())+`","Docked":true,"StarSystem":"Fixture Delta","SystemAddress":9007199254740997,"StarPos":[11,0,0]}`)
+	deadline = time.Now().Add(3 * time.Second)
+	for s.game.Snapshot().CurrentSystem != "Fixture Delta" && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(a.cooldown + 500*time.Millisecond)
+	if current := s.game.Snapshot().CurrentSystem; current != "Fixture Delta" || count() != 1 {
+		t.Fatalf("carrier arrival: in %s, %d starts", current, count())
+	}
 }

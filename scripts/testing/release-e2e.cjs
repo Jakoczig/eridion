@@ -19,6 +19,7 @@ const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
 const WebSocket = require('ws')
+const { version } = require('../../package.json')
 
 if (process.env.CI !== 'true') throw new Error('This test uses the account\'s real program and settings folders: run it only on a disposable computer')
 const WINDOWS = process.platform === 'win32'
@@ -246,7 +247,7 @@ async function main () {
   // ---- The approved development candidate 2.2.0, whose inherited number is
   // higher, is installed over it and then replaced by ERIDION's own version.
   const v0 = JSON.parse(fs.readFileSync(file(development, 'provenance-' + (WINDOWS ? 'windows' : 'linux') + '.json'))).version
-  assert.match(v0, /^2\.2\.0-rc\./); assert.match(v1, /^1\.0\.0-rc\./)
+  assert.match(v0, /^2\.2\.0-rc\./); assert.ok(v1.startsWith(version + '-rc.') && version.startsWith('1.'), v1)
   assert.equal(setup(development), 0); assert.equal(versionOf('app'), v0)
   start(launcher, args); c = await connect(program); const old220 = await verifyPlayer(c, 'the development candidate')
   assert.equal(setup(one), 3, 'replacing it while it runs must be refused'); await quit(c, program)

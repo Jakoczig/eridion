@@ -1,5 +1,21 @@
 import SystemMapObject from 'components/panels/nav/system-map/system-map-object'
 
+// A barycentre is known by its number only: a line along the objects around it
+function SystemMapBarycentre ({ barycentre: { bodyId, name, _x1, _x2, _y1, _y2, _labelY }, vertical = false }) {
+  return (
+    <g className='system-map__barycentre' data-barycentre={bodyId} pointerEvents='none'>
+      <path
+        d={vertical ? `M${_x2} ${_y1}H${_x1}V${_y2}H${_x2}` : `M${_x1} ${_y2}V${_y1}H${_x2}V${_y2}`}
+        fill='none'
+        stroke='var(--color-system-map-line)'
+        strokeWidth='50'
+        opacity='0.5'
+      />
+      <text className='system-map__planet-distance-text' x={_x1} y={_labelY}>{name}</text>
+    </g>
+  )
+}
+
 export default function SystemMapStar ({ star, setSystemObject }) {
   if (star.type === 'Null' && (!star._children || star._children.length === 0)) return null
 
@@ -16,6 +32,10 @@ export default function SystemMapStar ({ star, setSystemObject }) {
     starDescription = <>{star.subType.replace(star.subType.charAt(0), star.spectralClass)}</>
   }
 
+  // A group around a barycentre, or of objects whose orbit is not known, has no
+  // star to show
+  const hasIcon = star.type !== 'Null'
+
   return (
     <div
       className='system-map__planetary-system'
@@ -24,9 +44,9 @@ export default function SystemMapStar ({ star, setSystemObject }) {
     >
       <div
         onClick={() => { if (star.type !== 'Null') setSystemObject(star) }}
-        className={`system-map__planetary-system-star ${(star.id || star.bodyId) ? 'system-map__planetary-system-star--icon' : '0'}`}
+        className={`system-map__planetary-system-star ${hasIcon ? 'system-map__planetary-system-star--icon' : ''}`}
       >
-        {(star.id || star.bodyId) &&
+        {hasIcon &&
           <div className='system-map__planetary-system-star-icon'>
             <svg viewBox={useLargerViewBox ? '-4500 -4500 8500 8000' : '-2500 -2500 5000 5000'} preserveAspectRatio='xMinYMid meet'>
               <SystemMapObject systemObject={star} setSystemObject={setSystemObject} labels={false} />
@@ -41,7 +61,7 @@ export default function SystemMapStar ({ star, setSystemObject }) {
         </h2>
         <h3>
           <span className='fx-animated-text text-primary' data-fx-order='6'>
-            {starDescription}
+            {starDescription}{star.type === 'Star' && star._orbits && `${starDescription ? ', ' : ''}orbits ${star._orbits}`}
           </span>
         </h3>
         {star.numberOfPlanets > 0 &&
@@ -63,7 +83,7 @@ export default function SystemMapStar ({ star, setSystemObject }) {
             viewBox={star._viewBox.join(' ')}
             preserveAspectRatio='xMinYMid meet'
           >
-            {star._children && star._children.length > 0 &&
+            {!star.nonspatial &&
               <line
                 x1={star._children[0]._x}
                 y1={star._children[0]._y}
@@ -73,6 +93,7 @@ export default function SystemMapStar ({ star, setSystemObject }) {
                 strokeWidth='125'
                 opacity='0.25'
               />}
+            {star._barycentres?.map(barycentre => <SystemMapBarycentre key={`${barycentre.level}_${barycentre.first}`} barycentre={barycentre} />)}
             {star._children.map((systemObject, i) =>
               <g key={`system-map-object_${star.name}_${star.id ?? star.bodyId ?? 'star'}_${systemObject.id ?? systemObject.bodyId ?? i}`}>
                 {systemObject._children && systemObject._children.length > 0 &&
@@ -85,6 +106,7 @@ export default function SystemMapStar ({ star, setSystemObject }) {
                     strokeWidth='75'
                     opacity='0.25'
                   />}
+                {systemObject._barycentres?.map(barycentre => <SystemMapBarycentre key={`${barycentre.level}_${barycentre.first}`} barycentre={barycentre} vertical />)}
                 <SystemMapObject systemObject={systemObject} setSystemObject={setSystemObject} parentSystemObject={star} />
                 {(systemObject?._children ?? []).map((itemInOrbit, j) =>
                   <SystemMapObject key={`system-map-object_${itemInOrbit.id ?? itemInOrbit.bodyId ?? j}`} systemObject={itemInOrbit} setSystemObject={setSystemObject} />

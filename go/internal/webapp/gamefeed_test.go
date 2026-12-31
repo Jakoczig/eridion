@@ -50,22 +50,18 @@ func startGameFixture(t *testing.T, dir string, navigation bool, expected string
 	return startGameFixtureWithOptions(t, dir, navigation, expected, nil, exploration...)
 }
 
-func startGameFixtureWithOptions(t *testing.T, dir string, navigation bool, expected string, client *http.Client, exploration ...bool) (*Server, *http.Client, *http.Client, string, string) {
+// pairFixtureDisplay switches local-network access on and pairs one display.
+func pairFixtureDisplay(t *testing.T, s *Server) (owner, viewer *http.Client, remoteURL string) {
 	t.Helper()
-	s, err := StartLocalWithOptions(context.Background(), fixtureFS(), Options{StorageDir: t.TempDir(), JournalDir: dir, EnableJournal: true, EnableNavigation: navigation, EnableExploration: len(exploration) > 0 && exploration[0], EnableDashboard: len(exploration) > 1 && exploration[1], EnableParity: len(exploration) > 2 && exploration[2], Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond, CommunityClient: client})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close(context.Background()) })
-	owner := ownerClient(t, s)
+	owner = ownerClient(t, s)
 	status := ownerAction(t, s, owner, map[string]any{"action": "enable", "address": "127.0.0.1", "port": 0})
-	var remoteURL, ca string
+	var ca string
 	json.Unmarshal(status["url"], &remoteURL)
 	json.Unmarshal(status["ca"], &ca)
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM([]byte(ca))
 	jar, _ := cookiejar.New(nil)
-	viewer := &http.Client{Jar: jar, Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	viewer = &http.Client{Jar: jar, Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{RootCAs: roots}}}
 	t.Cleanup(viewer.CloseIdleConnections)
 	issued := ownerAction(t, s, owner, map[string]any{"action": "pair"})
 	var code string
@@ -74,6 +70,17 @@ func startGameFixtureWithOptions(t *testing.T, dir string, navigation bool, expe
 	if result != 200 {
 		t.Fatal("pairing", result)
 	}
+	return owner, viewer, remoteURL
+}
+
+func startGameFixtureWithOptions(t *testing.T, dir string, navigation bool, expected string, client *http.Client, exploration ...bool) (*Server, *http.Client, *http.Client, string, string) {
+	t.Helper()
+	s, err := StartLocalWithOptions(context.Background(), fixtureFS(), Options{StorageDir: t.TempDir(), JournalDir: dir, EnableJournal: true, EnableNavigation: navigation, EnableExploration: len(exploration) > 0 && exploration[0], EnableDashboard: len(exploration) > 1 && exploration[1], EnableParity: len(exploration) > 2 && exploration[2], Discovery: journal.DiscoveryOptions{Roots: []string{}}, PollInterval: 5 * time.Millisecond, CommunityClient: client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close(context.Background()) })
+	owner, viewer, remoteURL := pairFixtureDisplay(t, s)
 	deadline := time.Now().Add(fixtureReadyTimeout)
 	for s.game.Snapshot().CurrentSystem != expected {
 		if time.Now().After(deadline) {

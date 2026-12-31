@@ -452,6 +452,38 @@ func (s *Server) legacyOrbitalView(point *navcontext.Point, survey explorestate.
 	return legacyOrbitalWithCommunity(&p, survey, external)
 }
 
+// addLegacyNavigationState says whether the system is the commander's current
+// one, so that a display can tell following from inspecting, and how much of it
+// the journal reports as scanned. What is not known is left out.
+func addLegacyNavigationState(system map[string]any, point, current *navcontext.Point, survey explorestate.ExplorationView) {
+	if system["unknownSystem"] == true || point == nil {
+		return
+	}
+	if current != nil && current.Name != "" {
+		same := strings.EqualFold(point.Name, current.Name)
+		if point.Address != "" && current.Address != "" {
+			same = point.Address == current.Address
+		}
+		system["currentSystem"] = same
+	}
+	if !strings.EqualFold(survey.SystemName, point.Name) {
+		return
+	}
+	scanned := 0
+	for _, body := range survey.Bodies {
+		// Belt clusters have no kind and are not in the game's body count.
+		if body.Details != nil && body.Kind != "" {
+			scanned++
+		}
+	}
+	switch {
+	case survey.AllBodiesFound:
+		system["scanPercentComplete"] = 100
+	case scanned > 0 && survey.ReportedBodyCount != nil && *survey.ReportedBodyCount > 0:
+		system["scanPercentComplete"] = min(100, max(1, 100*scanned / *survey.ReportedBodyCount))
+	}
+}
+
 // legacyRoute lists every system of the plotted route. Positions belong to the
 // route; the context's points only fill in for a route restored without them.
 // A distance is null while it is unknown.

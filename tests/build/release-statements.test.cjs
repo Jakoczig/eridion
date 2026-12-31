@@ -30,10 +30,19 @@ test('first launch, installers, read-me files, README and release notes say the 
     const text = plain(read(f)); assert.ok(text.includes(AUTOMATION), f); assert.ok(text.includes(LIMIT), f)
     assert.doesNotMatch(text, /not settled|not approved for public release/i, f); assert.equal(claims(text), null, f)
   }
-  for (const line of read('docs/release/notes-1.0.0.md').trim().split('\n')) assert.ok(line.replace(/^- /, '').length <= 240, line)
-  assert.ok(read('docs/release/notes-1.0.0.md').trim().split('\n').length <= 12)
   // The feature stays off until the player turns it on.
   assert.match(plain(read('README.md')), /auto-routing\)\. It is off/)
+})
+
+test('every version has release notes of the length that the program can show, also the one in preparation', () => {
+  const notes = fs.readdirSync(path.join(root, 'docs/release')).filter(name => /^notes-.*\.md$/.test(name))
+  for (const version of ['1.0.0', require('../../package.json').version]) assert.ok(notes.includes(`notes-${version}.md`), version)
+  for (const name of notes) {
+    const lines = read('docs/release/' + name).trim().split('\n')
+    assert.ok(lines.length <= 12, name)
+    for (const line of lines) { assert.match(line, /^- \S/, name); assert.ok(line.slice(2).length <= 240, line) }
+    assert.equal(claims(lines.join('\n')), null, name)
+  }
 })
 
 test('both installers show the notice: Windows on a page of its own, Linux before anything is written', () => {

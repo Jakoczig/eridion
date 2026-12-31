@@ -39,17 +39,14 @@ class NavRoute {
       }
       const cacheResponse = global.CACHE.SYSTEMS[system.StarSystem.toLowerCase()]
       
-      // FIXME Refactor this if how objects orbiting a null point changes
-      // Currently there is always at least one "star" for a system, an 
-      // object that is a placeholder for bodies not orbiting a star
-      // (this is useful as as a placeholder for edge cases, such as if there
-      // is data for a body but not for a star in ESDM, more likely with older
-      // data as the scanner used to work differently)
-      //
+      // The "stars" of a system also contain the groups of objects that do not
+      // orbit a star (barycentres, stations), which are not counted here.
+      const numberOfStars = (cacheResponse?.stars ?? []).filter(star => star.type !== 'Null').length
+
       // Note: Sometimes there is incomplete data for a system, so it may
       // have stars and planets mapped in EDSM but with incomplete data,
       // in which case we don't count it as explored.
-      const isExplored = (cacheResponse?.stars?.length ?? 0) > 1
+      const isExplored = numberOfStars > 0
 
       route.push({
         system: system.StarSystem,
@@ -58,8 +55,8 @@ class NavRoute {
         starClass: system.StarClass,
         distance: distanceToHop,
         isCurrentSystem,
-        numberOfStars: (cacheResponse?.stars?.length ?? 1) - 1,
-        numberOfPlanets: (cacheResponse?.bodies?.length ?? 0) - ((cacheResponse?.stars?.length ?? 1) - 1),
+        numberOfStars,
+        numberOfPlanets: (cacheResponse?.bodies?.length ?? 0) - numberOfStars,
         isExplored
       })
     }

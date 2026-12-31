@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
-const { routePage, orbitalPage, miningDashboard, miningStatusPage } = require('./g4c-view-patches.cjs')
+const { routePage, orbitalPage, routePlanPage, systemMapPanel, miningDashboard, miningStatusPage } = require('./g4c-view-patches.cjs')
 const { stagePages, overlayExports } = require('./g4d-stage.cjs')
 const { stageLandingPad } = require('./g4f-landing-stage.cjs')
 const { stageFieldIntegrations } = require('./g4f-stage.cjs')
@@ -13,6 +13,7 @@ const { stageEmblem } = require('./g4i-emblem-stage.cjs')
 const { stageBioValue } = require('./g4h-bio-value-stage.cjs')
 const { stageG4I } = require('./g4i-stage.cjs')
 const { stageDisplay } = require('./g4j-display-stage.cjs')
+const { stageCorrectedFiles } = require('./corrected-files.cjs')
 const { exportAssets } = require('./export-go-assets.cjs')
 const { patch } = require('./lib/anchored-patch.cjs')
 
@@ -45,6 +46,7 @@ async function main () {
     await sourceArchive.close()
   }
   await fs.unlink(archive)
+  await stageCorrectedFiles(original)
   // The log page's markup escapes journal text (23 December, security review).
   const format = path.join(original, 'src/client/lib/format.js')
   if ((await fs.readFile(format, 'utf8')).split('function objectToHtml (').length !== 2) throw Error('Pinned log formatter changed')
@@ -72,6 +74,7 @@ async function main () {
   await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-wishlist.js'), path.join(path.dirname(socket), 'g4b-wishlist.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-route.js'), path.join(path.dirname(socket), 'g4b-route.js'))
+  await fs.copyFile(path.join(__dirname, 'system-view.js'), path.join(path.dirname(socket), 'system-view.js'))
   const { modules: drives } = require('./g4c-fsd-stock.json')
   await fs.writeFile(path.join(path.dirname(socket), 'g4b-fsd-reference.json'), JSON.stringify(drives))
   const text = await fs.readFile(socket, 'utf8')
@@ -165,13 +168,14 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     ['pages/exploration/route.js', routePage],
     ['pages/nav/list.js', source => orbitalPage(source, false)],
     ['pages/nav/map.js', source => orbitalPage(source, true)],
+    ['pages/nav/route.js', routePlanPage],
+    ['components/panels/nav/navigation-system-map-panel.js', systemMapPanel],
     ['pages/mining/status.js', miningStatusPage],
     ['components/panels/mining/mining-status/index.js', miningDashboard]
   ]) {
     const target = path.join(original, 'src/client', file)
     await fs.writeFile(target, applyView((await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')))
   }
-  const mapObject = path.join(original, 'src/client/components/panels/nav/system-map/system-map-object.js')
   const ringPage = path.join(original, 'src/client/pages/mining/rings.js')
   const ringSource = await fs.readFile(ringPage, 'utf8')
   const ringRead = "setMiningStatus(await sendEvent('getMiningStatus'))"
@@ -180,10 +184,6 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     .replace(/useEffect\(\(\) => eventListener\('miningStateChange',[\s\S]*?\}\), \[\]\)/, `useEffect(() => eventListener('newLogEntry', async (log) => {
     if (['Scan', 'SAASignalsFound', 'Location', 'FSDJump'].includes(log.event)) setMiningStatus(await sendEvent('getMiningRings'))
   }), [])`))
-  const mapSource = await fs.readFile(mapObject, 'utf8')
-  const distance = '`$' + '{systemObject.distanceToArrival.toFixed(0)} Ls`'
-  if (mapSource.split(distance).length !== 3) throw Error('Pinned map distance entry points changed')
-  await fs.writeFile(mapObject, mapSource.replaceAll(distance, `(Number.isFinite(systemObject.distanceToArrival) ? ${distance} : '')`))
   const inspector = path.join(original, 'src/client/components/panels/nav/navigation-inspector-panel.js')
   const inspectorSource = await fs.readFile(inspector, 'utf8')
   const mass = 'systemObject.solarMasses.toFixed(2)'
