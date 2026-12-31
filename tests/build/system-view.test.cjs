@@ -321,6 +321,8 @@ for (const page of ['map', 'list']) {
     const display = await open(page, host, { system: 'gamma' })
     await display.search('beta')
     await settle()
+    // The router may not have taken over the new address yet.
+    display.router.query = { system: 'gamma' }
     await display.connection(false)
     await display.notice()
     assert.equal(display.shown(), 'Beta')
