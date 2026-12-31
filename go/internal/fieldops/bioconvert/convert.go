@@ -66,6 +66,7 @@ type Pack struct {
 	Sources                        []Source         `json:"sources"`
 	Genera                         []Genus          `json:"genera"`
 	Species                        []Species        `json:"species"`
+	Corrections                    []Correction     `json:"corrections"`
 	GuardianZones                  []Zone           `json:"guardianZones"`
 	TuberZones                     []Zone           `json:"tuberZones"`
 	NebulaSectors                  []string         `json:"nebulaSectors"`
@@ -169,6 +170,11 @@ func Convert(dir string) (*Pack, error) {
 			}
 		}
 	}
+
+	if err := applyCorrections(p.Species, corrections); err != nil {
+		return nil, err
+	}
+	p.Corrections = corrections
 
 	genusSrc, err := read(explo, ExploDataRevision, "src/ExploData/explo_data/bio_data/genus.py", "explodata/genus.py")
 	if err != nil {

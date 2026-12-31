@@ -82,3 +82,41 @@ func TestLiveSpacingUsesNearestKnownSampleAndPreservesUnknownMinimum(t *testing.
 		t.Fatal("unknown eligibility hidden", s)
 	}
 }
+
+// BioScan still lists Concha Biconcavis at 16,777,215 credits (2^24 - 1).
+// Newer references have 19,010,800; see docs/testing/bioscan-conformance.md.
+func TestBioBaseValueConchaBiconcavis(t *testing.T) {
+	value := BioBaseValue("$Codex_Ent_Conchas_04_Name;")
+	if value == nil {
+		t.Fatal("Concha Biconcavis has no base value")
+	}
+	if *value != 19010800 {
+		t.Errorf("Concha Biconcavis base value = %.0f, want 19010800", *value)
+	}
+	for _, s := range pack.Species {
+		if s.Value == 1<<24-1 {
+			t.Errorf("%s still has the value 2^24 - 1", s.Name)
+		}
+	}
+	found := false
+	for _, c := range pack.Corrections {
+		found = found || c.Symbol == "$Codex_Ent_Conchas_04_Name;" && c.Upstream == 1<<24-1 && c.Value == 19010800 && c.Reason != ""
+	}
+	if !found {
+		t.Error("the rule file does not record the correction")
+	}
+}
+
+// A correction of the credit value changes no prediction: the criteria stay
+// the pinned upstream ones.
+func TestBioValueCorrectionKeepsCriteria(t *testing.T) {
+	for _, s := range pack.Species {
+		if s.Symbol == "$Codex_Ent_Conchas_04_Name;" {
+			if len(s.Rulesets) != 1 || s.Rulesets[0]["max_temperature"] != 52.0 || s.Rulesets[0]["min_gravity"] != 0.053 {
+				t.Fatalf("%+v", s.Rulesets)
+			}
+			return
+		}
+	}
+	t.Fatal("species missing")
+}
