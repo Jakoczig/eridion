@@ -530,6 +530,8 @@ jobs:
         run: node scripts/testing/update45-visual.cjs
       - name: Exercise the 11 December physical findings on main and paired displays
         run: node scripts/testing/g4i-physical-visual.cjs
+      - name: Exercise the 1.0.1 navigation corrections on main and paired displays
+        run: node scripts/testing/navigation-visual.cjs
       - name: Exercise the first-run setup on a new profile
         run: node scripts/testing/g4i-first-run-visual.cjs
       - name: Film and measure the first launch of the Windows program
@@ -617,6 +619,8 @@ jobs:
             temp/update45-visual/*.json
             temp/g4i-physical-visual/*.png
             temp/g4i-physical-visual/*.json
+            temp/navigation-visual/*.png
+            temp/navigation-visual/*.json
             temp/g4i-first-run-visual/*.png
             temp/g4i-first-run-visual/*.json
             temp/g4i-first-run-visual/*.webm
@@ -695,6 +699,8 @@ jobs:
             temp/update45-visual/*.json
             temp/g4i-physical-visual/*.png
             temp/g4i-physical-visual/*.json
+            temp/navigation-visual/*.png
+            temp/navigation-visual/*.json
             temp/g4i-first-run-visual/*.png
             temp/g4i-first-run-visual/*.json
             temp/g4i-first-run-visual/*.webm

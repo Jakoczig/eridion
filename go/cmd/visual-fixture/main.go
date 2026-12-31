@@ -99,7 +99,9 @@ func main() {
 	defer os.RemoveAll(root)
 	// The physical regressions restart ERIDION with the same profile and
 	// journal: the test owns that folder.
-	physical := *stage == "G2E" && filepath.Base(*fixture) == "g4i-physical"
+	// The 1.0.1 navigation regressions use the same simulated game.
+	orbital := *stage == "G2E" && filepath.Base(*fixture) == "orbital"
+	physical := *stage == "G2E" && filepath.Base(*fixture) == "g4i-physical" || orbital
 	restarted := false
 	if kept := os.Getenv("ERIDION_VISUAL_ROOT"); physical && filepath.IsAbs(kept) {
 		root = kept
@@ -187,6 +189,21 @@ func main() {
 		}
 		seedEDSMReference(filepath.Join(root, "profile"))
 	}
+	var edsm *orbitalCommunity
+	var communitySpacing time.Duration
+	if orbital {
+		// The Go tests cover the real spacing; the windows need not wait for it.
+		communitySpacing = 50 * time.Millisecond
+		// Without this permission no lookup may leave the host at all.
+		edsm = &orbitalCommunity{mode: "known"}
+		communityClient = &http.Client{Transport: edsm}
+		if !restarted && os.Getenv("ERIDION_VISUAL_EDSM") != "off" {
+			if err := privatefs.Write(filepath.Join(root, "profile"), "community.json", []byte(`{"enabled":true}`)); err != nil {
+				panic(err)
+			}
+			seedEDSMReference(filepath.Join(root, "profile"))
+		}
+	}
 	// Game update 4.5: a Copperhead session for the main and paired displays.
 	update45 := *stage == "G2E" && filepath.Base(*fixture) == "update45"
 	legacyTrial := physical || update45 || g4fExploration || g4fSpansh || g4e || g4d || os.Getenv("ERIDION_VISUAL_G4A") == "1" && filepath.Base(*fixture) == "g2e"
@@ -235,7 +252,7 @@ func main() {
 	defer diaglog.Close()
 	diaglog.Info("app.start", "Synthetic visual fixture starting", "stage", *stage)
 	updates := newUpdates()
-	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{Updates: updates, OpenReleasePage: func() error { return updates.asked("release page") }, ChooseAvatar: options.ChooseAvatar, DiscoverGame: options.DiscoverGame, ChooseFolder: options.ChooseFolder, NetworkCost: options.NetworkCost, OpenAuthorization: options.OpenAuthorization, GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, FixtureCommander: *communityFixture || g4fExploration, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
+	server, err := webapp.StartLocalWithOptions(ctx, overlay{assets, *reference}, webapp.Options{Updates: updates, OpenReleasePage: func() error { return updates.asked("release page") }, ChooseAvatar: options.ChooseAvatar, DiscoverGame: options.DiscoverGame, ChooseFolder: options.ChooseFolder, NetworkCost: options.NetworkCost, OpenAuthorization: options.OpenAuthorization, GameInput: gameInput, GameBindings: gameBindings, GameRunning: gameRunning, CopyWaypoint: copyWaypoint, LegacyTrial: legacyTrial, LANRemote: physical || update45 || g4fExploration || g4gLAN, FixtureWholeRoute: g4fExploration, FixtureCommander: *communityFixture || g4fExploration || orbital, CommunityAstronomySpacing: communitySpacing, CommunityNow: communityClock, ProviderOptions: providerOptions, CommunityClient: communityClient, StorageDir: filepath.Join(root, "profile"), EnableJournal: true, EnableNavigation: true, EnableExploration: true, EnableDashboard: *stage == "G2D" || *stage == "G2E", EnableParity: *stage == "G2E", JournalDir: journalDir, PollInterval: 500 * time.Millisecond})
 	if err != nil {
 		panic(err)
 	}
@@ -256,7 +273,7 @@ func main() {
 				continue
 			}
 			kind := scanner.Text()
-			if game != nil && game.command(kind) {
+			if edsm != nil && edsm.command(kind) || game != nil && game.command(kind) {
 				continue
 			}
 			if g4fExploration && writeG4FExploration(journalDir, kind) {
