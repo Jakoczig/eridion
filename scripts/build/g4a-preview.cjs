@@ -13,6 +13,7 @@ const { stageEmblem } = require('./g4i-emblem-stage.cjs')
 const { stageBioValue } = require('./g4h-bio-value-stage.cjs')
 const { stageG4I } = require('./g4i-stage.cjs')
 const { stageDisplay } = require('./g4j-display-stage.cjs')
+const { stageCorrectedFiles } = require('./corrected-files.cjs')
 const { exportAssets } = require('./export-go-assets.cjs')
 const { patch } = require('./lib/anchored-patch.cjs')
 
@@ -45,6 +46,7 @@ async function main () {
     await sourceArchive.close()
   }
   await fs.unlink(archive)
+  await stageCorrectedFiles(original)
   // The log page's markup escapes journal text (23 December, security review).
   const format = path.join(original, 'src/client/lib/format.js')
   if ((await fs.readFile(format, 'utf8')).split('function objectToHtml (').length !== 2) throw Error('Pinned log formatter changed')

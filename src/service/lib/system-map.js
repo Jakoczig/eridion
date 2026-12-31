@@ -21,7 +21,7 @@ function escapeRegExp (text) {
 class SystemMap {
   constructor (system) {
     this.detail = system
-    let { name = '', bodies: _bodies, stations = [] } = this.detail
+    let { name = '', bodies: _bodies, stations } = this.detail
     this.name = this.getSystemObjectName(name)
 
     // On the map, we draw a system view for each Star in a system, as that's
@@ -39,6 +39,8 @@ class SystemMap {
     // or you end up with two planets with different names and the same body id
     // on the map
     bodies = this.#getUniqueObjectsByProperty(bodies, 'bodyId')
+
+    stations = this.#getUsableStations(stations)
 
     // Filter out megaships that are designated as rescue ships, they are almost
     // always out of date and clutter the map
@@ -66,6 +68,33 @@ class SystemMap {
     })
 
     this.init()
+  }
+
+  // Only a station's name and type are needed to show it. Everything else is
+  // optional and may be missing or malformed; a distance that is not a number
+  // is unknown.
+  #getUsableStations (stations) {
+    if (!Array.isArray(stations)) return []
+    return stations
+      .filter(station => [station?.name, station?.type].every(value => typeof value === 'string' && value !== ''))
+      .map(station => ({
+        ...station,
+        distanceToArrival: Number.isFinite(station.distanceToArrival) ? station.distanceToArrival : null,
+        parents: Array.isArray(station.parents) ? station.parents : undefined
+      }))
+  }
+
+  // The services of a station. A source may not report them at all: that is
+  // unknown (undefined), not an empty list, which would say it has none.
+  #setStationServices (station) {
+    const known = Array.isArray(station.otherServices)
+    const reported = known ? station.otherServices.filter(service => typeof service === 'string') : []
+    const shipServices = ['Repair', 'Refuel', 'Restock', 'Tuning'].filter(service => reported.includes(service))
+    if (station.haveShipyard) shipServices.push('Shipyard')
+    if (station.haveOutfitting) shipServices.push('Outfitting')
+    const otherServices = [...new Set([...(station.haveMarket ? ['Market'] : []), ...reported])].filter(service => !shipServices.includes(service))
+    station._shipServices = known || shipServices.length > 0 ? shipServices.sort() : undefined
+    station._otherServices = known || otherServices.length > 0 ? otherServices.sort() : undefined
   }
 
   #getUniqueObjectsByProperty(arrayOfSystemObjects, key) {
@@ -213,23 +242,7 @@ class SystemMap {
         
         systemObject.radius = 1000
 
-        const shipServices = []
-        const otherServices = []
-      
-        if (systemObject.otherServices.includes('Repair')) shipServices.push('Repair')
-        if (systemObject.otherServices.includes('Refuel')) shipServices.push('Refuel')
-        if (systemObject.otherServices.includes('Restock')) shipServices.push('Restock')
-        if (systemObject.otherServices.includes('Tuning')) shipServices.push('Tuning')
-        if (systemObject.haveShipyard) shipServices.push('Shipyard')
-        if (systemObject.haveOutfitting) shipServices.push('Outfitting')
-        if (systemObject.haveMarket) otherServices.push('Market')
-
-        systemObject.otherServices.forEach(service => {
-          if (!shipServices.includes(service)) otherServices.push(service)
-        })
-
-        systemObject._shipServices = shipServices.sort()
-        systemObject._otherServices = otherServices.sort()
+        this.#setStationServices(systemObject)
 
         // If this object is any time of planetry port, outpost or settlement
         // then add it as a planetary base of the parent body
