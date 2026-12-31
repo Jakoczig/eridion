@@ -71,31 +71,56 @@ function routePage (source) {
                                 </details>}`)
 }
 
-function orbitalPage (source, map) {
-  source = source.replaceAll('{ useCache: false })', '{ useCache: true })')
-    .replaceAll('?.name, useCache: false })\n      // Update system object', '?.name, useCache: true })\n      // Update system object')
-  const current = map ? 'systemRef.current' : 'system'
-  const object = map ? 'systemObjectRef.current' : 'systemObject'
-  return replace(source, "  useEffect(() => eventListener('newLogEntry'", `  useEffect(() => {
-    let mounted = true
-    const refreshCommunity = async (changed) => {
-      const selected = ${current}?.name
-      if (!selected || (changed?.name && selected.toLowerCase() !== changed.name.toLowerCase())) return
-      try {
-        const data = await sendEvent('getSystem', { name: selected, useCache: true })
-        if (mounted && selected === ${current}?.name && data) {
-          setSystem(data)
-          const chosen = ${object}?.name
-          if (chosen) setSystemObject(data.objectsInSystem?.find(entry => entry.name === chosen) ?? null)
-        }
-      } catch {}
-    }
-    const offUpdate = eventListener('g4cSystemChanged', refreshCommunity)
-    const offConsent = eventListener('goCommunityChanged', refreshCommunity)
-    return () => { mounted = false; offUpdate(); offConsent() }
-  }, ${map ? '[]' : '[system?.name, systemObject?.name]'})
+// Replaces the region from the first anchor up to the second one.
+function replaceRegion (source, from, to, replacement) {
+  if (source.split(from).length !== 2) throw Error('Pinned gameplay template changed: ' + from)
+  const start = source.indexOf(from)
+  const end = source.indexOf(to, start)
+  if (end < 0) throw Error('Pinned gameplay template changed: ' + to)
+  return source.slice(0, start) + replacement + source.slice(end)
+}
 
-  useEffect(() => eventListener('newLogEntry'`)
+// The Navigation Map and List take the shown system, its refreshes and the
+// address from lib/system-view (1.0.1). Before, they refreshed only on journal
+// entries and so missed carrier arrivals, surveys and mapping.
+function orbitalPage (source, map) {
+  const setHook = names => `  const { ${names} } = useSystemView({ router, connected, ready })\n`
+  source = replace(source, "import Layout from 'components/layout'", "import { useSystemView } from 'lib/system-view'\nimport Layout from 'components/layout'")
+  source = replace(source, ' exit={system?.isCurrentLocation === false ? () => getSystem() : null}', ' exit={exit}')
+  if (map) {
+    source = replace(source, "import { useState, useEffect, useRef } from 'react'", "import { useState, useEffect } from 'react'")
+    source = replaceRegion(source, '  const [componentReady,', '  const setSystemObjectByName =', setHook('system, systemObject, setSystemObject, componentReady, rescanInProgress, search, exit, rescanSystem') + '  const [cmdrStatus, setCmdrStatus] = useState()\n\n')
+    source = replace(source, ' getSystem={getSystem}', '')
+    source = replace(source, ' systemLoading={systemLoading}', '')
+    return replaceRegion(source, '  useEffect(() => {\n    if (!connected || !router.isReady) return\n', '  return (\n    <Layout', `  useEffect(() => {
+    if (!connected) return
+    const readStatus = () => sendEvent('getCmdrStatus').then(setCmdrStatus, () => {})
+    readStatus()
+    return eventListener('newLogEntry', log => { if (['Location', 'FSDJump'].includes(log.event)) readStatus() })
+  }, [connected, ready])
+
+`)
+  }
+  source = replace(source, "import { useSocket, sendEvent, eventListener } from 'lib/socket'", "import { useSocket } from 'lib/socket'")
+  source = replaceRegion(source, '  const [componentReady,', '  const [helpVisible,', setHook('system, systemObject, setSystemObject, componentReady, search, exit'))
+  source = replaceRegion(source, '  const getSystem = async', '  const setSystemObjectByName =', '')
+  return replaceRegion(source, '  useEffect(() => {\n    ;(async () => {\n', '  return (\n    <>', `  // A body selected on the Map keeps its row highlighted here.
+  useEffect(() => {
+    if (componentReady && systemObject) document.querySelector(\`[data-system-object-name="\${systemObject.name}" i]\`)?.focus()
+  }, [componentReady])
+
+`)
+}
+
+// The Route page hands the system on to the Map and List tabs; the marker says
+// that it is the commander's current one, which those pages follow.
+function routePlanPage (source) {
+  return replace(source, '      q.system = system?.name?.toLowerCase()\n', "      q.system = system?.name?.toLowerCase()\n      if (system.currentSystem) q.current = '1'\n")
+}
+
+// The percentage is the journal's: scanned bodies of those the system reported.
+function systemMapPanel (source) {
+  return replace(source, 'EDSM {system?.scanPercentComplete}%', 'SCAN {system?.scanPercentComplete}%')
 }
 
 function miningDashboard (source) {
@@ -162,4 +187,4 @@ function miningStatusPage (source) {
   }, [connected])`)
 }
 
-module.exports = { routePage, orbitalPage, miningDashboard, miningStatusPage }
+module.exports = { routePage, orbitalPage, routePlanPage, systemMapPanel, miningDashboard, miningStatusPage }

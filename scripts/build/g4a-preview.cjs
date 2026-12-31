@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
-const { routePage, orbitalPage, miningDashboard, miningStatusPage } = require('./g4c-view-patches.cjs')
+const { routePage, orbitalPage, routePlanPage, systemMapPanel, miningDashboard, miningStatusPage } = require('./g4c-view-patches.cjs')
 const { stagePages, overlayExports } = require('./g4d-stage.cjs')
 const { stageLandingPad } = require('./g4f-landing-stage.cjs')
 const { stageFieldIntegrations } = require('./g4f-stage.cjs')
@@ -74,6 +74,7 @@ async function main () {
   await fs.copyFile(path.join(__dirname, 'g4b-engineering.js'), path.join(path.dirname(socket), 'g4b-engineering.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-wishlist.js'), path.join(path.dirname(socket), 'g4b-wishlist.js'))
   await fs.copyFile(path.join(__dirname, 'g4b-route.js'), path.join(path.dirname(socket), 'g4b-route.js'))
+  await fs.copyFile(path.join(__dirname, 'system-view.js'), path.join(path.dirname(socket), 'system-view.js'))
   const { modules: drives } = require('./g4c-fsd-stock.json')
   await fs.writeFile(path.join(path.dirname(socket), 'g4b-fsd-reference.json'), JSON.stringify(drives))
   const text = await fs.readFile(socket, 'utf8')
@@ -167,6 +168,8 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     ['pages/exploration/route.js', routePage],
     ['pages/nav/list.js', source => orbitalPage(source, false)],
     ['pages/nav/map.js', source => orbitalPage(source, true)],
+    ['pages/nav/route.js', routePlanPage],
+    ['components/panels/nav/navigation-system-map-panel.js', systemMapPanel],
     ['pages/mining/status.js', miningStatusPage],
     ['components/panels/mining/mining-status/index.js', miningDashboard]
   ]) {
