@@ -278,3 +278,25 @@ func TestAuditStationNewInventory(t *testing.T) {
 		}
 	}
 }
+
+// Review of 31 December 2026, R01: community goal rewards are left out like
+// other items that depend on the commander, with and without a numeric ID. The
+// ordinary stock around them is still published in full.
+func TestReviewRewardRacksAreLeftOut(t *testing.T) {
+	m := &Manager{uploader: "fixture", gameVersion: "4.5", gameBuild: "fixture"}
+	head := `{"timestamp":"2026-12-31T12:00:00Z","StarSystem":"Fixture","StationName":"Fixture Port","MarketID":18446744073709551615,"Items":[{"id":128049513,"Name":"hpt_chafflauncher_tiny"},{"id":128681641,"Name":"int_corrosionproofcargorack_size1_class1"},`
+	for _, item := range []string{
+		`{"id":128957069,"Name":"int_corrosionproofcargorack_size5_class1"}`,
+		`{"id":128957070,"Name":"int_corrosionproofcargorack_size6_class1"}`,
+		`{"Name":"int_corrosionproofcargorack_size5_class1"}`,
+		`{"Name":"Int_CorrosionProofCargoRack_Size6_Class1"}`,
+	} {
+		out, err := m.stationPayload("Outfitting", object([]byte(head+item+`]}`)))
+		if err != nil {
+			t.Fatalf("%s: %v", item, err)
+		}
+		if s := string(out); !strings.Contains(s, `"modules":["Hpt_ChaffLauncher_Tiny","Int_CorrosionProofCargoRack_Size1_Class1"]`) {
+			t.Fatalf("%s: %s", item, s)
+		}
+	}
+}

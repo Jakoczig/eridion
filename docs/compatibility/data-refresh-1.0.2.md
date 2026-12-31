@@ -85,7 +85,7 @@ They share the journal symbol of the standard module and are told apart by numer
 | 38 commodities of the old Powerplay | Not in FDevIDs. The game's own name is shown |
 | Eight Thargoid organisms | No permissively licensed credit value with a journal symbol |
 
-New 4.5 modules stay out of the inventory that may be published to EDDN, until their identity is verified there separately.
+New 4.5 modules stay out of the inventory that may be published to EDDN until each has been reviewed. The two corrosion resistant racks were community goal rewards and are left out as well ([evidence](../../go/internal/catalog/PROVENANCE.md)).
 
 ## Sources that disagree
 

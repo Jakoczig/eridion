@@ -3,18 +3,25 @@ package catalog
 import (
 	"encoding/csv"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 )
 
 // Public station inventory classification for EDDN shipyard/outfitting
 // publication (Tasks 8 and 16). Items are classified by exact numeric ID (or
-// symbol when the journal gives no ID). The entitlement decides availability
-// through the reviewed table entitlement-review.csv: "ordinary" stock is
-// public, "excluded" items depend on the commander's purchases, unlocks or
-// rank (the EDDN schemas ask senders to omit them), and any entitlement
-// without a review is unverified, which callers must treat like an unknown
+// symbol when the journal gives no ID).
+//
+// Restricted: an entitlement that entitlement-review.csv lists as "excluded"
+// depends on the commander's purchases, unlocks or rank. The EDDN schemas ask
+// senders to omit such items.
+//
+// Public: only an item that was reviewed itself, by ID and symbol. Either it
+// is in inventory-reviewed.csv (the catalogue reviewed before the G3I refresh)
+// and its entitlement is still an ordinary one, or inventory-id-review.csv has
+// a decision for it. An entitlement alone never makes a new item public: the
+// lists give reward modules the same generic one as ordinary stock.
+//
+// Everything else is unverified, which callers must treat like an unknown
 // item: never publish a snapshot that silently drops it.
 
 // Inventory classifications.
@@ -28,22 +35,17 @@ const (
 
 type inventoryEntry struct{ id, symbol, entitlement string }
 type entitlementRule struct{ pattern, class string }
+type itemReview struct{ symbol, class string }
 
 var inventoryOnce sync.Once
 var inventoryByID map[string]map[string]inventoryEntry
 var inventoryBySymbol map[string]map[string][]inventoryEntry
 var entitlementRules []entitlementRule
 
-// idReview holds per-ID decisions from inventory-id-review.csv; IDs above
-// idWatermark (added by the G3I refresh) with a generic entitlement need one.
-var idReview map[string]string
-var idWatermark uint64
-
-// genericEntitlement marks entitlement values that say nothing about how an
-// individual item is unlocked: the empty value and the Horizons SKU.
-func genericEntitlement(e string) bool {
-	return e == "" || e == "ELITE_HORIZONS_V_PLANETARY_LANDINGS"
-}
+// idReview holds the decisions of inventory-id-review.csv, and reviewedStock
+// the symbols of inventory-reviewed.csv, both by numeric ID.
+var idReview map[string]itemReview
+var reviewedStock map[string]string
 
 // eddnModuleSymbol is the outfitting/2 module pattern; other symbols
 // (paint jobs, decals, bobbleheads, ...) are not station modules.
@@ -79,18 +81,21 @@ func loadInventory() {
 		}
 		entitlementRules = append(entitlementRules, entitlementRule{row[0], row[1]})
 	}
-	idReview = map[string]string{}
+	idReview = map[string]itemReview{}
 	b, _ = data.ReadFile("inventory-id-review.csv")
 	rows, _ = csv.NewReader(strings.NewReader(string(b))).ReadAll()
 	for i, row := range rows {
-		if i == 0 || len(row) < 2 {
-			continue
+		if i > 0 && len(row) > 2 {
+			idReview[row[0]] = itemReview{symbol: row[1], class: row[2]}
 		}
-		if row[0] == "watermark" {
-			idWatermark, _ = strconv.ParseUint(row[1], 10, 64)
-			continue
+	}
+	reviewedStock = map[string]string{}
+	b, _ = data.ReadFile("inventory-reviewed.csv")
+	rows, _ = csv.NewReader(strings.NewReader(string(b))).ReadAll()
+	for i, row := range rows {
+		if i > 0 && len(row) > 1 {
+			reviewedStock[row[0]] = row[1]
 		}
-		idReview[row[0]] = row[1]
 	}
 }
 
@@ -114,10 +119,10 @@ func classify(kind string, e inventoryEntry) string {
 		return InventoryExcluded // fitted to every Horizons ship; not station stock
 	}
 	class := entitlementClass(e.entitlement)
-	if c, ok := idReview[e.id]; ok {
-		class = c
-	} else if n, err := strconv.ParseUint(e.id, 10, 64); err == nil && n > idWatermark && genericEntitlement(e.entitlement) {
-		class = "unverified" // added after the reviewed catalogue; needs a per-ID review
+	if r, ok := idReview[e.id]; ok && strings.EqualFold(r.symbol, e.symbol) {
+		class = r.class
+	} else if class == "ordinary" && !strings.EqualFold(reviewedStock[e.id], e.symbol) {
+		class = "unverified" // nobody has reviewed this item
 	}
 	switch class {
 	case "ordinary":

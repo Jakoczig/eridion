@@ -459,7 +459,7 @@ func Collisions(rows []map[string]string) []string {
 // the new revision and hashes in the lock. It touches only the locked files.
 // manualFiles are reviewed local corrections and records. Refresh never
 // writes them, whatever the lock says.
-var manualFiles = map[string]bool{"entitlement-review.csv": true, "collisions-reviewed.txt": true, "PROVENANCE.md": true}
+var manualFiles = map[string]bool{"entitlement-review.csv": true, "inventory-id-review.csv": true, "inventory-reviewed.csv": true, "supplement-4-5.csv": true, "collisions-reviewed.txt": true, "PROVENANCE.md": true}
 
 var fullRevision = regexp.MustCompile(`^[0-9a-f]{40}$`)
 

@@ -60,19 +60,44 @@ func TestAuditNewIDsNeedReview(t *testing.T) {
 	}
 }
 
+// Every review names an item of the catalogue by ID and symbol, and the public
+// items are exactly the reviewed ones.
 func TestInventoryIDReviewIsWellFormed(t *testing.T) {
 	inventoryOnce.Do(loadInventory)
-	if idWatermark == 0 {
-		t.Fatal("inventory-id-review.csv watermark missing")
-	}
-	for id, class := range idReview {
-		if _, ok := inventoryByID["outfitting"][id]; !ok {
-			if _, ok := inventoryByID["shipyard"][id]; !ok {
-				t.Errorf("reviewed ID %s is not in the catalogue", id)
-			}
+	item := func(id string) (inventoryEntry, bool) {
+		if e, ok := inventoryByID["outfitting"][id]; ok {
+			return e, true
 		}
-		if class != "ordinary" && class != "excluded" {
-			t.Errorf("reviewed ID %s has classification %q", id, class)
+		e, ok := inventoryByID["shipyard"][id]
+		return e, ok
+	}
+	if len(idReview) < 40 || len(reviewedStock) < 900 {
+		t.Fatalf("%d decisions and %d reviewed items", len(idReview), len(reviewedStock))
+	}
+	public := map[string]bool{}
+	for id, r := range idReview {
+		if e, ok := item(id); !ok || e.symbol != r.symbol {
+			t.Errorf("reviewed ID %s (%s) is not in the catalogue", id, r.symbol)
+		}
+		if r.class != "ordinary" && r.class != "excluded" {
+			t.Errorf("reviewed ID %s has classification %q", id, r.class)
+		}
+		if _, ok := reviewedStock[id]; ok {
+			t.Errorf("ID %s is in both review files", id)
+		}
+		public[id] = r.class == "ordinary"
+	}
+	for id, symbol := range reviewedStock {
+		if e, ok := item(id); !ok || e.symbol != symbol {
+			t.Errorf("reviewed ID %s (%s) is not in the catalogue", id, symbol)
+		}
+		public[id] = true
+	}
+	for kind, entries := range inventoryByID {
+		for id, e := range entries {
+			if _, class, _ := ClassifyInventory(kind, id, e.symbol); (class == InventoryPublic) != public[id] {
+				t.Errorf("%s %s is %s, reviewed as public: %v", id, e.symbol, class, public[id])
+			}
 		}
 	}
 }
