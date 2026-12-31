@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { Fragment, useState, useEffect } from 'react'
 import animateTableEffect from 'lib/animate-table-effect'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
@@ -274,7 +274,9 @@ export default function EngineeringMaterialsPage () {
                     <span className={selectedBlueprint?.engineers[engineer]?.rank === 0 ? 'text-info text-muted' : 'text-info'}>
                       <CopyOnClick>{engineer}</CopyOnClick>
                       {moduleGrades(selectedBlueprint?.engineers[engineer]) &&
-                        <span className='text-primary text-no-transform' style={{ display: 'block' }}>{moduleGrades(selectedBlueprint?.engineers[engineer])}</span>}
+                        <span data-module-grades className='text-primary text-no-transform' style={{ display: 'block' }}>
+                          {moduleGrades(selectedBlueprint?.engineers[engineer]).split(', ').map((part, i) => <Fragment key={part}>{i > 0 && ', '}<span style={{ whiteSpace: 'nowrap' }}>{part}</span></Fragment>)}
+                        </span>}
                       <span className='visible-medium text-primary'>
                         <br />
                         {

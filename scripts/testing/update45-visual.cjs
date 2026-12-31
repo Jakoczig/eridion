@@ -87,6 +87,9 @@ async function main () {
       // 1.0.2: a weapon blueprint names the engineers of every weapon type.
       await visit(display, origin, '/eng/blueprints', '?symbol=Weapon_Overcharged')
       for (const value of ['Marsha Hicks', 'Etienne Dorn', 'Cannon 1–2, Fragment Cannon 1–3, Multi-Cannon 1–5', 'Plasma Accelerator 1–5']) await has(display, value)
+      // A module type stays on one line with its grades.
+      const split = await evaluate(display, "(()=>{const all=[...document.querySelectorAll('[data-module-grades]>span')];return all.length?all.filter(e=>e.getClientRects().length>1).map(e=>e.textContent):['none found']})()")
+      assert.deepEqual(split, [], 'module types broken across lines')
       await shot(display, 'blueprint-' + name)
     }
     // The service accepts four connections of one device. Pages that the
