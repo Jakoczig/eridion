@@ -69,12 +69,31 @@ function NavigationTableBody ({ system, setSystemObject }) {
   for (const star of system.stars) {
     tableRows.push(<NavigationTableRow key={`${star.name}_${star.id}`} stars={system.stars} systemObject={star} setSystemObject={setSystemObject} />)
 
-    for (const systemObject of star._children.concat(star._planetaryBases ?? [])) {
+    tableRows = tableRows.concat(getRowsInOrbit(star, 1, system.stars, setSystemObject))
+
+    for (const systemObject of star._planetaryBases ?? []) {
       tableRows = tableRows.concat(<NavigationTableRowChildren key={`${systemObject.name}_${systemObject.id}`} stars={system.stars} systemObject={systemObject} setSystemObject={setSystemObject} />)
     }
   }
 
   return tableRows
+}
+
+// Everything in orbit, with what is around a barycentre below its number
+function getRowsInOrbit (systemObject, depth, stars, setSystemObject) {
+  return systemObject._children.flatMap((childSystemObject, i) => {
+    const barycentres = (systemObject._barycentres ?? []).filter(({ first, last }) => first <= i && i <= last)
+    return [
+      ...barycentres.filter(({ first }) => first === i).map(({ bodyId, label, level }) =>
+        <tr key={`barycentre_${level}_${bodyId}`} className='table-row--disabled' data-barycentre={bodyId}>
+          <td colSpan='2'>
+            <div style={{ paddingLeft: `${((depth + level) * 0.8) + 2}rem` }} className='text-no-wrap text-primary text-muted'>{label}</div>
+          </td>
+        </tr>
+      ),
+      <NavigationTableRowChildren key={`${childSystemObject.name}_${childSystemObject.id}`} stars={stars} systemObject={childSystemObject} setSystemObject={setSystemObject} depth={depth + barycentres.length} />
+    ]
+  })
 }
 
 function NavigationTableRowChildren ({ stars, systemObject, setSystemObject, depth = 1 }) {
@@ -84,9 +103,7 @@ function NavigationTableRowChildren ({ stars, systemObject, setSystemObject, dep
 
   // Includes Planets, Starports and Megaships in orbit
   if (systemObject._children) {
-    for (const childSystemObject of systemObject._children) {
-      tableRows = tableRows.concat(<NavigationTableRowChildren key={`${childSystemObject.name}_${childSystemObject.id}`} stars={stars} systemObject={childSystemObject} setSystemObject={setSystemObject} depth={depth + 1} />)
-    }
+    tableRows = tableRows.concat(getRowsInOrbit(systemObject, depth + 1, stars, setSystemObject))
   }
 
   if (systemObject._planetaryBases) {
@@ -176,6 +193,7 @@ function NavigationTableRow ({ stars, systemObject, depth = 0, setSystemObject }
                 <span className='hidden-medium'>{systemObject.name}</span>
               </>
             : systemObject.name}
+          {depth === 0 && systemObject._orbits && <span className='text-muted'>, orbits {systemObject._orbits}</span>}
           <span className={systemObject.isLandable ? 'text-secondary' : ''}>
             {(systemObject.atmosphereComposition && !systemObject?.subType?.toLowerCase()?.includes('gas giant')) && <i className='float-right icon daedalus-terminal-planet-atmosphere' />}
             {systemObject.volcanismType && systemObject.volcanismType !== 'No volcanism' && <i className='float-right icon daedalus-terminal-planet-volcanic' />}

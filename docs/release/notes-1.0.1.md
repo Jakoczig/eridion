@@ -4,4 +4,4 @@
 - A system that you opened yourself stays open while you travel. The exit button leads back to your current system.
 - Systems with stations are shown again: a station without service data stopped the map.
 - Stations have a group of their own, because their orbits are not known.
-- Barycentres are kept apart, and a scanned moon is shown before its planet is. The planet is marked as not scanned until then.
+- Barycentres are kept apart, also those of pairs that orbit a star or planet. A scanned moon is shown before its planet is. The planet is marked as not scanned until then.

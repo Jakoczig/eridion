@@ -86,3 +86,40 @@ test('the inspector claims nothing about an unscanned body', () => {
 test('the inspector lists no services that are not known', () => {
   assert.equal(inspect(system(ordinary, stations), 'Synthetic Port'), 'Starport Synthetic Port Coriolis Starport Distance from arrival 210 Ls')
 })
+
+// 1.0.1, review of finding 2.
+const pairs = [...ordinary,
+  body('4', 'Synthetic A 1 b', 'Planet', [{ Null: '14' }, { Planet: '2' }, { Star: '1' }]), body('5', 'Synthetic A 1 c', 'Planet', [{ Null: '14' }, { Planet: '2' }, { Star: '1' }]),
+  body('6', 'Synthetic A 2', 'Planet', [{ Null: '12' }, { Null: '15' }, { Star: '1' }]), body('7', 'Synthetic A 3', 'Planet', [{ Null: '12' }, { Null: '15' }, { Star: '1' }]),
+  body('8', 'Synthetic A 4', 'Planet', [{ Null: '13' }, { Star: '1' }]), body('9', 'Synthetic A 5', 'Planet', [{ Null: '13' }, { Star: '1' }])]
+const marks = html => [...html.matchAll(/data-barycentre="([^"]*)"/g)].map(match => match[1])
+
+test('the map marks each barycentre beneath a star or planet', () => {
+  const rows = map(system(pairs, []))
+  assert.equal(rows.length, 1, 'the planets stay with their star')
+  assert.deepEqual(marks(rows[0]), ['15', '12', '13', '14'])
+  for (const name of ['Barycentre 12', 'Barycentre 13', 'Barycentre 14', 'Barycentre 15']) assert.equal(text(rows[0]).split(name).length, 2, name + ' is named once')
+  assert.match(text(rows[0]), /^Synthetic A K 8 orbiting bodies found/)
+  assert.deepEqual(marks(map(system(ordinary, []))[0]), [], 'an ordinary row has none')
+})
+
+test('the list puts bodies below their barycentre', () => {
+  const view = system(pairs, [])
+  assert.deepEqual(list(view), ['Synthetic A Synthetic A 100 Ls', 'A 1 Synthetic A 1 200 Ls', 'A 1 a Synthetic A 1 a 300 Ls',
+    'Barycentre 14', 'A 1 b Synthetic A 1 b 400 Ls', 'A 1 c Synthetic A 1 c 500 Ls',
+    'Barycentre 15', 'Barycentre 12', 'A 2 Synthetic A 2 600 Ls', 'A 3 Synthetic A 3 700 Ls',
+    'Barycentre 13', 'A 4 Synthetic A 4 800 Ls', 'A 5 Synthetic A 5 900 Ls'])
+  const rows = renderToStaticMarkup(React.createElement(List, { system: view, setSystemObject: noop, showHelp: noop })).match(/<tr.*?<\/tr>/g).slice(1)
+  const depth = name => Number(rows.find(row => text(row).startsWith(name)).match(/padding-left:([\d.]+)rem/)[1])
+  const inOrder = [['Synthetic A', 'A 1 '], ['A 1 ', 'A 1 a'], ['Barycentre 14', 'A 1 b'], ['Barycentre 15', 'Barycentre 12'], ['Barycentre 12', 'A 2'], ['Barycentre 13', 'A 4']]
+  for (const [outer, inner] of inOrder) assert.ok(depth(outer) < depth(inner), inner + ' is inside ' + outer)
+  for (const [one, other] of [['A 1 ', 'Barycentre 15'], ['A 1 a', 'Barycentre 14'], ['A 2', 'A 3'], ['Barycentre 15', 'Barycentre 13']]) assert.equal(depth(one), depth(other), one + ' and ' + other)
+})
+
+test('binary stars name the barycentre they orbit', () => {
+  const view = system([body('1', 'Synthetic A', 'Star', [{ Null: '10' }, { Null: '0' }]), body('2', 'Synthetic B', 'Star', [{ Null: '10' }, { Null: '0' }]), body('3', 'Synthetic AB 1', 'Planet', [{ Null: '10' }, { Null: '0' }]), body('5', 'Synthetic C 1', 'Planet', [{ Star: '4' }, { Null: '0' }])], [])
+  assert.deepEqual(map(view).map(html => text(html.slice(0, html.indexOf('</h3>')))), [
+    'Synthetic A K, orbits barycentre 10 in barycentre 0', 'Synthetic B K, orbits barycentre 10 in barycentre 0', 'Unscanned star 4 orbits barycentre 0', 'Barycentre 10 Orbits barycentre 0'])
+  assert.deepEqual(list(view), ['Synthetic A Synthetic A , orbits barycentre 10 in barycentre 0 100 Ls', 'Synthetic B Synthetic B , orbits barycentre 10 in barycentre 0 200 Ls',
+    'Star 4 Unscanned star 4 , orbits barycentre 0', 'C 1 Synthetic C 1 500 Ls', 'Barycentre 10, orbits barycentre 0', 'AB 1 Synthetic AB 1 300 Ls'])
+})

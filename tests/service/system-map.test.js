@@ -2,6 +2,8 @@
 // the native host sends it (legacyOrbitalWithCommunity): body and parent
 // identifiers are text, and a station has only a name, a type and a distance.
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const { test } = require('node:test')
 const SystemMap = require('../../src/service/lib/system-map')
 
@@ -180,4 +182,159 @@ test('many stations neither shrink the bodies nor cover each other', () => {
   assert.equal(new Set(group._children.map(s => s._x + ':' + s._y)).size, 64)
   const [left, top, width, height] = group._viewBox
   assert.ok(group._children.every(s => s._x - s._r >= left && s._x + s._r <= left + width && s._y - s._r >= top && s._y + s._r <= top + height), 'all are inside the picture')
+})
+
+// 1.0.1, review of finding 2: barycentres between an object and its star or
+// planet. The objects of a row (around a star) or column (below a planet) as a
+// tree: each barycentre with what is around it.
+const around = object => {
+  const inside = (first, last, level) => {
+    const tree = []
+    for (let i = first; i <= last; i++) {
+      const barycentre = (object._barycentres ?? []).find(mark => mark.level === level && mark.first === i)
+      if (!barycentre) { tree.push(object._children[i].name); continue }
+      tree.push([barycentre.label, inside(i, barycentre.last, level + 1)])
+      i = barycentre.last
+    }
+    return tree
+  }
+  return inside(0, object._children.length - 1, 0)
+}
+const bodies = (type, parents, ...ids) => ids.map(id => body(id, type + ' ' + id, type, parents))
+const planets = (parents, ...ids) => bodies('Planet', parents, ...ids)
+const STAR = { Star: '1' }
+const shuffled = list => [...list.filter((_, i) => i % 2), ...list.filter((_, i) => i % 2 === 0)].reverse()
+
+test('two barycentres beneath one star stay apart', () => {
+  const system = [star, ...planets([STAR], '2'), ...planets([{ Null: '12' }, STAR], '3', '4'), ...planets([{ Null: '13' }, STAR], '5', '6')]
+  for (const list of [system, shuffled(system)]) {
+    const view = map(list, [])
+    assert.deepEqual(around(view.stars[0]), ['Planet 2', ['Barycentre 12', ['Planet 3', 'Planet 4']], ['Barycentre 13', ['Planet 5', 'Planet 6']]])
+    assert.deepEqual(view.stars[0]._barycentres.map(mark => mark.bodyId), ['12', '13'])
+    assert.equal(view.stars[0].numberOfPlanets, 5)
+    assert.deepEqual(drawn(view).sort(), view.objectsInSystem.map(object => object.name).sort(), 'everything is drawn once')
+  }
+})
+
+test('the objects around one barycentre are drawn next to each other', () => {
+  const view = map([star, ...planets([{ Null: '12' }, STAR], '3', '6'), ...planets([STAR], '4'), ...planets([{ Null: '13' }, STAR], '5', '7')], [])
+  assert.deepEqual(around(view.stars[0]), [['Barycentre 12', ['Planet 3', 'Planet 6']], 'Planet 4', ['Barycentre 13', ['Planet 5', 'Planet 7']]])
+})
+
+test('barycentres beneath a planet stay apart, with the moons of their moons', () => {
+  const view = map([star, ...planets([STAR], '2'),
+    ...planets([{ Null: '12' }, { Planet: '2' }, STAR], '3', '5'), ...planets([{ Planet: '3' }, { Null: '12' }, { Planet: '2' }, STAR], '4'),
+    ...planets([{ Null: '13' }, { Planet: '2' }, STAR], '6', '7'), ...planets([{ Planet: '2' }, STAR], '8')], [])
+  assert.deepEqual(around(view.stars[0]), ['Planet 2'])
+  assert.deepEqual(around(found(view, 'Planet 2')), [['Barycentre 12', ['Planet 3', 'Planet 4', 'Planet 5']], ['Barycentre 13', ['Planet 6', 'Planet 7']], 'Planet 8'])
+  // The moons of a planet are drawn in one column, whatever they orbit in it.
+  const deeper = map([star, ...planets([STAR], '2'), ...planets([{ Planet: '2' }, STAR], '3'), ...planets([{ Null: '12' }, { Planet: '3' }, { Planet: '2' }, STAR], '4', '5')], [])
+  assert.deepEqual(around(found(deeper, 'Planet 2')), ['Planet 3', ['Barycentre 12, orbits Planet 3', ['Planet 4', 'Planet 5']]])
+})
+
+test('barycentres in barycentres keep their place beneath a star, a planet and in a group', () => {
+  const nested = host => [...planets([{ Null: '12' }, { Null: '14' }, ...host], '3', '4'), ...planets([{ Null: '13' }, { Null: '14' }, ...host], '5', '6'), ...planets([{ Null: '14' }, ...host], '7')]
+  const expected = [['Barycentre 14', [['Barycentre 12', ['Planet 3', 'Planet 4']], ['Barycentre 13', ['Planet 5', 'Planet 6']], 'Planet 7']]]
+  assert.deepEqual(around(map([star, ...nested([STAR])], []).stars[0]), expected)
+  assert.deepEqual(around(found(map([star, ...planets([STAR], '2'), ...nested([{ Planet: '2' }, STAR])], []), 'Planet 2')), expected)
+  const groups = map([star, ...nested([{ Null: '0' }])], []).stars.filter(row => row.type === 'Null' && row._children.length)
+  assert.deepEqual(groups.map(group => [group.name, group.description, around(group)]), [
+    ['Barycentre 12', 'Orbits barycentre 14 in barycentre 0', ['Planet 3', 'Planet 4']],
+    ['Barycentre 13', 'Orbits barycentre 14 in barycentre 0', ['Planet 5', 'Planet 6']],
+    ['Barycentre 14', 'Orbits barycentre 0', ['Planet 7']]])
+})
+
+test('binary stars keep the barycentre they share with each other and with planets', () => {
+  const [AB, OUTER] = [{ Null: '10' }, { Null: '0' }]
+  const view = map([
+    ...bodies('Star', [AB, OUTER], '1', '2'), ...bodies('Star', [OUTER], '3'),
+    ...planets([STAR, AB, OUTER], '4'), ...planets([{ Null: '11' }, STAR, AB, OUTER], '5', '6'),
+    ...planets([AB, OUTER], '7'), ...planets([{ Null: '12' }, AB, OUTER], '8', '9')], [])
+  assert.deepEqual(view.stars.filter(row => row._children.length || row.type === 'Star').map(row => [row.name, row._orbits, around(row)]), [
+    ['Star 1', 'barycentre 10 in barycentre 0', ['Planet 4', ['Barycentre 11', ['Planet 5', 'Planet 6']]]],
+    ['Star 2', 'barycentre 10 in barycentre 0', []],
+    ['Star 3', 'barycentre 0', []],
+    ['Barycentre 10', 'barycentre 0', ['Planet 7']],
+    ['Barycentre 12', 'barycentre 10 in barycentre 0', ['Planet 8', 'Planet 9']]])
+  // The number of an only barycentre says which stars its planets go around.
+  const two = map([...bodies('Star', [OUTER], '1', '2'), ...planets([OUTER], '3')], [])
+  assert.deepEqual([rootOf(two, 'Planet 3').name, rootOf(two, 'Planet 3').description], ['Barycentre 0', 'Objects not directly orbiting a star'])
+  // Two dwarf stars that orbit a star are drawn like planets, with their own.
+  const dwarfs = map([star, ...bodies('Star', [{ Null: '12' }, STAR], '3', '4'), ...planets([{ Star: '3' }, { Null: '12' }, STAR], '5'), ...planets([{ Null: '12' }, STAR], '6')], [])
+  assert.deepEqual(around(dwarfs.stars[0]), [['Barycentre 12', ['Star 3', 'Star 4', 'Planet 6']]])
+  assert.deepEqual(around(found(dwarfs, 'Star 3')), ['Planet 5'])
+})
+
+test('the parents in the recorded journals keep their barycentre', () => {
+  for (const [file, name] of [['bio-signals/mining-only.jsonl', 'Fixture Mining 4'], ['g4i-physical/replay.jsonl', 'Fixture Survey 4']]) {
+    const scans = fs.readFileSync(path.join(__dirname, '../testdata', file), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(entry => entry.event === 'Scan' && entry.Parents)
+    const text = parents => parents.map(parent => Object.fromEntries(Object.entries(parent).map(([type, id]) => [type, String(id)])))
+    const view = map(scans.map(scan => body(String(scan.BodyID), scan.BodyName, 'Planet', text(scan.Parents))), [])
+    assert.deepEqual(around(view.stars[0]).find(Array.isArray), ['Barycentre 6', [name]], file)
+  }
+})
+
+test('a barycentre is kept while its star or planet is not scanned', () => {
+  const pair = [...planets([{ Null: '12' }, { Planet: '9' }, STAR], '3', '4')]
+  for (const [list, planet] of [[pair, 'Unscanned body 9'], [[...pair, ...planets([STAR], '9')], 'Planet 9']]) {
+    const view = map(list, [])
+    assert.deepEqual(around(rootOf(view, planet)), [planet])
+    assert.deepEqual(around(found(view, planet)), [['Barycentre 12', ['Planet 3', 'Planet 4']]])
+  }
+})
+
+test('what one member says of a barycentre counts for all', () => {
+  for (const [one, other] of [['3', '4'], ['4', '3']]) {
+    const view = map([star, ...planets([{ Null: '12' }, { Null: '14' }, STAR], one), ...planets([{ Null: '12' }], other)], [])
+    assert.deepEqual(around(view.stars[0]), [['Barycentre 14', [['Barycentre 12', ['Planet 3', 'Planet 4']]]]])
+  }
+  // But not against what a member says of its own star or planet.
+  const other = map([star, ...planets([STAR], '2'), ...planets([{ Null: '12' }, STAR], '3'), ...planets([{ Null: '12' }, { Planet: '2' }, STAR], '4')], [])
+  assert.deepEqual(around(other.stars[0]), ['Planet 2', ['Barycentre 12', ['Planet 3']]])
+  assert.deepEqual(around(found(other, 'Planet 2')), [['Barycentre 12', ['Planet 4']]])
+})
+
+test('nothing is claimed about a barycentre but its number and its place', () => {
+  const list = [star, ...planets([{ Null: '12' }, STAR], '3', '4')]
+  const view = map(list, [])
+  const [mark, ...more] = view.stars[0]._barycentres
+  assert.equal(more.length, 0)
+  assert.deepEqual(Object.keys(mark).filter(key => !key.startsWith('_')).sort(), ['bodyId', 'first', 'label', 'last', 'level', 'name'])
+  assert.equal(view.objectsInSystem.length, 3, 'it is not a body')
+  assert.equal(view.stars[0].numberOfPlanets, 2)
+  assert.deepEqual(view.detail.bodies, list, 'the input is not changed')
+})
+
+test('barycentres in contradictory parents neither repeat nor lose anything', () => {
+  const view = map([star,
+    ...planets([{ Null: '12' }, { Null: '13' }, STAR], '3'), ...planets([{ Null: '13' }, { Null: '12' }, STAR], '4'),
+    ...planets([{ Null: '14' }, { Null: '14' }, STAR], '5'), ...planets([{ Null: '15' }, { Planet: '6' }], '6'),
+    ...planets([{ Null: '16' }, { Planet: '8' }], '7'), ...planets([{ Null: '17' }, { Planet: '7' }], '8')], [])
+  assert.deepEqual(drawn(view).sort(), view.objectsInSystem.map(object => object.name).sort())
+  const unknown = rootOf(view, 'Planet 6')
+  assert.match(unknown.description, /not known/)
+  assert.deepEqual(around(unknown), ['Planet 6', 'Planet 7', 'Planet 8'], 'nor are their barycentres believed')
+  assert.doesNotThrow(() => JSON.stringify(view))
+})
+
+test('barycentre numbers are compared exactly', () => {
+  const view = map([star, ...planets([{ Null: '9007199254740992' }, STAR], '3'), ...planets([{ Null: '9007199254740993' }, STAR], '4')], [])
+  assert.deepEqual(around(view.stars[0]), [['Barycentre 9007199254740992', ['Planet 3']], ['Barycentre 9007199254740993', ['Planet 4']]])
+})
+
+test('bodies keep their places, and the marks have room of their own', () => {
+  const place = object => [object.name, object._x, object._y, object._r, object._children.map(moon => [moon.name, moon._x, moon._r])]
+  const list = inner => [star, ...planets([STAR], '2'), ...planets([...inner('12'), STAR], '3', '4'), ...planets([...inner('13'), STAR], '5', '6'), ...planets([...inner('14'), { Planet: '6' }, STAR], '7', '8')]
+  const [plain, marked] = [map(list(() => []), []).stars[0], map(list(id => [{ Null: id }]), []).stars[0]]
+  assert.deepEqual(marked._children.map(place), plain._children.map(place))
+  assert.equal(marked._viewBox[2], plain._viewBox[2], 'the scale is the same')
+  const [left, top, width, height] = marked._viewBox
+  const extent = mark => [mark._x1, mark._x2, mark._y1, mark._y2, mark._labelY]
+  for (const mark of [...marked._barycentres, ...found({ objectsInSystem: marked._children }, 'Planet 6')._barycentres]) {
+    assert.ok(extent(mark).every(Number.isFinite), JSON.stringify(mark))
+    assert.ok(mark._x1 >= left && mark._x2 <= left + width && mark._labelY - 400 >= top && mark._y2 <= top + height, 'inside the picture')
+  }
+  // Lone members are close together; the names of their barycentres are not.
+  const [first, second] = map([star, ...planets([{ Null: '12' }, STAR], '3'), ...planets([{ Null: '13' }, STAR], '4')], []).stars[0]._barycentres
+  assert.ok(second._x1 - first._x1 >= 3000)
 })

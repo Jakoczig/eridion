@@ -174,6 +174,39 @@ async function main () {
       assert.equal(await heading(owner, 'Fixture Orbit A 9'), await heading(owner, 'Fixture Orbit A 1'), 'both orbit the star')
     })
 
+    await check('barycentres beneath a star and a planet stay apart', async () => {
+      const A = [{ Star: 1 }, { Null: 0 }]
+      const pairs = [
+        [22, [23, 'Fixture Orbit A 2'], [24, 'Fixture Orbit A 3'], A], [25, [26, 'Fixture Orbit A 4'], [27, 'Fixture Orbit A 5'], A],
+        [30, [31, 'Fixture Orbit A 1 a'], [32, 'Fixture Orbit A 1 b'], [{ Planet: 2 }, ...A]], [33, [34, 'Fixture Orbit A 1 c'], [35, 'Fixture Orbit A 1 d'], [{ Planet: 2 }, ...A]]
+      ]
+      for (const [barycentre, ...members] of pairs) for (const [id, name] of members.slice(0, 2)) planet(ORBIT, id, name, [{ Null: barycentre }, ...members[2]])
+      await both(display => shows(display, 'Fixture Orbit A 1 d'))
+      const [marks, places] = await evaluate(owner, `(() => {
+        const rect = node => { const { left, right, top, bottom } = node.getBoundingClientRect(); return { left, right, top, bottom } }
+        const row = ${group('Fixture Orbit A 1')}
+        return [
+          Object.fromEntries(Array.from(row.querySelectorAll('[data-barycentre]'), mark => [mark.dataset.barycentre, { ...rect(mark.querySelector('path')), name: mark.textContent.trim() }])),
+          Object.fromEntries(Array.from(row.querySelectorAll('[data-system-object-name]'), body => [body.dataset.systemObjectName, rect(body.querySelector('.system-map__planet-surface'))]))
+        ]
+      })()`)
+      report.marks = marks
+      assert.deepEqual(Object.keys(marks).sort(), ['22', '25', '30', '33'], 'each is marked once, in the row of the star')
+      const rows = await evaluate(viewer, 'Array.from(document.querySelectorAll(".navigation-panel__list tbody tr"), row => row.dataset.barycentre || row.dataset.systemObjectName)')
+      report.rows = rows
+      for (const [barycentre, [, one], [, other], [parent]] of pairs) {
+        const mark = marks[barycentre]
+        assert.match(mark.name, new RegExp('^Barycentre ' + barycentre + '$', 'i'))
+        const [from, to] = parent.Star ? ['left', 'right'] : ['top', 'bottom']
+        const covered = Object.keys(places).filter(name => places[name][from] >= mark[from] - 1 && places[name][to] <= mark[to] + 1 && (parent.Star ? !/ [a-d]$/.test(name) : / A 1 [a-d]$/.test(name)))
+        assert.deepEqual(covered, [one, other], 'the line of barycentre ' + barycentre + ' is along its own objects')
+        const at = rows.indexOf(String(barycentre))
+        assert.deepEqual(rows.slice(at, at + 3), [String(barycentre), one, other], 'the list')
+      }
+      await shot(owner, 'map-barycentres')
+      await shot(viewer, 'list-barycentres')
+    })
+
     await check('surface mapping appears without a refresh', async () => {
       await both(display => inspect(display, 'Fixture Orbit A 1'))
       await both(display => evaluate(display, 'document.querySelector(' + named('Fixture Orbit A 1') + ').keptByTheRefresh = true'))

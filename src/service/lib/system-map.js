@@ -44,6 +44,9 @@ class SystemMap {
   // Each object on the map, and the star, body or group it is shown with
   #hosts = new Map()
 
+  // The numbers of the barycentres between an object and its host, nearest first
+  #barycentres = new Map()
+
   constructor (system) {
     this.detail = system
     let { name = '', bodies: _bodies, stations } = this.detail
@@ -284,23 +287,57 @@ class SystemMap {
     if (stationsWithoutOrbit.length > 0) this.stars.push(this.#getStationsGroup(stationsWithoutOrbit, maxViewBoxWidth))
   }
 
+  // The parents of each barycentre. They are only known from the objects around
+  // it, and the longest list says the most.
+  #getParentsOfBarycentres () {
+    const parentsOf = new Map()
+    for (const { parents = [] } of this.objectsInSystem) {
+      parents.forEach((parent, i) => {
+        if (parent.Null === undefined) return
+        const id = String(parent.Null)
+        if (!parentsOf.has(id) || parentsOf.get(id).length < parents.length - i - 1) parentsOf.set(id, parents.slice(i + 1))
+      })
+    }
+    return parentsOf
+  }
+
   // Find what each object orbits: the nearest star or planet among its parents,
-  // or else its nearest barycentre. Only what a source states counts. Being as
-  // far from the arrival point as a planet does not make a station orbit it.
+  // or else its nearest barycentre. The barycentres before that star or planet
+  // are kept. Only what a source states counts. Being as far from the arrival
+  // point as a planet does not make a station orbit it.
   //
   // Returns the stations of which no source says where they are.
   #findHosts () {
     const bodies = this.stars.concat(this.planets)
     const bodiesById = new Map(bodies.map(body => [String(body.bodyId), body]))
+    const parentsOf = this.#getParentsOfBarycentres()
+    const getBodyId = parents => parents.flatMap(({ Star, Planet }) => Star ?? Planet ?? []).map(String)[0]
+    const describe = barycentres => barycentres.length > 0 ? barycentres.map(id => `barycentre ${id}`).join(' in ') : undefined
     const stationsWithoutOrbit = []
     const withoutBody = []
 
     for (const systemObject of this.objectsInSystem) {
-      if (systemObject._type === 'Star') continue
-      const parentId = this.#getNearestNotNullParent(systemObject)
-      const host = parentId === null
+      const barycentres = []
+      let [parent, ...farther] = systemObject.parents ?? []
+      while (parent?.Null !== undefined) {
+        const id = String(parent.Null)
+        // Contradictory parents can name a barycentre twice
+        if (!barycentres.includes(id)) {
+          barycentres.push(id)
+          const known = parentsOf.get(id)
+          if ([undefined, getBodyId(known)].includes(getBodyId(farther))) farther = known
+        }
+        [parent, ...farther] = farther
+      }
+      this.#barycentres.set(systemObject, barycentres)
+
+      if (systemObject._type === 'Star') {
+        systemObject._orbits = describe(barycentres)
+        continue
+      }
+      const host = parent === undefined
         ? bodies.find(body => body.id != null && body.id === systemObject.body?.id)
-        : bodiesById.get(String(parentId))
+        : bodiesById.get(String(parent.Star ?? parent.Planet))
 
       if (PLANETARY_BASES.includes(systemObject._type)) {
         if (host) {
@@ -330,27 +367,26 @@ class SystemMap {
 
     // There can be multiple 'Null' objects around which planets orbit. Each is
     // a group of its own, which knows the barycentres it orbits itself.
-    const barycentres = new Map()
+    const groupsById = new Map()
     const withoutOrbit = [...inLoop]
     for (const systemObject of withoutBody) {
-      const [barycentre, ...itsParents] = systemObject.parents ?? []
-      if (!barycentre) {
+      const [id, ...farther] = this.#barycentres.get(systemObject)
+      if (id === undefined) {
         withoutOrbit.push(systemObject)
         continue
       }
-      const id = String(barycentre.Null)
-      if (!barycentres.has(id)) barycentres.set(id, { id: `barycentre-${id}`, bodyId: barycentre.Null, type: 'Null', _type: 'Null', parents: [] })
-      const group = barycentres.get(id)
-      if (itsParents.length > group.parents.length) group.parents = itsParents
-      this.#hosts.set(systemObject, group)
+      if (!groupsById.has(id)) groupsById.set(id, { id: `barycentre-${id}`, bodyId: id, type: 'Null', _type: 'Null', parents: parentsOf.get(id), _orbits: describe(farther) })
+      this.#hosts.set(systemObject, groupsById.get(id))
+      this.#barycentres.delete(systemObject)
     }
-    const groups = [...barycentres.values()].sort(compareBodyIds)
+    const groups = [...groupsById.values()].sort(compareBodyIds)
     for (const group of groups) {
-      const orbits = group.parents[0]?.Null
-      const isOnlyGroup = groups.length === 1 && withoutOrbit.length === 0 && orbits === undefined
-      group.name = isOnlyGroup ? 'Additional Objects' : `Barycentre ${group.bodyId}`
-      group.description = orbits === undefined ? 'Objects not directly orbiting a star' : `Orbits barycentre ${orbits}`
-      if (!isOnlyGroup) group.label = orbits === undefined ? group.name : `${group.name}, orbits barycentre ${orbits}`
+      // The number of a barycentre only matters next to another one
+      const isOnlyBarycentre = groups.length === 1 && withoutOrbit.length === 0 && !group._orbits &&
+        !this.stars.some(star => this.#barycentres.get(star).includes(group.bodyId))
+      group.name = isOnlyBarycentre ? 'Additional Objects' : `Barycentre ${group.bodyId}`
+      group.description = group._orbits ? `Orbits ${group._orbits}` : 'Objects not directly orbiting a star'
+      if (!isOnlyBarycentre) group.label = group._orbits ? `${group.name}, orbits ${group._orbits}` : group.name
     }
 
     // This object contains everything of which no source says what it orbits. It
@@ -364,10 +400,53 @@ class SystemMap {
       _type: 'Null',
       nonspatial: true
     }
-    for (const systemObject of withoutOrbit) this.#hosts.set(systemObject, additionalObjects)
+    for (const systemObject of withoutOrbit) {
+      this.#hosts.set(systemObject, additionalObjects)
+      this.#barycentres.delete(systemObject)
+    }
 
     this.stars.push(...groups, additionalObjects)
     return stationsWithoutOrbit
+  }
+
+  // Put the objects drawn in the row or column of a star, body or group in order,
+  // with those around the same barycentre next to each other. They keep the order
+  // of their numbers, which seldom moves any.
+  //
+  // Also returns each barycentre with the first and last object around it. Only
+  // its number and its place are known, so it is a mark and not an object.
+  #arrangeAroundBarycentres (target, systemObjects) {
+    const getPath = systemObject => {
+      const host = this.#hosts.get(systemObject)
+      const barycentres = [...(this.#barycentres.get(systemObject) ?? [])].reverse().map((bodyId, i) => {
+        const name = `Barycentre ${bodyId}`
+        return { bodyId, name, label: host === target || i > 0 ? name : `${name}, orbits ${host.label}` }
+      })
+      return host === target ? barycentres : [...getPath(host), ...barycentres]
+    }
+    const paths = new Map(systemObjects.map(systemObject => [systemObject, getPath(systemObject)]))
+    const objects = []
+    const barycentres = []
+    const arrange = (systemObjects, level) => {
+      const members = new Map()
+      for (const systemObject of systemObjects) {
+        const key = paths.get(systemObject)[level]?.bodyId ?? systemObject
+        if (!members.has(key)) members.set(key, [])
+        members.get(key).push(systemObject)
+      }
+      for (const [key, around] of members) {
+        if (key === around[0]) {
+          objects.push(key)
+          continue
+        }
+        const barycentre = { ...paths.get(around[0])[level], level, first: objects.length }
+        barycentres.push(barycentre)
+        arrange(around, level + 1)
+        barycentre.last = objects.length - 1
+      }
+    }
+    arrange(systemObjects, 0)
+    return { objects, barycentres }
   }
 
   // Stations of which only the system is known are listed next to each other
@@ -412,6 +491,8 @@ class SystemMap {
     const MIN_LABEL_X_SPACING = SHOW_LABELS ? 5000 : 0
     const RING_X_SPACING_FACTOR = 0.8
     const Y_LABEL_OFFSET = SHOW_LABELS ? 800 : 0
+    const BARYCENTRE_SPACING = 750 // Room for the name of a barycentre and its line
+    const BARYCENTRE_CHARACTER_WIDTH = 240
 
     star._xMax = 0
     star._yMax = 0
@@ -420,11 +501,16 @@ class SystemMap {
 
     // let previousItemInOrbit = null
     // Get each objects directly orbiting star
-    star._children = this.getChildren(star, true).map((itemInOrbit, i) => {
+    const inOrbit = this.#arrangeAroundBarycentres(star, this.getChildren(star, true))
+    star._barycentres = inOrbit.barycentres
+    star._children = inOrbit.objects.map((itemInOrbit, i) => {
       // Ensure planets are always drawn slightly larger than their moons
       const MAIN_PLANET_MIN_R = MIN_R
 
-      itemInOrbit._children = this.getChildren(itemInOrbit, false)
+      // Every object that directly or indirectly orbits this item
+      const inItsOrbit = this.#arrangeAroundBarycentres(itemInOrbit, this.getChildren(itemInOrbit, false))
+      itemInOrbit._children = inItsOrbit.objects
+      itemInOrbit._barycentres = inItsOrbit.barycentres
 
       itemInOrbit._r = (itemInOrbit.radius || 0) / R_DIVIDER
       if (itemInOrbit._r < MAIN_PLANET_MIN_R) itemInOrbit._r = MAIN_PLANET_MIN_R
@@ -454,11 +540,8 @@ class SystemMap {
       // Initialize Y max with planet radius
       itemInOrbit._yMax = itemInOrbit._r + (Y_SPACING / 2)
 
-      // Get every object that directly or indirectly orbits this item
       itemInOrbit._children
-        //.sort((a, b) => (a.distanceToArrival - b.distanceToArrival))
-        .sort(compareBodyIds)
-        .map(subItemInOrbit => {
+        .map((subItemInOrbit, j) => {
           subItemInOrbit._r = (subItemInOrbit.radius || 0) / R_DIVIDER
           if (subItemInOrbit._r < SUB_MIN_R) subItemInOrbit._r = SUB_MIN_R
           if (subItemInOrbit._r > SUB_MAX_R) subItemInOrbit._r = SUB_MAX_R
@@ -469,6 +552,12 @@ class SystemMap {
 
           // Use parent X co-ords to plot on same vertical plane as parent
           subItemInOrbit._x = itemInOrbit._x
+
+          // The names of barycentres are above the first object around them
+          for (const barycentre of itemInOrbit._barycentres.filter(({ first }) => first === j)) {
+            barycentre._labelY = itemInOrbit._yMax + BARYCENTRE_SPACING - 200
+            itemInOrbit._yMax += BARYCENTRE_SPACING
+          }
 
           // Use radius of current object to calclulate cumulative Y pos
           subItemInOrbit._y = itemInOrbit._yMax + subItemInOrbit._r + Y_SPACING
@@ -481,7 +570,23 @@ class SystemMap {
           return subItemInOrbit
         })
 
+      for (const barycentre of itemInOrbit._barycentres) {
+        const lastMember = itemInOrbit._children[barycentre.last]
+        barycentre._x1 = Math.max(100, Math.min(...itemInOrbit._children.map(({ _x, _r }) => _x - _r)) - 350) + barycentre.level * 100
+        barycentre._x2 = barycentre._x1 + 150
+        barycentre._y1 = barycentre._labelY + 100
+        barycentre._y2 = lastMember._y + lastMember._r
+      }
+
       if (itemInOrbit._yMax > star._yMax) star._yMax = itemInOrbit._yMax
+
+      // Leave room for the name of a barycentre with little around it
+      for (const barycentre of star._barycentres.filter(({ last }) => last === i)) {
+        const first = inOrbit.objects[barycentre.first]
+        barycentre._x1 = first._x - first._r
+        barycentre._x2 = itemInOrbit._x + itemInOrbit._r
+        star._xMax = Math.max(star._xMax, barycentre._x1 + barycentre.name.length * BARYCENTRE_CHARACTER_WIDTH)
+      }
 
       // previousItemInOrbit = itemInOrbit
       return itemInOrbit
@@ -506,6 +611,17 @@ class SystemMap {
     })
 
     star._yOffset += Y_LABEL_OFFSET
+
+    // Barycentres are above the names of the objects around them, each above
+    // those that orbit it
+    const levels = star._barycentres.reduce((levels, { level }) => Math.max(levels, level + 1), 0)
+    for (const barycentre of star._barycentres) {
+      barycentre._y1 = -star._yOffset - (levels - barycentre.level - 1) * BARYCENTRE_SPACING
+      barycentre._y2 = barycentre._y1 + 150
+      barycentre._labelY = barycentre._y1 - 150
+    }
+    star._yOffset += levels * BARYCENTRE_SPACING
+
     star._viewBox = [
       0,
       parseInt(`-${star._yOffset}`),
