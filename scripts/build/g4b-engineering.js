@@ -64,6 +64,13 @@ function blueprints (snapshot) {
       const person = people.get(normalize(name))
       if (person) providers[name] = { ...value, system: person.system.name, location: person.system.position, rank: person.progress.rank, progress: person.progress.status }
     }
+    // Fitted modules of a blueprint whose engineers differ by module type.
+    const types = Object.entries(blueprint.moduleTypes ?? {}).map(([type, pattern]) => [type, new RegExp(pattern)])
+    const fitted = {}
+    for (const item of types.length ? Object.values(snapshot.ship.modules) : []) {
+      const type = types.find(([, pattern]) => pattern.test(normalize(item.symbol) ?? ''))
+      if (type) fitted[item.slot] = type[0]
+    }
     return {
       symbol: blueprint.symbol,
       name: (upgrade + ' ' + module).replace(/([a-z])([A-Z])/g, '$1 $2').replace('Misc', 'Utility').trim(),
@@ -75,6 +82,7 @@ function blueprints (snapshot) {
       })),
       modules: blueprint.modulename.filter(name => !retiredModules.has(name)),
       appliedToModules: Object.values(snapshot.ship.modules).filter(item => item.engineering?.symbol === blueprint.symbol),
+      fitted,
       engineers: providers
     }
   }).sort(byName)

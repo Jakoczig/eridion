@@ -12,7 +12,8 @@ import {
   generateSmartRoute,
   buildEngineerRoute,
   findNearestTrader,
-  calculateDistance
+  calculateDistance,
+  routeBlueprintLabel
 } from 'lib/engineering-calc'
 
 // ── Collection method settings ──────────────────────────────────────────────
@@ -203,7 +204,7 @@ function EngineerStopBody ({ stop }) {
       {(stop.blueprints ?? []).map((bp, i) =>
         <div key={`bp_${i}`} style={{ fontSize: 'inherit', marginBottom: '.15rem' }}>
           <span className='text-primary'>{bp.name}</span>
-          <span className='text-muted'> G{bp.grade}</span>
+          <span className='text-muted'>{routeBlueprintLabel(bp).slice(bp.name.length)}</span>
         </div>
       )}
     </>
@@ -520,7 +521,7 @@ function EngineerRouteTab ({ wishlist, blueprints, engineers, currentSystem, pre
               <div style={{ marginTop: '.4rem' }}>
                 <span className='text-muted' style={{ fontSize: '.85em' }}>Blueprints to apply: </span>
                 <span style={{ fontSize: 'inherit' }}>
-                  {stop.blueprints.map(bp => `${bp.name} G${bp.grade}`).join(', ')}
+                  {stop.blueprints.map(routeBlueprintLabel).join(', ')}
                 </span>
               </div>}
           </div>
@@ -676,7 +677,7 @@ const MATERIAL_EVENTS = ['Materials', 'MaterialCollected', 'MaterialDiscarded', 
 export default function EngineeringMaterialPlannerPage () {
   const { connected, active, ready } = useSocket()
   const [componentReady, setComponentReady] = useState(false)
-  const [blueprints, setBlueprints] = useState([])
+  const [loadedBlueprints, setBlueprints] = useState([])
   const [materials, setMaterials] = useState([])
   const [engineers, setEngineers] = useState([])
   const [currentSystem, setCurrentSystem] = useState(null)
@@ -752,6 +753,7 @@ export default function EngineeringMaterialPlannerPage () {
       // Always switch to newly boarded ship
       setViewShipId(id)
       setWishlist(getWishlist(id))
+      setBlueprints((await sendEvent('getBlueprints')) ?? [])
     }
   }), [])
 
@@ -762,6 +764,8 @@ export default function EngineeringMaterialPlannerPage () {
   }), [])
 
   const isViewingInactiveShip = !!(viewShipId && activeShipId && viewShipId !== activeShipId)
+  // `fitted` names modules of the ship in use; it says nothing about another.
+  const blueprints = useMemo(() => isViewingInactiveShip ? loadedBlueprints.map(({ fitted, ...blueprint }) => blueprint) : loadedBlueprints, [isViewingInactiveShip, loadedBlueprints])
 
   const unassignableItems = useMemo(() => {
     if (!wishlist.length || !blueprints.length) return []

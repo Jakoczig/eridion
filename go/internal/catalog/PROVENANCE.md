@@ -73,3 +73,20 @@ The supplement also marks which variants of a shared symbol did not exist before
 - `stock-stats.json`: 908 to 921 records, additions only. The Coriolis revision `0db9234b5b9ce8c939ea84133d7ce336eea88e27` is still its newest. It lists some modules without a numeric ID; a reviewed list in `scripts/build/generate-fsd-reference.cjs` (`identifiedBySymbol`) names the ones whose symbol belongs to exactly one pinned ID. A symbol with several IDs is never identified this way.
 - `g4c-fsd-stock.json` and its copy `fsd-reference.json`: 66 to 71 records. The five size 8 SCO drives (`129036576` to `129036580`) were added. Their constants agree with EDSY, and the computed range agrees with the `MaxJumpRange` the game wrote in published Caspian Explorer loadouts.
 - 906 stock records were compared with EDSY: 901 are equal. The five that differ keep the Coriolis value and are listed in `docs/compatibility/data-refresh-1.0.2.md`.
+
+### Engineering blueprints (31 December 2026)
+
+`src/service/data/edcd/coriolis/blueprints.json` and `src/service/data/material-uses.json` were built once from an unrecorded Coriolis revision of 2022. They now come from Coriolis revision `0db9234b5b9ce8c939ea84133d7ce336eea88e27` through `scripts/build/generate-engineering-data.cjs`, are pinned in the lock and replace the inherited files in the canonical build (`scripts/build/corrected-files.cjs`).
+
+```sh
+node scripts/build/generate-engineering-data.cjs /path/to/coriolis-data
+```
+
+- **Corrected:** the old builder kept one list of engineers per blueprint and let the last module type overwrite the others. Twelve blueprints are shared by module types with different engineers (nine for weapons, three for utility modules), so most of their engineers were missing. Each engineer now carries the module types and grades. The game writes the same blueprint name for an overcharged cannon and an overcharged multi-cannon, so `Weapon_Overcharged` has the engineers of both.
+- **Added:** the engineers around Colonia, who were missing or incomplete in 77 of 80 blueprints, and grade 5 of the expanded FSD interdictor.
+- **Reviewed corrections of the pinned revision** (EDCD/EDDI and Inara's public pages agree with each other and not with Coriolis): `ShieldCellBank_Rapid` grade 4 repeated grade 3; `Armour_Explosive` grade 3 lacked Zirconium. The generator stops if the pinned value it replaces ever changes.
+- **Manifest scanner:** Coriolis gives it the engineers of the ship's sensors. EDDI and the Alioth wiki list the same engineers as for the wake scanner, which ERIDION uses.
+- **Left out:** `CargoRack_IncreasedCapacity`, a module sold finished, without recipe or engineer.
+- **Kept, sources disagree:** the chaff launcher recipe (EDDI lists Mechanical Scrap only), Petra Olmanova's grade 5 armour (not in EDDI), and Petra Olmanova for advanced missile racks (EDDI yes, Coriolis no).
+
+Comparison sources, read on 31 December 2026 and not copied: EDCD/EDDI `2dd21ee240ebd0a619ca053490d154ac4ae36e19` (Apache-2.0) and jixxed/ed-odyssey-materials-helper `86d39651355f4fa5f0d826a9a332d6ea68b6a082` (MIT).

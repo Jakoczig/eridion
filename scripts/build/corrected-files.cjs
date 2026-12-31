@@ -4,7 +4,7 @@ const path = require('node:path')
 
 const root = path.resolve(__dirname, '../..')
 
-// Inherited files that this repository corrected (1.0.1). The canonical build
+// Inherited files that this repository corrected (1.0.1 and 1.0.2). The canonical build
 // takes them from here instead of from the pinned commit. Each entry names the
 // Git blob it replaces, so that a changed pin is noticed and reviewed.
 const correctedFiles = {
@@ -12,6 +12,11 @@ const correctedFiles = {
   'src/client/components/panels/nav/navigation-list-panel.js': '2e4ca0e4614bbd9b2919547408a7878e9f4b784d',
   'src/client/components/panels/nav/system-map/system-map-object.js': 'e844970f36d79d81ab3c64166f380f809fac843b',
   'src/client/components/panels/nav/system-map/system-map-star.js': '6b4d98fd13a83a106ed5a5e954be33957a92297e',
+  'src/client/lib/engineering-calc.js': '4026d54ee4228314f1dec23c601c4b65f325a4bd',
+  'src/client/pages/eng/blueprints.js': 'c4093b9e2e92e2426210313ce680fc78e5fbc90c',
+  'src/client/pages/eng/material-planner.js': 'e18c8f4631509658dce67b29ffc87774fc7c271b',
+  'src/service/data/edcd/coriolis/blueprints.json': '1888933a144fe6eb4d4f9673ef8b083a8f3e7827',
+  'src/service/data/material-uses.json': '33c86e857498929b03ef1d3b35f277ec527e5dd9',
   'src/service/lib/system-map.js': '526bd7a011ec53ec7f92ecf7df87347b8719ac42'
 }
 

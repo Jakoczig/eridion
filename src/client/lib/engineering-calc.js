@@ -651,10 +651,38 @@ function buildUnlockPrereqStops (eng, prerequisites, unlockStations) {
 }
 
 /**
+ * Grades an engineer makes, per module type. Some blueprints are shared by
+ * module types (a cannon and a beam laser, for example) that different
+ * engineers modify. Empty for a blueprint with one list for all.
+ */
+export function moduleGrades (engineerInfo) {
+  return Object.entries(engineerInfo?.modules ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([type, grades]) => {
+    const [low, high] = [Math.min(...grades), Math.max(...grades)]
+    return `${type} ${low === high ? low : `${low}–${high}`}`
+  }).join(', ')
+}
+
+/** Text for one blueprint of an engineer stop, with the module types meant. */
+export function routeBlueprintLabel (bp) {
+  return `${bp.name} G${bp.grade}${bp.moduleTypes?.length ? ` (${bp.moduleTypes.join(', ')})` : ''}`
+}
+
+/**
+ * Module types an engineer modifies at `grade`; null when the blueprint has
+ * one list of engineers for all its modules.
+ */
+function engineerTypes (engineerInfo, grade) {
+  if (!engineerInfo.modules) return null
+  return Object.keys(engineerInfo.modules).filter(type => engineerInfo.modules[type].map(String).includes(String(grade))).sort()
+}
+
+/**
  * Resolve which engineer handles which blueprint, choosing exactly one per item.
+ * For a shared blueprint, engineers who modify the module in the item's slot
+ * (or, without a slot, one fitted on the ship) come first.
  * Prefer unlocked engineers, then known/invited, then any; within tier, pick nearest.
  *
- * @returns {Object} engineerId → [{ symbol, grade, name, moduleName }]
+ * @returns {Object} engineerId → [{ symbol, grade, name, moduleName, moduleTypes }]
  */
 function resolveEngineerAssignments (wishlist, blueprints, engineers, currentPos) {
   const assignments = {}
@@ -670,15 +698,21 @@ function resolveEngineerAssignments (wishlist, blueprints, engineers, currentPos
     const bp = blueprints.find(b => b.symbol.toLowerCase() === item.blueprintSymbol.toLowerCase())
     if (!bp) continue
 
-    const candidates = []
+    let candidates = []
+    const types = new Map()
     for (const [engineerName, engineerInfo] of Object.entries(bp.engineers ?? {})) {
       const grades = (engineerInfo.grades ?? []).map(String)
       if (!grades.includes(String(item.grade))) continue
       const eng = engineers.find(e => e.name === engineerName)
       if (!eng) continue
       candidates.push(eng)
+      types.set(eng, engineerTypes(engineerInfo, item.grade))
     }
     if (candidates.length === 0) continue
+
+    const wanted = bp.fitted?.[item.moduleSlot] ? [bp.fitted[item.moduleSlot]] : Object.values(bp.fitted ?? {})
+    const suited = candidates.filter(eng => types.get(eng)?.some(type => wanted.includes(type)))
+    if (suited.length > 0) candidates = suited
 
     const unlocked = candidates.filter(e => (e.progress.status ?? '').toLowerCase() === 'unlocked')
     const notUnknown = candidates.filter(e => (e.progress.status ?? '').toLowerCase() !== 'unknown')
@@ -693,6 +727,7 @@ function resolveEngineerAssignments (wishlist, blueprints, engineers, currentPos
       symbol: bp.symbol,
       name: bp.name,
       grade: item.grade,
+      moduleTypes: types.get(chosen) ?? [],
       moduleName: Array.isArray(bp.appliedToModules?.[0]) ? bp.appliedToModules[0] : bp.appliedToModules?.[0] ?? ''
     })
   }

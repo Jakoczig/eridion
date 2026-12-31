@@ -10,6 +10,7 @@ import Layout from 'components/layout'
 import Panel from 'components/panel'
 import CopyOnClick from 'components/copy-on-click'
 import { addToWishlist, getActiveShipId, setActiveShipId } from 'lib/wishlist'
+import { moduleGrades } from 'lib/engineering-calc'
 
 export default function EngineeringMaterialsPage () {
   const router = useRouter()
@@ -272,6 +273,8 @@ export default function EngineeringMaterialsPage () {
                   <td>
                     <span className={selectedBlueprint?.engineers[engineer]?.rank === 0 ? 'text-info text-muted' : 'text-info'}>
                       <CopyOnClick>{engineer}</CopyOnClick>
+                      {moduleGrades(selectedBlueprint?.engineers[engineer]) &&
+                        <span className='text-primary text-no-transform' style={{ display: 'block' }}>{moduleGrades(selectedBlueprint?.engineers[engineer])}</span>}
                       <span className='visible-medium text-primary'>
                         <br />
                         {

@@ -151,6 +151,33 @@
       ]
     },
     {
+      "id": "coriolis-engineering-facts",
+      "repository": "https://github.com/EDCD/coriolis-data",
+      "revision": "0db9234b5b9ce8c939ea84133d7ce336eea88e27",
+      "observedHead": "0db9234b5b9ce8c939ea84133d7ce336eea88e27",
+      "checkedAt": "2026-12-31",
+      "status": "current",
+      "license": "Frontier Developments game data. Coriolis MIT terms cover code only. The generated files select blueprint names, recipes, feature ranges and engineers.",
+      "attribution": "Frontier Developments and EDCD Coriolis data contributors.",
+      "notes": "Derived outputs. Regenerate from the exact Git revision using scripts/build/generate-engineering-data.cjs, which also holds the reviewed corrections. See go/internal/catalog/PROVENANCE.md.",
+      "files": [
+        {
+          "path": "blueprints.json (derived)",
+          "sha256": "5ad8fbc998050c1ba697fcee8f04330bcb8d83edae861a1769aaa3bc4d926bc7",
+          "bundled": [
+            "src/service/data/edcd/coriolis/blueprints.json"
+          ]
+        },
+        {
+          "path": "material-uses.json (derived)",
+          "sha256": "0fd4a584236a9a5d42a67ae7d7d2c4ec56b18cf3d306ae6d4f336e00c936d0cc",
+          "bundled": [
+            "src/service/data/material-uses.json"
+          ]
+        }
+      ]
+    },
+    {
       "id": "silarn-bioscan",
       "repository": "https://github.com/Silarn/EDMC-BioScan",
       "revision": "fc6b85c3de48c8fb79fa9e4f79ad780e48f56629",

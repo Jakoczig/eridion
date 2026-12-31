@@ -22,8 +22,8 @@ async function main () {
   const wait = (display, expression) => waitFor(() => evaluate(display, expression))
   const text = display => evaluate(display, 'document.body.innerText')
   const has = (display, value) => wait(display, 'document.body?.innerText.toUpperCase().includes(' + JSON.stringify(value.toUpperCase()) + ')')
-  async function visit (display, origin, page) {
-    await display.client.call('Page.navigate', { url: origin + page })
+  async function visit (display, origin, page, query = '') {
+    await display.client.call('Page.navigate', { url: origin + page + query })
     await wait(display, 'location.pathname===' + JSON.stringify(page) + ' && document.readyState === "complete" && (!document.querySelector("#loader") || Number(getComputedStyle(document.querySelector("#loader")).opacity) < 0.05)')
   }
   async function shot (display, name) {
@@ -78,12 +78,16 @@ async function main () {
       await shot(display, 'ship-status-' + name)
       await visit(display, origin, '/ship/modules')
       for (const value of ['FSD Destabiliser Mine Launcher', 'Manifest Scan Neutraliser', 'Scanner Scrambler', 'Emissions Sink Stabiliser', 'Mk II Cargo Rack', 'Power Plant']) await has(display, value)
-      assert.doesNotMatch(await text(display), /Super Low Emissions|Rapid Plasma/i, 'Merc Gear is never guessed from a shared symbol')
+      assert.doesNotMatch(await text(display), /Super Low Emissions|Heat Efficient|Rapid Plasma/i, 'Merc Gear is never guessed from a shared symbol')
       await shot(display, 'ship-modules-' + name)
       await visit(display, origin, '/nav/map')
       await has(display, 'Criminal')
       await has(display, 'Medium Criminal')
       await shot(display, 'system-' + name)
+      // 1.0.2: a weapon blueprint names the engineers of every weapon type.
+      await visit(display, origin, '/eng/blueprints', '?symbol=Weapon_Overcharged')
+      for (const value of ['Marsha Hicks', 'Etienne Dorn', 'Cannon 1–2, Fragment Cannon 1–3, Multi-Cannon 1–5', 'Plasma Accelerator 1–5']) await has(display, value)
+      await shot(display, 'blueprint-' + name)
     }
     // The service accepts four connections of one device. Pages that the
     // display has left must not hold them (24 December: a changed cache
