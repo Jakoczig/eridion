@@ -132,3 +132,7 @@ test('nothing of the inherited product is left in the installers', () => {
   const deletions = nsi.split('\n').filter(l => /RMDir \/r .*eridion-go/.test(l)); assert.equal(deletions.length, 1)
   const section = nsi.slice(nsi.indexOf('Section /o "un.Delete my settings and data"')); assert.ok(section.includes(deletions[0]) && section.includes('MB_DEFBUTTON2') && section.includes('/SD IDNO'))
 })
+
+test('the installation test names no version in preparation by hand: it belongs to package.json', () => {
+  assert.doesNotMatch(read('scripts/testing/release-e2e.cjs'), /\b1\\?\.\d+\\?\.\d+\\?-rc/)
+})
