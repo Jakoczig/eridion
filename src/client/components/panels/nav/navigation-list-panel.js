@@ -69,7 +69,7 @@ function NavigationTableBody ({ system, setSystemObject }) {
   for (const star of system.stars) {
     tableRows.push(<NavigationTableRow key={`${star.name}_${star.id}`} stars={system.stars} systemObject={star} setSystemObject={setSystemObject} />)
 
-    for (const systemObject of star._children) {
+    for (const systemObject of star._children.concat(star._planetaryBases ?? [])) {
       tableRows = tableRows.concat(<NavigationTableRowChildren key={`${systemObject.name}_${systemObject.id}`} stars={system.stars} systemObject={systemObject} setSystemObject={setSystemObject} />)
     }
   }
@@ -104,8 +104,8 @@ function NavigationTableRow ({ stars, systemObject, depth = 0, setSystemObject }
   }
 
   if (systemObject.type === 'Null') {
-    if (systemObject._children.length > 0 && stars.length > 1) {
-      return (<tr className='table-row--disabled'><td colSpan='2'><hr /></td></tr>)
+    if (systemObject._children.concat(systemObject._planetaryBases ?? []).length > 0 && stars.length > 1) {
+      return (<tr className='table-row--disabled'><td colSpan='2'><hr />{systemObject.label && <span className='text-primary text-muted'>{systemObject.label}</span>}</td></tr>)
     } else {
       return null
     }

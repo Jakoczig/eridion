@@ -11,6 +11,12 @@ export default function SystemMapObject ({ systemObject, setSystemObject, parent
   const CLICKABLE_AREA_PADDING = 250
   const MAX_LABEL_WIDTH = 3000
 
+  // Unknown is not 0 Ls. A body that is only a parent of a scanned body has no
+  // distance, nor anything else that could be shown.
+  const textDistanceContents = systemObject.unresolved
+    ? 'Not scanned'
+    : Number.isFinite(systemObject.distanceToArrival) ? `${systemObject.distanceToArrival.toFixed(0)} Ls` : ''
+
   // Draw for Planets and Stars
   if (['Planet', 'Star'].includes(systemObject?.type)) {
     // If USE_ICONS_FOR_PLANETS is set, use alternate icon shape
@@ -74,7 +80,6 @@ export default function SystemMapObject ({ systemObject, setSystemObject, parent
       const textNameX = systemObject.orbitsStar ? x - textNameXOffset : x + (r * 1) + 200
       const textNameY = systemObject.orbitsStar ? y - (r * 1) - 700 : y - 100
 
-      const textDistanceContents = `${systemObject.distanceToArrival.toFixed(0)} Ls`
       const textDistanceX = systemObject.orbitsStar ? textNameX : x + (r * 1) + 200
       const textDistanceY = systemObject.orbitsStar ? y - (r * 1) - 300 : y + 300
 
@@ -143,7 +148,7 @@ export default function SystemMapObject ({ systemObject, setSystemObject, parent
                 {textDistanceContents}
               </text>
             </>}
-          <g className='system-map__body'>
+          <g className='system-map__body' opacity={systemObject.unresolved ? '0.35' : null}>
             <g className='system-map__planet'>
               <circle
                 id={`navigation-panel__${systemObject.id}`}
@@ -268,7 +273,6 @@ export default function SystemMapObject ({ systemObject, setSystemObject, parent
     const textNameX = systemObject.orbitsStar ? systemObject._x - textNameXOffset : systemObject._x + (r * 1) + 200
     const textNameY = systemObject.orbitsStar ? systemObject._y - (r * 1) - 700 : systemObject._y - 100
 
-    const textDistanceContents = `${systemObject.distanceToArrival.toFixed(0)} Ls`
     const textDistanceXOffset = textDistanceContents.length * 95 // Roughly center text
     const textDistanceX = systemObject.orbitsStar ? systemObject._x - textDistanceXOffset : systemObject._x + (r * 1) + 200
     const textDistanceY = systemObject.orbitsStar ? systemObject._y - (r * 1) - 300 : systemObject._y + 300

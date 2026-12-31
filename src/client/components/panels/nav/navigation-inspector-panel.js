@@ -85,13 +85,14 @@ export default function NavigationInspectorPanel ({ systemObject, setSystemObjec
           <h3 className='text-primary'>{systemObjectSubType}</h3>
         </div>
         <hr />
+        {systemObject.unresolved === true && <p className='text-info text-muted'>Not scanned</p>}
         {(systemObject.distanceToArrival && systemObject.distanceToArrival > 0) === true &&
           <div className='navigation-panel__inspector-section'>
             <h4 className='text-primary'>Distance from arrival</h4>
             <p className='text-info'>{systemObject.distanceToArrival.toLocaleString(undefined, { maximumFractionDigits: 0 })} Ls</p>
           </div>}
 
-          {systemObject.type == 'Planet' && showExploration == true &&
+          {systemObject.type == 'Planet' && !systemObject.unresolved && showExploration == true &&
             <div className='navigation-panel__inspector-section'>
               <h4 className='text-primary'>Exploration</h4>
 
@@ -126,7 +127,7 @@ export default function NavigationInspectorPanel ({ systemObject, setSystemObjec
           </div>
         }
 
-        {systemObject.type === 'Star' &&
+        {systemObject.type === 'Star' && !systemObject.unresolved &&
           <div className='navigation-panel__inspector-section'>
             <h4 className='text-primary'>Stellar Properties</h4>
             {systemObject.isScoopable ? <p className='text-info'>Main Sequence (Fuel Star)</p> : <p className='text-info text-muted'>Not Scoopable</p>}
@@ -137,7 +138,7 @@ export default function NavigationInspectorPanel ({ systemObject, setSystemObjec
             <p className='text-info'>Temperature {systemObject.surfaceTemperature} K</p>
           </div>}
 
-        {systemObject.type === 'Planet' &&
+        {systemObject.type === 'Planet' && !systemObject.unresolved &&
           <>
             <div className='navigation-panel__inspector-section'>
               <h4 className='text-primary'>Environment</h4>

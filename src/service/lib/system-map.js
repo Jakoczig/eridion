@@ -14,15 +14,42 @@ const MIN_VIEWBOX_WIDTH = 20000
 
 const SOLAR_RADIUS = 696340 // Size of Sol in km
 
+const PARENT_TYPES = ['Star', 'Planet', 'Null']
+const OBJECTS_ON_MAP = ['Planet'].concat(SPACE_STATIONS).concat(MEGASHIPS)
+
+// Body identifiers can be longer than a JavaScript number is exact, so they are
+// only ever compared as text. Stations have no such identifier and come last.
+function compareBodyIds (a, b) {
+  const [idA, idB] = [String(a.bodyId), String(b.bodyId)]
+  const [isBodyA, isBodyB] = [/^\d+$/.test(idA), /^\d+$/.test(idB)]
+  if (!isBodyA || !isBodyB) return isBodyB - isBodyA
+  return idA.length - idB.length || (idA < idB ? -1 : idA > idB ? 1 : 0)
+}
+
+// The parents a source reports for an object, nearest first. Rings are not on
+// the map; anything malformed says nothing.
+function getUsableParents (parents) {
+  if (!Array.isArray(parents)) return []
+  return parents.flatMap(parent => {
+    const type = PARENT_TYPES.find(type => Number.isSafeInteger(parent?.[type]) || (typeof parent?.[type] === 'string' && parent[type] !== ''))
+    return type ? [{ [type]: parent[type] }] : []
+  })
+}
+
 function escapeRegExp (text) {
   return text.replace(/[[\]{}()*+?.,\-\\^$|#\s]/g, '\\$&')
 }
 
 class SystemMap {
+  // Each object on the map, and the star, body or group it is shown with
+  #hosts = new Map()
+
   constructor (system) {
     this.detail = system
     let { name = '', bodies: _bodies, stations } = this.detail
     this.name = this.getSystemObjectName(name)
+
+    stations = this.#getUsableStations(stations)
 
     // On the map, we draw a system view for each Star in a system, as that's
     // a great way to organise the information to make it easy to read.
@@ -33,14 +60,12 @@ class SystemMap {
     //
     // We use our own classification system (stored in ._type) for the purpose
     // of deciding how we want to treat them for the purposes of the system map
-    let bodies = this.#findStarsOrbitingOtherStarsLikePlanets(_bodies || [])
+    let bodies = this.#findStarsOrbitingOtherStarsLikePlanets(this.#addUnscannedParents(_bodies || [], stations))
 
     // Squash duplicate entries (e.g. Rhea system, where Rhea 4 is now Forsyth),
     // or you end up with two planets with different names and the same body id
     // on the map
     bodies = this.#getUniqueObjectsByProperty(bodies, 'bodyId')
-
-    stations = this.#getUsableStations(stations)
 
     // Filter out megaships that are designated as rescue ships, they are almost
     // always out of date and clutter the map
@@ -53,19 +78,7 @@ class SystemMap {
     this.planetaryOutposts = stations.filter(station => PLANETARY_OUTPOSTS.includes(station.type))
     this.settlements = stations.filter(station => SETTLEMENTS.includes(station.type))
     this.megaships = stations.filter(station => MEGASHIPS.includes(station.type))
-    this.objectsInSystem = bodies.concat(stations).sort((a, b) => (a.bodyId - b.bodyId))
-
-    // This object will be used to contain all on the map not directly oribiting
-    // a star. There can be multiple 'Null' objects around which planets orbit
-    // but we consolodate them all around one Null object with ID 0.
-    this.stars.push({
-      bodyId: 0,
-      name: 'Additional Objects',
-      description: 'Objects not directly orbiting a star',
-      type: 'Null',
-      _type: 'Null',
-      _children: []
-    })
+    this.objectsInSystem = bodies.concat(stations).sort(compareBodyIds)
 
     this.init()
   }
@@ -75,13 +88,55 @@ class SystemMap {
   // is unknown.
   #getUsableStations (stations) {
     if (!Array.isArray(stations)) return []
-    return stations
+    const usableStations = stations
       .filter(station => [station?.name, station?.type].every(value => typeof value === 'string' && value !== ''))
-      .map(station => ({
-        ...station,
-        distanceToArrival: Number.isFinite(station.distanceToArrival) ? station.distanceToArrival : null,
-        parents: Array.isArray(station.parents) ? station.parents : undefined
-      }))
+      .map(station => {
+        const parents = getUsableParents(station.parents)
+        return {
+          ...station,
+          distanceToArrival: Number.isFinite(station.distanceToArrival) ? station.distanceToArrival : null,
+          parents: parents.length > 0 ? parents : undefined
+        }
+      })
+    return [...new Map(usableStations.map(station => [String(station.id ?? station.id64 ?? station.name), station])).values()]
+  }
+
+  // A body can be scanned before the star or planet it orbits, which is then
+  // only a number among the parents of the body. Add each of these as a body
+  // that is not scanned: nothing is known of it but its type and, from the same
+  // list, its own parents. Once it is scanned it is among the bodies.
+  #addUnscannedParents (_bodies, stations) {
+    const bodies = _bodies.map(body => ({
+      ...body,
+      // This shouldn't be the case, but for some reason the main star in some
+      // systems in the Formidine Rift have a null Body ID in EDSM (SPOOKY!)
+      // None of the logic in this class will work if we don't patch this.
+      bodyId: body.type === 'Star' && body.bodyId === null ? 0 : body.bodyId,
+      parents: getUsableParents(body.parents)
+    }))
+    const scanned = new Set(bodies.map(body => String(body.bodyId)))
+    const unscanned = new Map()
+    for (const { isMainStar, parents = [] } of bodies.concat(stations)) {
+      // The Mizar and Castor systems list a parent of the main star that does
+      // not exist.
+      if (isMainStar === true) continue
+      parents.forEach((parent, i) => {
+        const [type, bodyId] = Object.entries(parent)[0]
+        const id = String(bodyId)
+        if (type === 'Null' || scanned.has(id)) return
+        const itsParents = parents.slice(i + 1)
+        if (unscanned.get(id)?.parents.length >= itsParents.length) return
+        unscanned.set(id, {
+          bodyId,
+          id64: `unscanned-${id}`,
+          name: `Unscanned ${type === 'Star' ? 'star' : 'body'} ${id}`,
+          type,
+          parents: itsParents,
+          unresolved: true
+        })
+      })
+    }
+    return bodies.concat([...unscanned.values()])
   }
 
   // The services of a station. A source may not report them at all: that is
@@ -134,7 +189,7 @@ class SystemMap {
       ...Object.keys(systemObjectsBy64BitId).map(id64 => systemObjectsBy64BitId[id64])
     ]
 
-    return [...new Map(prunedArrayOfSystemObjects.map(item => [item[key], item])).values()]
+    return [...new Map(prunedArrayOfSystemObjects.map(item => [String(item[key] ?? item.id64), item])).values()]
   }
 
   #findStarsOrbitingOtherStarsLikePlanets (_bodies) {
@@ -143,12 +198,6 @@ class SystemMap {
     const starsOrbitingStarsLikePlanets = []
 
     bodies.forEach((body, i) => {
-      // TODO Refactor this out to a function
-      // This shouldn't be the case, but for some reason the main star in some
-      // systems in the Formidine Rift have a null Body ID in EDSM (SPOOKY!)
-      // None of the logic in this class will work if we don't patch this.
-      if (body.type === 'Star' && body.bodyId === null) body.bodyId = 0
-
       body._type = body.type
 
       // Only applies to stars
@@ -169,7 +218,7 @@ class SystemMap {
 
       // Add a standard radius property (based on it's Solar radius)
       // This property is required to be able to draw the body on a map
-      body.radius = body.solarRadius * SOLAR_RADIUS
+      if (Number.isFinite(body.solarRadius)) body.radius = body.solarRadius * SOLAR_RADIUS
 
       // Save the ID of this Body for the loop below...
       starsOrbitingStarsLikePlanets.push(body.bodyId)
@@ -207,78 +256,17 @@ class SystemMap {
       if (!systemObject._type) systemObject._type = systemObject.type
       
       systemObject.name = this.getSystemObjectName(systemObject.name)
-      systemObject.label = this.getSystemObjectLabelFromSystemObject(systemObject)
+      systemObject.label = systemObject.unresolved
+        ? systemObject.name.replace(/^Unscanned s/, 'S').replace(/^Unscanned b/, 'B')
+        : this.getSystemObjectLabelFromSystemObject(systemObject)
 
-      // Loop through and find all stations / ships / etc and assign parents
-      // value based on whatever planet they are nearest to (before calculating
-      // co-ordiantes for values, which are used to draw the map). The approach
-      // here may not always be technically correct, but it's good enough for
-      // our map and should render meaningfully.
-      if (!systemObject.parents && systemObject.type && SPACE_STATIONS.concat(PLANETARY_BASES).concat(MEGASHIPS).includes(systemObject.type)) {
-        // Find planet with closest similar distance to sun
-        // This could be the wrong choice in edge cases, but is good enough.
-        const nearestPlanet = this.getNearestPlanet(systemObject)
-        const nearestPlanetParentType = nearestPlanet?.parents?.[0] ? Object.keys(nearestPlanet.parents[0])[0] : null
-        const nearestStar = this.getNearestStar(systemObject)
-
-        // If parent of planet is a star (or null - for rogue planets) then make
-        // it the main body this station orbits. However, if the nearest planet
-        // is a orbiting another larger planet, make the target the larger planet
-        const parentBodyId = (nearestPlanetParentType === 'Star' || nearestPlanetParentType === 'Null')
-          ? nearestPlanet.bodyId
-          : nearestPlanet?.parents?.[0]?.[nearestPlanetParentType] ?? null
-
-        // If the object doesn't have a nearby planet it's orbiting, then assume
-        // it's orbiting a star (e.g. like in Asterope which has 3 stars, no 
-        // planets but a Mega Ship and Coriolis Starport).
-        // 
-        // FIXME reduce this to one check of 'Nearest Body Type' that returns 
-        // nearest body regardless of if it is a Star or Planet, so that if 
-        // the star is closer but there is a far away planet, that it doesn't 
-        // show the object as orbiting the planet.
-        systemObject.parents = parentBodyId === null
-          ? nearestStar ? [{ Star: nearestStar.bodyId }] : [{ Null: 0 }]
-          : [{ Planet: parentBodyId }]
-        
+      if (SPACE_STATIONS.concat(PLANETARY_BASES).concat(MEGASHIPS).includes(systemObject.type)) {
         systemObject.radius = 1000
-
         this.#setStationServices(systemObject)
-
-        // If this object is any time of planetry port, outpost or settlement
-        // then add it as a planetary base of the parent body
-        if (PLANETARY_BASES.includes(systemObject.type) && systemObject?.body?.id) {
-          for (const systemObjectParent of this.objectsInSystem) {
-            if (systemObjectParent.id === systemObject.body.id) {
-              if (!systemObjectParent._planetaryBases) systemObjectParent._planetaryBases = []
-              systemObjectParent._planetaryBases.push(systemObject)
-            }
-          }
-        }
-
-        // Plot megaships
-        // I think is is redundant now (seems to work without it after refactor)
-        // but not verified for edge cases.
-        /*
-        if (MEGASHIPS.includes(systemObject.type)) {
-          if (systemObject?.parents?.[0]?.['Planet']) {
-            for (const systemObjectParent of this.objectsInSystem) {
-              if (systemObjectParent.bodyId === nearestPlanet?.bodyId) {
-                if (!systemObjectParent._megaships) systemObjectParent._megaships = []
-                systemObjectParent._megaships.push(systemObject)
-              }
-            }
-          } else {
-            for (const systemObjectParent of this.objectsInSystem) {
-              if (systemObjectParent.bodyId === nearestPlanet?.bodyId) {
-                if (!systemObjectParent._megaships) systemObjectParent._megaships = []
-                systemObjectParent._megaships.push(systemObject)
-              }
-            }
-          }
-        }
-        */
       }
     }
+
+    const stationsWithoutOrbit = this.#findHosts()
 
     // Calculate position to draw items on map
     let maxViewBoxWidth = MIN_VIEWBOX_WIDTH
@@ -291,6 +279,124 @@ class SystemMap {
       this.stars.forEach(star => {
         star._viewBox[2] = maxViewBoxWidth
       })
+    }
+
+    if (stationsWithoutOrbit.length > 0) this.stars.push(this.#getStationsGroup(stationsWithoutOrbit, maxViewBoxWidth))
+  }
+
+  // Find what each object orbits: the nearest star or planet among its parents,
+  // or else its nearest barycentre. Only what a source states counts. Being as
+  // far from the arrival point as a planet does not make a station orbit it.
+  //
+  // Returns the stations of which no source says where they are.
+  #findHosts () {
+    const bodies = this.stars.concat(this.planets)
+    const bodiesById = new Map(bodies.map(body => [String(body.bodyId), body]))
+    const stationsWithoutOrbit = []
+    const withoutBody = []
+
+    for (const systemObject of this.objectsInSystem) {
+      if (systemObject._type === 'Star') continue
+      const parentId = this.#getNearestNotNullParent(systemObject)
+      const host = parentId === null
+        ? bodies.find(body => body.id != null && body.id === systemObject.body?.id)
+        : bodiesById.get(String(parentId))
+
+      if (PLANETARY_BASES.includes(systemObject._type)) {
+        if (host) {
+          host._planetaryBases = [...(host._planetaryBases ?? []), systemObject]
+        } else {
+          stationsWithoutOrbit.push(systemObject)
+        }
+      } else if (host) {
+        this.#hosts.set(systemObject, host)
+      } else if (systemObject._type === 'Planet' || systemObject.parents) {
+        withoutBody.push(systemObject)
+      } else if (OBJECTS_ON_MAP.includes(systemObject._type)) {
+        stationsWithoutOrbit.push(systemObject)
+      }
+    }
+
+    // Parents that lead back to the object itself can't be right
+    const inLoop = this.objectsInSystem.filter(systemObject => {
+      const visited = new Set()
+      let host = this.#hosts.get(systemObject)
+      while (host && host !== systemObject && !visited.has(host)) {
+        visited.add(host)
+        host = this.#hosts.get(host)
+      }
+      return host === systemObject
+    })
+
+    // There can be multiple 'Null' objects around which planets orbit. Each is
+    // a group of its own, which knows the barycentres it orbits itself.
+    const barycentres = new Map()
+    const withoutOrbit = [...inLoop]
+    for (const systemObject of withoutBody) {
+      const [barycentre, ...itsParents] = systemObject.parents ?? []
+      if (!barycentre) {
+        withoutOrbit.push(systemObject)
+        continue
+      }
+      const id = String(barycentre.Null)
+      if (!barycentres.has(id)) barycentres.set(id, { id: `barycentre-${id}`, bodyId: barycentre.Null, type: 'Null', _type: 'Null', parents: [] })
+      const group = barycentres.get(id)
+      if (itsParents.length > group.parents.length) group.parents = itsParents
+      this.#hosts.set(systemObject, group)
+    }
+    const groups = [...barycentres.values()].sort(compareBodyIds)
+    for (const group of groups) {
+      const orbits = group.parents[0]?.Null
+      const isOnlyGroup = groups.length === 1 && withoutOrbit.length === 0 && orbits === undefined
+      group.name = isOnlyGroup ? 'Additional Objects' : `Barycentre ${group.bodyId}`
+      group.description = orbits === undefined ? 'Objects not directly orbiting a star' : `Orbits barycentre ${orbits}`
+      if (!isOnlyGroup) group.label = orbits === undefined ? group.name : `${group.name}, orbits barycentre ${orbits}`
+    }
+
+    // This object contains everything of which no source says what it orbits. It
+    // is always there, also without children.
+    const additionalObjects = {
+      bodyId: 0,
+      name: 'Additional Objects',
+      label: 'Parent body not known',
+      description: 'Parent body not known',
+      type: 'Null',
+      _type: 'Null',
+      nonspatial: true
+    }
+    for (const systemObject of withoutOrbit) this.#hosts.set(systemObject, additionalObjects)
+
+    this.stars.push(...groups, additionalObjects)
+    return stationsWithoutOrbit
+  }
+
+  // Stations of which only the system is known are listed next to each other
+  // below the bodies, at the same scale. Their places have no meaning.
+  #getStationsGroup (stations, width) {
+    const R = 800
+    const COLUMN_WIDTH = 5600 // Room for the icon and the label next to it
+    const ROW_HEIGHT = 2200
+    const columns = Math.max(1, Math.floor(width / COLUMN_WIDTH))
+    const orbital = stations.filter(station => OBJECTS_ON_MAP.includes(station._type))
+    orbital.forEach((station, i) => {
+      station._children = []
+      station._r = R
+      station._x = R + 200 + (i % columns) * COLUMN_WIDTH
+      station._y = Math.floor(i / columns) * ROW_HEIGHT
+      station.orbitsStar = false
+    })
+    return {
+      id: 'stations',
+      name: 'Stations',
+      label: 'Stations, orbit not known',
+      description: 'Orbit not known',
+      type: 'Null',
+      _type: 'Null',
+      nonspatial: true,
+      _children: orbital,
+      _planetaryBases: stations.filter(station => !OBJECTS_ON_MAP.includes(station._type)),
+      _maxObjectsInOrbit: 0,
+      _viewBox: [0, -ROW_HEIGHT / 2, width, Math.ceil(orbital.length / columns) * ROW_HEIGHT]
     }
   }
 
@@ -351,7 +457,7 @@ class SystemMap {
       // Get every object that directly or indirectly orbits this item
       itemInOrbit._children
         //.sort((a, b) => (a.distanceToArrival - b.distanceToArrival))
-        .sort((a, b) => (a.bodyId - b.bodyId))
+        .sort(compareBodyIds)
         .map(subItemInOrbit => {
           subItemInOrbit._r = (subItemInOrbit.radius || 0) / R_DIVIDER
           if (subItemInOrbit._r < SUB_MIN_R) subItemInOrbit._r = SUB_MIN_R
@@ -382,10 +488,9 @@ class SystemMap {
     })
     // Used by UI
     // TODO Add number of stations orbiting star and outposts on surfaces
-    star.numberOfPlanets = star._children.filter(x => x._type === 'Planet').length
-    star._children.forEach(child => {
-      star.numberOfPlanets += child._children.filter(x => x._type === 'Planet').length
-    })
+    star.numberOfPlanets = star._children
+      .flatMap(child => [child, ...child._children])
+      .filter(x => x._type === 'Planet' && !x.unresolved).length
 
     // If last item had rings, add padding to avoid clipping them on the edge
     // star._xMax += previousItemInOrbit?.rings ? previousItemInOrbit._r / RING_X_SPACING_FACTOR : X_SPACING
@@ -414,105 +519,14 @@ class SystemMap {
     return this?.objectsInSystem?.filter(body => body.bodyId === bodyId)
   }
 
-  getNearestPlanet (systemObject) {
-    const targetDistanceToArrival = systemObject.distanceToArrival
-    const planets = this.objectsInSystem.filter(body => body._type === 'Planet')
-    if (planets.length === 0) return null
-    return planets.reduce((ob1, ob2) => {
-        return Math.abs(targetDistanceToArrival - ob2.distanceToArrival) < Math.abs(targetDistanceToArrival - ob1.distanceToArrival)
-          ? ob2
-          : ob1
-      })
-  }
-
-  getNearestLandablePlanet (systemObject) {
-    const targetDistanceToArrival = systemObject.distanceToArrival
-    const landablePlanets = this.objectsInSystem.filter(body => body._type === 'Planet' && body.isLandable)
-    if (landablePlanets.length === 0) return null
-    return landablePlanets.reduce((ob1, ob2) => {
-        return Math.abs(targetDistanceToArrival - ob2.distanceToArrival) < Math.abs(targetDistanceToArrival - ob1.distanceToArrival)
-          ? ob2
-          : ob1
-      })
-  }
-
-  getNearestStar(systemObject) {
-    const targetDistanceToArrival = systemObject.distanceToArrival
-    const stars = this.objectsInSystem.filter(body => body._type === 'Star')
-    if (stars.length === 0) return null
-    if (stars.length === 1) return stars[0]
-    return stars.reduce((ob1, ob2) => {
-        return Math.abs(targetDistanceToArrival - ob2?.distanceToArrival ?? 0) < Math.abs(targetDistanceToArrival - ob1?.distanceToArrival ?? 0)
-          ? ob2
-          : ob1
-      })
-  }
-
-  getChildren (targetBody, immediateChildren = true, filter = ['Planet'].concat(SPACE_STATIONS).concat(MEGASHIPS)) {
-    const children = []
-    if (!targetBody?._type) return []
-
-    for (const systemObject of this.objectsInSystem) {
-      // By default only get Planets and Starports
-      if (filter?.length && !filter.includes(systemObject?._type)) continue
-
-      const inOrbitAroundStars = []
-      const inOrbitAroundPlanets = []
-      const inOrbitAroundNull = []
-      let primaryOrbit = null
-      let primaryOrbitType = null
-
-      if (systemObject.parents) {
-        for (const parent of systemObject.parents) {
-          for (const key of Object.keys(parent)) {
-            if (primaryOrbit === null) primaryOrbit = parent[key]
-            if (primaryOrbitType === null) primaryOrbitType = key
-
-            if (key === 'Star') inOrbitAroundStars.push(parent[key])
-            if (key === 'Planet') inOrbitAroundPlanets.push(parent[key])
-            if (key === 'Null') inOrbitAroundNull.push(parent[key])
-          }
-        }
-      }
-
-      if (!systemObject.parents) continue
-
-      const nearestNonNullParent = this.#getNearestNotNullParent(systemObject)
-      
-      // Some systems to have multiple Null points round which bodies orbit.
-      // We noramlize these all into one Null orbit (Body ID 0) to allow the map
-      // to better visualize bodies that are not orbiting any specific star.
-      // This ONLY applies to bodies that are not also orbiting another body.
-      if ( primaryOrbitType === 'Null' && nearestNonNullParent === null) {
-        primaryOrbit = 0
-      }
-
-      if (targetBody._type === 'Star' && inOrbitAroundStars.includes(targetBody.bodyId)) {
-        if (immediateChildren === true && nearestNonNullParent === targetBody.bodyId) {
-          children.push(systemObject)
-        } else if (immediateChildren === false) {
-          children.push(systemObject)
-        }
-      } else if (targetBody._type === 'Planet' && inOrbitAroundPlanets.includes(targetBody.bodyId)) {
-        if (immediateChildren === true && nearestNonNullParent === targetBody.bodyId) {
-          children.push(systemObject)
-        } else if (immediateChildren === false) {
-          children.push(systemObject)
-        }
-      } else if (targetBody._type === 'Null' && primaryOrbitType === 'Null') {
-        if (immediateChildren === true && primaryOrbit === targetBody.bodyId) {
-          children.push(systemObject)
-        } else if (immediateChildren === false) {
-          children.push(systemObject)
-        }
-      } else if (immediateChildren === false) {
-        // Stations / Outposts do not specify which body they orbit / are on.
-        // Possible to guess which stations orbit which planets based on
-        // which planets directy orbit the star have a similar distance, as
-        // stations *do* have a distance from the arrival point.
-      }
+  // The objects on the map that orbit a star, body or barycentre, either only
+  // directly or at any depth
+  getChildren (targetBody, immediateChildren = true) {
+    const orbits = (systemObject) => {
+      const host = this.#hosts.get(systemObject)
+      return host !== undefined && (host === targetBody || (!immediateChildren && orbits(host)))
     }
-    return children
+    return this.objectsInSystem.filter(orbits)
   }
 
   // For planets, don't include the system name in the (informal) label to save

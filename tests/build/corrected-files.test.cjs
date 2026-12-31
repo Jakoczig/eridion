@@ -36,8 +36,9 @@ test('a pinned file with other contents is never replaced unseen', async context
   // Git for Windows may write the same file with other line endings.
   await fs.writeFile(file, (await text(file)).replaceAll('\n', '\r\n'))
   await stageCorrectedFiles(stage)
-  await fs.writeFile(file, 'changed')
-  await assert.rejects(stageCorrectedFiles(stage), /Pinned file changed: src\/service\/lib\/system-map\.js/)
+  const changed = await pinnedStage(context)
+  await fs.writeFile(path.join(changed, 'src/service/lib/system-map.js'), 'changed')
+  await assert.rejects(stageCorrectedFiles(changed), /Pinned file changed: src\/service\/lib\/system-map\.js/)
 })
 
 test('the canonical build stages the corrected files before its own changes', async () => {

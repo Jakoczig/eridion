@@ -173,7 +173,6 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     const target = path.join(original, 'src/client', file)
     await fs.writeFile(target, applyView((await fs.readFile(target, 'utf8')).replaceAll('\r\n', '\n')))
   }
-  const mapObject = path.join(original, 'src/client/components/panels/nav/system-map/system-map-object.js')
   const ringPage = path.join(original, 'src/client/pages/mining/rings.js')
   const ringSource = await fs.readFile(ringPage, 'utf8')
   const ringRead = "setMiningStatus(await sendEvent('getMiningStatus'))"
@@ -182,10 +181,6 @@ if (typeof window !== 'undefined') window.setInterval(() => {
     .replace(/useEffect\(\(\) => eventListener\('miningStateChange',[\s\S]*?\}\), \[\]\)/, `useEffect(() => eventListener('newLogEntry', async (log) => {
     if (['Scan', 'SAASignalsFound', 'Location', 'FSDJump'].includes(log.event)) setMiningStatus(await sendEvent('getMiningRings'))
   }), [])`))
-  const mapSource = await fs.readFile(mapObject, 'utf8')
-  const distance = '`$' + '{systemObject.distanceToArrival.toFixed(0)} Ls`'
-  if (mapSource.split(distance).length !== 3) throw Error('Pinned map distance entry points changed')
-  await fs.writeFile(mapObject, mapSource.replaceAll(distance, `(Number.isFinite(systemObject.distanceToArrival) ? ${distance} : '')`))
   const inspector = path.join(original, 'src/client/components/panels/nav/navigation-inspector-panel.js')
   const inspectorSource = await fs.readFile(inspector, 'utf8')
   const mass = 'systemObject.solarMasses.toFixed(2)'

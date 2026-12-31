@@ -16,6 +16,10 @@ export default function SystemMapStar ({ star, setSystemObject }) {
     starDescription = <>{star.subType.replace(star.subType.charAt(0), star.spectralClass)}</>
   }
 
+  // A group around a barycentre, or of objects whose orbit is not known, has no
+  // star to show
+  const hasIcon = star.type !== 'Null'
+
   return (
     <div
       className='system-map__planetary-system'
@@ -24,9 +28,9 @@ export default function SystemMapStar ({ star, setSystemObject }) {
     >
       <div
         onClick={() => { if (star.type !== 'Null') setSystemObject(star) }}
-        className={`system-map__planetary-system-star ${(star.id || star.bodyId) ? 'system-map__planetary-system-star--icon' : '0'}`}
+        className={`system-map__planetary-system-star ${hasIcon ? 'system-map__planetary-system-star--icon' : ''}`}
       >
-        {(star.id || star.bodyId) &&
+        {hasIcon &&
           <div className='system-map__planetary-system-star-icon'>
             <svg viewBox={useLargerViewBox ? '-4500 -4500 8500 8000' : '-2500 -2500 5000 5000'} preserveAspectRatio='xMinYMid meet'>
               <SystemMapObject systemObject={star} setSystemObject={setSystemObject} labels={false} />
@@ -63,7 +67,7 @@ export default function SystemMapStar ({ star, setSystemObject }) {
             viewBox={star._viewBox.join(' ')}
             preserveAspectRatio='xMinYMid meet'
           >
-            {star._children && star._children.length > 0 &&
+            {!star.nonspatial &&
               <line
                 x1={star._children[0]._x}
                 y1={star._children[0]._y}
