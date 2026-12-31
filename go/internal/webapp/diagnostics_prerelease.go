@@ -182,6 +182,9 @@ func (s *Server) prereleaseSummary() string {
 		if t.CurrentJumpRangeNote != "" {
 			note = " (" + t.CurrentJumpRangeNote + ")"
 		}
+		if t.JumpCharge != "" {
+			note += fmt.Sprintf(" charge=%s x%g without=%s", t.JumpCharge, t.JumpChargeMultiplier, evidence(t.OrdinaryJumpRange, " LY"))
+		}
 		line("- telemetry: state=%s onBoard=%v fuel=%s reservoir=%s cargo=%s jumpRange=%s%s", t.State, t.OnBoard, evidence(t.FuelLevel, " t"), evidence(t.FuelReservoir, " t"), evidence(t.CargoT, " t"), evidence(t.CurrentJumpRange, " LY"), note)
 	}
 	if s.fuel != nil {

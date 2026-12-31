@@ -3,6 +3,7 @@ package webapp
 import (
 	"strings"
 
+	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"github.com/Jakoczig/eridion/go/internal/providers"
 )
@@ -39,6 +40,21 @@ func superchargeAdvice(v paritystate.View) (multiplier int, drive string) {
 		return 0, ""
 	}
 	return 0, ""
+}
+
+// chargeFitsDrive tells whether the fitted drive can hold the reported jet
+// cone charge: a neutron star gives the drive's superchargeAdvice, a white
+// dwarf 1.5x, or 3x with the Mk II SCO drive (physical journals of 13
+// December). FSD injections do not depend on the drive.
+func chargeFitsDrive(v paritystate.View, boost navstate.JumpBoost) bool {
+	neutron, _ := superchargeAdvice(v)
+	switch boost.Kind {
+	case "neutron":
+		return neutron > 0 && boost.Multiplier == float64(neutron)
+	case "white_dwarf":
+		return (neutron == 4 && boost.Multiplier == 1.5) || (neutron == 6 && boost.Multiplier == 3)
+	}
+	return true
 }
 
 // plannerView is the Spansh planner state with the fitted drive's advice.

@@ -41,6 +41,10 @@ type WorkspaceView struct {
 	// while the verified current-account Status reports the commander on
 	// foot, live suit telemetry.
 	Exosuit paritystate.ExosuitView `json:"exosuit"`
+	// Boost is the charge the journal reports for the ship's next jump, from
+	// the same instant as Parity (never sent to clients as such). It is
+	// empty while the source is replaying, cached or stale.
+	Boost navstate.JumpBoost `json:"-"`
 }
 
 type projectionState struct {
@@ -77,6 +81,7 @@ func (s *Service) projectionLocked() Projections {
 		if p.Workspace != nil {
 			p.Workspace.Parity.Evidence = "cached"
 			p.Workspace.Parity.Status.State = "stale_source"
+			p.Workspace.Boost = navstate.JumpBoost{}
 		}
 		return p
 	}
@@ -164,6 +169,9 @@ func (s *Service) workspaceDomainLocked(fid string) *WorkspaceView {
 	}
 	if fid != s.active {
 		w.Parity.Status = paritystate.StatusView{State: "different_account"}
+	}
+	if fid == s.active && s.liveTailingLocked() && !s.summary.Cached {
+		w.Boost = s.views.navigation.View(fid).Boost
 	}
 	// Live suit telemetry requires the final, account-checked Status: a
 	// stale source, another account, embarking or shutdown remove it while

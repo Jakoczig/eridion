@@ -12,6 +12,7 @@ import (
 
 	"github.com/Jakoczig/eridion/go/internal/diaglog"
 	"github.com/Jakoczig/eridion/go/internal/fsdrange"
+	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
 
@@ -24,7 +25,8 @@ import (
 // fitted drive with its engineering and a working Guardian booster. Neutron
 // and synthesis supercharges are never included. The condition is not a
 // percentage of the tank capacity and not a comparison with the reported
-// maximum jump range.
+// maximum jump range. While Ship Status shows a range with an active charge,
+// WithoutCharge says that these two are without it (1.0.2).
 //
 // The evaluation runs on the host, independently of any page, so that every
 // display (also one that connects later) sees the same state. It is advisory
@@ -43,6 +45,7 @@ type fuelWarningView struct {
 	FullRangeLY    *float64 `json:"fullRangeLY,omitempty"`
 	MainFuelT      *float64 `json:"mainFuelT,omitempty"`
 	RequiredFuelT  *float64 `json:"requiredFuelT,omitempty"`
+	WithoutCharge  bool     `json:"withoutCharge,omitempty"`
 	// Reserve: the main tank's fuel reserve warnings (17 December), present
 	// while at least one of them is active.
 	Reserve *fuelReserveView `json:"reserve,omitempty"`
@@ -64,7 +67,8 @@ func (v fuelWarningView) equal(o fuelWarningView) bool {
 	same := func(a, b *float64) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
 	sameReserve := (v.Reserve == nil) == (o.Reserve == nil) && (v.Reserve == nil || *v.Reserve == *o.Reserve)
 	return v.State == o.State && v.Episode == o.Episode && same(v.CurrentRangeLY, o.CurrentRangeLY) &&
-		same(v.FullRangeLY, o.FullRangeLY) && same(v.MainFuelT, o.MainFuelT) && same(v.RequiredFuelT, o.RequiredFuelT) && sameReserve
+		same(v.FullRangeLY, o.FullRangeLY) && same(v.MainFuelT, o.MainFuelT) && same(v.RequiredFuelT, o.RequiredFuelT) &&
+		v.WithoutCharge == o.WithoutCharge && sameReserve
 }
 
 // Fuel reserve thresholds (percent of the main tank). A warning starts at
@@ -109,6 +113,7 @@ type fuelReading struct {
 	limited                  bool
 	current, full            float64
 	mainFuel, requiredForJmp float64
+	charged                  bool // Ship Status shows the range with a charge
 }
 
 // evaluateFuel reads the condition from the live parity view, or gives the
@@ -193,7 +198,7 @@ func (w *fuelWatch) observe(key string, r fuelReading, note string, reserve ...r
 		}
 		round := func(v float64) *float64 { x := math.Round(v*100) / 100; return &x }
 		next = fuelWarningView{State: "active", Episode: w.nonce + "-" + strconv.FormatUint(w.seq, 10),
-			CurrentRangeLY: round(r.current), FullRangeLY: round(r.full), MainFuelT: round(r.mainFuel), RequiredFuelT: round(r.requiredForJmp)}
+			CurrentRangeLY: round(r.current), FullRangeLY: round(r.full), MainFuelT: round(r.mainFuel), RequiredFuelT: round(r.requiredForJmp), WithoutCharge: r.charged}
 	default:
 		if w.active {
 			diaglog.Info("fuel.warning", "Fuel sufficient for a full jump", "episode", w.seq)
@@ -260,10 +265,13 @@ func (s *Server) evaluateFuelNow(last *fuelInput, refresh time.Duration) {
 	}
 	var r fuelReading
 	var parity paritystate.View
+	var boost navstate.JumpBoost
 	var reserve reserveReading
 	if key != "" {
-		parity = s.game.Workspace().Parity
+		workspace := s.game.Workspace()
+		parity, boost = workspace.Parity, workspace.Boost
 		r, note = evaluateFuel(parity)
+		r.charged = chargedJumpRange(parity, boost).Multiplier > 0
 		reserve = evaluateReserve(parity)
 	}
 	if last != nil {
@@ -271,7 +279,7 @@ func (s *Server) evaluateFuelNow(last *fuelInput, refresh time.Duration) {
 	}
 	s.fuel.observe(key, r, note, reserve)
 	if s.telemetry != nil {
-		s.telemetry.observe(shipTelemetry(key, parity))
+		s.telemetry.observe(shipTelemetry(key, parity, boost))
 	}
 }
 

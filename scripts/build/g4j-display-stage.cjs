@@ -132,8 +132,8 @@ const SHIP_STATS = `            <tr className='hidden-medium' >
             </tr>
             <tr className={\`\${!ship.onBoard ? 'text-muted' : ''}\`}>
               <td>
-                <span className='text-muted'>Jump range</span>
-                <span className={\`value \${!ship.onBoard ? 'text-muted' : ''}\`} data-current-jump-range={ship.currentJumpRange ?? ''} title={ship.currentJumpRange == null ? (ship.currentJumpRangeNote || 'Unavailable') : 'Current range with this fuel and cargo, without supercharge'}>{ship.currentJumpRange == null ? '-' : ship.currentJumpRange.toFixed(2)} Ly</span>
+                <span className='text-muted'>Jump range{jumpChargeLabel(ship) && <span className='text-info'> {jumpChargeLabel(ship)}</span>}</span>
+                <span className={\`value \${!ship.onBoard ? 'text-muted' : ''}\`} data-current-jump-range={ship.currentJumpRange ?? ''} data-jump-charge={ship.jumpCharge || ''} title={jumpRangeTitle(ship)}>{ship.currentJumpRange == null ? '-' : ship.currentJumpRange.toFixed(2)} Ly</span>
               </td>
               <td>
                 <span className='text-muted'>
@@ -285,7 +285,10 @@ const patches = [
   // a two-by-two grid. Targeting mode reads the host's verified HUD mode and
   // shows a dash when it is unknown. The heading shows the ship's own name
   // and identifier, or the model when it has no name, never "Unknown".
+  // 1.0.2: the jump range includes an active charge and names it
+  // (lib/g4j-jump-range).
   ['components/panels/ship/ship-status/ship-instrumentation.js', [
+    ["import { useEffect, useRef } from 'react'\n", "import { useEffect, useRef } from 'react'\nimport { jumpChargeLabel, jumpRangeTitle } from 'lib/g4j-jump-range'\n"],
     [{ from: "            <tr className='hidden-medium' >\n              <td rowSpan={4} style={{ padding: 0, overflow: 'visible' }}>\n                <NavigationInstrumentation", to: '        <table className={`table--layout ship-panel__lights' }, SHIP_STATS]
   ]],
   ['components/panels/ship/ship-status-panel.js', [
@@ -336,6 +339,7 @@ async function stageDisplay (original) {
   await fs.copyFile(path.join(from, 'display-settings.js'), path.join(client, 'components/g4j-display-settings.js'))
   await fs.copyFile(path.join(from, 'fuel-warning.js'), path.join(client, 'components/g4j-fuel-warning.js'))
   await fs.copyFile(path.join(from, 'live-ship.js'), path.join(client, 'lib/g4j-live-ship.js'))
+  await fs.copyFile(path.join(from, 'jump-range.js'), path.join(client, 'lib/g4j-jump-range.js'))
   await fs.copyFile(path.join(from, 'fuel-choice.js'), path.join(client, 'lib/g4j-fuel-choice.js'))
   await fs.copyFile(path.join(from, 'galaxy.js'), path.join(client, 'lib/g4j-galaxy.js'))
   await fs.copyFile(path.join(from, 'route-layout.js'), path.join(client, 'lib/g4j-route-layout.js'))

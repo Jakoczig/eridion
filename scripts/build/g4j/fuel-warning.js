@@ -107,6 +107,7 @@ function JumpWarning ({ warning, dismiss }) {
         </div>
       )}
       <p id='g4j-fuel-hint' className='g4j-fuel__hint'>Refuel to restore full jump capability.</p>
+      {warning.withoutCharge && <p className='g4j-fuel__extra'>Both ranges are without the active FSD charge.</p>}
       <button type='button' className='g4j-fuel__dismiss' onClick={dismiss}>Dismiss</button>
     </section>
   )

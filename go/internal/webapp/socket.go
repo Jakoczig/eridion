@@ -1040,7 +1040,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 				case "getEngineers":
 					message["data"] = map[string]any{"engineers": view.Activity.Commander.Engineers, "reported": view.Activity.Commander.EngineersReported}
 				case "getBlueprints":
-					message["data"] = map[string]any{"materials": view.Parity.Materials, "engineers": view.Activity.Commander.Engineers, "engineersReported": view.Activity.Commander.EngineersReported, "ship": legacyShip(view.Parity)}
+					message["data"] = map[string]any{"materials": view.Parity.Materials, "engineers": view.Activity.Commander.Engineers, "engineersReported": view.Activity.Commander.EngineersReported, "ship": legacyShip(view.Parity, view.Boost)}
 				}
 			}
 			response["message"] = message

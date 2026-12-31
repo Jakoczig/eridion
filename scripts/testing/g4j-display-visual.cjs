@@ -232,6 +232,28 @@ async function main () {
     assert.ok(refuelled.range < shown.full, 'a full tank is heavier than the fuel for one jump')
     step('Ship Status consistent with Spansh after refuelling')
 
+    // 1.0.2: a neutron star's charge multiplies the shown range once and is
+    // named beside it; Spansh still receives the ordinary range; the range
+    // returns to normal when the jump arrives.
+    const jumpRange = () => a.evaluate('(() => { const v = document.querySelector("[data-current-jump-range]"); return { range: Number(v.dataset.currentJumpRange), text: v.textContent, charge: v.dataset.jumpCharge, label: v.previousElementSibling.textContent, title: v.title } })()')
+    const before = await jumpRange()
+    assert.deepEqual([before.charge, before.label.toUpperCase(), before.range], ['', 'JUMP RANGE', refuelled.range])
+    command('g4j-charge')
+    await a.wait('document.querySelector("[data-current-jump-range]")?.dataset.jumpCharge === "neutron"', 'the charged jump range')
+    const supercharged = await jumpRange()
+    const chargedPlan = await pageRpc(a, 'getGoSpanshPlan')
+    report.supercharged = { before, charged: supercharged, spansh: chargedPlan?.currentRange }
+    assert.ok(Math.abs(supercharged.range - before.range * 4) < 0.05, 'four times the ordinary range: ' + JSON.stringify(report.supercharged))
+    assert.equal(supercharged.text.trim(), supercharged.range.toFixed(2) + ' Ly')
+    assert.equal(supercharged.label.toUpperCase(), 'JUMP RANGE ×4')
+    assert.ok(supercharged.title.includes('at a neutron star') && supercharged.title.includes('Without the charge ' + before.range.toFixed(2) + ' Ly'), supercharged.title)
+    assert.equal(chargedPlan?.currentRange, plan.currentRange, 'Spansh receives the ordinary range')
+    await a.shot('ship-status-supercharged')
+    command('arrival')
+    await a.wait('document.querySelector("[data-current-jump-range]")?.dataset.jumpCharge === ""', 'the charge is used by the jump')
+    assert.deepEqual(await jumpRange(), before, 'the ordinary range after the jump')
+    step('supercharged jump range')
+
     // 17 December: Ship › Status shows the ship's own name and identifier,
     // no Total mass or Fuel reservoir, and the verified HUD mode, live.
     const shipPage = await a.evaluate('({ heading: document.querySelector("[data-ship-heading]")?.textContent, sub: document.querySelector("[data-ship-subheading]")?.textContent.replace(/\\s+/g, " ").trim(), removed: /Total mass|Fuel reservoir/i.test(document.querySelector(".ship-panel")?.textContent || ""), unknown: /^Unknown/.test(document.querySelector("[data-ship-heading]")?.textContent || ""), mode: document.querySelector("[data-targeting-mode]")?.dataset.targetingMode, cells: Array.from(document.querySelectorAll(".ship-panel__ship-stats tbody tr")).map(r => r.children.length) })')

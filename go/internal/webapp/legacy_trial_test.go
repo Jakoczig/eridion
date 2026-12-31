@@ -18,6 +18,7 @@ import (
 	"github.com/Jakoczig/eridion/go/internal/gamestate"
 	"github.com/Jakoczig/eridion/go/internal/history"
 	"github.com/Jakoczig/eridion/go/internal/navcontext"
+	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"github.com/Jakoczig/eridion/go/internal/shipstate"
 	"github.com/coder/websocket"
@@ -304,7 +305,7 @@ func TestLegacyModuleInspectorUsesFinalWitnessedModifiers(t *testing.T) {
 		Engineering: &paritystate.Engineering{Modifiers: []paritystate.Modifier{{Label: "PowerDraw", Value: &final, OriginalValue: &stock}}},
 	}
 	inspect := func(mod paritystate.Module) map[string]any {
-		projection := legacyShip(paritystate.View{Modules: []paritystate.Module{mod}})
+		projection := legacyShip(paritystate.View{Modules: []paritystate.Module{mod}}, navstate.JumpBoost{})
 		return projection["modules"].(map[string]any)[mod.Slot].(map[string]any)
 	}
 	if entry := inspect(mod); entry["mass"] != nil || entry["power"] != &final {

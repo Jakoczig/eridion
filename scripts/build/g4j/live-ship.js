@@ -85,6 +85,9 @@ export function useLiveShip (connected) {
         fuelReservoir: telemetry.fuelReservoir,
         currentJumpRange: telemetry.currentJumpRange,
         currentJumpRangeNote: telemetry.currentJumpRangeNote,
+        jumpCharge: telemetry.jumpCharge,
+        jumpChargeMultiplier: telemetry.jumpChargeMultiplier,
+        ordinaryJumpRange: telemetry.ordinaryJumpRange,
         cargo: telemetry.cargoT != null ? { ...value.cargo, count: telemetry.cargoT } : value.cargo
       }
     }

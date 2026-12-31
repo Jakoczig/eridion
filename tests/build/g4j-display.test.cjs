@@ -414,6 +414,27 @@ test('fuel reserve switches default on and keep earlier saved notification setti
   assert.equal(named.prefs.readPrefs().notifications.low, true)
 })
 
+// 1.0.2: Ship › Status shows the range of the next jump, a charge included,
+// and says so (lib/g4j-jump-range); the host calculates every number.
+test('the jump range names the charge it includes', () => {
+  const code = transformSync(readFileSync(path.join(__dirname, '../../scripts/build/g4j/jump-range.js'), 'utf8'), {
+    babelrc: false,
+    configFile: false,
+    plugins: [require('next/dist/compiled/babel/plugin-transform-modules-commonjs')]
+  }).code
+  const range = (() => { const exports = {}; new Function('exports', code)(exports); return exports })() // eslint-disable-line no-new-func
+  const shown = ship => [range.jumpChargeLabel(ship), range.jumpRangeTitle(ship)]
+  const ordinary = 'Current range with this fuel and cargo, without supercharge'
+  assert.deepEqual(shown({ currentJumpRange: 46.3 }), ['', ordinary])
+  assert.deepEqual(shown({ currentJumpRange: 46.3, jumpCharge: '', jumpChargeMultiplier: 0, ordinaryJumpRange: null }), ['', ordinary])
+  assert.deepEqual(shown({ currentJumpRange: 185.2, jumpCharge: 'neutron', jumpChargeMultiplier: 4, ordinaryJumpRange: 46.3 }), ['×4', 'Range of the next jump with this fuel and cargo, supercharged ×4 at a neutron star. Without the charge 46.30 Ly'])
+  assert.deepEqual(shown({ currentJumpRange: 69.45, jumpCharge: 'white_dwarf', jumpChargeMultiplier: 1.5, ordinaryJumpRange: 46.3 }), ['×1.5', 'Range of the next jump with this fuel and cargo, supercharged ×1.5 at a white dwarf. Without the charge 46.30 Ly'])
+  assert.deepEqual(shown({ currentJumpRange: 92.6, jumpCharge: 'premium', jumpChargeMultiplier: 2, ordinaryJumpRange: 46.3 }), ['×2', 'Range of the next jump with this fuel and cargo, with a premium FSD injection (×2). Without the charge 46.30 Ly'])
+  assert.deepEqual(shown({ currentJumpRange: 46.3, jumpCharge: 'unknown' }), ['', ordinary + '. The charge of the frame shift drive is unknown'], 'an unknown charge is never counted')
+  assert.deepEqual(shown({ currentJumpRange: null, currentJumpRangeNote: 'Only while you fly your ship' }), ['', 'Only while you fly your ship'])
+  assert.deepEqual(shown({ currentJumpRange: null }), ['', 'Unavailable'])
+})
+
 // 19 December (maintainer report): the Route list follows the measured
 // header separator, content edges and summary (lib/g4j-route-layout), and
 // falls back to the page flow when too little height is left.
