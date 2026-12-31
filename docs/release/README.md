@@ -20,6 +20,7 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [integration-1.0.0.md](integration-1.0.0.md) | Joining the development line and `main`: contents, conflicts, order of merging |
 | [decisions-o3-o7.md](decisions-o3-o7.md) | Pictures of the game and automatic route plotting: the maintainer's decisions, with the evidence and options before them |
 | [release-day.md](release-day.md) | Checklist for 1.0.0, from the decisions to the way back |
+| [hotfix-1.0.1.md](hotfix-1.0.1.md) | The corrections of 1.0.1, what is left to check in the game, and what differs when it is published |
 
 ## Who may do what
 

@@ -1,0 +1,7 @@
+- Corrections for the Navigation Map and List. No new features.
+- Both pages follow you when a fleet carrier takes you to another system, on the main and on paired screens.
+- Scans, surface mapping and scan progress appear by themselves, from the journal of the game. No online service is needed for this.
+- A system that you opened yourself stays open while you travel. The exit button leads back to your current system.
+- Systems with stations are shown again: a station without service data stopped the map.
+- Stations have a group of their own, because their orbits are not known.
+- Barycentres are kept apart, and a scanned moon is shown before its planet is. The planet is marked as not scanned until then.
