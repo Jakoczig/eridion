@@ -1,0 +1,103 @@
+
+/* G4J (16 December): per-display notifications, the insufficient-fuel
+   warning and visible tabs, in the terminal's own colours (theme variables),
+   type, square borders and buttons. */
+.g4j-icon { width: 2rem; height: 2rem; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+/* The warning covers the page content below the header (top is set from the
+   header), lets clicks outside the dialog through, and stays below the
+   LandingPad overlay and the Settings dialog. */
+.g4j-fuel-layer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9990; display: grid; place-items: center; padding: 1.5rem; background: rgba(0, 0, 0, .6); pointer-events: none; }
+.g4j-fuel {
+  position: relative; width: min(38rem, 100%); max-height: 100%; overflow: auto; box-sizing: border-box;
+  padding: 1.7rem 2.1rem 1.6rem; text-align: center; color: var(--color-info); pointer-events: auto;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .07) 0 1px, transparent 1px 5px), linear-gradient(145deg, var(--color-background-panel), rgb(14, 11, 7) 58%);
+  border-top: .2rem solid var(--color-primary); border-bottom: 1px solid var(--color-primary-dark);
+  box-shadow: 0 0 3rem rgba(0, 0, 0, .75); animation: g4j-arrive .22s ease-out;
+}
+.g4j-fuel::before, .g4j-fuel::after { content: ''; position: absolute; top: 0; bottom: 0; width: .5rem; border-top: 1px solid var(--color-primary); border-bottom: 1px solid var(--color-primary); }
+.g4j-fuel::before { left: 0; border-left: 1px solid var(--color-primary-dark); }
+.g4j-fuel::after { right: 0; border-right: 1px solid var(--color-primary-dark); }
+.g4j-fuel__kicker { display: flex; align-items: center; justify-content: center; gap: .7rem; color: var(--color-primary); font-size: .9rem; letter-spacing: .18em; text-transform: uppercase; }
+.g4j-fuel h1 { margin: .9rem 0 1.6rem; color: var(--color-primary); font-size: clamp(1.7rem, 4vw, 2.4rem); font-weight: 600; letter-spacing: .105em; text-transform: uppercase; }
+.g4j-fuel__comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: end; padding-bottom: 1.3rem; border-bottom: 1px solid var(--color-primary-dark); }
+.g4j-fuel__comparison small { display: block; min-height: 1.8rem; margin: 0 0 .45rem; color: var(--color-primary); opacity: .8; font-size: .8rem; line-height: 1.4; letter-spacing: .085em; text-transform: uppercase; }
+.g4j-fuel__comparison strong { display: block; font-size: 2.8rem; font-weight: 500; line-height: 1; white-space: nowrap; }
+.g4j-fuel__comparison strong span { font-size: 1.1rem; font-weight: 500; }
+.g4j-fuel__available strong { color: var(--color-primary); }
+.g4j-fuel__reference { border-left: 1px solid var(--color-primary-dark); }
+.g4j-fuel__reference strong { color: var(--color-info); }
+.g4j-fuel__graphic { margin: 1.35rem 0 .6rem; text-align: left; }
+.g4j-fuel__scale { position: relative; height: .75rem; border: 1px solid var(--color-primary-dark); background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(var(--color-primary-dark-r), var(--color-primary-dark-g), var(--color-primary-dark-b), .8) calc(10% - 1px) 10%), rgba(0, 0, 0, .35); }
+.g4j-fuel__scale span { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--color-primary) 0 calc(12% - 2px), var(--color-primary-dark) calc(12% - 2px) 12%); box-shadow: 0 0 .6rem rgba(var(--color-primary-r), var(--color-primary-g), var(--color-primary-b), .25); }
+.g4j-fuel__scale::after { content: ''; position: absolute; right: -1px; top: -.35rem; height: 1.3rem; width: 2px; background: var(--color-info); }
+.g4j-fuel__labels { display: flex; justify-content: space-between; margin-top: .45rem; color: var(--color-info); opacity: .8; font-size: .8rem; }
+.g4j-fuel__data { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.3rem; padding: .7rem 0; border-top: 1px solid var(--color-primary-dark); border-bottom: 1px solid var(--color-primary-dark); color: var(--color-primary); font-size: .85rem; letter-spacing: .045em; text-align: left; text-transform: uppercase; }
+.g4j-fuel__data strong { color: var(--color-info); font-size: 1.05rem; font-weight: 500; white-space: nowrap; }
+.g4j-fuel__hint { margin: 1.3rem 0 1.2rem; color: var(--color-info); font-size: 1rem; }
+.g4j-fuel__dismiss { min-width: 10rem; }
+@keyframes g4j-arrive { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .g4j-fuel { animation: none; } }
+@media only screen and (max-width: 470px) {
+  .g4j-fuel-layer { padding: .6rem; }
+  .g4j-fuel { padding: 1.3rem 1.1rem 1.2rem; }
+  .g4j-fuel__comparison strong { font-size: 2.1rem; }
+  .g4j-fuel__comparison small { font-size: .65rem; }
+  .g4j-fuel__data { font-size: .7rem; gap: .3rem; }
+  .g4j-fuel__data strong { font-size: .85rem; }
+}
+
+/* Fuel reserve warnings (17 December, approved prototype): the low (25 %)
+   warning in the terminal's warning colour, the critical (10 %) one in its
+   danger colour; the main tank's share on a gauge with both marks. */
+.g4j-fuel--reserve { --g4j-warn: var(--color-primary); }
+.g4j-fuel--critical { --g4j-warn: var(--color-danger); border-top-color: var(--color-danger); background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .07) 0 1px, transparent 1px 5px), linear-gradient(145deg, rgb(50, 16, 12), rgb(16, 9, 8) 58%); }
+.g4j-fuel--critical::before, .g4j-fuel--critical::after { border-color: var(--color-danger); opacity: .65; }
+.g4j-fuel--reserve .g4j-fuel__kicker, .g4j-fuel--reserve h1 { color: var(--g4j-warn); }
+.g4j-fuel--reserve h1 { margin-bottom: 1.2rem; }
+.g4j-fuel__percent { color: var(--g4j-warn); font-size: clamp(3.4rem, 8vw, 5.1rem); font-weight: 500; line-height: 1.04; letter-spacing: .015em; }
+.g4j-fuel__percent span { font-size: .46em; margin-left: .06em; }
+.g4j-fuel__subtitle { margin-top: .3rem; color: var(--color-info); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
+.g4j-fuel__gauge { margin: 1.55rem 0 .6rem; text-align: left; }
+.g4j-fuel__tank { position: relative; height: 1rem; border: 1px solid var(--color-primary-dark); background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(var(--color-primary-dark-r), var(--color-primary-dark-g), var(--color-primary-dark-b), .8) calc(10% - 1px) 10%), rgba(0, 0, 0, .35); }
+.g4j-fuel__tank span { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--g4j-warn) 0 calc(12% - 2px), rgba(0, 0, 0, .55) calc(12% - 2px) 12%); }
+.g4j-fuel__mark { position: absolute; top: -.3rem; height: 1.5rem; width: 2px; background: var(--color-info); opacity: .8; }
+.g4j-fuel__mark--critical { background: var(--color-danger); opacity: 1; }
+.g4j-fuel__ticks { position: relative; height: 1.5rem; margin-top: .55rem; color: var(--color-info); opacity: .8; font-size: .8rem; }
+.g4j-fuel__ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.g4j-fuel__ticks span:first-child { left: 0; transform: none; }
+.g4j-fuel__ticks span:last-child { right: 0; transform: none; }
+.g4j-fuel__ticks .g4j-fuel__tick--critical { color: var(--color-danger); }
+.g4j-fuel--reserve .g4j-fuel__data { margin-top: .5rem; }
+.g4j-fuel__extra { color: var(--g4j-warn); font-size: .85rem; margin: 1rem 0 -.4rem; }
+.g4j-fuel--reserve .g4j-fuel__dismiss { border-color: var(--g4j-warn); color: var(--g4j-warn); }
+.g4j-settings__level { color: var(--color-primary); font-size: 1.45rem; font-weight: 600; letter-spacing: .035em; white-space: nowrap; }
+.g4j-settings__level--critical { color: var(--color-danger); }
+@media only screen and (max-width: 500px) {
+  .g4j-fuel__percent { font-size: 3.6rem; }
+  .g4j-fuel__ticks { font-size: .65rem; }
+}
+
+/* Settings: Notifications and Visible tabs */
+.g4j-settings__status { color: var(--color-info); }
+.g4j-settings__status b { color: var(--color-secondary); font-weight: 500; }
+.g4j-settings__row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 0; border-top: 1px solid var(--color-primary-dark); border-bottom: 1px solid var(--color-primary-dark); color: var(--color-primary); }
+.g4j-settings__check { display: flex; align-items: center; gap: .75rem; cursor: pointer; color: var(--color-info); }
+.g4j-settings__help { margin: .4rem 0 .8rem; color: var(--color-info); opacity: .75; font-size: .85rem; line-height: 1.5; }
+.g4j-tabs { margin: 1rem 0 .5rem; }
+.g4j-tabs__title { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
+.g4j-tabs__title small { color: var(--color-info); opacity: .75; white-space: nowrap; }
+.g4j-tabs__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; border-top: 1px solid var(--color-primary-dark); }
+.g4j-tabs__row { display: flex; align-items: center; gap: .7rem; min-height: 2.75rem; padding: .3rem .3rem; border-bottom: 1px solid var(--color-primary-dark); color: var(--color-info); cursor: pointer; }
+.g4j-tabs__row--off { opacity: .65; }
+.g4j-settings__check input, .g4j-tabs__row input { width: 1.2rem; height: 1.2rem; margin: 0; flex-shrink: 0; accent-color: var(--color-primary); }
+@media only screen and (max-width: 470px) {
+  .g4j-tabs__grid { gap: 0 .4rem; }
+  .g4j-tabs__row { font-size: .85rem; gap: .45rem; }
+}
+
+/* Primary navigation with few visible tabs: full names on narrow screens. */
+@media only screen and (max-width: 599px) {
+  #primaryNavigation.g4j-nav--roomy .hidden-small { display: inline; }
+  #primaryNavigation.g4j-nav--roomy .visible-small { display: none; }
+}

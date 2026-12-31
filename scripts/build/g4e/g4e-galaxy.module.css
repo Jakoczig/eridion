@@ -1,0 +1,81 @@
+.panel { min-height: 0; padding-bottom: .5rem; }
+.map { height: 100%; min-width: 0; }
+.map :global(.go-galaxy) {
+  display: grid;
+  grid-template-columns: clamp(13rem, 22vw, 19rem) minmax(0, 1fr);
+  gap: clamp(.5rem, 1.6vw, 1.5rem);
+  height: 100%;
+  min-height: 0;
+}
+.map :global(.go-galaxy-sidebar) {
+  min-width: 0;
+  overflow: auto;
+  padding: .15rem .4rem .5rem 0;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+}
+.map :global(.go-galaxy-sidebar h2) { margin: .1rem 0 .65rem; }
+.map :global(.go-galaxy-sidebar label) { display: block; }
+.map :global(.go-galaxy-sidebar button),
+.map :global(.go-galaxy-sidebar input) {
+  min-height: 74px; /* 44 physical CSS pixels at the original compact 0.6 zoom */
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.map :global(.go-galaxy-sidebar button[aria-pressed=true]) {
+  background: var(--color-primary);
+  color: var(--color-background);
+}
+.map :global(.go-galaxy-sidebar :is(button,input):focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.map :global(.go-galaxy-sidebar > button),
+.map :global(.go-galaxy-sidebar form button) { margin-block: .25rem; }
+.map :global(.go-galaxy-mode) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; margin-block: .4rem; }
+.map :global(.go-galaxy-axes > div) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 74px 74px;
+  align-items: center;
+  gap: .25rem;
+  margin-block: .25rem;
+}
+.map :global(.go-galaxy-area) {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+.map :global(.go-galaxy-projections) { display: grid; gap: 6px; min-width: 0; min-height: 0; }
+.map :global(.go-galaxy-xz) { grid-area: 1 / 1; }
+.map :global(.go-galaxy-xy) { grid-area: 2 / 1; }
+.map :global(.go-galaxy-yz) { grid-area: 1 / 2; }
+.map :global(.go-galaxy-plane) {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  background: #03090f;
+  outline: 1px solid var(--color-primary);
+  outline-offset: -1px;
+}
+.map :global(.go-galaxy-plane > svg) { display: block; width: 100%; height: 100%; touch-action: none; }
+.map :global(.go-galaxy-plane figcaption) {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto auto 0;
+  padding: .15rem .3rem;
+  font-size: .8rem;
+  background: #000b;
+  pointer-events: none;
+}
+.map :global(.go-galaxy-yz figcaption) { writing-mode: vertical-rl; white-space: nowrap; }
+@media (orientation: portrait) {
+  .map :global(.go-galaxy) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(8rem, 32%) minmax(0, 1fr);
+  }
+}

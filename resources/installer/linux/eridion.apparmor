@@ -1,0 +1,9 @@
+# Lets ERIDION's web view isolate web content with user namespaces, which
+# Ubuntu 24.04 and later restrict to programs with a profile. It limits and
+# permits nothing else.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile eridion "@PROGRAM@" flags=(unconfined) {
+  userns,
+}

@@ -16,6 +16,8 @@ class MyDocument extends Document {
       <Html lang='en' data-fx-crt='true' data-fx-crt-text='false' data-fx-crt-text-animated='false'>
         <Head>
           <link rel='preload' href='/images/textures/galaxy.jpg' as='image' />
+          <link rel='icon' href='/favicon.ico' sizes='any' />
+          <link rel='icon' type='image/svg+xml' href='/eridion-logo.svg' />
           <link rel='manifest' href='/manifest.json' />
           <link rel='apple-touch-icon' izes='180x180' href='/icons/icon-180x180.png' />
           <meta name='theme-color' content='#000' />

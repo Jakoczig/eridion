@@ -1,0 +1,17 @@
+id,symbol,category,name,mount,guidance,ship,class,rating,mass,power,fits,evidence
+,MediumSmuggler01,ship,Copperhead,,,,,,,,,live-symbol
+129051872,MediumSmuggler01_Armour_Grade1,standard,Lightweight Alloy,,,Copperhead,1,I,0,0,,live-id
+129051873,MediumSmuggler01_Armour_Grade2,standard,Reinforced Alloy,,,Copperhead,1,I,26,0,,live-id
+129051874,MediumSmuggler01_Armour_Grade3,standard,Military Grade Composite,,,Copperhead,1,I,53,0,,live-id
+129051875,MediumSmuggler01_Armour_Mirrored,standard,Mirrored Surface Composite,,,Copperhead,1,I,53,0,,live-id
+129051876,MediumSmuggler01_Armour_Reactive,standard,Reactive Surface Composite,,,Copperhead,1,I,53,0,,live-id
+129051855,Hpt_ManifestScanNeutraliser,utility,Manifest Scan Neutraliser,,,,0,E,3,0.40,Copperhead,live-id patch-notes
+129051856,Hpt_ScanJammer,utility,Scanner Scrambler,,,,0,F,0.5,0.20,,live-id patch-notes
+129051857,Hpt_FSDDestabiliserMineLauncher_Fixed_Medium,hardpoint,FSD Destabiliser Mine Launcher,Fixed,,,2,I,4,0.40,,live-id patch-notes
+129051858,Hpt_FSDDestabiliserMineLauncher_Fixed_Small,hardpoint,FSD Destabiliser Mine Launcher,Fixed,,,1,I,4,0.40,,live-id patch-notes
+129051859,Hpt_FSDDestabiliserMineLauncher_Fixed_Large,hardpoint,FSD Destabiliser Mine Launcher,Fixed,,,3,I,4,0.40,,live-id patch-notes
+129055283,Int_SilentRunning_MkII_Size2_Class3,internal,Emissions Sink Stabiliser,,,,2,F,0,0.90,Copperhead,live-id patch-notes
+129055284,Int_LargeCargoRack_Size5_Class1,internal,Mk II Cargo Rack,,,,5,D,,,"Panther Clipper MkII, Anaconda Mk II and Copperhead",live-id
+129055873,Int_PowerPlant_Size6_Class5,mercgear,Super Low Emissions Powerplant,,,,6,A,,,,live-id name-inferred
+129055874,Int_PowerPlant_Size5_Class5,mercgear,Super Low Emissions Powerplant,,,,5,A,,,,live-id name-inferred
+129055876,Hpt_PlasmaAccelerator_Fixed_Large,mercgear,Rapid Plasma Accelerator,Fixed,,,3,B,,,,live-id name-inferred

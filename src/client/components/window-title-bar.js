@@ -82,7 +82,7 @@ export default function WindowTitleBar () {
     <>
       <div className='window-title-bar' onMouseDown={handleDrag}>
         <div className='window-title-bar__title'>
-          <span>DAEDALUS Terminal</span>
+          <span>ERIDION Terminal</span>
         </div>
         <div className='window-title-bar__controls'>
           <button onClick={() => minimizeWindow()} className='window-title-bar__button' aria-label='Minimize'>

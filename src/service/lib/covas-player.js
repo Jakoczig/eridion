@@ -7,7 +7,6 @@ const covasEventMap = require('./data/covas-event-map.json')
 const PREFERENCES_DIR = path.join(os.homedir(), 'AppData', 'Local', 'DAEDALUS Terminal')
 const PREFERENCES_FILE = path.join(PREFERENCES_DIR, 'Preferences.json')
 
-const DEV_BUNDLED_VOICELINES_DIR = path.join(__dirname, '..', '..', '..', 'game_voicelines', 'verity')
 
 const QUEUE_GAP_MS = 500
 
@@ -88,11 +87,12 @@ function isExtendedEnabled () {
   return prefs?.covasExtendedEnabled === true
 }
 
+// No recordings are supplied any more (23 December); a player's own folder
+// can still be chosen in the settings of the inherited service.
 function getBundledVoicelinesDir () {
   const candidateDirs = [
     path.join(path.dirname(process.execPath), 'game_voicelines', 'verity'),
-    path.join(process.cwd(), 'game_voicelines', 'verity'),
-    DEV_BUNDLED_VOICELINES_DIR
+    path.join(process.cwd(), 'game_voicelines', 'verity')
   ]
 
   return candidateDirs.find(candidateDir => fs.existsSync(candidateDir)) || candidateDirs[0]

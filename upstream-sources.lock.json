@@ -1,0 +1,432 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "edcd-fdevids",
+      "repository": "https://github.com/EDCD/FDevIDs",
+      "revision": "c7c29f7a13df543d4bc8b947eab29f88e06100fa",
+      "observedHead": "c7c29f7a13df543d4bc8b947eab29f88e06100fa",
+      "checkedAt": "2026-11-24",
+      "status": "current",
+      "license": "No license file in the repository at this revision. Community-collected Frontier identifiers and English labels; the repository has redistributed these files with EDCD attribution since the inherited application. Frontier retains rights in game data. Recorded per correction plan Task 23; not a new redistribution posture.",
+      "attribution": "Includes game data collated and provided by EDCD (https://github.com/EDCD/FDevIDs).",
+      "notes": "Bundled twice (catalog embed and resources copy); both copies must stay byte-identical. Manual corrections never edit these files: entitlement reviews live in go/internal/catalog/entitlement-review.csv.",
+      "files": [
+        {
+          "path": "shipyard.csv",
+          "sha256": "c7c12f88aac59c9f43eb9ea67697c91d6c1917d064940b37268e2b70cbcbb4bc",
+          "bundled": [
+            "go/internal/catalog/shipyard.csv",
+            "resources/data/edcd/fdevids/shipyard.csv"
+          ]
+        },
+        {
+          "path": "outfitting.csv",
+          "sha256": "6648f1554f11c2849382861f8110dea7907d00ccd96d6fc2471573d6068dfc64",
+          "bundled": [
+            "go/internal/catalog/outfitting.csv",
+            "resources/data/edcd/fdevids/outfitting.csv"
+          ]
+        },
+        {
+          "path": "commodity.csv",
+          "sha256": "b2ae885fcdf8a3eff8ad7a81d449fe7dbea032d0546c32f4fc61bc4b199bebde",
+          "bundled": [
+            "go/internal/catalog/commodity.csv",
+            "resources/data/edcd/fdevids/commodity.csv"
+          ]
+        },
+        {
+          "path": "material.csv",
+          "sha256": "a838e70ad891cb1cff7b9b4de96777a4f53ad1253937486aa12bcb3d93c3ff4c",
+          "bundled": [
+            "go/internal/catalog/material.csv",
+            "resources/data/edcd/fdevids/material.csv"
+          ]
+        },
+        {
+          "path": "microresources.csv",
+          "sha256": "3c3505bf30ff0fbf13ef39725f55d0162bdf4a1a6747901ef87ba17a43dc1371",
+          "bundled": [
+            "go/internal/catalog/microresources.csv",
+            "resources/data/edcd/fdevids/microresources.csv"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "edcd-eddn-schemas",
+      "repository": "https://github.com/EDCD/EDDN",
+      "revision": "153e62426eb58b6cd23def535cb4b7e1082e777f",
+      "observedHead": "153e62426eb58b6cd23def535cb4b7e1082e777f",
+      "checkedAt": "2026-11-24",
+      "status": "current",
+      "license": "BSD-3-Clause (bundled LICENSE).",
+      "attribution": "EDDN schemas (c) 2018 EDDN, BSD-3-Clause.",
+      "notes": "Byte-identical to the G2J pin 4ad669bb7bbe1eae080e4c354e786dca4db91f35; re-verified at the current head. Schema changes require provider contract tests.",
+      "files": [
+        {
+          "path": "schemas/commodity-v3.0.json",
+          "sha256": "315a3a8ba7a6c4d6f3e7cc272db5bee8fcfb3458049a04467774e39fae74209b",
+          "bundled": [
+            "go/internal/providers/schemas/commodity-v3.0.json"
+          ]
+        },
+        {
+          "path": "schemas/journal-v1.0.json",
+          "sha256": "5fe73b26eda01b219248b3de64ad84cebc77b262969f6271e9303c97afac5857",
+          "bundled": [
+            "go/internal/providers/schemas/journal-v1.0.json"
+          ]
+        },
+        {
+          "path": "schemas/outfitting-v2.0.json",
+          "sha256": "6590d8ff496f3773de303d28bcf99cd8f553d560f919b01d5d1be72f726a7e43",
+          "bundled": [
+            "go/internal/providers/schemas/outfitting-v2.0.json"
+          ]
+        },
+        {
+          "path": "schemas/shipyard-v2.0.json",
+          "sha256": "5234674fd56b7ee65c898d8a2c1bb10b25e4a06d414bbba2cdd07538f86e2f0e",
+          "bundled": [
+            "go/internal/providers/schemas/shipyard-v2.0.json"
+          ]
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "ecc6bc066e4b225cb8fbdc03b457d48db750ef01e52090a7e40576db9dcac0a6",
+          "bundled": [
+            "go/internal/providers/schemas/LICENSE"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "coriolis-modules",
+      "repository": "https://github.com/EDCD/coriolis-data",
+      "revision": "",
+      "observedHead": "",
+      "checkedAt": "2026-11-24",
+      "status": "unpinned",
+      "license": "Coriolis distinguishes Frontier-owned game data from MIT-licensed code; the derived stock module statistics are game data. Not refreshed in G3I.",
+      "attribution": "Module reference statistics derived from EDCD Coriolis data.",
+      "notes": "Inherited module labels and descriptions only. The historical revision is unknown. G4C stopped using the embedded numerical fields.",
+      "files": [
+        {
+          "path": "modules.json (derived)",
+          "sha256": "0e11dc81d726e2a672fe88826d3e0c6ec45af7f03d73d7668c540640036e9470",
+          "bundled": [
+            "go/internal/catalog/modules.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "coriolis-stock-facts",
+      "repository": "https://github.com/EDCD/coriolis-data",
+      "revision": "0db9234b5b9ce8c939ea84133d7ce336eea88e27",
+      "observedHead": "0db9234b5b9ce8c939ea84133d7ce336eea88e27",
+      "checkedAt": "2026-11-29",
+      "status": "current",
+      "license": "Frontier Developments game data. Coriolis MIT terms cover code only. The generated files select numeric gameplay facts and identifiers and do not vendor upstream JSON or descriptions.",
+      "attribution": "Frontier Developments and EDCD Coriolis data contributors.",
+      "notes": "Derived outputs. Regenerate from the exact Git revision using scripts/build/generate-fsd-reference.cjs and scripts/build/generate-stock-catalogue.cjs. go/internal/fsdrange/fsd-reference.json is an exact copy of g4c-fsd-stock.json. See go/internal/catalog/PROVENANCE.md.",
+      "files": [
+        {
+          "path": "stock-stats.json (derived)",
+          "sha256": "2e15231da0bfa5e4324a462a54f6e4ec700d4b7bdc1620b6cb954c1a66bd64d4",
+          "bundled": [
+            "go/internal/catalog/stock-stats.json"
+          ]
+        },
+        {
+          "path": "g4c-fsd-stock.json (derived)",
+          "sha256": "daabbcc19accd39809bfced5c3db4dda2854500659a19c732b2d7a6db93a3d1a",
+          "bundled": [
+            "scripts/build/g4c-fsd-stock.json",
+            "go/internal/fsdrange/fsd-reference.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "silarn-bioscan",
+      "repository": "https://github.com/Silarn/EDMC-BioScan",
+      "revision": "fc6b85c3de48c8fb79fa9e4f79ad780e48f56629",
+      "observedHead": "fc6b85c3de48c8fb79fa9e4f79ad780e48f56629",
+      "checkedAt": "2026-11-30",
+      "status": "current",
+      "license": "GPL-2.0-or-later (README and load.py grant; LICENSE.txt is GPL-2.0); GPL-3.0 selected for ERIDION.",
+      "attribution": "Jeremy Rimpo (Silarn), EDMC-BioScan",
+      "notes": "Vendored literal reference data. The native converter parses the criteria and the named, large and planetary nebula coordinates. It does not execute Python.",
+      "files": [
+        {
+          "path": "src/bio_scan/bio_data/rulesets/aleoida.py",
+          "sha256": "18649161ea5fd9610d710b8741a922e80a780d99bd594f7de14fa38a92642615",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/aleoida.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/anemone.py",
+          "sha256": "db92266c23bd20d77003cec10274ab125d92c300c36a8a86f7fa8c8eebcc4a1c",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/anemone.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/bacterium.py",
+          "sha256": "a7e3ca9e7e5836f68d7d04ae34847a2dcc2e66de6c9b3be7f633e55b8fc83b61",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/bacterium.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/brain_tree.py",
+          "sha256": "b781181b546ffbf8534c51016c808c0efa471c94672b33807d6fc5f63da26526",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/brain_tree.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/cactoida.py",
+          "sha256": "939c0128a3a8ce1c7acff43bdbb72c79bca8b6415c7afe8ca3540845a7d8e1be",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/cactoida.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/clypeus.py",
+          "sha256": "0071d7111443a50ba031be23810b7065f4a13632c18c74ae96eaad0e0147857a",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/clypeus.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/concha.py",
+          "sha256": "2b5e7be6e0ccf2ac9a8d671067d5943464f18100068dae0e6a4b332134dd2371",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/concha.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/electricae.py",
+          "sha256": "5a6c38753aaa2dd38e034b58021bbd9350130cb3b252acb8e6d6e4985cbf916a",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/electricae.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/fonticulua.py",
+          "sha256": "1df60ee8ee2c9e37c5c5355ce5285dcc7fb2bcd4e3411b4f8ec63c3b7938254f",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/fonticulua.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/frutexa.py",
+          "sha256": "6dd5551f34853e949a135ada30e0b51eea67c2b8d4cefbefe19b296e9a26f14b",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/frutexa.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/fumerola.py",
+          "sha256": "8bc88b6b5fc24149b0935dd835adfb8fd76646fe089abb2dad6c4355b8f9bdb3",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/fumerola.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/fungoida.py",
+          "sha256": "a5deab255294fe8e4678bb3437c113e362cf69207d171a483398326de3f6b2be",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/fungoida.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/osseus.py",
+          "sha256": "babfcf20671ba96ae1338093436b653d98db93e011c89ca5ae4e2cbc672ad1b7",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/osseus.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/recepta.py",
+          "sha256": "60ea04ba91eab17d2e533ebd7233a6f753a0d67717ef20aa7bc7a365a29e394a",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/recepta.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/shard.py",
+          "sha256": "e6729da6b5e20392e96471ba034052ef6933c4437b737c24cae32f19b806fe3b",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/shard.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/stratum.py",
+          "sha256": "e068c8606bd4c72aef09ebfff55a8d7d91c227f8af98056379cc3da55ecf59be",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/stratum.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/tubers.py",
+          "sha256": "44b783d9726022a96583466166f3eb25b6f1f66e4eec24ec5fe9105d77dc6700",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/tubers.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/tubus.py",
+          "sha256": "9a9ab558e2619cdec8b1851d78c4d51410c2f4e93e264491cbd967ad15ca904c",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/tubus.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/rulesets/tussock.py",
+          "sha256": "28b863984b31761fbccaed3c302345b9ae3169850668a5b6aafa34066108c4f1",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/rulesets/tussock.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/species.py",
+          "sha256": "5254a4f8a01c8b8a2d19f079db68d6d61b9974a153c0bd7e1d351623cf193663",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/species.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/bio_data/regions.py",
+          "sha256": "b9e919919ebb684bfe0c5f0af1cbbbea3d88ea625b5d270120951c42d4dab630",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/regions.py"
+          ]
+        },
+        {
+          "path": "src/bio_scan/nebula_data/sectors.py",
+          "sha256": "51b23d5de2600bf3272a59eb51d0b483a53bba0dd2ff2992f5677f2393b04ec2",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/nebula_sectors.py"
+          ]
+        },
+        {
+          "path": "LICENSE.txt",
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/LICENSE.txt"
+          ]
+        },
+        {
+          "path": "src/bio_scan/nebula_data/reference_stars.py",
+          "sha256": "2394b6026f17f7e1d4bcddc4761b7fb436045af6ab82e6c6d6c096132217c0c2",
+          "bundled": [
+            "go/internal/fieldops/upstream/bioscan/nebula_reference_stars.py"
+          ]
+        },
+        {
+          "path": "src/load.py",
+          "sha256": "ed6368ae92315c5726c92ef0b62a83185cedaf93a11ea20d9079ead0cc0782c0",
+          "bundled": []
+        }
+      ]
+    },
+    {
+      "id": "silarn-explodata",
+      "repository": "https://github.com/Silarn/EDMC-ExploData",
+      "revision": "fd4e188defd6405e46398fb0a54ac8669c9e2189",
+      "observedHead": "fd4e188defd6405e46398fb0a54ac8669c9e2189",
+      "checkedAt": "2026-11-30",
+      "status": "current",
+      "license": "GPL-2.0-or-later (load.py/const.py grant; LICENSE.txt is GPL-2.0); GPL-3.0 selected for ERIDION.",
+      "attribution": "Silarn, EDMC-ExploData",
+      "notes": "Genus names, clonal distances and colour dependencies. The local galactic-region projection uses its separately pinned original MIT source.",
+      "files": [
+        {
+          "path": "src/ExploData/explo_data/bio_data/genus.py",
+          "sha256": "c3743ffa1017344cd6820b1e6d6efbea64ce4e4697f5db7ce640862638818af1",
+          "bundled": [
+            "go/internal/fieldops/upstream/explodata/genus.py"
+          ]
+        },
+        {
+          "path": "LICENSE.txt",
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "bundled": [
+            "go/internal/fieldops/upstream/explodata/LICENSE.txt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bgol-landing-pad",
+      "repository": "https://github.com/bgol/LandingPad",
+      "revision": "3029c0a4c9eda80fc32da7aaa56f308463d2e7d6",
+      "observedHead": "3029c0a4c9eda80fc32da7aaa56f308463d2e7d6",
+      "checkedAt": "2026-11-30",
+      "status": "current",
+      "license": "GPL v2 license file at selected revision. Reference only, with no code or assets bundled.",
+      "attribution": "Bernd Lohmüller and LandingPad contributors",
+      "notes": "v2.6.0 release. Journal behavior and game layout facts guide the native reducer and canonical DAEDALUS overlay. See docs/integrations/landing-pad.md for evidence and unsupported geometry.",
+      "files": [
+        {
+          "path": "load.py",
+          "sha256": "d312f9fc37ef77c5941c838a1fa00a40ac68f60d1682ab42fa60fd96daa28595",
+          "bundled": []
+        },
+        {
+          "path": "lpads/fleetcarrier.py",
+          "sha256": "ec3ca7cf22a238e2cfbc69604155bc3a68cc39a93eb9eed7ad4d2930ca53401b",
+          "bundled": []
+        },
+        {
+          "path": "lpads/starport.py",
+          "sha256": "bfb510f2f2e382de0ce0a136a7c65881d8459ca6eef06118709849de372b56a8",
+          "bundled": []
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "ead06c5e9b243275923928f60659a759507ab7ce56abebdefbcf6fcd22dba96c",
+          "bundled": []
+        }
+      ]
+    },
+    {
+      "id": "peddell-elite-region-map",
+      "repository": "https://github.com/klightspeed/EliteDangerousRegionMap",
+      "revision": "6c1191a58e1e593966f44f16235ab39d1ad24d84",
+      "observedHead": "6c1191a58e1e593966f44f16235ab39d1ad24d84",
+      "checkedAt": "2026-11-30",
+      "status": "current",
+      "license": "MIT",
+      "attribution": "Ben Peddell, EliteDangerousRegionMap",
+      "notes": "Compact 2048-row region raster with run-length encoding. Lookup uses galactic X/Z. This reference contains no galaxy system or body catalogue.",
+      "files": [
+        {
+          "path": "RegionMapData.json",
+          "sha256": "600906fb444782b8c721bb0583e5c9c58ef1d589081263c9aa1386befd1f3fb5",
+          "bundled": [
+            "go/internal/fieldops/upstream/regionmap/RegionMapData.json"
+          ]
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "f53e7fcde70b59ecfda402dac7bc35700c56f1472eec46bd26acc9bad06676b6",
+          "bundled": [
+            "go/internal/fieldops/upstream/regionmap/LICENSE"
+          ]
+        },
+        {
+          "path": "RegionMap.py",
+          "sha256": "8c9e54c559c47e4ad3d0513d00369f2108f489967331d299fc3cc4c1f9f2d3ea",
+          "bundled": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "illustrative": true,
+  "label": "Illustrative spiral-arm concept — not measured star density",
+  "source": "DAEDALUS analytic four-arm concept; galactic center (0,0,25900 LY)",
+  "license": "Original procedural artwork; repository LICENSE",
+  "coordinates": "Elite Dangerous Y vertical; top X/Z; bottom X/Y; right Y/Z (Z vertical); legacy Z/Y retained; positive Z and Y up",
+  "extents": {
+    "x": [
+      -65000,
+      65000
+    ],
+    "y": [
+      -15000,
+      15000
+    ],
+    "z": [
+      -35000,
+      95000
+    ]
+  },
+  "records": 0,
+  "views": [
+    {
+      "axes": "xz",
+      "width": 512,
+      "height": 512,
+      "bytes": 66903,
+      "image": "/images/galaxy-density/galaxy-xz.png"
+    },
+    {
+      "axes": "xy",
+      "width": 512,
+      "height": 120,
+      "bytes": 10746,
+      "image": "/images/galaxy-density/galaxy-xy.png"
+    },
+    {
+      "axes": "zy",
+      "width": 512,
+      "height": 120,
+      "bytes": 10724,
+      "image": "/images/galaxy-density/galaxy-zy.png"
+    },
+    {
+      "axes": "yz",
+      "width": 120,
+      "height": 512,
+      "bytes": 19303,
+      "image": "/images/galaxy-density/galaxy-yz.png"
+    }
+  ]
+}

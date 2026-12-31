@@ -1,0 +1,12 @@
+# G4C gameplay acceptance
+
+Automated fixtures cover request and cache sharing, device and commander scope, cooldown and cancellation, exact IDs, representative fuel models, mining records and market freshness. Physical checks below require a game session and the actual main and paired screens. Record the branch commit, platform and game build with the result.
+
+- [ ] From the paired display, look up a verified route stop after enabling EDSM reads in the launcher. Open that stop on the main display and confirm shared results. While a request is queued, replace the selection, clear the route, revoke the device or disable the read consent. Confirm obsolete work stops updating the display.
+- [ ] Plot a route with more than two upcoming systems. Check that the nearest two and an explicitly selected system can be enriched and that the other stops show existing cache only. Compare a journal body count with an EDSM count and check the source labels.
+- [ ] Compare a conventional fit and an ordinary SCO fit against a known uncharged jump. Verify reported main fuel and jump fuel, then repeat with a fitted Guardian booster. Compare a known engineered drive against the outfitting panel.
+- [ ] At a neutron star, verify that the uncharged arrival shows a hypothetical scenario. Supercharge, compare the first jump estimate and confirm that the charge clears after hyperspace arrival. Repeat with Basic, Standard and Premium FSD injections. Record unsupported or conflicting telemetry as unknown.
+- [ ] Follow a biological sample from initial scan to analysis and sale. Compare the base estimate and analysed subtotal. Verify that an ambiguous sale stays unlinked, an explicitly confirmed sample shows its receipt link, and an unobserved stop has no biological estimate.
+- [ ] Fit a dedicated prospector, collector and refinery or a shared mining controller. Verify their fitted slots and stock capacities. Check that a salvage or hatch-breaker launch does not count as a mining launch. Match tonnes and the observed session rate to the journal.
+- [ ] Compare a fresh approved EDSM market estimate with its station, observation time and demand. Compare a separately witnessed sale receipt after an exclusively refined cargo trail. Check that mixed-source cargo, stale quotes and insufficient demand cannot produce confirmed mining receipts or a market estimate respectively.
+- [ ] Verify live Cargo and Ship Locker changes, the original orbital inspector, and the BioScan relative sample display on both types of display.

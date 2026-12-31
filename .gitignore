@@ -12,3 +12,12 @@ TESTER_FEEDBACK.md
 Preferences.json
 *.log
 *.exe
+/go/internal/frontend/dist/
+/go/internal/frontend/dist.staging-*/
+/go/bin/
+
+# G4H: generated Windows version resource (see scripts/build/windows-version-resource.cjs)
+go/cmd/*/rsrc_windows_amd64.syso
+
+# API reference library download cache (never committed; see docs/api-reference/README.md)
+docs/api-reference/.cache/

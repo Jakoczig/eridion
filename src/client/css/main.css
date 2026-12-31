@@ -1,3 +1,5 @@
+@import './panels/go-g2j.css';
+@import './panels/go-g2k.css';
 @import "variables.css";
 
 @import "utils.css";
@@ -28,13 +30,21 @@
 @import "panels/engineering-panel.css";
 @import "panels/missions-panel.css";
 @import "panels/keybinds-panel.css";
-@import "panels/video-panel.css";
 @import "panels/music-panel.css";
 @import "panels/galnet-panel.css";
 @import "panels/mining-panel.css";
 
+@import "panels/go-terminal.css";
+@import "panels/go-parity.css";
+@import "panels/go-engineering.css";
+
 @import "overrides/safari.css";
 @import "overrides/firefox.css";
+@import './panels/go-usability.css';
+@import './panels/go-navigation-launcher.css';
+@import './panels/go-first-launch.css';
+@import './panels/go-g2h.css';
+@import './go-g3d.css';
 
 @font-face {
   font-family: 'Jura';

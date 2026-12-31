@@ -8,7 +8,7 @@ It derives `data-label` and `data-labels` annotations for controller diagrams, i
 
 **Status: manual reference utility, not a validated asset-generation command.** Moving it did not execute it or regenerate any diagram. Its executable logic and repository-relative path resolution were preserved; only its name and usage comments changed.
 
-The tool writes diagram files in place and relies on `@xmldom/xmldom`, currently a transitive lockfile dependency. Before promoting it to supported automation:
+The tool writes diagram files in place and relies on `@xmldom/xmldom`. No package of this repository installs it any more; until it is declared, install it in a folder of your own to try the tool. Before promoting it to supported automation:
 
 1. Declare and review its XML dependency explicitly.
 2. Add a preview/output-directory mode so regeneration can be reviewed before replacing source assets.

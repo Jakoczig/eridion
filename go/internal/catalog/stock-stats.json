@@ -1,0 +1,4407 @@
+{
+  "revision": "0db9234b5b9ce8c939ea84133d7ce336eea88e27",
+  "modules": {
+    "128049381": {
+      "symbol": "hpt_pulselaser_fixed_small",
+      "mass": 2,
+      "power": 0.39
+    },
+    "128049382": {
+      "symbol": "hpt_pulselaser_fixed_medium",
+      "mass": 4,
+      "power": 0.6
+    },
+    "128049383": {
+      "symbol": "hpt_pulselaser_fixed_large",
+      "mass": 8,
+      "power": 0.9
+    },
+    "128049384": {
+      "symbol": "hpt_pulselaser_fixed_huge",
+      "mass": 16,
+      "power": 1.33
+    },
+    "128049385": {
+      "symbol": "hpt_pulselaser_gimbal_small",
+      "mass": 2,
+      "power": 0.39
+    },
+    "128049386": {
+      "symbol": "hpt_pulselaser_gimbal_medium",
+      "mass": 4,
+      "power": 0.6
+    },
+    "128049387": {
+      "symbol": "hpt_pulselaser_gimbal_large",
+      "mass": 8,
+      "power": 0.92
+    },
+    "128049388": {
+      "symbol": "hpt_pulselaser_turret_small",
+      "mass": 2,
+      "power": 0.38
+    },
+    "128049389": {
+      "symbol": "hpt_pulselaser_turret_medium",
+      "mass": 4,
+      "power": 0.58
+    },
+    "128049390": {
+      "symbol": "hpt_pulselaser_turret_large",
+      "mass": 8,
+      "power": 0.89
+    },
+    "128049400": {
+      "symbol": "hpt_pulselaserburst_fixed_small",
+      "mass": 2,
+      "power": 0.65
+    },
+    "128049401": {
+      "symbol": "hpt_pulselaserburst_fixed_medium",
+      "mass": 4,
+      "power": 1.05
+    },
+    "128049402": {
+      "symbol": "hpt_pulselaserburst_fixed_large",
+      "mass": 8,
+      "power": 1.66
+    },
+    "128049403": {
+      "symbol": "hpt_pulselaserburst_fixed_huge",
+      "mass": 16,
+      "power": 2.58
+    },
+    "128049404": {
+      "symbol": "hpt_pulselaserburst_gimbal_small",
+      "mass": 2,
+      "power": 0.64
+    },
+    "128049405": {
+      "symbol": "hpt_pulselaserburst_gimbal_medium",
+      "mass": 4,
+      "power": 1.04
+    },
+    "128049406": {
+      "symbol": "hpt_pulselaserburst_gimbal_large",
+      "mass": 8,
+      "power": 1.65
+    },
+    "128049407": {
+      "symbol": "hpt_pulselaserburst_turret_small",
+      "mass": 2,
+      "power": 0.6
+    },
+    "128049408": {
+      "symbol": "hpt_pulselaserburst_turret_medium",
+      "mass": 4,
+      "power": 0.98
+    },
+    "128049409": {
+      "symbol": "hpt_pulselaserburst_turret_large",
+      "mass": 8,
+      "power": 1.57
+    },
+    "128049428": {
+      "symbol": "hpt_beamlaser_fixed_small",
+      "mass": 2,
+      "power": 0.62
+    },
+    "128049429": {
+      "symbol": "hpt_beamlaser_fixed_medium",
+      "mass": 4,
+      "power": 1.01
+    },
+    "128049430": {
+      "symbol": "hpt_beamlaser_fixed_large",
+      "mass": 8,
+      "power": 1.62
+    },
+    "128049431": {
+      "symbol": "hpt_beamlaser_fixed_huge",
+      "mass": 16,
+      "power": 2.61
+    },
+    "128049432": {
+      "symbol": "hpt_beamlaser_gimbal_small",
+      "mass": 2,
+      "power": 0.6
+    },
+    "128049433": {
+      "symbol": "hpt_beamlaser_gimbal_medium",
+      "mass": 4,
+      "power": 1
+    },
+    "128049434": {
+      "symbol": "hpt_beamlaser_gimbal_large",
+      "mass": 8,
+      "power": 1.6
+    },
+    "128049435": {
+      "symbol": "hpt_beamlaser_turret_small",
+      "mass": 2,
+      "power": 0.57
+    },
+    "128049436": {
+      "symbol": "hpt_beamlaser_turret_medium",
+      "mass": 4,
+      "power": 0.93
+    },
+    "128049437": {
+      "symbol": "hpt_beamlaser_turret_large",
+      "mass": 8,
+      "power": 1.51
+    },
+    "128049438": {
+      "symbol": "hpt_cannon_fixed_small",
+      "mass": 2,
+      "power": 0.34
+    },
+    "128049439": {
+      "symbol": "hpt_cannon_fixed_medium",
+      "mass": 4,
+      "power": 0.49
+    },
+    "128049440": {
+      "symbol": "hpt_cannon_fixed_large",
+      "mass": 8,
+      "power": 0.67
+    },
+    "128049441": {
+      "symbol": "hpt_cannon_fixed_huge",
+      "mass": 16,
+      "power": 0.92
+    },
+    "128049442": {
+      "symbol": "hpt_cannon_gimbal_small",
+      "mass": 2,
+      "power": 0.38
+    },
+    "128049443": {
+      "symbol": "hpt_cannon_gimbal_medium",
+      "mass": 4,
+      "power": 0.54
+    },
+    "128049444": {
+      "symbol": "hpt_cannon_gimbal_huge",
+      "mass": 16,
+      "power": 1.03
+    },
+    "128049445": {
+      "symbol": "hpt_cannon_turret_small",
+      "mass": 2,
+      "power": 0.32
+    },
+    "128049446": {
+      "symbol": "hpt_cannon_turret_medium",
+      "mass": 4,
+      "power": 0.45
+    },
+    "128049447": {
+      "symbol": "hpt_cannon_turret_large",
+      "mass": 8,
+      "power": 0.64
+    },
+    "128049448": {
+      "symbol": "hpt_slugshot_fixed_small",
+      "mass": 2,
+      "power": 0.45
+    },
+    "128049449": {
+      "symbol": "hpt_slugshot_fixed_medium",
+      "mass": 4,
+      "power": 0.74
+    },
+    "128049450": {
+      "symbol": "hpt_slugshot_fixed_large",
+      "mass": 8,
+      "power": 1.02
+    },
+    "128049451": {
+      "symbol": "hpt_slugshot_gimbal_small",
+      "mass": 2,
+      "power": 0.59
+    },
+    "128049452": {
+      "symbol": "hpt_slugshot_gimbal_medium",
+      "mass": 4,
+      "power": 1.03
+    },
+    "128049453": {
+      "symbol": "hpt_slugshot_turret_small",
+      "mass": 2,
+      "power": 0.42
+    },
+    "128049454": {
+      "symbol": "hpt_slugshot_turret_medium",
+      "mass": 4,
+      "power": 0.79
+    },
+    "128049455": {
+      "symbol": "hpt_multicannon_fixed_small",
+      "mass": 2,
+      "power": 0.28
+    },
+    "128049456": {
+      "symbol": "hpt_multicannon_fixed_medium",
+      "mass": 4,
+      "power": 0.46
+    },
+    "128049457": {
+      "symbol": "hpt_multicannon_fixed_large",
+      "mass": 8,
+      "power": 0.64
+    },
+    "128049458": {
+      "symbol": "hpt_multicannon_fixed_huge",
+      "mass": 16,
+      "power": 0.73
+    },
+    "128049459": {
+      "symbol": "hpt_multicannon_gimbal_small",
+      "mass": 2,
+      "power": 0.37
+    },
+    "128049460": {
+      "symbol": "hpt_multicannon_gimbal_medium",
+      "mass": 4,
+      "power": 0.64
+    },
+    "128049461": {
+      "symbol": "hpt_multicannon_gimbal_large",
+      "mass": 8,
+      "power": 0.97
+    },
+    "128049462": {
+      "symbol": "hpt_multicannon_turret_small",
+      "mass": 2,
+      "power": 0.26
+    },
+    "128049463": {
+      "symbol": "hpt_multicannon_turret_medium",
+      "mass": 4,
+      "power": 0.5
+    },
+    "128049464": {
+      "symbol": "hpt_multicannon_turret_large",
+      "mass": 8,
+      "power": 0.86
+    },
+    "128049465": {
+      "symbol": "hpt_plasmaaccelerator_fixed_medium",
+      "mass": 4,
+      "power": 1.43
+    },
+    "128049466": {
+      "symbol": "hpt_plasmaaccelerator_fixed_large",
+      "mass": 8,
+      "power": 1.97
+    },
+    "128049467": {
+      "symbol": "hpt_plasmaaccelerator_fixed_huge",
+      "mass": 16,
+      "power": 2.63
+    },
+    "128049488": {
+      "symbol": "hpt_railgun_fixed_small",
+      "mass": 2,
+      "power": 1.15
+    },
+    "128049489": {
+      "symbol": "hpt_railgun_fixed_medium",
+      "mass": 4,
+      "power": 1.63
+    },
+    "128049492": {
+      "symbol": "hpt_basicmissilerack_fixed_small",
+      "mass": 2,
+      "power": 0.6
+    },
+    "128049493": {
+      "symbol": "hpt_basicmissilerack_fixed_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128049494": {
+      "symbol": "hpt_basicmissilerack_fixed_large",
+      "mass": 8,
+      "power": 1.62
+    },
+    "128049500": {
+      "symbol": "hpt_minelauncher_fixed_small",
+      "mass": 2,
+      "power": 0.4
+    },
+    "128049501": {
+      "symbol": "hpt_minelauncher_fixed_medium",
+      "mass": 4,
+      "power": 0.4
+    },
+    "128049509": {
+      "symbol": "hpt_advancedtorppylon_fixed_small",
+      "mass": 2,
+      "power": 0.4
+    },
+    "128049510": {
+      "symbol": "hpt_advancedtorppylon_fixed_medium",
+      "mass": 4,
+      "power": 0.4
+    },
+    "128049511": {
+      "symbol": "hpt_advancedtorppylon_fixed_large",
+      "mass": 8,
+      "power": 0.6
+    },
+    "128049513": {
+      "symbol": "hpt_chafflauncher_tiny",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128049516": {
+      "symbol": "hpt_electroniccountermeasure_tiny",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128049519": {
+      "symbol": "hpt_heatsinklauncher_turret_tiny",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128049522": {
+      "symbol": "hpt_plasmapointdefence_turret_tiny",
+      "mass": 0.5,
+      "power": 0.2
+    },
+    "128049525": {
+      "symbol": "hpt_mininglaser_fixed_small",
+      "mass": 2,
+      "power": 0.5
+    },
+    "128049526": {
+      "symbol": "hpt_mininglaser_fixed_medium",
+      "mass": 2,
+      "power": 0.75
+    },
+    "128049549": {
+      "symbol": "int_dockingcomputer_standard",
+      "power": 0.39
+    },
+    "128064033": {
+      "symbol": "int_powerplant_size2_class1",
+      "mass": 2.5
+    },
+    "128064034": {
+      "symbol": "int_powerplant_size2_class2",
+      "mass": 1
+    },
+    "128064035": {
+      "symbol": "int_powerplant_size2_class3",
+      "mass": 1.3
+    },
+    "128064036": {
+      "symbol": "int_powerplant_size2_class4",
+      "mass": 2
+    },
+    "128064037": {
+      "symbol": "int_powerplant_size2_class5",
+      "mass": 1.3
+    },
+    "128064038": {
+      "symbol": "int_powerplant_size3_class1",
+      "mass": 5
+    },
+    "128064039": {
+      "symbol": "int_powerplant_size3_class2",
+      "mass": 2
+    },
+    "128064040": {
+      "symbol": "int_powerplant_size3_class3",
+      "mass": 2.5
+    },
+    "128064041": {
+      "symbol": "int_powerplant_size3_class4",
+      "mass": 4
+    },
+    "128064042": {
+      "symbol": "int_powerplant_size3_class5",
+      "mass": 2.5
+    },
+    "128064043": {
+      "symbol": "int_powerplant_size4_class1",
+      "mass": 10
+    },
+    "128064044": {
+      "symbol": "int_powerplant_size4_class2",
+      "mass": 4
+    },
+    "128064045": {
+      "symbol": "int_powerplant_size4_class3",
+      "mass": 5
+    },
+    "128064046": {
+      "symbol": "int_powerplant_size4_class4",
+      "mass": 8
+    },
+    "128064047": {
+      "symbol": "int_powerplant_size4_class5",
+      "mass": 5
+    },
+    "128064048": {
+      "symbol": "int_powerplant_size5_class1",
+      "mass": 20
+    },
+    "128064049": {
+      "symbol": "int_powerplant_size5_class2",
+      "mass": 8
+    },
+    "128064050": {
+      "symbol": "int_powerplant_size5_class3",
+      "mass": 10
+    },
+    "128064051": {
+      "symbol": "int_powerplant_size5_class4",
+      "mass": 16
+    },
+    "128064052": {
+      "symbol": "int_powerplant_size5_class5",
+      "mass": 10
+    },
+    "128064053": {
+      "symbol": "int_powerplant_size6_class1",
+      "mass": 40
+    },
+    "128064054": {
+      "symbol": "int_powerplant_size6_class2",
+      "mass": 16
+    },
+    "128064055": {
+      "symbol": "int_powerplant_size6_class3",
+      "mass": 20
+    },
+    "128064056": {
+      "symbol": "int_powerplant_size6_class4",
+      "mass": 32
+    },
+    "128064057": {
+      "symbol": "int_powerplant_size6_class5",
+      "mass": 20
+    },
+    "128064058": {
+      "symbol": "int_powerplant_size7_class1",
+      "mass": 80
+    },
+    "128064059": {
+      "symbol": "int_powerplant_size7_class2",
+      "mass": 32
+    },
+    "128064060": {
+      "symbol": "int_powerplant_size7_class3",
+      "mass": 40
+    },
+    "128064061": {
+      "symbol": "int_powerplant_size7_class4",
+      "mass": 64
+    },
+    "128064062": {
+      "symbol": "int_powerplant_size7_class5",
+      "mass": 40
+    },
+    "128064063": {
+      "symbol": "int_powerplant_size8_class1",
+      "mass": 160
+    },
+    "128064064": {
+      "symbol": "int_powerplant_size8_class2",
+      "mass": 64
+    },
+    "128064065": {
+      "symbol": "int_powerplant_size8_class3",
+      "mass": 80
+    },
+    "128064066": {
+      "symbol": "int_powerplant_size8_class4",
+      "mass": 128
+    },
+    "128064067": {
+      "symbol": "int_powerplant_size8_class5",
+      "mass": 80
+    },
+    "128064068": {
+      "symbol": "int_engine_size2_class1",
+      "mass": 2.5,
+      "power": 2
+    },
+    "128064069": {
+      "symbol": "int_engine_size2_class2",
+      "mass": 1,
+      "power": 2.25
+    },
+    "128064070": {
+      "symbol": "int_engine_size2_class3",
+      "mass": 2.5,
+      "power": 2.5
+    },
+    "128064071": {
+      "symbol": "int_engine_size2_class4",
+      "mass": 4,
+      "power": 2.75
+    },
+    "128064072": {
+      "symbol": "int_engine_size2_class5",
+      "mass": 2.5,
+      "power": 3
+    },
+    "128064073": {
+      "symbol": "int_engine_size3_class1",
+      "mass": 5,
+      "power": 2.48
+    },
+    "128064074": {
+      "symbol": "int_engine_size3_class2",
+      "mass": 2,
+      "power": 2.79
+    },
+    "128064075": {
+      "symbol": "int_engine_size3_class3",
+      "mass": 5,
+      "power": 3.1
+    },
+    "128064076": {
+      "symbol": "int_engine_size3_class4",
+      "mass": 8,
+      "power": 3.41
+    },
+    "128064077": {
+      "symbol": "int_engine_size3_class5",
+      "mass": 5,
+      "power": 3.72
+    },
+    "128064078": {
+      "symbol": "int_engine_size4_class1",
+      "mass": 10,
+      "power": 3.28
+    },
+    "128064079": {
+      "symbol": "int_engine_size4_class2",
+      "mass": 4,
+      "power": 3.69
+    },
+    "128064080": {
+      "symbol": "int_engine_size4_class3",
+      "mass": 10,
+      "power": 4.1
+    },
+    "128064081": {
+      "symbol": "int_engine_size4_class4",
+      "mass": 16,
+      "power": 4.51
+    },
+    "128064082": {
+      "symbol": "int_engine_size4_class5",
+      "mass": 10,
+      "power": 4.92
+    },
+    "128064083": {
+      "symbol": "int_engine_size5_class1",
+      "mass": 20,
+      "power": 4.08
+    },
+    "128064084": {
+      "symbol": "int_engine_size5_class2",
+      "mass": 8,
+      "power": 4.59
+    },
+    "128064085": {
+      "symbol": "int_engine_size5_class3",
+      "mass": 20,
+      "power": 5.1
+    },
+    "128064086": {
+      "symbol": "int_engine_size5_class4",
+      "mass": 32,
+      "power": 5.61
+    },
+    "128064087": {
+      "symbol": "int_engine_size5_class5",
+      "mass": 20,
+      "power": 6.12
+    },
+    "128064088": {
+      "symbol": "int_engine_size6_class1",
+      "mass": 40,
+      "power": 5.04
+    },
+    "128064089": {
+      "symbol": "int_engine_size6_class2",
+      "mass": 16,
+      "power": 5.67
+    },
+    "128064090": {
+      "symbol": "int_engine_size6_class3",
+      "mass": 40,
+      "power": 6.3
+    },
+    "128064091": {
+      "symbol": "int_engine_size6_class4",
+      "mass": 64,
+      "power": 6.93
+    },
+    "128064092": {
+      "symbol": "int_engine_size6_class5",
+      "mass": 40,
+      "power": 7.56
+    },
+    "128064093": {
+      "symbol": "int_engine_size7_class1",
+      "mass": 80,
+      "power": 6.08
+    },
+    "128064094": {
+      "symbol": "int_engine_size7_class2",
+      "mass": 32,
+      "power": 6.84
+    },
+    "128064095": {
+      "symbol": "int_engine_size7_class3",
+      "mass": 80,
+      "power": 7.6
+    },
+    "128064096": {
+      "symbol": "int_engine_size7_class4",
+      "mass": 128,
+      "power": 8.36
+    },
+    "128064097": {
+      "symbol": "int_engine_size7_class5",
+      "mass": 80,
+      "power": 9.12
+    },
+    "128064098": {
+      "symbol": "int_engine_size8_class1",
+      "mass": 160,
+      "power": 7.2
+    },
+    "128064099": {
+      "symbol": "int_engine_size8_class2",
+      "mass": 64,
+      "power": 8.1
+    },
+    "128064100": {
+      "symbol": "int_engine_size8_class3",
+      "mass": 160,
+      "power": 9
+    },
+    "128064101": {
+      "symbol": "int_engine_size8_class4",
+      "mass": 256,
+      "power": 9.9
+    },
+    "128064102": {
+      "symbol": "int_engine_size8_class5",
+      "mass": 160,
+      "power": 10.8
+    },
+    "128064103": {
+      "symbol": "int_hyperdrive_size2_class1",
+      "mass": 2.5,
+      "power": 0.16
+    },
+    "128064104": {
+      "symbol": "int_hyperdrive_size2_class2",
+      "mass": 1,
+      "power": 0.18
+    },
+    "128064105": {
+      "symbol": "int_hyperdrive_size2_class3",
+      "mass": 2.5,
+      "power": 0.2
+    },
+    "128064106": {
+      "symbol": "int_hyperdrive_size2_class4",
+      "mass": 4,
+      "power": 0.25
+    },
+    "128064107": {
+      "symbol": "int_hyperdrive_size2_class5",
+      "mass": 2.5,
+      "power": 0.3
+    },
+    "128064108": {
+      "symbol": "int_hyperdrive_size3_class1",
+      "mass": 5,
+      "power": 0.24
+    },
+    "128064109": {
+      "symbol": "int_hyperdrive_size3_class2",
+      "mass": 2,
+      "power": 0.27
+    },
+    "128064110": {
+      "symbol": "int_hyperdrive_size3_class3",
+      "mass": 5,
+      "power": 0.3
+    },
+    "128064111": {
+      "symbol": "int_hyperdrive_size3_class4",
+      "mass": 8,
+      "power": 0.38
+    },
+    "128064112": {
+      "symbol": "int_hyperdrive_size3_class5",
+      "mass": 5,
+      "power": 0.45
+    },
+    "128064113": {
+      "symbol": "int_hyperdrive_size4_class1",
+      "mass": 10,
+      "power": 0.24
+    },
+    "128064114": {
+      "symbol": "int_hyperdrive_size4_class2",
+      "mass": 4,
+      "power": 0.27
+    },
+    "128064115": {
+      "symbol": "int_hyperdrive_size4_class3",
+      "mass": 10,
+      "power": 0.3
+    },
+    "128064116": {
+      "symbol": "int_hyperdrive_size4_class4",
+      "mass": 16,
+      "power": 0.38
+    },
+    "128064117": {
+      "symbol": "int_hyperdrive_size4_class5",
+      "mass": 10,
+      "power": 0.45
+    },
+    "128064118": {
+      "symbol": "int_hyperdrive_size5_class1",
+      "mass": 20,
+      "power": 0.32
+    },
+    "128064119": {
+      "symbol": "int_hyperdrive_size5_class2",
+      "mass": 8,
+      "power": 0.36
+    },
+    "128064120": {
+      "symbol": "int_hyperdrive_size5_class3",
+      "mass": 20,
+      "power": 0.4
+    },
+    "128064121": {
+      "symbol": "int_hyperdrive_size5_class4",
+      "mass": 32,
+      "power": 0.5
+    },
+    "128064122": {
+      "symbol": "int_hyperdrive_size5_class5",
+      "mass": 20,
+      "power": 0.6
+    },
+    "128064123": {
+      "symbol": "int_hyperdrive_size6_class1",
+      "mass": 40,
+      "power": 0.4
+    },
+    "128064124": {
+      "symbol": "int_hyperdrive_size6_class2",
+      "mass": 16,
+      "power": 0.45
+    },
+    "128064125": {
+      "symbol": "int_hyperdrive_size6_class3",
+      "mass": 40,
+      "power": 0.5
+    },
+    "128064126": {
+      "symbol": "int_hyperdrive_size6_class4",
+      "mass": 64,
+      "power": 0.63
+    },
+    "128064127": {
+      "symbol": "int_hyperdrive_size6_class5",
+      "mass": 40,
+      "power": 0.75
+    },
+    "128064128": {
+      "symbol": "int_hyperdrive_size7_class1",
+      "mass": 80,
+      "power": 0.48
+    },
+    "128064129": {
+      "symbol": "int_hyperdrive_size7_class2",
+      "mass": 32,
+      "power": 0.54
+    },
+    "128064130": {
+      "symbol": "int_hyperdrive_size7_class3",
+      "mass": 80,
+      "power": 0.6
+    },
+    "128064131": {
+      "symbol": "int_hyperdrive_size7_class4",
+      "mass": 128,
+      "power": 0.75
+    },
+    "128064132": {
+      "symbol": "int_hyperdrive_size7_class5",
+      "mass": 80,
+      "power": 0.9
+    },
+    "128064138": {
+      "symbol": "int_lifesupport_size1_class1",
+      "mass": 1.3,
+      "power": 0.32
+    },
+    "128064139": {
+      "symbol": "int_lifesupport_size1_class2",
+      "mass": 0.5,
+      "power": 0.36
+    },
+    "128064140": {
+      "symbol": "int_lifesupport_size1_class3",
+      "mass": 1.3,
+      "power": 0.4
+    },
+    "128064141": {
+      "symbol": "int_lifesupport_size1_class4",
+      "mass": 2,
+      "power": 0.44
+    },
+    "128064142": {
+      "symbol": "int_lifesupport_size1_class5",
+      "mass": 1.3,
+      "power": 0.48
+    },
+    "128064143": {
+      "symbol": "int_lifesupport_size2_class1",
+      "mass": 2.5,
+      "power": 0.37
+    },
+    "128064144": {
+      "symbol": "int_lifesupport_size2_class2",
+      "mass": 1,
+      "power": 0.41
+    },
+    "128064145": {
+      "symbol": "int_lifesupport_size2_class3",
+      "mass": 2.5,
+      "power": 0.46
+    },
+    "128064146": {
+      "symbol": "int_lifesupport_size2_class4",
+      "mass": 4,
+      "power": 0.51
+    },
+    "128064147": {
+      "symbol": "int_lifesupport_size2_class5",
+      "mass": 2.5,
+      "power": 0.55
+    },
+    "128064148": {
+      "symbol": "int_lifesupport_size3_class1",
+      "mass": 5,
+      "power": 0.42
+    },
+    "128064149": {
+      "symbol": "int_lifesupport_size3_class2",
+      "mass": 2,
+      "power": 0.48
+    },
+    "128064150": {
+      "symbol": "int_lifesupport_size3_class3",
+      "mass": 5,
+      "power": 0.53
+    },
+    "128064151": {
+      "symbol": "int_lifesupport_size3_class4",
+      "mass": 8,
+      "power": 0.58
+    },
+    "128064152": {
+      "symbol": "int_lifesupport_size3_class5",
+      "mass": 5,
+      "power": 0.64
+    },
+    "128064153": {
+      "symbol": "int_lifesupport_size4_class1",
+      "mass": 10,
+      "power": 0.5
+    },
+    "128064154": {
+      "symbol": "int_lifesupport_size4_class2",
+      "mass": 4,
+      "power": 0.56
+    },
+    "128064155": {
+      "symbol": "int_lifesupport_size4_class3",
+      "mass": 10,
+      "power": 0.62
+    },
+    "128064156": {
+      "symbol": "int_lifesupport_size4_class4",
+      "mass": 16,
+      "power": 0.68
+    },
+    "128064157": {
+      "symbol": "int_lifesupport_size4_class5",
+      "mass": 10,
+      "power": 0.74
+    },
+    "128064158": {
+      "symbol": "int_lifesupport_size5_class1",
+      "mass": 20,
+      "power": 0.57
+    },
+    "128064159": {
+      "symbol": "int_lifesupport_size5_class2",
+      "mass": 8,
+      "power": 0.64
+    },
+    "128064160": {
+      "symbol": "int_lifesupport_size5_class3",
+      "mass": 20,
+      "power": 0.71
+    },
+    "128064161": {
+      "symbol": "int_lifesupport_size5_class4",
+      "mass": 32,
+      "power": 0.78
+    },
+    "128064162": {
+      "symbol": "int_lifesupport_size5_class5",
+      "mass": 20,
+      "power": 0.85
+    },
+    "128064163": {
+      "symbol": "int_lifesupport_size6_class1",
+      "mass": 40,
+      "power": 0.64
+    },
+    "128064164": {
+      "symbol": "int_lifesupport_size6_class2",
+      "mass": 16,
+      "power": 0.72
+    },
+    "128064165": {
+      "symbol": "int_lifesupport_size6_class3",
+      "mass": 40,
+      "power": 0.8
+    },
+    "128064166": {
+      "symbol": "int_lifesupport_size6_class4",
+      "mass": 64,
+      "power": 0.88
+    },
+    "128064167": {
+      "symbol": "int_lifesupport_size6_class5",
+      "mass": 40,
+      "power": 0.96
+    },
+    "128064168": {
+      "symbol": "int_lifesupport_size7_class1",
+      "mass": 80,
+      "power": 0.72
+    },
+    "128064169": {
+      "symbol": "int_lifesupport_size7_class2",
+      "mass": 32,
+      "power": 0.81
+    },
+    "128064170": {
+      "symbol": "int_lifesupport_size7_class3",
+      "mass": 80,
+      "power": 0.9
+    },
+    "128064171": {
+      "symbol": "int_lifesupport_size7_class4",
+      "mass": 128,
+      "power": 0.99
+    },
+    "128064172": {
+      "symbol": "int_lifesupport_size7_class5",
+      "mass": 80,
+      "power": 1.08
+    },
+    "128064173": {
+      "symbol": "int_lifesupport_size8_class1",
+      "mass": 160,
+      "power": 0.8
+    },
+    "128064174": {
+      "symbol": "int_lifesupport_size8_class2",
+      "mass": 64,
+      "power": 0.9
+    },
+    "128064175": {
+      "symbol": "int_lifesupport_size8_class3",
+      "mass": 160,
+      "power": 1
+    },
+    "128064176": {
+      "symbol": "int_lifesupport_size8_class4",
+      "mass": 256,
+      "power": 1.1
+    },
+    "128064177": {
+      "symbol": "int_lifesupport_size8_class5",
+      "mass": 160,
+      "power": 1.2
+    },
+    "128064178": {
+      "symbol": "int_powerdistributor_size1_class1",
+      "mass": 1.3,
+      "power": 0.32
+    },
+    "128064179": {
+      "symbol": "int_powerdistributor_size1_class2",
+      "mass": 0.5,
+      "power": 0.36
+    },
+    "128064180": {
+      "symbol": "int_powerdistributor_size1_class3",
+      "mass": 1.3,
+      "power": 0.4
+    },
+    "128064181": {
+      "symbol": "int_powerdistributor_size1_class4",
+      "mass": 2,
+      "power": 0.44
+    },
+    "128064182": {
+      "symbol": "int_powerdistributor_size1_class5",
+      "mass": 1.3,
+      "power": 0.48
+    },
+    "128064183": {
+      "symbol": "int_powerdistributor_size2_class1",
+      "mass": 2.5,
+      "power": 0.36
+    },
+    "128064184": {
+      "symbol": "int_powerdistributor_size2_class2",
+      "mass": 1,
+      "power": 0.41
+    },
+    "128064185": {
+      "symbol": "int_powerdistributor_size2_class3",
+      "mass": 2.5,
+      "power": 0.45
+    },
+    "128064186": {
+      "symbol": "int_powerdistributor_size2_class4",
+      "mass": 4,
+      "power": 0.5
+    },
+    "128064187": {
+      "symbol": "int_powerdistributor_size2_class5",
+      "mass": 2.5,
+      "power": 0.54
+    },
+    "128064188": {
+      "symbol": "int_powerdistributor_size3_class1",
+      "mass": 5,
+      "power": 0.4
+    },
+    "128064189": {
+      "symbol": "int_powerdistributor_size3_class2",
+      "mass": 2,
+      "power": 0.45
+    },
+    "128064190": {
+      "symbol": "int_powerdistributor_size3_class3",
+      "mass": 5,
+      "power": 0.5
+    },
+    "128064191": {
+      "symbol": "int_powerdistributor_size3_class4",
+      "mass": 8,
+      "power": 0.55
+    },
+    "128064192": {
+      "symbol": "int_powerdistributor_size3_class5",
+      "mass": 5,
+      "power": 0.6
+    },
+    "128064193": {
+      "symbol": "int_powerdistributor_size4_class1",
+      "mass": 10,
+      "power": 0.45
+    },
+    "128064194": {
+      "symbol": "int_powerdistributor_size4_class2",
+      "mass": 4,
+      "power": 0.5
+    },
+    "128064195": {
+      "symbol": "int_powerdistributor_size4_class3",
+      "mass": 10,
+      "power": 0.56
+    },
+    "128064196": {
+      "symbol": "int_powerdistributor_size4_class4",
+      "mass": 16,
+      "power": 0.62
+    },
+    "128064197": {
+      "symbol": "int_powerdistributor_size4_class5",
+      "mass": 10,
+      "power": 0.67
+    },
+    "128064198": {
+      "symbol": "int_powerdistributor_size5_class1",
+      "mass": 20,
+      "power": 0.5
+    },
+    "128064199": {
+      "symbol": "int_powerdistributor_size5_class2",
+      "mass": 8,
+      "power": 0.56
+    },
+    "128064200": {
+      "symbol": "int_powerdistributor_size5_class3",
+      "mass": 20,
+      "power": 0.62
+    },
+    "128064201": {
+      "symbol": "int_powerdistributor_size5_class4",
+      "mass": 32,
+      "power": 0.68
+    },
+    "128064202": {
+      "symbol": "int_powerdistributor_size5_class5",
+      "mass": 20,
+      "power": 0.74
+    },
+    "128064203": {
+      "symbol": "int_powerdistributor_size6_class1",
+      "mass": 40,
+      "power": 0.54
+    },
+    "128064204": {
+      "symbol": "int_powerdistributor_size6_class2",
+      "mass": 16,
+      "power": 0.61
+    },
+    "128064205": {
+      "symbol": "int_powerdistributor_size6_class3",
+      "mass": 40,
+      "power": 0.68
+    },
+    "128064206": {
+      "symbol": "int_powerdistributor_size6_class4",
+      "mass": 64,
+      "power": 0.75
+    },
+    "128064207": {
+      "symbol": "int_powerdistributor_size6_class5",
+      "mass": 40,
+      "power": 0.82
+    },
+    "128064208": {
+      "symbol": "int_powerdistributor_size7_class1",
+      "mass": 80,
+      "power": 0.59
+    },
+    "128064209": {
+      "symbol": "int_powerdistributor_size7_class2",
+      "mass": 32,
+      "power": 0.67
+    },
+    "128064210": {
+      "symbol": "int_powerdistributor_size7_class3",
+      "mass": 80,
+      "power": 0.74
+    },
+    "128064211": {
+      "symbol": "int_powerdistributor_size7_class4",
+      "mass": 128,
+      "power": 0.81
+    },
+    "128064212": {
+      "symbol": "int_powerdistributor_size7_class5",
+      "mass": 80,
+      "power": 0.89
+    },
+    "128064213": {
+      "symbol": "int_powerdistributor_size8_class1",
+      "mass": 160,
+      "power": 0.64
+    },
+    "128064214": {
+      "symbol": "int_powerdistributor_size8_class2",
+      "mass": 64,
+      "power": 0.72
+    },
+    "128064215": {
+      "symbol": "int_powerdistributor_size8_class3",
+      "mass": 160,
+      "power": 0.8
+    },
+    "128064216": {
+      "symbol": "int_powerdistributor_size8_class4",
+      "mass": 256,
+      "power": 0.88
+    },
+    "128064217": {
+      "symbol": "int_powerdistributor_size8_class5",
+      "mass": 160,
+      "power": 0.96
+    },
+    "128064218": {
+      "symbol": "int_sensors_size1_class1",
+      "mass": 1.3,
+      "power": 0.16
+    },
+    "128064219": {
+      "symbol": "int_sensors_size1_class2",
+      "mass": 0.5,
+      "power": 0.18
+    },
+    "128064220": {
+      "symbol": "int_sensors_size1_class3",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128064221": {
+      "symbol": "int_sensors_size1_class4",
+      "mass": 2,
+      "power": 0.33
+    },
+    "128064222": {
+      "symbol": "int_sensors_size1_class5",
+      "mass": 1.3,
+      "power": 0.6
+    },
+    "128064223": {
+      "symbol": "int_sensors_size2_class1",
+      "mass": 2.5,
+      "power": 0.18
+    },
+    "128064224": {
+      "symbol": "int_sensors_size2_class2",
+      "mass": 1,
+      "power": 0.21
+    },
+    "128064225": {
+      "symbol": "int_sensors_size2_class3",
+      "mass": 2.5,
+      "power": 0.23
+    },
+    "128064226": {
+      "symbol": "int_sensors_size2_class4",
+      "mass": 4,
+      "power": 0.38
+    },
+    "128064227": {
+      "symbol": "int_sensors_size2_class5",
+      "mass": 2.5,
+      "power": 0.69
+    },
+    "128064228": {
+      "symbol": "int_sensors_size3_class1",
+      "mass": 5,
+      "power": 0.22
+    },
+    "128064229": {
+      "symbol": "int_sensors_size3_class2",
+      "mass": 2,
+      "power": 0.25
+    },
+    "128064230": {
+      "symbol": "int_sensors_size3_class3",
+      "mass": 5,
+      "power": 0.28
+    },
+    "128064231": {
+      "symbol": "int_sensors_size3_class4",
+      "mass": 8,
+      "power": 0.46
+    },
+    "128064232": {
+      "symbol": "int_sensors_size3_class5",
+      "mass": 5,
+      "power": 0.84
+    },
+    "128064233": {
+      "symbol": "int_sensors_size4_class1",
+      "mass": 10,
+      "power": 0.27
+    },
+    "128064234": {
+      "symbol": "int_sensors_size4_class2",
+      "mass": 4,
+      "power": 0.31
+    },
+    "128064235": {
+      "symbol": "int_sensors_size4_class3",
+      "mass": 10,
+      "power": 0.34
+    },
+    "128064236": {
+      "symbol": "int_sensors_size4_class4",
+      "mass": 16,
+      "power": 0.56
+    },
+    "128064237": {
+      "symbol": "int_sensors_size4_class5",
+      "mass": 10,
+      "power": 1.02
+    },
+    "128064238": {
+      "symbol": "int_sensors_size5_class1",
+      "mass": 20,
+      "power": 0.33
+    },
+    "128064239": {
+      "symbol": "int_sensors_size5_class2",
+      "mass": 8,
+      "power": 0.37
+    },
+    "128064240": {
+      "symbol": "int_sensors_size5_class3",
+      "mass": 20,
+      "power": 0.41
+    },
+    "128064241": {
+      "symbol": "int_sensors_size5_class4",
+      "mass": 32,
+      "power": 0.68
+    },
+    "128064242": {
+      "symbol": "int_sensors_size5_class5",
+      "mass": 20,
+      "power": 1.23
+    },
+    "128064243": {
+      "symbol": "int_sensors_size6_class1",
+      "mass": 40,
+      "power": 0.4
+    },
+    "128064244": {
+      "symbol": "int_sensors_size6_class2",
+      "mass": 16,
+      "power": 0.45
+    },
+    "128064245": {
+      "symbol": "int_sensors_size6_class3",
+      "mass": 40,
+      "power": 0.5
+    },
+    "128064246": {
+      "symbol": "int_sensors_size6_class4",
+      "mass": 64,
+      "power": 0.83
+    },
+    "128064247": {
+      "symbol": "int_sensors_size6_class5",
+      "mass": 40,
+      "power": 1.5
+    },
+    "128064248": {
+      "symbol": "int_sensors_size7_class1",
+      "mass": 80,
+      "power": 0.47
+    },
+    "128064249": {
+      "symbol": "int_sensors_size7_class2",
+      "mass": 32,
+      "power": 0.53
+    },
+    "128064250": {
+      "symbol": "int_sensors_size7_class3",
+      "mass": 80,
+      "power": 0.59
+    },
+    "128064251": {
+      "symbol": "int_sensors_size7_class4",
+      "mass": 128,
+      "power": 0.97
+    },
+    "128064252": {
+      "symbol": "int_sensors_size7_class5",
+      "mass": 80,
+      "power": 1.77
+    },
+    "128064253": {
+      "symbol": "int_sensors_size8_class1",
+      "mass": 160,
+      "power": 0.55
+    },
+    "128064254": {
+      "symbol": "int_sensors_size8_class2",
+      "mass": 64,
+      "power": 0.62
+    },
+    "128064255": {
+      "symbol": "int_sensors_size8_class3",
+      "mass": 160,
+      "power": 0.69
+    },
+    "128064256": {
+      "symbol": "int_sensors_size8_class4",
+      "mass": 256,
+      "power": 1.14
+    },
+    "128064257": {
+      "symbol": "int_sensors_size8_class5",
+      "mass": 160,
+      "power": 2.07
+    },
+    "128064258": {
+      "symbol": "int_shieldgenerator_size1_class1",
+      "mass": 1.3,
+      "power": 0.72
+    },
+    "128064259": {
+      "symbol": "int_shieldgenerator_size1_class2",
+      "mass": 0.5,
+      "power": 0.96
+    },
+    "128064260": {
+      "symbol": "int_shieldgenerator_size1_class3",
+      "mass": 1.3,
+      "power": 1.2
+    },
+    "128064262": {
+      "symbol": "int_shieldgenerator_size1_class5",
+      "mass": 1.3,
+      "power": 1.68
+    },
+    "128064263": {
+      "symbol": "int_shieldgenerator_size2_class1",
+      "mass": 2.5,
+      "power": 0.9
+    },
+    "128064264": {
+      "symbol": "int_shieldgenerator_size2_class2",
+      "mass": 1,
+      "power": 1.2
+    },
+    "128064265": {
+      "symbol": "int_shieldgenerator_size2_class3",
+      "mass": 2.5,
+      "power": 1.5
+    },
+    "128064266": {
+      "symbol": "int_shieldgenerator_size2_class4",
+      "mass": 4,
+      "power": 1.8
+    },
+    "128064267": {
+      "symbol": "int_shieldgenerator_size2_class5",
+      "mass": 2.5,
+      "power": 2.1
+    },
+    "128064268": {
+      "symbol": "int_shieldgenerator_size3_class1",
+      "mass": 5,
+      "power": 1.08
+    },
+    "128064269": {
+      "symbol": "int_shieldgenerator_size3_class2",
+      "mass": 2,
+      "power": 1.44
+    },
+    "128064270": {
+      "symbol": "int_shieldgenerator_size3_class3",
+      "mass": 5,
+      "power": 1.8
+    },
+    "128064271": {
+      "symbol": "int_shieldgenerator_size3_class4",
+      "mass": 8,
+      "power": 2.16
+    },
+    "128064272": {
+      "symbol": "int_shieldgenerator_size3_class5",
+      "mass": 5,
+      "power": 2.52
+    },
+    "128064273": {
+      "symbol": "int_shieldgenerator_size4_class1",
+      "mass": 10,
+      "power": 1.32
+    },
+    "128064274": {
+      "symbol": "int_shieldgenerator_size4_class2",
+      "mass": 4,
+      "power": 1.76
+    },
+    "128064275": {
+      "symbol": "int_shieldgenerator_size4_class3",
+      "mass": 10,
+      "power": 2.2
+    },
+    "128064276": {
+      "symbol": "int_shieldgenerator_size4_class4",
+      "mass": 16,
+      "power": 2.64
+    },
+    "128064277": {
+      "symbol": "int_shieldgenerator_size4_class5",
+      "mass": 10,
+      "power": 3.08
+    },
+    "128064278": {
+      "symbol": "int_shieldgenerator_size5_class1",
+      "mass": 20,
+      "power": 1.56
+    },
+    "128064279": {
+      "symbol": "int_shieldgenerator_size5_class2",
+      "mass": 8,
+      "power": 2.08
+    },
+    "128064280": {
+      "symbol": "int_shieldgenerator_size5_class3",
+      "mass": 20,
+      "power": 2.6
+    },
+    "128064281": {
+      "symbol": "int_shieldgenerator_size5_class4",
+      "mass": 32,
+      "power": 3.12
+    },
+    "128064282": {
+      "symbol": "int_shieldgenerator_size5_class5",
+      "mass": 20,
+      "power": 3.64
+    },
+    "128064283": {
+      "symbol": "int_shieldgenerator_size6_class1",
+      "mass": 40,
+      "power": 1.86
+    },
+    "128064284": {
+      "symbol": "int_shieldgenerator_size6_class2",
+      "mass": 16,
+      "power": 2.48
+    },
+    "128064285": {
+      "symbol": "int_shieldgenerator_size6_class3",
+      "mass": 40,
+      "power": 3.1
+    },
+    "128064286": {
+      "symbol": "int_shieldgenerator_size6_class4",
+      "mass": 64,
+      "power": 3.72
+    },
+    "128064287": {
+      "symbol": "int_shieldgenerator_size6_class5",
+      "mass": 40,
+      "power": 4.34
+    },
+    "128064288": {
+      "symbol": "int_shieldgenerator_size7_class1",
+      "mass": 80,
+      "power": 2.1
+    },
+    "128064289": {
+      "symbol": "int_shieldgenerator_size7_class2",
+      "mass": 32,
+      "power": 2.8
+    },
+    "128064290": {
+      "symbol": "int_shieldgenerator_size7_class3",
+      "mass": 80,
+      "power": 3.5
+    },
+    "128064291": {
+      "symbol": "int_shieldgenerator_size7_class4",
+      "mass": 128,
+      "power": 4.2
+    },
+    "128064292": {
+      "symbol": "int_shieldgenerator_size7_class5",
+      "mass": 80,
+      "power": 4.9
+    },
+    "128064293": {
+      "symbol": "int_shieldgenerator_size8_class1",
+      "mass": 160,
+      "power": 2.4
+    },
+    "128064294": {
+      "symbol": "int_shieldgenerator_size8_class2",
+      "mass": 64,
+      "power": 3.2
+    },
+    "128064295": {
+      "symbol": "int_shieldgenerator_size8_class3",
+      "mass": 160,
+      "power": 4
+    },
+    "128064296": {
+      "symbol": "int_shieldgenerator_size8_class4",
+      "mass": 256,
+      "power": 4.8
+    },
+    "128064297": {
+      "symbol": "int_shieldgenerator_size8_class5",
+      "mass": 160,
+      "power": 5.6
+    },
+    "128064298": {
+      "symbol": "int_shieldcellbank_size1_class1",
+      "mass": 1.3,
+      "power": 0.41
+    },
+    "128064299": {
+      "symbol": "int_shieldcellbank_size1_class2",
+      "mass": 0.5,
+      "power": 0.55
+    },
+    "128064300": {
+      "symbol": "int_shieldcellbank_size1_class3",
+      "mass": 1.3,
+      "power": 0.69
+    },
+    "128064301": {
+      "symbol": "int_shieldcellbank_size1_class4",
+      "mass": 2,
+      "power": 0.83
+    },
+    "128064302": {
+      "symbol": "int_shieldcellbank_size1_class5",
+      "mass": 1.3,
+      "power": 0.97
+    },
+    "128064303": {
+      "symbol": "int_shieldcellbank_size2_class1",
+      "mass": 2.5,
+      "power": 0.5
+    },
+    "128064304": {
+      "symbol": "int_shieldcellbank_size2_class2",
+      "mass": 1,
+      "power": 0.67
+    },
+    "128064305": {
+      "symbol": "int_shieldcellbank_size2_class3",
+      "mass": 2.5,
+      "power": 0.84
+    },
+    "128064306": {
+      "symbol": "int_shieldcellbank_size2_class4",
+      "mass": 4,
+      "power": 1.01
+    },
+    "128064307": {
+      "symbol": "int_shieldcellbank_size2_class5",
+      "mass": 2.5,
+      "power": 1.18
+    },
+    "128064308": {
+      "symbol": "int_shieldcellbank_size3_class1",
+      "mass": 5,
+      "power": 0.61
+    },
+    "128064309": {
+      "symbol": "int_shieldcellbank_size3_class2",
+      "mass": 2,
+      "power": 0.82
+    },
+    "128064310": {
+      "symbol": "int_shieldcellbank_size3_class3",
+      "mass": 5,
+      "power": 1.02
+    },
+    "128064311": {
+      "symbol": "int_shieldcellbank_size3_class4",
+      "mass": 8,
+      "power": 1.22
+    },
+    "128064312": {
+      "symbol": "int_shieldcellbank_size3_class5",
+      "mass": 5,
+      "power": 1.43
+    },
+    "128064313": {
+      "symbol": "int_shieldcellbank_size4_class1",
+      "mass": 10,
+      "power": 0.74
+    },
+    "128064314": {
+      "symbol": "int_shieldcellbank_size4_class2",
+      "mass": 4,
+      "power": 0.98
+    },
+    "128064315": {
+      "symbol": "int_shieldcellbank_size4_class3",
+      "mass": 10,
+      "power": 1.23
+    },
+    "128064316": {
+      "symbol": "int_shieldcellbank_size4_class4",
+      "mass": 16,
+      "power": 1.48
+    },
+    "128064317": {
+      "symbol": "int_shieldcellbank_size4_class5",
+      "mass": 10,
+      "power": 1.72
+    },
+    "128064318": {
+      "symbol": "int_shieldcellbank_size5_class1",
+      "mass": 20,
+      "power": 0.9
+    },
+    "128064319": {
+      "symbol": "int_shieldcellbank_size5_class2",
+      "mass": 8,
+      "power": 1.2
+    },
+    "128064320": {
+      "symbol": "int_shieldcellbank_size5_class3",
+      "mass": 20,
+      "power": 1.5
+    },
+    "128064321": {
+      "symbol": "int_shieldcellbank_size5_class4",
+      "mass": 32,
+      "power": 1.8
+    },
+    "128064322": {
+      "symbol": "int_shieldcellbank_size5_class5",
+      "mass": 20,
+      "power": 2.1
+    },
+    "128064323": {
+      "symbol": "int_shieldcellbank_size6_class1",
+      "mass": 40,
+      "power": 1.06
+    },
+    "128064324": {
+      "symbol": "int_shieldcellbank_size6_class2",
+      "mass": 16,
+      "power": 1.42
+    },
+    "128064325": {
+      "symbol": "int_shieldcellbank_size6_class3",
+      "mass": 40,
+      "power": 1.77
+    },
+    "128064326": {
+      "symbol": "int_shieldcellbank_size6_class4",
+      "mass": 64,
+      "power": 2.12
+    },
+    "128064327": {
+      "symbol": "int_shieldcellbank_size6_class5",
+      "mass": 40,
+      "power": 2.48
+    },
+    "128064328": {
+      "symbol": "int_shieldcellbank_size7_class1",
+      "mass": 80,
+      "power": 1.24
+    },
+    "128064329": {
+      "symbol": "int_shieldcellbank_size7_class2",
+      "mass": 32,
+      "power": 1.66
+    },
+    "128064330": {
+      "symbol": "int_shieldcellbank_size7_class3",
+      "mass": 80,
+      "power": 2.07
+    },
+    "128064331": {
+      "symbol": "int_shieldcellbank_size7_class4",
+      "mass": 128,
+      "power": 2.48
+    },
+    "128064332": {
+      "symbol": "int_shieldcellbank_size7_class5",
+      "mass": 80,
+      "power": 2.9
+    },
+    "128064333": {
+      "symbol": "int_shieldcellbank_size8_class1",
+      "mass": 160,
+      "power": 1.44
+    },
+    "128064334": {
+      "symbol": "int_shieldcellbank_size8_class2",
+      "mass": 64,
+      "power": 1.92
+    },
+    "128064335": {
+      "symbol": "int_shieldcellbank_size8_class3",
+      "mass": 160,
+      "power": 2.4
+    },
+    "128064336": {
+      "symbol": "int_shieldcellbank_size8_class4",
+      "mass": 256,
+      "power": 2.88
+    },
+    "128064337": {
+      "symbol": "int_shieldcellbank_size8_class5",
+      "mass": 160,
+      "power": 3.36
+    },
+    "128064338": {
+      "symbol": "int_cargorack_size1_class1",
+      "mass": 0
+    },
+    "128064339": {
+      "symbol": "int_cargorack_size2_class1",
+      "mass": 0
+    },
+    "128064340": {
+      "symbol": "int_cargorack_size3_class1",
+      "mass": 0
+    },
+    "128064341": {
+      "symbol": "int_cargorack_size4_class1",
+      "mass": 0
+    },
+    "128064342": {
+      "symbol": "int_cargorack_size5_class1",
+      "mass": 0
+    },
+    "128064343": {
+      "symbol": "int_cargorack_size6_class1",
+      "mass": 0
+    },
+    "128064344": {
+      "symbol": "int_cargorack_size7_class1",
+      "mass": 0
+    },
+    "128064345": {
+      "symbol": "int_cargorack_size8_class1",
+      "mass": 0
+    },
+    "128064346": {
+      "symbol": "int_fueltank_size1_class3",
+      "mass": 0
+    },
+    "128064347": {
+      "symbol": "int_fueltank_size2_class3",
+      "mass": 0
+    },
+    "128064348": {
+      "symbol": "int_fueltank_size3_class3",
+      "mass": 0
+    },
+    "128064349": {
+      "symbol": "int_fueltank_size4_class3",
+      "mass": 0
+    },
+    "128064350": {
+      "symbol": "int_fueltank_size5_class3",
+      "mass": 0
+    },
+    "128064351": {
+      "symbol": "int_fueltank_size6_class3",
+      "mass": 0
+    },
+    "128064352": {
+      "symbol": "int_fueltank_size7_class3",
+      "mass": 0
+    },
+    "128064353": {
+      "symbol": "int_fueltank_size8_class3",
+      "mass": 0
+    },
+    "128066532": {
+      "symbol": "int_dronecontrol_resourcesiphon_size1_class1",
+      "mass": 1.3,
+      "power": 0.12
+    },
+    "128066533": {
+      "symbol": "int_dronecontrol_resourcesiphon_size1_class2",
+      "mass": 0.5,
+      "power": 0.16
+    },
+    "128066534": {
+      "symbol": "int_dronecontrol_resourcesiphon_size1_class3",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128066535": {
+      "symbol": "int_dronecontrol_resourcesiphon_size1_class4",
+      "mass": 2,
+      "power": 0.24
+    },
+    "128066536": {
+      "symbol": "int_dronecontrol_resourcesiphon_size1_class5",
+      "mass": 1.3,
+      "power": 0.28
+    },
+    "128066537": {
+      "symbol": "int_dronecontrol_resourcesiphon_size3_class1",
+      "mass": 5,
+      "power": 0.18
+    },
+    "128066538": {
+      "symbol": "int_dronecontrol_resourcesiphon_size3_class2",
+      "mass": 2,
+      "power": 0.24
+    },
+    "128066539": {
+      "symbol": "int_dronecontrol_resourcesiphon_size3_class3",
+      "mass": 5,
+      "power": 0.3
+    },
+    "128066540": {
+      "symbol": "int_dronecontrol_resourcesiphon_size3_class4",
+      "mass": 8,
+      "power": 0.36
+    },
+    "128066541": {
+      "symbol": "int_dronecontrol_resourcesiphon_size3_class5",
+      "mass": 5,
+      "power": 0.42
+    },
+    "128066542": {
+      "symbol": "int_dronecontrol_resourcesiphon_size5_class1",
+      "mass": 20,
+      "power": 0.3
+    },
+    "128066543": {
+      "symbol": "int_dronecontrol_resourcesiphon_size5_class2",
+      "mass": 8,
+      "power": 0.4
+    },
+    "128066544": {
+      "symbol": "int_dronecontrol_resourcesiphon_size5_class3",
+      "mass": 20,
+      "power": 0.5
+    },
+    "128066545": {
+      "symbol": "int_dronecontrol_resourcesiphon_size5_class4",
+      "mass": 32,
+      "power": 0.6
+    },
+    "128066546": {
+      "symbol": "int_dronecontrol_resourcesiphon_size5_class5",
+      "mass": 20,
+      "power": 0.7
+    },
+    "128066547": {
+      "symbol": "int_dronecontrol_resourcesiphon_size7_class1",
+      "mass": 80,
+      "power": 0.42
+    },
+    "128066548": {
+      "symbol": "int_dronecontrol_resourcesiphon_size7_class2",
+      "mass": 32,
+      "power": 0.56
+    },
+    "128066549": {
+      "symbol": "int_dronecontrol_resourcesiphon_size7_class3",
+      "mass": 80,
+      "power": 0.7
+    },
+    "128066550": {
+      "symbol": "int_dronecontrol_resourcesiphon_size7_class4",
+      "mass": 128,
+      "power": 0.84
+    },
+    "128066551": {
+      "symbol": "int_dronecontrol_resourcesiphon_size7_class5",
+      "mass": 80,
+      "power": 0.98
+    },
+    "128662520": {
+      "symbol": "hpt_cargoscanner_size0_class1",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128662521": {
+      "symbol": "hpt_cargoscanner_size0_class2",
+      "mass": 1.3,
+      "power": 0.4
+    },
+    "128662522": {
+      "symbol": "hpt_cargoscanner_size0_class3",
+      "mass": 1.3,
+      "power": 0.8
+    },
+    "128662523": {
+      "symbol": "hpt_cargoscanner_size0_class4",
+      "mass": 1.3,
+      "power": 1.6
+    },
+    "128662524": {
+      "symbol": "hpt_cargoscanner_size0_class5",
+      "mass": 1.3,
+      "power": 3.2
+    },
+    "128662525": {
+      "symbol": "hpt_cloudscanner_size0_class1",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128662526": {
+      "symbol": "hpt_cloudscanner_size0_class2",
+      "mass": 1.3,
+      "power": 0.4
+    },
+    "128662527": {
+      "symbol": "hpt_cloudscanner_size0_class3",
+      "mass": 1.3,
+      "power": 0.8
+    },
+    "128662528": {
+      "symbol": "hpt_cloudscanner_size0_class4",
+      "mass": 1.3,
+      "power": 1.6
+    },
+    "128662529": {
+      "symbol": "hpt_cloudscanner_size0_class5",
+      "mass": 1.3,
+      "power": 3.2
+    },
+    "128662530": {
+      "symbol": "hpt_crimescanner_size0_class1",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128662531": {
+      "symbol": "hpt_crimescanner_size0_class2",
+      "mass": 1.3,
+      "power": 0.4
+    },
+    "128662532": {
+      "symbol": "hpt_crimescanner_size0_class3",
+      "mass": 1.3,
+      "power": 0.8
+    },
+    "128662533": {
+      "symbol": "hpt_crimescanner_size0_class4",
+      "mass": 1.3,
+      "power": 1.6
+    },
+    "128662534": {
+      "symbol": "hpt_crimescanner_size0_class5",
+      "mass": 1.3,
+      "power": 3.2
+    },
+    "128666634": {
+      "symbol": "int_detailedsurfacescanner_tiny",
+      "mass": 0,
+      "power": 0
+    },
+    "128666644": {
+      "symbol": "int_fuelscoop_size1_class1",
+      "power": 0.14
+    },
+    "128666645": {
+      "symbol": "int_fuelscoop_size2_class1",
+      "power": 0.17
+    },
+    "128666646": {
+      "symbol": "int_fuelscoop_size3_class1",
+      "power": 0.2
+    },
+    "128666647": {
+      "symbol": "int_fuelscoop_size4_class1",
+      "power": 0.25
+    },
+    "128666648": {
+      "symbol": "int_fuelscoop_size5_class1",
+      "power": 0.3
+    },
+    "128666649": {
+      "symbol": "int_fuelscoop_size6_class1",
+      "power": 0.35
+    },
+    "128666650": {
+      "symbol": "int_fuelscoop_size7_class1",
+      "power": 0.41
+    },
+    "128666651": {
+      "symbol": "int_fuelscoop_size8_class1",
+      "power": 0.48
+    },
+    "128666652": {
+      "symbol": "int_fuelscoop_size1_class2",
+      "power": 0.18
+    },
+    "128666653": {
+      "symbol": "int_fuelscoop_size2_class2",
+      "power": 0.22
+    },
+    "128666654": {
+      "symbol": "int_fuelscoop_size3_class2",
+      "power": 0.27
+    },
+    "128666655": {
+      "symbol": "int_fuelscoop_size4_class2",
+      "power": 0.33
+    },
+    "128666656": {
+      "symbol": "int_fuelscoop_size5_class2",
+      "power": 0.4
+    },
+    "128666657": {
+      "symbol": "int_fuelscoop_size6_class2",
+      "power": 0.47
+    },
+    "128666658": {
+      "symbol": "int_fuelscoop_size7_class2",
+      "power": 0.55
+    },
+    "128666659": {
+      "symbol": "int_fuelscoop_size8_class2",
+      "power": 0.64
+    },
+    "128666660": {
+      "symbol": "int_fuelscoop_size1_class3",
+      "power": 0.23
+    },
+    "128666661": {
+      "symbol": "int_fuelscoop_size2_class3",
+      "power": 0.28
+    },
+    "128666662": {
+      "symbol": "int_fuelscoop_size3_class3",
+      "power": 0.34
+    },
+    "128666663": {
+      "symbol": "int_fuelscoop_size4_class3",
+      "power": 0.41
+    },
+    "128666664": {
+      "symbol": "int_fuelscoop_size5_class3",
+      "power": 0.5
+    },
+    "128666665": {
+      "symbol": "int_fuelscoop_size6_class3",
+      "power": 0.59
+    },
+    "128666666": {
+      "symbol": "int_fuelscoop_size7_class3",
+      "power": 0.69
+    },
+    "128666667": {
+      "symbol": "int_fuelscoop_size8_class3",
+      "power": 0.8
+    },
+    "128666668": {
+      "symbol": "int_fuelscoop_size1_class4",
+      "power": 0.28
+    },
+    "128666669": {
+      "symbol": "int_fuelscoop_size2_class4",
+      "power": 0.34
+    },
+    "128666670": {
+      "symbol": "int_fuelscoop_size3_class4",
+      "power": 0.41
+    },
+    "128666671": {
+      "symbol": "int_fuelscoop_size4_class4",
+      "power": 0.49
+    },
+    "128666672": {
+      "symbol": "int_fuelscoop_size5_class4",
+      "power": 0.6
+    },
+    "128666673": {
+      "symbol": "int_fuelscoop_size6_class4",
+      "power": 0.71
+    },
+    "128666674": {
+      "symbol": "int_fuelscoop_size7_class4",
+      "power": 0.83
+    },
+    "128666675": {
+      "symbol": "int_fuelscoop_size8_class4",
+      "power": 0.96
+    },
+    "128666676": {
+      "symbol": "int_fuelscoop_size1_class5",
+      "power": 0.32
+    },
+    "128666677": {
+      "symbol": "int_fuelscoop_size2_class5",
+      "power": 0.39
+    },
+    "128666678": {
+      "symbol": "int_fuelscoop_size3_class5",
+      "power": 0.48
+    },
+    "128666679": {
+      "symbol": "int_fuelscoop_size4_class5",
+      "power": 0.57
+    },
+    "128666680": {
+      "symbol": "int_fuelscoop_size5_class5",
+      "power": 0.7
+    },
+    "128666681": {
+      "symbol": "int_fuelscoop_size6_class5",
+      "power": 0.83
+    },
+    "128666682": {
+      "symbol": "int_fuelscoop_size7_class5",
+      "power": 0.97
+    },
+    "128666683": {
+      "symbol": "int_fuelscoop_size8_class5",
+      "power": 1.12
+    },
+    "128666684": {
+      "symbol": "int_refinery_size1_class1",
+      "power": 0.14,
+      "refineryBins": 1
+    },
+    "128666685": {
+      "symbol": "int_refinery_size2_class1",
+      "power": 0.17,
+      "refineryBins": 2
+    },
+    "128666686": {
+      "symbol": "int_refinery_size3_class1",
+      "power": 0.2,
+      "refineryBins": 3
+    },
+    "128666687": {
+      "symbol": "int_refinery_size4_class1",
+      "power": 0.25,
+      "refineryBins": 4
+    },
+    "128666688": {
+      "symbol": "int_refinery_size1_class2",
+      "power": 0.18,
+      "refineryBins": 1
+    },
+    "128666689": {
+      "symbol": "int_refinery_size2_class2",
+      "power": 0.22,
+      "refineryBins": 3
+    },
+    "128666690": {
+      "symbol": "int_refinery_size3_class2",
+      "power": 0.27,
+      "refineryBins": 4
+    },
+    "128666691": {
+      "symbol": "int_refinery_size4_class2",
+      "power": 0.33,
+      "refineryBins": 5
+    },
+    "128666692": {
+      "symbol": "int_refinery_size1_class3",
+      "power": 0.23,
+      "refineryBins": 2
+    },
+    "128666693": {
+      "symbol": "int_refinery_size2_class3",
+      "power": 0.28,
+      "refineryBins": 4
+    },
+    "128666694": {
+      "symbol": "int_refinery_size3_class3",
+      "power": 0.34,
+      "refineryBins": 6
+    },
+    "128666695": {
+      "symbol": "int_refinery_size4_class3",
+      "power": 0.41,
+      "refineryBins": 7
+    },
+    "128666696": {
+      "symbol": "int_refinery_size1_class4",
+      "power": 0.28,
+      "refineryBins": 3
+    },
+    "128666697": {
+      "symbol": "int_refinery_size2_class4",
+      "power": 0.34,
+      "refineryBins": 5
+    },
+    "128666698": {
+      "symbol": "int_refinery_size3_class4",
+      "power": 0.41,
+      "refineryBins": 7
+    },
+    "128666699": {
+      "symbol": "int_refinery_size4_class4",
+      "power": 0.49,
+      "refineryBins": 9
+    },
+    "128666700": {
+      "symbol": "int_refinery_size1_class5",
+      "power": 0.32,
+      "refineryBins": 4
+    },
+    "128666701": {
+      "symbol": "int_refinery_size2_class5",
+      "power": 0.39,
+      "refineryBins": 6
+    },
+    "128666702": {
+      "symbol": "int_refinery_size3_class5",
+      "power": 0.48,
+      "refineryBins": 8
+    },
+    "128666703": {
+      "symbol": "int_refinery_size4_class5",
+      "power": 0.57,
+      "refineryBins": 10
+    },
+    "128666704": {
+      "symbol": "int_fsdinterdictor_size1_class1",
+      "mass": 1.3,
+      "power": 0.14
+    },
+    "128666705": {
+      "symbol": "int_fsdinterdictor_size2_class1",
+      "mass": 2.5,
+      "power": 0.17
+    },
+    "128666706": {
+      "symbol": "int_fsdinterdictor_size3_class1",
+      "mass": 5,
+      "power": 0.2
+    },
+    "128666707": {
+      "symbol": "int_fsdinterdictor_size4_class1",
+      "mass": 10,
+      "power": 0.25
+    },
+    "128666708": {
+      "symbol": "int_fsdinterdictor_size1_class2",
+      "mass": 0.5,
+      "power": 0.18
+    },
+    "128666709": {
+      "symbol": "int_fsdinterdictor_size2_class2",
+      "mass": 1,
+      "power": 0.22
+    },
+    "128666710": {
+      "symbol": "int_fsdinterdictor_size3_class2",
+      "mass": 2,
+      "power": 0.27
+    },
+    "128666711": {
+      "symbol": "int_fsdinterdictor_size4_class2",
+      "mass": 4,
+      "power": 0.33
+    },
+    "128666712": {
+      "symbol": "int_fsdinterdictor_size1_class3",
+      "mass": 1.3,
+      "power": 0.23
+    },
+    "128666713": {
+      "symbol": "int_fsdinterdictor_size2_class3",
+      "mass": 2.5,
+      "power": 0.28
+    },
+    "128666714": {
+      "symbol": "int_fsdinterdictor_size3_class3",
+      "mass": 5,
+      "power": 0.34
+    },
+    "128666715": {
+      "symbol": "int_fsdinterdictor_size4_class3",
+      "mass": 10,
+      "power": 0.41
+    },
+    "128666716": {
+      "symbol": "int_fsdinterdictor_size1_class4",
+      "mass": 2,
+      "power": 0.28
+    },
+    "128666717": {
+      "symbol": "int_fsdinterdictor_size2_class4",
+      "mass": 4,
+      "power": 0.34
+    },
+    "128666718": {
+      "symbol": "int_fsdinterdictor_size3_class4",
+      "mass": 8,
+      "power": 0.41
+    },
+    "128666719": {
+      "symbol": "int_fsdinterdictor_size4_class4",
+      "mass": 16,
+      "power": 0.49
+    },
+    "128666720": {
+      "symbol": "int_fsdinterdictor_size1_class5",
+      "mass": 1.3,
+      "power": 0.32
+    },
+    "128666721": {
+      "symbol": "int_fsdinterdictor_size2_class5",
+      "mass": 2.5,
+      "power": 0.39
+    },
+    "128666722": {
+      "symbol": "int_fsdinterdictor_size3_class5",
+      "mass": 5,
+      "power": 0.48
+    },
+    "128666723": {
+      "symbol": "int_fsdinterdictor_size4_class5",
+      "mass": 10,
+      "power": 0.57
+    },
+    "128666724": {
+      "symbol": "hpt_dumbfiremissilerack_fixed_small",
+      "mass": 2,
+      "power": 0.4
+    },
+    "128666725": {
+      "symbol": "hpt_dumbfiremissilerack_fixed_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128667598": {
+      "symbol": "int_repairer_size1_class1",
+      "power": 0.54
+    },
+    "128667599": {
+      "symbol": "int_repairer_size2_class1",
+      "power": 0.68
+    },
+    "128667600": {
+      "symbol": "int_repairer_size3_class1",
+      "power": 0.81
+    },
+    "128667601": {
+      "symbol": "int_repairer_size4_class1",
+      "power": 0.99
+    },
+    "128667602": {
+      "symbol": "int_repairer_size5_class1",
+      "power": 1.17
+    },
+    "128667603": {
+      "symbol": "int_repairer_size6_class1",
+      "power": 1.4
+    },
+    "128667604": {
+      "symbol": "int_repairer_size7_class1",
+      "power": 1.58
+    },
+    "128667605": {
+      "symbol": "int_repairer_size8_class1",
+      "power": 1.8
+    },
+    "128667606": {
+      "symbol": "int_repairer_size1_class2",
+      "power": 0.72
+    },
+    "128667607": {
+      "symbol": "int_repairer_size2_class2",
+      "power": 0.9
+    },
+    "128667608": {
+      "symbol": "int_repairer_size3_class2",
+      "power": 1.08
+    },
+    "128667609": {
+      "symbol": "int_repairer_size4_class2",
+      "power": 1.32
+    },
+    "128667610": {
+      "symbol": "int_repairer_size5_class2",
+      "power": 1.56
+    },
+    "128667611": {
+      "symbol": "int_repairer_size6_class2",
+      "power": 1.86
+    },
+    "128667612": {
+      "symbol": "int_repairer_size7_class2",
+      "power": 2.1
+    },
+    "128667613": {
+      "symbol": "int_repairer_size8_class2",
+      "power": 2.4
+    },
+    "128667614": {
+      "symbol": "int_repairer_size1_class3",
+      "power": 0.9
+    },
+    "128667615": {
+      "symbol": "int_repairer_size2_class3",
+      "power": 1.13
+    },
+    "128667616": {
+      "symbol": "int_repairer_size3_class3",
+      "power": 1.35
+    },
+    "128667617": {
+      "symbol": "int_repairer_size4_class3",
+      "power": 1.65
+    },
+    "128667618": {
+      "symbol": "int_repairer_size5_class3",
+      "power": 1.95
+    },
+    "128667619": {
+      "symbol": "int_repairer_size6_class3",
+      "power": 2.33
+    },
+    "128667620": {
+      "symbol": "int_repairer_size7_class3",
+      "power": 2.63
+    },
+    "128667621": {
+      "symbol": "int_repairer_size8_class3",
+      "power": 3
+    },
+    "128667622": {
+      "symbol": "int_repairer_size1_class4",
+      "power": 1.04
+    },
+    "128667623": {
+      "symbol": "int_repairer_size2_class4",
+      "power": 1.29
+    },
+    "128667624": {
+      "symbol": "int_repairer_size3_class4",
+      "power": 1.55
+    },
+    "128667625": {
+      "symbol": "int_repairer_size4_class4",
+      "power": 1.9
+    },
+    "128667626": {
+      "symbol": "int_repairer_size5_class4",
+      "power": 2.24
+    },
+    "128667627": {
+      "symbol": "int_repairer_size6_class4",
+      "power": 2.67
+    },
+    "128667628": {
+      "symbol": "int_repairer_size7_class4",
+      "power": 3.02
+    },
+    "128667629": {
+      "symbol": "int_repairer_size8_class4",
+      "power": 3.45
+    },
+    "128667630": {
+      "symbol": "int_repairer_size1_class5",
+      "power": 1.26
+    },
+    "128667631": {
+      "symbol": "int_repairer_size2_class5",
+      "power": 1.58
+    },
+    "128667632": {
+      "symbol": "int_repairer_size3_class5",
+      "power": 1.89
+    },
+    "128667633": {
+      "symbol": "int_repairer_size4_class5",
+      "power": 2.31
+    },
+    "128667634": {
+      "symbol": "int_repairer_size5_class5",
+      "power": 2.73
+    },
+    "128667635": {
+      "symbol": "int_repairer_size6_class5",
+      "power": 3.26
+    },
+    "128667636": {
+      "symbol": "int_repairer_size7_class5",
+      "power": 3.68
+    },
+    "128667637": {
+      "symbol": "int_repairer_size8_class5",
+      "power": 4.2
+    },
+    "128668532": {
+      "symbol": "hpt_shieldbooster_size0_class1",
+      "mass": 0.5,
+      "power": 0.2
+    },
+    "128668533": {
+      "symbol": "hpt_shieldbooster_size0_class2",
+      "mass": 1,
+      "power": 0.5
+    },
+    "128668534": {
+      "symbol": "hpt_shieldbooster_size0_class3",
+      "mass": 2,
+      "power": 0.7
+    },
+    "128668535": {
+      "symbol": "hpt_shieldbooster_size0_class4",
+      "mass": 3,
+      "power": 1
+    },
+    "128668536": {
+      "symbol": "hpt_shieldbooster_size0_class5",
+      "mass": 3.5,
+      "power": 1.2
+    },
+    "128668537": {
+      "symbol": "int_hullreinforcement_size1_class1",
+      "mass": 2
+    },
+    "128668538": {
+      "symbol": "int_hullreinforcement_size1_class2",
+      "mass": 1
+    },
+    "128668539": {
+      "symbol": "int_hullreinforcement_size2_class1",
+      "mass": 4
+    },
+    "128668540": {
+      "symbol": "int_hullreinforcement_size2_class2",
+      "mass": 2
+    },
+    "128668541": {
+      "symbol": "int_hullreinforcement_size3_class1",
+      "mass": 8
+    },
+    "128668542": {
+      "symbol": "int_hullreinforcement_size3_class2",
+      "mass": 4
+    },
+    "128668543": {
+      "symbol": "int_hullreinforcement_size4_class1",
+      "mass": 16
+    },
+    "128668544": {
+      "symbol": "int_hullreinforcement_size4_class2",
+      "mass": 8
+    },
+    "128668545": {
+      "symbol": "int_hullreinforcement_size5_class1",
+      "mass": 32
+    },
+    "128668546": {
+      "symbol": "int_hullreinforcement_size5_class2",
+      "mass": 16
+    },
+    "128671120": {
+      "symbol": "hpt_cannon_gimbal_large",
+      "mass": 8,
+      "power": 0.75
+    },
+    "128671229": {
+      "symbol": "int_dronecontrol_collection_size1_class1",
+      "mass": 0.5,
+      "power": 0.14,
+      "limpetLimit": 1
+    },
+    "128671230": {
+      "symbol": "int_dronecontrol_collection_size1_class2",
+      "mass": 0.5,
+      "power": 0.18,
+      "limpetLimit": 1
+    },
+    "128671231": {
+      "symbol": "int_dronecontrol_collection_size1_class3",
+      "mass": 1.3,
+      "power": 0.23,
+      "limpetLimit": 1
+    },
+    "128671232": {
+      "symbol": "int_dronecontrol_collection_size1_class4",
+      "mass": 2,
+      "power": 0.28,
+      "limpetLimit": 1
+    },
+    "128671233": {
+      "symbol": "int_dronecontrol_collection_size1_class5",
+      "mass": 2,
+      "power": 0.32,
+      "limpetLimit": 1
+    },
+    "128671234": {
+      "symbol": "int_dronecontrol_collection_size3_class1",
+      "mass": 2,
+      "power": 0.2,
+      "limpetLimit": 2
+    },
+    "128671235": {
+      "symbol": "int_dronecontrol_collection_size3_class2",
+      "mass": 2,
+      "power": 0.27,
+      "limpetLimit": 2
+    },
+    "128671236": {
+      "symbol": "int_dronecontrol_collection_size3_class3",
+      "mass": 5,
+      "power": 0.34,
+      "limpetLimit": 2
+    },
+    "128671237": {
+      "symbol": "int_dronecontrol_collection_size3_class4",
+      "mass": 8,
+      "power": 0.41,
+      "limpetLimit": 2
+    },
+    "128671238": {
+      "symbol": "int_dronecontrol_collection_size3_class5",
+      "mass": 8,
+      "power": 0.48,
+      "limpetLimit": 2
+    },
+    "128671239": {
+      "symbol": "int_dronecontrol_collection_size5_class1",
+      "mass": 8,
+      "power": 0.3,
+      "limpetLimit": 3
+    },
+    "128671240": {
+      "symbol": "int_dronecontrol_collection_size5_class2",
+      "mass": 8,
+      "power": 0.4,
+      "limpetLimit": 3
+    },
+    "128671241": {
+      "symbol": "int_dronecontrol_collection_size5_class3",
+      "mass": 20,
+      "power": 0.5,
+      "limpetLimit": 3
+    },
+    "128671242": {
+      "symbol": "int_dronecontrol_collection_size5_class4",
+      "mass": 32,
+      "power": 0.6,
+      "limpetLimit": 3
+    },
+    "128671243": {
+      "symbol": "int_dronecontrol_collection_size5_class5",
+      "mass": 32,
+      "power": 0.7,
+      "limpetLimit": 3
+    },
+    "128671244": {
+      "symbol": "int_dronecontrol_collection_size7_class1",
+      "mass": 32,
+      "power": 0.41,
+      "limpetLimit": 4
+    },
+    "128671245": {
+      "symbol": "int_dronecontrol_collection_size7_class2",
+      "mass": 32,
+      "power": 0.55,
+      "limpetLimit": 4
+    },
+    "128671246": {
+      "symbol": "int_dronecontrol_collection_size7_class3",
+      "mass": 80,
+      "power": 0.69,
+      "limpetLimit": 4
+    },
+    "128671247": {
+      "symbol": "int_dronecontrol_collection_size7_class4",
+      "mass": 128,
+      "power": 0.83,
+      "limpetLimit": 4
+    },
+    "128671248": {
+      "symbol": "int_dronecontrol_collection_size7_class5",
+      "mass": 128,
+      "power": 0.97,
+      "limpetLimit": 4
+    },
+    "128671249": {
+      "symbol": "int_dronecontrol_fueltransfer_size1_class1",
+      "mass": 1.3,
+      "power": 0.18
+    },
+    "128671250": {
+      "symbol": "int_dronecontrol_fueltransfer_size1_class2",
+      "mass": 0.5,
+      "power": 0.14
+    },
+    "128671251": {
+      "symbol": "int_dronecontrol_fueltransfer_size1_class3",
+      "mass": 1.3,
+      "power": 0.23
+    },
+    "128671252": {
+      "symbol": "int_dronecontrol_fueltransfer_size1_class4",
+      "mass": 2,
+      "power": 0.32
+    },
+    "128671253": {
+      "symbol": "int_dronecontrol_fueltransfer_size1_class5",
+      "mass": 1.3,
+      "power": 0.28
+    },
+    "128671254": {
+      "symbol": "int_dronecontrol_fueltransfer_size3_class1",
+      "mass": 5,
+      "power": 0.27
+    },
+    "128671255": {
+      "symbol": "int_dronecontrol_fueltransfer_size3_class2",
+      "mass": 2,
+      "power": 0.2
+    },
+    "128671256": {
+      "symbol": "int_dronecontrol_fueltransfer_size3_class3",
+      "mass": 5,
+      "power": 0.34
+    },
+    "128671257": {
+      "symbol": "int_dronecontrol_fueltransfer_size3_class4",
+      "mass": 8,
+      "power": 0.48
+    },
+    "128671258": {
+      "symbol": "int_dronecontrol_fueltransfer_size3_class5",
+      "mass": 5,
+      "power": 0.41
+    },
+    "128671259": {
+      "symbol": "int_dronecontrol_fueltransfer_size5_class1",
+      "mass": 20,
+      "power": 0.4
+    },
+    "128671260": {
+      "symbol": "int_dronecontrol_fueltransfer_size5_class2",
+      "mass": 8,
+      "power": 0.3
+    },
+    "128671261": {
+      "symbol": "int_dronecontrol_fueltransfer_size5_class3",
+      "mass": 20,
+      "power": 0.5
+    },
+    "128671262": {
+      "symbol": "int_dronecontrol_fueltransfer_size5_class4",
+      "mass": 32,
+      "power": 0.97
+    },
+    "128671263": {
+      "symbol": "int_dronecontrol_fueltransfer_size5_class5",
+      "mass": 20,
+      "power": 0.6
+    },
+    "128671264": {
+      "symbol": "int_dronecontrol_fueltransfer_size7_class1",
+      "mass": 80,
+      "power": 0.55
+    },
+    "128671265": {
+      "symbol": "int_dronecontrol_fueltransfer_size7_class2",
+      "mass": 32,
+      "power": 0.41
+    },
+    "128671266": {
+      "symbol": "int_dronecontrol_fueltransfer_size7_class3",
+      "mass": 80,
+      "power": 0.69
+    },
+    "128671267": {
+      "symbol": "int_dronecontrol_fueltransfer_size7_class4",
+      "mass": 128,
+      "power": 0.97
+    },
+    "128671268": {
+      "symbol": "int_dronecontrol_fueltransfer_size7_class5",
+      "mass": 80,
+      "power": 0.83
+    },
+    "128671269": {
+      "symbol": "int_dronecontrol_prospector_size1_class1",
+      "mass": 1.3,
+      "power": 0.18,
+      "limpetLimit": 1
+    },
+    "128671270": {
+      "symbol": "int_dronecontrol_prospector_size1_class2",
+      "mass": 0.5,
+      "power": 0.14,
+      "limpetLimit": 1
+    },
+    "128671271": {
+      "symbol": "int_dronecontrol_prospector_size1_class3",
+      "mass": 1.3,
+      "power": 0.23,
+      "limpetLimit": 1
+    },
+    "128671272": {
+      "symbol": "int_dronecontrol_prospector_size1_class4",
+      "mass": 2,
+      "power": 0.32,
+      "limpetLimit": 1
+    },
+    "128671273": {
+      "symbol": "int_dronecontrol_prospector_size1_class5",
+      "mass": 1.3,
+      "power": 0.28,
+      "limpetLimit": 1
+    },
+    "128671274": {
+      "symbol": "int_dronecontrol_prospector_size3_class1",
+      "mass": 5,
+      "power": 0.27,
+      "limpetLimit": 2
+    },
+    "128671275": {
+      "symbol": "int_dronecontrol_prospector_size3_class2",
+      "mass": 2,
+      "power": 0.2,
+      "limpetLimit": 2
+    },
+    "128671276": {
+      "symbol": "int_dronecontrol_prospector_size3_class3",
+      "mass": 5,
+      "power": 0.34,
+      "limpetLimit": 2
+    },
+    "128671277": {
+      "symbol": "int_dronecontrol_prospector_size3_class4",
+      "mass": 8,
+      "power": 0.48,
+      "limpetLimit": 2
+    },
+    "128671278": {
+      "symbol": "int_dronecontrol_prospector_size3_class5",
+      "mass": 5,
+      "power": 0.41,
+      "limpetLimit": 2
+    },
+    "128671279": {
+      "symbol": "int_dronecontrol_prospector_size5_class1",
+      "mass": 20,
+      "power": 0.4,
+      "limpetLimit": 4
+    },
+    "128671280": {
+      "symbol": "int_dronecontrol_prospector_size5_class2",
+      "mass": 8,
+      "power": 0.3,
+      "limpetLimit": 4
+    },
+    "128671281": {
+      "symbol": "int_dronecontrol_prospector_size5_class3",
+      "mass": 20,
+      "power": 0.5,
+      "limpetLimit": 4
+    },
+    "128671282": {
+      "symbol": "int_dronecontrol_prospector_size5_class4",
+      "mass": 32,
+      "power": 0.97,
+      "limpetLimit": 4
+    },
+    "128671283": {
+      "symbol": "int_dronecontrol_prospector_size5_class5",
+      "mass": 20,
+      "power": 0.6,
+      "limpetLimit": 4
+    },
+    "128671284": {
+      "symbol": "int_dronecontrol_prospector_size7_class1",
+      "mass": 80,
+      "power": 0.55,
+      "limpetLimit": 8
+    },
+    "128671285": {
+      "symbol": "int_dronecontrol_prospector_size7_class2",
+      "mass": 32,
+      "power": 0.41,
+      "limpetLimit": 8
+    },
+    "128671286": {
+      "symbol": "int_dronecontrol_prospector_size7_class3",
+      "mass": 80,
+      "power": 0.69,
+      "limpetLimit": 8
+    },
+    "128671287": {
+      "symbol": "int_dronecontrol_prospector_size7_class4",
+      "mass": 128,
+      "power": 0.97,
+      "limpetLimit": 8
+    },
+    "128671288": {
+      "symbol": "int_dronecontrol_prospector_size7_class5",
+      "mass": 80,
+      "power": 0.83,
+      "limpetLimit": 8
+    },
+    "128671321": {
+      "symbol": "hpt_slugshot_gimbal_large",
+      "mass": 8,
+      "power": 1.55
+    },
+    "128671322": {
+      "symbol": "hpt_slugshot_turret_large",
+      "mass": 8,
+      "power": 1.29
+    },
+    "128671323": {
+      "symbol": "int_shieldgenerator_size1_class5_strong",
+      "mass": 2.5,
+      "power": 2.52
+    },
+    "128671324": {
+      "symbol": "int_shieldgenerator_size2_class5_strong",
+      "mass": 5,
+      "power": 3.15
+    },
+    "128671325": {
+      "symbol": "int_shieldgenerator_size3_class5_strong",
+      "mass": 10,
+      "power": 3.78
+    },
+    "128671326": {
+      "symbol": "int_shieldgenerator_size4_class5_strong",
+      "mass": 20,
+      "power": 4.62
+    },
+    "128671327": {
+      "symbol": "int_shieldgenerator_size5_class5_strong",
+      "mass": 40,
+      "power": 5.46
+    },
+    "128671328": {
+      "symbol": "int_shieldgenerator_size6_class5_strong",
+      "mass": 80,
+      "power": 6.51
+    },
+    "128671329": {
+      "symbol": "int_shieldgenerator_size7_class5_strong",
+      "mass": 160,
+      "power": 7.35
+    },
+    "128671330": {
+      "symbol": "int_shieldgenerator_size8_class5_strong",
+      "mass": 320,
+      "power": 8.4
+    },
+    "128671331": {
+      "symbol": "int_shieldgenerator_size1_class3_fast",
+      "mass": 1.3,
+      "power": 1.2
+    },
+    "128671332": {
+      "symbol": "int_shieldgenerator_size2_class3_fast",
+      "mass": 2.5,
+      "power": 1.5
+    },
+    "128671333": {
+      "symbol": "int_shieldgenerator_size3_class3_fast",
+      "mass": 5,
+      "power": 1.8
+    },
+    "128671334": {
+      "symbol": "int_shieldgenerator_size4_class3_fast",
+      "mass": 10,
+      "power": 2.2
+    },
+    "128671335": {
+      "symbol": "int_shieldgenerator_size5_class3_fast",
+      "mass": 20,
+      "power": 2.6
+    },
+    "128671336": {
+      "symbol": "int_shieldgenerator_size6_class3_fast",
+      "mass": 40,
+      "power": 3.1
+    },
+    "128671337": {
+      "symbol": "int_shieldgenerator_size7_class3_fast",
+      "mass": 80,
+      "power": 3.5
+    },
+    "128671338": {
+      "symbol": "int_shieldgenerator_size8_class3_fast",
+      "mass": 160,
+      "power": 4
+    },
+    "128671339": {
+      "symbol": "hpt_plasmaaccelerator_fixed_large_advanced",
+      "mass": 8,
+      "power": 1.97
+    },
+    "128671340": {
+      "symbol": "hpt_mininglaser_fixed_small_advanced",
+      "mass": 2,
+      "power": 0.7
+    },
+    "128671341": {
+      "symbol": "hpt_railgun_fixed_medium_burst",
+      "mass": 4,
+      "power": 1.63
+    },
+    "128671342": {
+      "symbol": "hpt_pulselaser_fixed_medium_disruptor",
+      "mass": 4,
+      "power": 0.7
+    },
+    "128671343": {
+      "symbol": "hpt_slugshot_fixed_large_range",
+      "mass": 8,
+      "power": 1.02
+    },
+    "128671344": {
+      "symbol": "hpt_drunkmissilerack_fixed_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128671345": {
+      "symbol": "hpt_multicannon_fixed_small_strong",
+      "mass": 2,
+      "power": 0.28
+    },
+    "128671346": {
+      "symbol": "hpt_beamlaser_fixed_small_heat",
+      "mass": 2,
+      "power": 0.62
+    },
+    "128671448": {
+      "symbol": "hpt_minelauncher_fixed_small_impulse",
+      "mass": 2,
+      "power": 0.4
+    },
+    "128671449": {
+      "symbol": "hpt_pulselaserburst_fixed_small_scatter",
+      "mass": 2,
+      "power": 0.8
+    },
+    "128672288": {
+      "symbol": "int_buggybay_size2_class1",
+      "mass": 12,
+      "power": 0.25
+    },
+    "128672289": {
+      "symbol": "int_buggybay_size2_class2",
+      "mass": 6,
+      "power": 0.75
+    },
+    "128672290": {
+      "symbol": "int_buggybay_size4_class1",
+      "mass": 20,
+      "power": 0.4
+    },
+    "128672291": {
+      "symbol": "int_buggybay_size4_class2",
+      "mass": 10,
+      "power": 1.2
+    },
+    "128672292": {
+      "symbol": "int_buggybay_size6_class1",
+      "mass": 34,
+      "power": 0.6
+    },
+    "128672293": {
+      "symbol": "int_buggybay_size6_class2",
+      "mass": 17,
+      "power": 1.8
+    },
+    "128672317": {
+      "symbol": "int_planetapproachsuite",
+      "mass": 0,
+      "power": 0
+    },
+    "128681641": {
+      "symbol": "int_corrosionproofcargorack_size1_class1",
+      "mass": 0
+    },
+    "128681992": {
+      "symbol": "int_corrosionproofcargorack_size1_class2",
+      "mass": 0
+    },
+    "128681994": {
+      "symbol": "hpt_beamlaser_gimbal_huge",
+      "mass": 16,
+      "power": 2.57
+    },
+    "128681995": {
+      "symbol": "hpt_pulselaser_gimbal_huge",
+      "mass": 16,
+      "power": 1.37
+    },
+    "128681996": {
+      "symbol": "hpt_multicannon_gimbal_huge",
+      "mass": 16,
+      "power": 1.22
+    },
+    "128682013": {
+      "symbol": "int_engine_size3_class5_fast",
+      "mass": 5,
+      "power": 5
+    },
+    "128682014": {
+      "symbol": "int_engine_size2_class5_fast",
+      "mass": 2.5,
+      "power": 4
+    },
+    "128727920": {
+      "symbol": "hpt_pulselaserburst_gimbal_huge",
+      "mass": 16,
+      "power": 2.59
+    },
+    "128727922": {
+      "symbol": "int_passengercabin_size4_class1",
+      "mass": 10
+    },
+    "128727923": {
+      "symbol": "int_passengercabin_size4_class2",
+      "mass": 10
+    },
+    "128727924": {
+      "symbol": "int_passengercabin_size4_class3",
+      "mass": 10
+    },
+    "128727925": {
+      "symbol": "int_passengercabin_size5_class4",
+      "mass": 20
+    },
+    "128727926": {
+      "symbol": "int_passengercabin_size6_class1",
+      "mass": 40
+    },
+    "128727927": {
+      "symbol": "int_passengercabin_size6_class2",
+      "mass": 40
+    },
+    "128727928": {
+      "symbol": "int_passengercabin_size6_class3",
+      "mass": 40
+    },
+    "128727929": {
+      "symbol": "int_passengercabin_size6_class4",
+      "mass": 40
+    },
+    "128727930": {
+      "symbol": "int_fighterbay_size5_class1",
+      "mass": 20,
+      "power": 0.25
+    },
+    "128727931": {
+      "symbol": "int_fighterbay_size6_class1",
+      "mass": 40,
+      "power": 0.35
+    },
+    "128727932": {
+      "symbol": "int_fighterbay_size7_class1",
+      "mass": 60,
+      "power": 0.35
+    },
+    "128732552": {
+      "symbol": "hpt_dumbfiremissilerack_fixed_medium_lasso",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128734690": {
+      "symbol": "int_passengercabin_size2_class1",
+      "mass": 2.5
+    },
+    "128734691": {
+      "symbol": "int_passengercabin_size3_class1",
+      "mass": 5
+    },
+    "128734692": {
+      "symbol": "int_passengercabin_size3_class2",
+      "mass": 5
+    },
+    "128734693": {
+      "symbol": "int_passengercabin_size5_class1",
+      "mass": 20
+    },
+    "128734694": {
+      "symbol": "int_passengercabin_size5_class2",
+      "mass": 20
+    },
+    "128734695": {
+      "symbol": "int_passengercabin_size5_class3",
+      "mass": 20
+    },
+    "128737270": {
+      "symbol": "int_modulereinforcement_size1_class1",
+      "mass": 2
+    },
+    "128737271": {
+      "symbol": "int_modulereinforcement_size1_class2",
+      "mass": 1
+    },
+    "128737272": {
+      "symbol": "int_modulereinforcement_size2_class1",
+      "mass": 4
+    },
+    "128737273": {
+      "symbol": "int_modulereinforcement_size2_class2",
+      "mass": 2
+    },
+    "128737274": {
+      "symbol": "int_modulereinforcement_size3_class1",
+      "mass": 8
+    },
+    "128737275": {
+      "symbol": "int_modulereinforcement_size3_class2",
+      "mass": 4
+    },
+    "128737276": {
+      "symbol": "int_modulereinforcement_size4_class1",
+      "mass": 16
+    },
+    "128737277": {
+      "symbol": "int_modulereinforcement_size4_class2",
+      "mass": 8
+    },
+    "128737278": {
+      "symbol": "int_modulereinforcement_size5_class1",
+      "mass": 32
+    },
+    "128737279": {
+      "symbol": "int_modulereinforcement_size5_class2",
+      "mass": 16
+    },
+    "128740819": {
+      "symbol": "hpt_mininglaser_turret_small",
+      "mass": 2,
+      "power": 0.5
+    },
+    "128740820": {
+      "symbol": "hpt_mininglaser_turret_medium",
+      "mass": 2,
+      "power": 0.75
+    },
+    "128771884": {
+      "symbol": "hpt_antiunknownshutdown_tiny",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128777327": {
+      "symbol": "int_dronecontrol_repair_size1_class1",
+      "mass": 1.3,
+      "power": 0.18
+    },
+    "128777328": {
+      "symbol": "int_dronecontrol_repair_size1_class2",
+      "mass": 0.5,
+      "power": 0.14
+    },
+    "128777329": {
+      "symbol": "int_dronecontrol_repair_size1_class3",
+      "mass": 1.3,
+      "power": 0.23
+    },
+    "128777330": {
+      "symbol": "int_dronecontrol_repair_size1_class4",
+      "mass": 2,
+      "power": 0.32
+    },
+    "128777331": {
+      "symbol": "int_dronecontrol_repair_size1_class5",
+      "mass": 1.3,
+      "power": 0.28
+    },
+    "128777332": {
+      "symbol": "int_dronecontrol_repair_size3_class1",
+      "mass": 5,
+      "power": 0.27
+    },
+    "128777333": {
+      "symbol": "int_dronecontrol_repair_size3_class2",
+      "mass": 2,
+      "power": 0.2
+    },
+    "128777334": {
+      "symbol": "int_dronecontrol_repair_size3_class3",
+      "mass": 5,
+      "power": 0.34
+    },
+    "128777335": {
+      "symbol": "int_dronecontrol_repair_size3_class4",
+      "mass": 8,
+      "power": 0.48
+    },
+    "128777336": {
+      "symbol": "int_dronecontrol_repair_size3_class5",
+      "mass": 5,
+      "power": 0.41
+    },
+    "128777337": {
+      "symbol": "int_dronecontrol_repair_size5_class1",
+      "mass": 20,
+      "power": 0.4
+    },
+    "128777338": {
+      "symbol": "int_dronecontrol_repair_size5_class2",
+      "mass": 8,
+      "power": 0.3
+    },
+    "128777339": {
+      "symbol": "int_dronecontrol_repair_size5_class3",
+      "mass": 20,
+      "power": 0.5
+    },
+    "128777340": {
+      "symbol": "int_dronecontrol_repair_size5_class4",
+      "mass": 32,
+      "power": 0.97
+    },
+    "128777341": {
+      "symbol": "int_dronecontrol_repair_size5_class5",
+      "mass": 20,
+      "power": 0.6
+    },
+    "128777342": {
+      "symbol": "int_dronecontrol_repair_size7_class1",
+      "mass": 80,
+      "power": 0.55
+    },
+    "128777343": {
+      "symbol": "int_dronecontrol_repair_size7_class2",
+      "mass": 32,
+      "power": 0.41
+    },
+    "128777344": {
+      "symbol": "int_dronecontrol_repair_size7_class3",
+      "mass": 80,
+      "power": 0.69
+    },
+    "128777345": {
+      "symbol": "int_dronecontrol_repair_size7_class4",
+      "mass": 128,
+      "power": 0.97
+    },
+    "128777346": {
+      "symbol": "int_dronecontrol_repair_size7_class5",
+      "mass": 80,
+      "power": 0.83
+    },
+    "128785626": {
+      "symbol": "hpt_flakmortar_fixed_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128788699": {
+      "symbol": "hpt_atdumbfiremissile_fixed_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128788700": {
+      "symbol": "hpt_atdumbfiremissile_fixed_large",
+      "mass": 8,
+      "power": 1.62
+    },
+    "128788701": {
+      "symbol": "hpt_atmulticannon_fixed_medium",
+      "mass": 4,
+      "power": 0.46
+    },
+    "128788702": {
+      "symbol": "hpt_atmulticannon_fixed_large",
+      "mass": 8,
+      "power": 0.64
+    },
+    "128788704": {
+      "symbol": "hpt_atdumbfiremissile_turret_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128788705": {
+      "symbol": "hpt_atdumbfiremissile_turret_large",
+      "mass": 8,
+      "power": 1.75
+    },
+    "128793058": {
+      "symbol": "hpt_flakmortar_turret_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128793059": {
+      "symbol": "hpt_atmulticannon_turret_medium",
+      "mass": 4,
+      "power": 0.5
+    },
+    "128793060": {
+      "symbol": "hpt_atmulticannon_turret_large",
+      "mass": 8,
+      "power": 0.64
+    },
+    "128793115": {
+      "symbol": "hpt_xenoscanner_basic_tiny",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128793116": {
+      "symbol": "int_dronecontrol_unkvesselresearch",
+      "mass": 1.3,
+      "power": 0.4
+    },
+    "128793117": {
+      "symbol": "int_metaalloyhullreinforcement_size1_class1",
+      "mass": 2
+    },
+    "128793118": {
+      "symbol": "int_metaalloyhullreinforcement_size1_class2",
+      "mass": 2
+    },
+    "128793119": {
+      "symbol": "int_metaalloyhullreinforcement_size2_class1",
+      "mass": 4
+    },
+    "128793120": {
+      "symbol": "int_metaalloyhullreinforcement_size2_class2",
+      "mass": 2
+    },
+    "128793121": {
+      "symbol": "int_metaalloyhullreinforcement_size3_class1",
+      "mass": 8
+    },
+    "128793122": {
+      "symbol": "int_metaalloyhullreinforcement_size3_class2",
+      "mass": 4
+    },
+    "128793123": {
+      "symbol": "int_metaalloyhullreinforcement_size4_class1",
+      "mass": 16
+    },
+    "128793124": {
+      "symbol": "int_metaalloyhullreinforcement_size4_class2",
+      "mass": 8
+    },
+    "128793125": {
+      "symbol": "int_metaalloyhullreinforcement_size5_class1",
+      "mass": 32
+    },
+    "128793126": {
+      "symbol": "int_metaalloyhullreinforcement_size5_class2",
+      "mass": 16
+    },
+    "128793941": {
+      "symbol": "int_dronecontrol_decontamination_size1_class1",
+      "mass": 1.3,
+      "power": 0.18
+    },
+    "128793942": {
+      "symbol": "int_dronecontrol_decontamination_size3_class1",
+      "mass": 2,
+      "power": 0.2
+    },
+    "128793943": {
+      "symbol": "int_dronecontrol_decontamination_size5_class1",
+      "mass": 20,
+      "power": 0.5
+    },
+    "128793944": {
+      "symbol": "int_dronecontrol_decontamination_size7_class1",
+      "mass": 128,
+      "power": 0.97
+    },
+    "128808878": {
+      "symbol": "hpt_xenoscannermk2_basic_tiny",
+      "mass": 1.3,
+      "power": 0.8
+    },
+    "128833687": {
+      "symbol": "hpt_guardian_gausscannon_fixed_medium",
+      "mass": 4,
+      "power": 2.61
+    },
+    "128833944": {
+      "symbol": "int_corrosionproofcargorack_size4_class1",
+      "mass": 0
+    },
+    "128833945": {
+      "symbol": "int_guardianhullreinforcement_size1_class1",
+      "mass": 2,
+      "power": 0.45
+    },
+    "128833946": {
+      "symbol": "int_guardianhullreinforcement_size1_class2",
+      "mass": 1,
+      "power": 0.56
+    },
+    "128833947": {
+      "symbol": "int_guardianhullreinforcement_size2_class1",
+      "mass": 4,
+      "power": 0.68
+    },
+    "128833948": {
+      "symbol": "int_guardianhullreinforcement_size2_class2",
+      "mass": 2,
+      "power": 0.79
+    },
+    "128833949": {
+      "symbol": "int_guardianhullreinforcement_size3_class1",
+      "mass": 8,
+      "power": 0.9
+    },
+    "128833950": {
+      "symbol": "int_guardianhullreinforcement_size3_class2",
+      "mass": 4,
+      "power": 1.01
+    },
+    "128833951": {
+      "symbol": "int_guardianhullreinforcement_size4_class1",
+      "mass": 16,
+      "power": 1.13
+    },
+    "128833952": {
+      "symbol": "int_guardianhullreinforcement_size4_class2",
+      "mass": 8,
+      "power": 1.24
+    },
+    "128833953": {
+      "symbol": "int_guardianhullreinforcement_size5_class1",
+      "mass": 32,
+      "power": 1.35
+    },
+    "128833954": {
+      "symbol": "int_guardianhullreinforcement_size5_class2",
+      "mass": 16,
+      "power": 1.46
+    },
+    "128833955": {
+      "symbol": "int_guardianmodulereinforcement_size1_class1",
+      "mass": 2,
+      "power": 0.27
+    },
+    "128833956": {
+      "symbol": "int_guardianmodulereinforcement_size1_class2",
+      "mass": 1,
+      "power": 0.34
+    },
+    "128833957": {
+      "symbol": "int_guardianmodulereinforcement_size2_class1",
+      "mass": 4,
+      "power": 0.41
+    },
+    "128833958": {
+      "symbol": "int_guardianmodulereinforcement_size2_class2",
+      "mass": 2,
+      "power": 0.47
+    },
+    "128833959": {
+      "symbol": "int_guardianmodulereinforcement_size3_class1",
+      "mass": 8,
+      "power": 0.54
+    },
+    "128833960": {
+      "symbol": "int_guardianmodulereinforcement_size3_class2",
+      "mass": 4,
+      "power": 0.61
+    },
+    "128833961": {
+      "symbol": "int_guardianmodulereinforcement_size4_class1",
+      "mass": 16,
+      "power": 0.68
+    },
+    "128833962": {
+      "symbol": "int_guardianmodulereinforcement_size4_class2",
+      "mass": 8,
+      "power": 0.74
+    },
+    "128833963": {
+      "symbol": "int_guardianmodulereinforcement_size5_class1",
+      "mass": 32,
+      "power": 0.81
+    },
+    "128833964": {
+      "symbol": "int_guardianmodulereinforcement_size5_class2",
+      "mass": 16,
+      "power": 0.88
+    },
+    "128833965": {
+      "symbol": "int_guardianshieldreinforcement_size1_class1",
+      "mass": 2,
+      "power": 0.35
+    },
+    "128833966": {
+      "symbol": "int_guardianshieldreinforcement_size1_class2",
+      "mass": 1,
+      "power": 0.46
+    },
+    "128833967": {
+      "symbol": "int_guardianshieldreinforcement_size2_class1",
+      "mass": 4,
+      "power": 0.56
+    },
+    "128833968": {
+      "symbol": "int_guardianshieldreinforcement_size2_class2",
+      "mass": 2,
+      "power": 0.67
+    },
+    "128833969": {
+      "symbol": "int_guardianshieldreinforcement_size3_class1",
+      "mass": 8,
+      "power": 0.74
+    },
+    "128833970": {
+      "symbol": "int_guardianshieldreinforcement_size3_class2",
+      "mass": 4,
+      "power": 0.84
+    },
+    "128833971": {
+      "symbol": "int_guardianshieldreinforcement_size4_class1",
+      "mass": 16,
+      "power": 0.95
+    },
+    "128833972": {
+      "symbol": "int_guardianshieldreinforcement_size4_class2",
+      "mass": 8,
+      "power": 1.05
+    },
+    "128833973": {
+      "symbol": "int_guardianshieldreinforcement_size5_class1",
+      "mass": 32,
+      "power": 1.16
+    },
+    "128833974": {
+      "symbol": "int_guardianshieldreinforcement_size5_class2",
+      "mass": 16,
+      "power": 1.26
+    },
+    "128833975": {
+      "symbol": "int_guardianfsdbooster_size1",
+      "mass": 1.3,
+      "power": 0.75
+    },
+    "128833976": {
+      "symbol": "int_guardianfsdbooster_size2",
+      "mass": 1.3,
+      "power": 0.98
+    },
+    "128833977": {
+      "symbol": "int_guardianfsdbooster_size3",
+      "mass": 1.3,
+      "power": 1.27
+    },
+    "128833978": {
+      "symbol": "int_guardianfsdbooster_size4",
+      "mass": 1.3,
+      "power": 1.65
+    },
+    "128833979": {
+      "symbol": "int_guardianfsdbooster_size5",
+      "mass": 1.3,
+      "power": 2.14
+    },
+    "128833980": {
+      "symbol": "int_guardianpowerdistributor_size1",
+      "mass": 1.4,
+      "power": 0.62
+    },
+    "128833981": {
+      "symbol": "int_guardianpowerdistributor_size2",
+      "mass": 2.6,
+      "power": 0.73
+    },
+    "128833982": {
+      "symbol": "int_guardianpowerdistributor_size3",
+      "mass": 5.25,
+      "power": 0.78
+    },
+    "128833983": {
+      "symbol": "int_guardianpowerdistributor_size4",
+      "mass": 10.5,
+      "power": 0.87
+    },
+    "128833984": {
+      "symbol": "int_guardianpowerdistributor_size5",
+      "mass": 21,
+      "power": 0.96
+    },
+    "128833985": {
+      "symbol": "int_guardianpowerdistributor_size6",
+      "mass": 42,
+      "power": 1.07
+    },
+    "128833986": {
+      "symbol": "int_guardianpowerdistributor_size7",
+      "mass": 84,
+      "power": 1.16
+    },
+    "128833987": {
+      "symbol": "int_guardianpowerdistributor_size8",
+      "mass": 168,
+      "power": 1.25
+    },
+    "128833988": {
+      "symbol": "int_guardianpowerplant_size2",
+      "mass": 1.5
+    },
+    "128833989": {
+      "symbol": "int_guardianpowerplant_size3",
+      "mass": 2.9
+    },
+    "128833990": {
+      "symbol": "int_guardianpowerplant_size4",
+      "mass": 5.9
+    },
+    "128833991": {
+      "symbol": "int_guardianpowerplant_size5",
+      "mass": 11.7
+    },
+    "128833992": {
+      "symbol": "int_guardianpowerplant_size6",
+      "mass": 23.4
+    },
+    "128833993": {
+      "symbol": "int_guardianpowerplant_size7",
+      "mass": 46.8
+    },
+    "128833994": {
+      "symbol": "int_guardianpowerplant_size8",
+      "mass": 93.6
+    },
+    "128833995": {
+      "symbol": "hpt_causticmissile_fixed_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128833996": {
+      "symbol": "hpt_flechettelauncher_fixed_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128833997": {
+      "symbol": "hpt_flechettelauncher_turret_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128833998": {
+      "symbol": "hpt_guardian_plasmalauncher_fixed_medium",
+      "mass": 4,
+      "power": 2.13
+    },
+    "128833999": {
+      "symbol": "hpt_guardian_plasmalauncher_turret_medium",
+      "mass": 4,
+      "power": 2.01
+    },
+    "128834000": {
+      "symbol": "hpt_guardian_shardcannon_fixed_medium",
+      "mass": 4,
+      "power": 1.21
+    },
+    "128834001": {
+      "symbol": "hpt_guardian_shardcannon_turret_medium",
+      "mass": 4,
+      "power": 1.16
+    },
+    "128834002": {
+      "symbol": "hpt_plasmashockcannon_fixed_medium",
+      "mass": 4,
+      "power": 0.57
+    },
+    "128834003": {
+      "symbol": "hpt_plasmashockcannon_gimbal_medium",
+      "mass": 4,
+      "power": 0.61
+    },
+    "128834004": {
+      "symbol": "hpt_plasmashockcannon_turret_medium",
+      "mass": 4,
+      "power": 0.5
+    },
+    "128834778": {
+      "symbol": "hpt_guardian_shardcannon_fixed_large",
+      "mass": 8,
+      "power": 1.68
+    },
+    "128834779": {
+      "symbol": "hpt_guardian_shardcannon_turret_large",
+      "mass": 8,
+      "power": 1.39
+    },
+    "128834780": {
+      "symbol": "hpt_plasmashockcannon_fixed_large",
+      "mass": 8,
+      "power": 0.89
+    },
+    "128834781": {
+      "symbol": "hpt_plasmashockcannon_gimbal_large",
+      "mass": 8,
+      "power": 0.89
+    },
+    "128834782": {
+      "symbol": "hpt_plasmashockcannon_turret_large",
+      "mass": 8,
+      "power": 0.64
+    },
+    "128834783": {
+      "symbol": "hpt_guardian_plasmalauncher_fixed_large",
+      "mass": 8,
+      "power": 3.1
+    },
+    "128834784": {
+      "symbol": "hpt_guardian_plasmalauncher_turret_large",
+      "mass": 8,
+      "power": 2.53
+    },
+    "128837858": {
+      "symbol": "int_dronecontrol_recon_size1_class1",
+      "mass": 1.3,
+      "power": 0.18
+    },
+    "128841592": {
+      "symbol": "int_dronecontrol_recon_size3_class1",
+      "mass": 2,
+      "power": 0.2
+    },
+    "128841593": {
+      "symbol": "int_dronecontrol_recon_size5_class1",
+      "mass": 20,
+      "power": 0.5
+    },
+    "128841594": {
+      "symbol": "int_dronecontrol_recon_size7_class1",
+      "mass": 128,
+      "power": 0.97
+    },
+    "128891602": {
+      "symbol": "hpt_dumbfiremissilerack_fixed_large",
+      "mass": 8,
+      "power": 1.62
+    },
+    "128891603": {
+      "symbol": "hpt_plasmashockcannon_turret_small",
+      "mass": 2,
+      "power": 0.54
+    },
+    "128891604": {
+      "symbol": "hpt_plasmashockcannon_gimbal_small",
+      "mass": 2,
+      "power": 0.47
+    },
+    "128891605": {
+      "symbol": "hpt_plasmashockcannon_fixed_small",
+      "mass": 2,
+      "power": 0.41
+    },
+    "128891606": {
+      "symbol": "hpt_guardian_plasmalauncher_turret_small",
+      "mass": 2,
+      "power": 1.6
+    },
+    "128891607": {
+      "symbol": "hpt_guardian_plasmalauncher_fixed_small",
+      "mass": 2,
+      "power": 1.4
+    },
+    "128891608": {
+      "symbol": "hpt_guardian_shardcannon_turret_small",
+      "mass": 2,
+      "power": 0.72
+    },
+    "128891609": {
+      "symbol": "hpt_guardian_shardcannon_fixed_small",
+      "mass": 2,
+      "power": 0.87
+    },
+    "128891610": {
+      "symbol": "hpt_guardian_gausscannon_fixed_small",
+      "mass": 2,
+      "power": 1.91
+    },
+    "128915458": {
+      "symbol": "hpt_mining_abrblstr_fixed_small",
+      "mass": 2,
+      "power": 0.34
+    },
+    "128915459": {
+      "symbol": "hpt_mining_abrblstr_turret_small",
+      "mass": 2,
+      "power": 0.47
+    },
+    "128915461": {
+      "symbol": "hpt_mining_seismchrgwarhd_turret_medium",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128915718": {
+      "symbol": "hpt_mrascanner_size0_class1",
+      "mass": 1.3,
+      "power": 0.2
+    },
+    "128915719": {
+      "symbol": "hpt_mrascanner_size0_class2",
+      "mass": 1.3,
+      "power": 0.4
+    },
+    "128915720": {
+      "symbol": "hpt_mrascanner_size0_class3",
+      "mass": 1.3,
+      "power": 0.8
+    },
+    "128915721": {
+      "symbol": "hpt_mrascanner_size0_class4",
+      "mass": 1.3,
+      "power": 1.6
+    },
+    "128915722": {
+      "symbol": "hpt_mrascanner_size0_class5",
+      "mass": 1.3,
+      "power": 3.2
+    },
+    "128932273": {
+      "symbol": "int_supercruiseassist",
+      "mass": 0,
+      "power": 0.3
+    },
+    "128935155": {
+      "symbol": "int_dockingcomputer_advanced",
+      "power": 0.45
+    },
+    "128935980": {
+      "symbol": "hpt_multicannon_fixed_medium_advanced",
+      "mass": 4,
+      "power": 0.46
+    },
+    "128935981": {
+      "symbol": "hpt_multicannon_fixed_small_advanced",
+      "mass": 2,
+      "power": 0.28
+    },
+    "128935982": {
+      "symbol": "hpt_dumbfiremissilerack_fixed_small_advanced",
+      "mass": 2,
+      "power": 0.4
+    },
+    "128935983": {
+      "symbol": "hpt_dumbfiremissilerack_fixed_medium_advanced",
+      "mass": 4,
+      "power": 1.2
+    },
+    "128975719": {
+      "symbol": "int_planetapproachsuite_advanced",
+      "mass": 0,
+      "power": 0
+    },
+    "129001921": {
+      "symbol": "int_multidronecontrol_mining_size3_class1",
+      "mass": 12,
+      "power": 0.5,
+      "limpetLimit": 4
+    },
+    "129001922": {
+      "symbol": "int_multidronecontrol_mining_size3_class3",
+      "mass": 10,
+      "power": 0.35,
+      "limpetLimit": 4
+    },
+    "129001923": {
+      "symbol": "int_multidronecontrol_operations_size3_class3",
+      "mass": 10,
+      "power": 0.35,
+      "limpetLimit": 4
+    },
+    "129001924": {
+      "symbol": "int_multidronecontrol_operations_size3_class4",
+      "mass": 15,
+      "power": 0.3,
+      "limpetLimit": 4
+    },
+    "129001925": {
+      "symbol": "int_multidronecontrol_rescue_size3_class2",
+      "mass": 8,
+      "power": 0.4,
+      "limpetLimit": 4
+    },
+    "129001926": {
+      "symbol": "int_multidronecontrol_rescue_size3_class3",
+      "mass": 10,
+      "power": 0.35,
+      "limpetLimit": 4
+    },
+    "129001927": {
+      "symbol": "int_multidronecontrol_xeno_size3_class3",
+      "mass": 10,
+      "power": 0.35,
+      "limpetLimit": 4
+    },
+    "129001928": {
+      "symbol": "int_multidronecontrol_xeno_size3_class4",
+      "mass": 15,
+      "power": 0.3,
+      "limpetLimit": 4
+    },
+    "129001929": {
+      "symbol": "int_multidronecontrol_universal_size7_class3",
+      "mass": 125,
+      "power": 0.8,
+      "limpetLimit": 8
+    },
+    "129001930": {
+      "symbol": "int_multidronecontrol_universal_size7_class5",
+      "mass": 140,
+      "power": 1.1,
+      "limpetLimit": 8
+    },
+    "129019260": {
+      "symbol": "int_expmodulestabiliser_size3_class3",
+      "mass": 8,
+      "power": 0
+    },
+    "129019262": {
+      "symbol": "hpt_causticsinklauncher_turret_tiny",
+      "mass": 1.7,
+      "power": 0.6
+    },
+    "129022079": {
+      "symbol": "hpt_atdumbfiremissile_fixed_large_v2",
+      "mass": 8,
+      "power": 1.72
+    },
+    "129022080": {
+      "symbol": "hpt_atmulticannon_fixed_medium_v2",
+      "mass": 4,
+      "power": 0.48
+    },
+    "129022081": {
+      "symbol": "hpt_atdumbfiremissile_fixed_medium_v2",
+      "mass": 4,
+      "power": 1.3
+    },
+    "129022082": {
+      "symbol": "hpt_atdumbfiremissile_turret_large_v2",
+      "mass": 8,
+      "power": 1.85
+    },
+    "129022083": {
+      "symbol": "hpt_atdumbfiremissile_turret_medium_v2",
+      "mass": 4,
+      "power": 1.3
+    },
+    "129022084": {
+      "symbol": "hpt_atmulticannon_fixed_large_v2",
+      "mass": 8,
+      "power": 0.69
+    },
+    "129022085": {
+      "symbol": "hpt_atmulticannon_turret_large_v2",
+      "mass": 8,
+      "power": 0.69
+    },
+    "129022086": {
+      "symbol": "hpt_atmulticannon_turret_medium_v2",
+      "mass": 4,
+      "power": 0.52
+    },
+    "129022088": {
+      "symbol": "hpt_atmulticannon_gimbal_large",
+      "mass": 8,
+      "power": 0.64
+    },
+    "129022089": {
+      "symbol": "hpt_atmulticannon_gimbal_medium",
+      "mass": 4,
+      "power": 0.46
+    },
+    "129022663": {
+      "symbol": "hpt_antiunknownshutdown_tiny_v2",
+      "mass": 3,
+      "power": 0.4
+    },
+    "129022952": {
+      "symbol": "hpt_xenoscanner_advanced_tiny",
+      "mass": 3,
+      "power": 1
+    },
+    "129028577": {
+      "symbol": "hpt_human_extraction_fixed_medium",
+      "mass": 4,
+      "power": 1
+    },
+    "129030049": {
+      "symbol": "hpt_atventdisruptorpylon_fixed_medium",
+      "mass": 3,
+      "power": 0.4
+    },
+    "129030050": {
+      "symbol": "hpt_atventdisruptorpylon_fixed_large",
+      "mass": 5,
+      "power": 0.7
+    },
+    "129030051": {
+      "symbol": "hpt_cannon_gimbal_medium_burst",
+      "mass": 4,
+      "power": 0.64
+    },
+    "129030474": {
+      "symbol": "int_hyperdrive_overcharge_size5_class3",
+      "mass": 20,
+      "power": 0.5
+    },
+    "129030483": {
+      "symbol": "int_hyperdrive_overcharge_size7_class3",
+      "mass": 80,
+      "power": 0.75
+    },
+    "129030484": {
+      "symbol": "int_hyperdrive_overcharge_size6_class3",
+      "mass": 40,
+      "power": 0.63
+    },
+    "129030485": {
+      "symbol": "int_hyperdrive_overcharge_size4_class3",
+      "mass": 10,
+      "power": 0.38
+    },
+    "129030486": {
+      "symbol": "int_hyperdrive_overcharge_size3_class3",
+      "mass": 5,
+      "power": 0.38
+    },
+    "129030487": {
+      "symbol": "int_hyperdrive_overcharge_size2_class3",
+      "mass": 2.5,
+      "power": 0.25
+    },
+    "129030577": {
+      "symbol": "int_hyperdrive_overcharge_size2_class1",
+      "mass": 2.5,
+      "power": 0.2
+    },
+    "129030578": {
+      "symbol": "int_hyperdrive_overcharge_size2_class2",
+      "mass": 2.5,
+      "power": 0.25
+    },
+    "129030579": {
+      "symbol": "int_hyperdrive_overcharge_size2_class4",
+      "mass": 2.5,
+      "power": 0.25
+    },
+    "129030580": {
+      "symbol": "int_hyperdrive_overcharge_size2_class5",
+      "mass": 2.5,
+      "power": 0.3
+    },
+    "129030581": {
+      "symbol": "int_hyperdrive_overcharge_size3_class1",
+      "mass": 5,
+      "power": 0.3
+    },
+    "129030582": {
+      "symbol": "int_hyperdrive_overcharge_size3_class2",
+      "mass": 2,
+      "power": 0.38
+    },
+    "129030583": {
+      "symbol": "int_hyperdrive_overcharge_size3_class4",
+      "mass": 5,
+      "power": 0.38
+    },
+    "129030584": {
+      "symbol": "int_hyperdrive_overcharge_size3_class5",
+      "mass": 5,
+      "power": 0.45
+    },
+    "129030585": {
+      "symbol": "int_hyperdrive_overcharge_size4_class1",
+      "mass": 10,
+      "power": 0.3
+    },
+    "129030586": {
+      "symbol": "int_hyperdrive_overcharge_size4_class2",
+      "mass": 4,
+      "power": 0.38
+    },
+    "129030587": {
+      "symbol": "int_hyperdrive_overcharge_size4_class4",
+      "mass": 10,
+      "power": 0.38
+    },
+    "129030588": {
+      "symbol": "int_hyperdrive_overcharge_size4_class5",
+      "mass": 10,
+      "power": 0.45
+    },
+    "129030589": {
+      "symbol": "int_hyperdrive_overcharge_size5_class1",
+      "mass": 20,
+      "power": 0.45
+    },
+    "129030590": {
+      "symbol": "int_hyperdrive_overcharge_size5_class2",
+      "mass": 8,
+      "power": 0.5
+    },
+    "129030591": {
+      "symbol": "int_hyperdrive_overcharge_size5_class4",
+      "mass": 20,
+      "power": 0.5
+    },
+    "129030592": {
+      "symbol": "int_hyperdrive_overcharge_size5_class5",
+      "mass": 20,
+      "power": 0.6
+    },
+    "129030593": {
+      "symbol": "int_hyperdrive_overcharge_size6_class1",
+      "mass": 40,
+      "power": 0.5
+    },
+    "129030594": {
+      "symbol": "int_hyperdrive_overcharge_size6_class2",
+      "mass": 16,
+      "power": 0.63
+    },
+    "129030595": {
+      "symbol": "int_hyperdrive_overcharge_size6_class4",
+      "mass": 40,
+      "power": 0.63
+    },
+    "129030596": {
+      "symbol": "int_hyperdrive_overcharge_size6_class5",
+      "mass": 40,
+      "power": 0.75
+    },
+    "129030597": {
+      "symbol": "int_hyperdrive_overcharge_size7_class1",
+      "mass": 80,
+      "power": 0.6
+    },
+    "129030598": {
+      "symbol": "int_hyperdrive_overcharge_size7_class2",
+      "mass": 32,
+      "power": 0.75
+    },
+    "129030599": {
+      "symbol": "int_hyperdrive_overcharge_size7_class4",
+      "mass": 80,
+      "power": 0.75
+    },
+    "129030600": {
+      "symbol": "int_hyperdrive_overcharge_size7_class5",
+      "mass": 80,
+      "power": 0.9
+    },
+    "129034963": {
+      "symbol": "int_largecargorack_size7_class1",
+      "mass": 0
+    },
+    "129034964": {
+      "symbol": "int_largecargorack_size8_class1",
+      "mass": 0
+    },
+    "129036137": {
+      "symbol": "hpt_miningtoolv2_fixed_large",
+      "mass": 8,
+      "power": 1.5
+    },
+    "129036138": {
+      "symbol": "int_multidronecontrol_miningv2_size5_class5",
+      "mass": 64,
+      "power": 1.4,
+      "limpetLimit": 14
+    },
+    "129039228": {
+      "symbol": "int_engine_size7_class5_gravityoptimised_mkii",
+      "mass": 80,
+      "power": 9.12
+    },
+    "129040538": {
+      "symbol": "hpt_mkiiplasmashockautocannon_fixed_large",
+      "mass": 8,
+      "power": 1.51
+    }
+  }
+}
