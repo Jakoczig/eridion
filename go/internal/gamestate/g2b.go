@@ -451,6 +451,7 @@ func cloneProjection(p Projections) Projections {
 	q.Navigation.Hops = append([]navstate.Hop{}, p.Navigation.Hops...)
 	for i := range q.Navigation.Hops {
 		q.Navigation.Hops[i].DistanceFromPreviousLY = scalarCopy(p.Navigation.Hops[i].DistanceFromPreviousLY)
+		q.Navigation.Hops[i].Coordinates = scalarCopy(p.Navigation.Hops[i].Coordinates)
 	}
 	q.Exploration.ReportedBodyCount = scalarCopy(p.Exploration.ReportedBodyCount)
 	q.Exploration.ScannerBodyCount = scalarCopy(p.Exploration.ScannerBodyCount)

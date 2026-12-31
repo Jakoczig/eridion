@@ -264,3 +264,19 @@ test('no pull request and no push to main escapes CI', () => {
   assert.ok(rehearsal.branches.includes('**'))
   for (const p of ['.github/workflows/release-*.yml', 'scripts/release/**', 'go/internal/update/**', 'deploy/**']) assert.ok(rehearsal.paths.includes(p), p)
 })
+
+// 24 December (G5D): every other suite reopens pages of one running service
+// and passed while the real program lost its display settings at each start.
+test('display settings are tested over real restarts on both systems', () => {
+  const { steps } = YAML.parse(fs.readFileSync(path.join(__dirname, '../../.github/workflows/go-desktop.yml'), 'utf8')).jobs.desktop
+  const step = steps.find(s => /g5d-settings-restart\.cjs/.test(s.run))
+  assert.equal(step.if, undefined, 'on Windows and Linux')
+  assert.doesNotMatch(step.run, /--no-browser/, 'with a paired display')
+  assert.equal(step.run.match(/-tags nativeprobe/g).length, 2, 'before and after an update')
+  const source = fs.readFileSync(path.join(__dirname, '../../scripts/testing/g5d-settings-restart.cjs'), 'utf8')
+  for (const end of ['ends.quit(run)', 'ends.kill(run)', 'ends.killAll(run)', 'place(other)']) assert.ok(source.includes(end), end)
+  // The bridge into the window exists in test builds only.
+  const off = fs.readFileSync(path.join(__dirname, '../../go/internal/desktop/probe_off.go'), 'utf8')
+  assert.match(off, /^\/\/go:build !nativeprobe/)
+  assert.match(off, /func windowScript\(string\) string \{ return "" \}/)
+})

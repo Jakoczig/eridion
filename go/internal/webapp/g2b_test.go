@@ -26,7 +26,7 @@ func g2bFixture(t *testing.T) (*Server, *http.Client, *http.Client, string, stri
 		}
 	}
 	s, owner, viewer, url, dir := startGameFixture(t, dir, true, "Fixture Alpha")
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(fixtureReadyTimeout)
 	for len(s.game.Navigation().Hops) != 2 || len(s.game.Exploration().Bodies) != 1 {
 		if time.Now().After(deadline) {
 			t.Fatal("G2B fixture did not settle")

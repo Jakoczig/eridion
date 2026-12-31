@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+// contextPoints bounds one context: the current system, the longest route and
+// the systems visited before it.
+const contextPoints = navstate.MaxHops + 128
+
 func (s *Service) NavigationContext() navcontext.View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -20,12 +24,12 @@ func (s *Service) navigationContextLocked(now time.Time) navcontext.View {
 		v.Fresh = false
 		v.Mode = "idle"
 	}
-	// Reserve current/destination and remaining legs before bounded historical context.
+	// Current, destination and remaining legs come before the visited systems.
 	history := v.Points
 	v.Points = nil
 	seen := map[string]bool{}
 	add := func(p navcontext.Point) {
-		if len(v.Points) < 192 && !seen[p.Address] {
+		if len(v.Points) < contextPoints && !seen[p.Address] {
 			v.Points = append(v.Points, p)
 			seen[p.Address] = true
 		}
@@ -51,11 +55,10 @@ func (s *Service) navigationContextLocked(now time.Time) navcontext.View {
 		add(*v.Current)
 	}
 	if len(positions) > 0 {
-		const overlayLimit = 192
 		const historyLimit = 16
 		last := positions[len(positions)-1]
 		start := max(currentIndex-historyLimit, 0)
-		end := min(start+overlayLimit, len(positions))
+		end := min(start+navstate.MaxHops, len(positions))
 		firstRemaining := max(currentIndex, 0)
 		index := -1
 		if currentIndex >= 0 {

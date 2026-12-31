@@ -81,6 +81,7 @@ type Server struct {
 	autoInstallMaps           bool
 	routeEnrichment           *routeEnrichment
 	http                      *http.Server
+	listener                  net.Listener
 	url                       string
 	done                      chan struct{}
 	once                      sync.Once
@@ -138,7 +139,8 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	if _, err := fs.Stat(assets, "index.html"); err != nil {
 		return nil, errors.New("frontend assets missing")
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	fresh := dir != "" && freshProfile(dir)
+	listener, keepAddress, err := listenLocal(dir)
 	if err != nil {
 		return nil, errors.New("cannot start local service")
 	}
@@ -154,14 +156,15 @@ func StartLocalWithOptions(ctx context.Context, assets fs.FS, opts Options) (*Se
 	server.telemetry = newShipTelemetryWatch()
 	server.sockets = make(map[*websocket.Conn]string)
 	server.account.init()
+	server.listener = listener
 	server.http = &http.Server{Handler: server.handler(NewStaticHandler(assets)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	if dir != "" {
-		fresh := freshProfile(dir)
 		manager, err := newRemote(server, assets, dir, opts.LANRemote)
 		if err != nil {
 			listener.Close()
 			return nil, err
 		}
+		keepAddress() // the profile is locked for this process from here on
 		server.remote = manager
 		if opts.EnableParity {
 			server.atlas = atlas.New(ctx, dir)
@@ -322,6 +325,9 @@ func (s *Server) Close(ctx context.Context) error {
 		if shutdownErr != nil {
 			_ = s.http.Close()
 		}
+		// Shutdown does not know a listener that Serve has not taken yet. The
+		// next start needs this port, so it is free when Close returns.
+		_ = s.listener.Close()
 		s.closeErr = errors.Join(s.closeErr, shutdownErr, remoteErr)
 		close(s.done)
 	})

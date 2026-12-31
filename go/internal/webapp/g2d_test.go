@@ -25,7 +25,7 @@ func g2dFixture(t *testing.T) (*Server, *http.Client, *http.Client, string, stri
 		}
 	}
 	s, o, v, u, d := startGameFixture(t, dir, true, "Fixture Alpha", true, true)
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(fixtureReadyTimeout)
 	for s.game.Ship().FuelMainT == nil || *s.game.Ship().FuelMainT != 16 {
 		if time.Now().After(deadline) {
 			t.Fatal("ship replay not settled")

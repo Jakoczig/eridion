@@ -109,6 +109,17 @@ findAddress:
 			}
 		})
 	}
+	// A display keeps no copy of a page. Without no-store, Chrome also keeps
+	// the pages a display has left, each with its connection open, until the
+	// service refuses the display's next one (four per device).
+	page, err := client.Get(origin + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page.Body.Close()
+	if got := page.Header.Get("Cache-Control"); page.StatusCode != http.StatusOK || got != "no-store" {
+		t.Fatalf("page: status %d, Cache-Control %q, want no-store", page.StatusCode, got)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+"/auth/session", nil)
 	if err != nil {
 		t.Fatal(err)

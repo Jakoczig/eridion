@@ -50,7 +50,7 @@ function lockManager () {
             })
           })
         },
-        query () { return Promise.resolve({ held: [...held.keys()].map(name => ({ name })) }) }
+        query () { return Promise.resolve({ held: [...held.keys()].map(name => ({ name })), pending: waiting.map(({ name }) => ({ name })) }) }
       }
     },
     release (owner) {
@@ -72,12 +72,13 @@ function origin ({ locks = true } = {}) {
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
 
 // open starts a window (a fresh tab unless session is given, as on reload).
-function open (site, { session = new Storage(), search = '', path = '/ship/status' } = {}) {
+function open (site, { session = new Storage(), search = '', path = '/ship/status', load = session.length ? 'reload' : 'navigate' } = {}) {
   const listeners = {}
   const events = []
   const owner = {}
   const reloads = []
   const history = {
+    length: load === 'navigate' ? 1 : 2,
     state: { as: path + search, url: path, __N: true },
     replaced: [],
     replaceState (state, title, url) { this.state = state; this.replaced.push(url); window.location.search = new URL(url, 'http://h').search; window.location.href = 'http://h' + url }
@@ -85,7 +86,7 @@ function open (site, { session = new Storage(), search = '', path = '/ship/statu
   const window = {
     localStorage: site.local,
     sessionStorage: session,
-    location: { search, href: 'http://h' + path + search, reload: () => reloads.push(session.getItem('eridion:display-slot')) },
+    location: { search, pathname: path, href: 'http://h' + path + search, reload: () => reloads.push(session.getItem('eridion:display-slot')) },
     history,
     navigator: site.locks ? { locks: site.locks.for(owner) } : {},
     // The lock wait elapses at once unless the test releases the lock first.
@@ -99,7 +100,7 @@ function open (site, { session = new Storage(), search = '', path = '/ship/statu
   const RealDate = Date
   const FakeDate = { now: () => site.clock.now }
   // eslint-disable-next-line no-new-func
-  new Function('window', 'CustomEvent', 'setInterval', 'exports', 'Date', code)(window, CustomEvent, fn => timers.push(fn), exports, Object.assign(function () { return new RealDate() }, FakeDate))
+  new Function('window', 'CustomEvent', 'setInterval', 'exports', 'Date', 'document', 'performance', code)(window, CustomEvent, fn => timers.push(fn), exports, Object.assign(function () { return new RealDate() }, FakeDate), { referrer: '' }, { getEntriesByType: () => [{ type: load }] })
   return {
     prefs: exports,
     session,
@@ -433,4 +434,174 @@ test('the Route list fits between the measured header and summary in every case'
   assert.deepEqual(tight.list, { position: 'static' })
   assert.deepEqual(tight.summary, { position: 'static' })
   assert.equal(box({ separatorBottom: 768 - 20.8 - 44 - routeLayout.ROUTE_MIN_LIST }).flow, false, 'exactly the minimum stays fitted')
+})
+
+// G5D: a process that ends unexpectedly runs no pagehide. Its claims stay in
+// the storage for STALE_MS; its locks do not.
+async function crashed (site) {
+  const a = open(site)
+  const b = open(site)
+  await settle()
+  a.prefs.updatePrefs(p => ({ ...p, hiddenTabs: ['/trade'], notifications: { master: false }, lastPath: '/eng/engineers' }))
+  a.prefs.displayStorage.setItem('color-settings', 'A')
+  b.prefs.updatePrefs(p => ({ ...p, hiddenTabs: ['/cmdr'] }))
+  b.prefs.displayStorage.setItem('color-settings', 'B')
+  a.unload()
+  b.unload()
+  await settle()
+  site.clock.now += 2000 // started again at once
+}
+
+test('after an unexpected end each display has its settings again at once', async () => {
+  const site = origin()
+  await crashed(site)
+  // The first window finds both claims, sees that nobody holds the slots,
+  // and takes the first display back.
+  let a = open(site)
+  a.prefs.displayId()
+  await settle()
+  assert.deepEqual(a.reloads, ['1'])
+  a.close()
+  a = open(site, { session: a.session })
+  assert.equal(a.prefs.displayId(), '1')
+  assert.deepEqual(a.prefs.readPrefs().hiddenTabs, ['/trade'])
+  assert.equal(a.prefs.readPrefs().notifications.master, false)
+  assert.equal(a.prefs.displayStorage.getItem('color-settings'), 'A')
+  assert.equal(a.prefs.pageToRestore('/nav/route', () => true), '/eng/engineers', 'still a window just opened')
+  await settle()
+  assert.deepEqual(a.reloads, [], 'it stays there')
+  // The second window: the first display is in use, the second is not.
+  let b = open(site)
+  b.prefs.displayId()
+  await settle()
+  assert.deepEqual(b.reloads, ['2'])
+  b.close()
+  b = open(site, { session: b.session })
+  assert.equal(b.prefs.displayId(), '2')
+  assert.deepEqual(b.prefs.readPrefs().hiddenTabs, ['/cmdr'])
+  assert.equal(b.prefs.displayStorage.getItem('color-settings'), 'B')
+  await settle()
+  assert.deepEqual([a.reloads, b.reloads], [[], []])
+})
+
+test('windows started together after an unexpected end settle on both displays', async () => {
+  const site = origin()
+  await crashed(site)
+  let windows = [open(site), open(site)]
+  for (const w of windows) w.prefs.displayId()
+  for (let round = 0; round < 8; round++) {
+    await settle()
+    windows = windows.map(w => {
+      if (!w.reloads.length) return w
+      w.close()
+      const again = open(site, { session: w.session })
+      again.prefs.displayId()
+      return again
+    })
+  }
+  assert.deepEqual(windows.map(w => w.reloads.length), [0, 0], 'nobody moves any more')
+  assert.deepEqual(windows.map(w => w.prefs.displayId()).sort(), ['1', '2'])
+})
+
+test('a display in use is never taken back by another window', async () => {
+  const site = origin()
+  const a = open(site)
+  const b = open(site)
+  a.prefs.displayId()
+  await settle()
+  b.prefs.displayId()
+  await settle()
+  assert.deepEqual([a.reloads, b.reloads], [[], []])
+  assert.deepEqual([a.prefs.displayId(), b.prefs.displayId()], ['1', '2'])
+})
+
+// Found with the native Linux window: a page that is being reloaded has its
+// outstanding lock request aborted and its queries refused.
+test('a window that is moving does not change its mind while it closes', async () => {
+  const site = origin()
+  await crashed(site)
+  const real = site.locks.for({})
+  let abort; let closing = false
+  site.locks.for = () => ({
+    request: () => new Promise((resolve, reject) => { abort = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })) }),
+    query: () => closing ? Promise.reject(new Error('the document is not active')) : real.query()
+  })
+  const a = open(site)
+  a.prefs.displayId()
+  await settle()
+  assert.deepEqual(a.reloads, ['1'])
+  closing = true
+  abort()
+  await settle()
+  assert.deepEqual(a.reloads, ['1'], 'no second move')
+  assert.equal(a.session.getItem('eridion:display-slot'), '1')
+})
+
+// Found with the native window: the page reloads when the journal tells the
+// ship, often before the terminal has gone on to the last page.
+test('a reload on the way to the last page does not lose it', () => {
+  const site = origin()
+  const every = () => true
+  const first = open(site)
+  first.prefs.updatePrefs(p => ({ ...p, lastPath: '/eng/engineers' }))
+  first.close()
+  let w = open(site, { path: '/nav/route' })
+  assert.equal(w.prefs.pageToRestore('/nav/route', every), '/eng/engineers')
+  assert.equal(w.prefs.passingThrough('/nav/route'), true, 'the start page is not remembered')
+  w.close()
+  w = open(site, { session: w.session, path: '/nav/route' })
+  assert.equal(w.prefs.pageToRestore('/nav/route', every), '/eng/engineers', 'it goes on after the reload')
+  assert.equal(w.prefs.passingThrough('/eng/engineers'), false, 'arrived')
+  // From then on Route is a page like any other, also after a reload.
+  assert.equal(w.prefs.passingThrough('/nav/route'), false)
+  w.close()
+  w = open(site, { session: w.session, path: '/nav/route' })
+  assert.equal(w.prefs.pageToRestore('/nav/route', every), '')
+  assert.equal(w.prefs.passingThrough('/nav/route'), false)
+  // Nothing to go on to: a hidden or unknown section, or no last page.
+  w.close()
+  for (const change of [p => ({ ...p, hiddenTabs: ['/eng'] }), p => ({ ...p, hiddenTabs: [], lastPath: '' })]) {
+    w = open(site, { path: '/nav/route' })
+    w.prefs.updatePrefs(change)
+    assert.equal(w.prefs.pageToRestore('/nav/route', every), '')
+    assert.equal(w.prefs.passingThrough('/nav/route'), false)
+    w.close()
+  }
+})
+
+// Seen once in some thirty starts of the native window on a busy computer.
+test('a lost attempt to open the last page is repeated, and only until the window has left', async () => {
+  for (const [lost, leaves, tries] of [[2, '/eng/engineers', 3], [0, '/eng/engineers', 1], [Infinity, '', 5]]) {
+    const site = origin()
+    const first = open(site)
+    first.prefs.updatePrefs(p => ({ ...p, lastPath: '/eng/engineers' }))
+    first.close()
+    const w = open(site, { path: '/nav/route' })
+    const asked = []
+    w.prefs.goToLastPage({
+      pathname: '/nav/route',
+      replace (to) {
+        asked.push(to)
+        if (asked.length <= lost) return Promise.reject(new Error('Cancel rendering route'))
+        w.window.location.pathname = to
+        return Promise.resolve(true)
+      }
+    }, () => true)
+    for (let i = 0; i < 4; i++) await settle()
+    assert.equal(asked.length, tries)
+    if (leaves) assert.equal(w.window.location.pathname, leaves)
+    assert.equal(w.prefs.readPrefs().lastPath, '/eng/engineers')
+  }
+})
+
+test('without Web Locks a claim is still respected until it is stale', async () => {
+  const site = origin({ locks: false })
+  await crashed(site)
+  const early = open(site)
+  assert.equal(early.prefs.displayId(), '3')
+  await settle()
+  assert.deepEqual(early.reloads, [])
+  early.close()
+  site.clock.now += 91000
+  assert.equal(open(site).prefs.displayId(), '1')
 })

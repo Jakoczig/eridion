@@ -23,7 +23,7 @@ The line is one chain. Every pull request from #4 to #46, except #20, builds on 
 | `.github/workflows/release.yml` | Deleted | Changed: no longer publishes, builds an unsigned installer of the inherited application | **Deleted.** The scripts it runs were removed in G5B, so it could only fail. It also ran install scripts and actions without fixed revisions, which a release test forbids. It remains complete in `main` at `722e1f58`. |
 | `BUILD.md` | Building ERIDION from this tree, Go 1.27.5 | Building G3F from another branch, Go 1.26.10; much about the inherited application | **Development line, with what only `main` had:** needs at run time, separate profile and journal folder, start checks, the sandbox note for Ubuntu, running the inherited service, and where its installer can still be built. |
 | `CONTRIB.md` | Kept, with a note on top | Replaced by `CONTRIBUTING.md` | **`CONTRIBUTING.md`, rewritten.** GitHub shows a file of that name. `main`'s text described G3F as another branch and listed as future what is done; its structure, rules and reasons are kept. The old file named the wrong place for the navigation. |
-| `README.md` | ERIDION 1.0.0 in preparation | Development preview of 14 December, donations, more credits | **Development line, with** `main`'s donations (unchanged, compared by script), the credits it had and the other lacked, pairing, and sharing. Left out: links to the preview `e6f7d9c`, and that automated targeting is "not approved for public release", which is decision O7 ([decisions](decisions-o3-o7.md)). |
+| `README.md` | ERIDION 1.0.0 in preparation | Development preview of 14 December, donations, more credits | **Development line, with** `main`'s donations (unchanged, compared by script), the credits it had and the other lacked, pairing, and sharing. Left out: links to the preview `e6f7d9c`. The remark that automated targeting is "not approved for public release" was left out as well, without authorization; G5D put it back ([decisions](decisions-o3-o7.md)). |
 | `package.json` | 1.0.0, `eridion.org`, only the tools that are used | 2.2.0, GitHub as home page, Node.js `>=24 <25`, scripts of the inherited installer | **Development line, with `main`'s Node.js range.** All workflows use 24, and the earlier readiness review wanted the range adopted at this point. |
 | `package-lock.json` | Audited, 391 packages | Inherited, 946 packages | **Development line**, with the same range in its header. No package differs. |
 
@@ -42,7 +42,7 @@ The line is one chain. Every pull request from #4 to #46, except #20, builds on 
 
 The first full run (`ac1153ff`) passed on Linux and failed on Windows in `g2e-visual.cjs`: "Cannot read properties of undefined (reading 'click')". The program was not at fault. The suite saw the launcher's Settings button and pressed it in a second step; the launcher is replaced once while it connects, and in that moment the button did not exist. G5A had corrected the same mistake in the other suites (`fac780e2`), but this one had its own copy of the wait. It now uses the shared one, which waits for "SERVICE READY". No check was weakened or removed.
 
-Noticed, not changed: `npm run clean` calls a script that G5B removed.
+Noticed here and removed by G5D: `npm run clean`, which called a script that G5B had removed.
 
 ## The inherited application
 

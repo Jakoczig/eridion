@@ -174,6 +174,7 @@ async function stageEvidence (original) {
 // frontend exceptions reach the host's local diagnostic log, sanitized and
 // rate limited.
 const socketPatches = [
+  ['  setSocketOption,\n  devLog\n', '  setSocketOption,\n  reportClientError,\n  devLog\n'],
   ['let deferredEventQueue = [] // Store events waiting to be sent (used when server is not ready yet or offline)\n',
     `let deferredEventQueue = [] // Store events waiting to be sent (used when server is not ready yet or offline)
 let rejectors = {} // G4I: settle outstanding requests when the connection drops

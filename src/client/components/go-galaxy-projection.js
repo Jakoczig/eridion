@@ -90,7 +90,7 @@ export function Projection ({ axes, current, destination, searched, route = [], 
                   </g>
                 )
               })}
-              {route.slice(0, 256).map((point, i) => {
+              {route.map((point, i) => {
                 const p = markerPosition(point)
                 return p && <circle key={i} data-marker='waypoint' data-axes={axes} data-position={`${p.x},${p.y}`} cx={p.x * width} cy={p.y * height} r='.22' fill='none' stroke='#b8cbd5' strokeWidth='.7' vectorEffect='non-scaling-stroke' />
               })}

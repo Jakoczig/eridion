@@ -21,6 +21,9 @@ import (
 
 const MaxHops = 2048
 
+// publicBytes bounds the route in one view. A longer one is withheld whole.
+const publicBytes = 512 << 10
+
 type Hop struct {
 	Address                string   `json:"-"`
 	Name                   string   `json:"name"`
@@ -28,6 +31,9 @@ type Hop struct {
 	DistanceFromPreviousLY *float64 `json:"distanceFromPreviousLY"`
 	IsCurrent              bool     `json:"isCurrent"`
 	IsNext                 bool     `json:"isNext"`
+	// Coordinates come from the same verified route as the name. They stay
+	// in the host; pages receive distances.
+	Coordinates *[3]float64 `json:"-"`
 }
 type NavigationView struct {
 	Boost                  JumpBoost `json:"-"`
@@ -325,7 +331,8 @@ func (m *Model) View(key string) NavigationView {
 	}
 	v.RouteID = hex.EncodeToString(s.route.fingerprint[:12]) + "/" + strconv.FormatInt(s.route.stamp.UnixNano(), 10)
 	for i, h := range s.route.hops {
-		hop := Hop{Name: h.name, Address: h.address, StarClass: h.class, IsCurrent: i == index}
+		position := h.pos
+		hop := Hop{Name: h.name, Address: h.address, StarClass: h.class, IsCurrent: i == index, Coordinates: &position}
 		if i > 0 {
 			p := s.route.hops[i-1].pos
 			d := math.Sqrt(math.Pow(h.pos[0]-p[0], 2) + math.Pow(h.pos[1]-p[1], 2) + math.Pow(h.pos[2]-p[2], 2))
@@ -355,7 +362,7 @@ func (m *Model) View(key string) NavigationView {
 	} else if s.targetName != "" && len(v.Hops) > 0 {
 		v.TargetEvidence = "route_conflict"
 	}
-	if raw, err := json.Marshal(v); err != nil || len(raw) > 256<<10 {
+	if raw, err := json.Marshal(v); err != nil || len(raw) > publicBytes {
 		v.Hops = []Hop{}
 		v.DestinationSystem = ""
 		v.RemainingJumps = nil

@@ -14,6 +14,7 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [privacy.md](privacy.md) | The privacy notice and its open points |
 | [security-review.md](security-review.md) | Dependencies, targeted review, repository settings |
 | [ASSETS.md](../licenses/ASSETS.md) | Origin and licence of every picture and font |
+| [actions-permissions.md](actions-permissions.md) | What the workflows may do, and a proposal for the fewest rights |
 | [verification.md](verification.md) | What is tested, where, and what is not |
 | [blockers.md](blockers.md) | Release blocker register |
 | [integration-1.0.0.md](integration-1.0.0.md) | Joining the development line and `main`: contents, conflicts, order of merging |

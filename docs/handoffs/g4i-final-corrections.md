@@ -542,7 +542,7 @@ The permanent "No auto-targeting. Copies use the gaming PC native clipboard. Fue
 ### Per-display preferences
 
 - **What is kept per display.** Theme colours and contrast, visible tabs, the notification switches and dismissals, the LandingPad switch, automatic exploration switching with the Galaxy Map during FSD and its restoration, the last page and each tab's remembered subpage.
-- **Persistence.** All of these survive refresh, browser close, host or ERIDION restarts, and reconnects.
+- **Persistence.** All of these survive refresh, browser close, host or ERIDION restarts, and reconnects. *Correction, 24 December: this was not true for ERIDION's own windows, which lost them at every restart until [G5D](g5d-audit-remediation.md). It was true for paired displays.*
 - **Identity.**
   - Windows of one origin share localStorage, so each display has a stable identity and its own namespace (`lib/g4j-display-prefs.js`).
   - An explicit `?display=<name>` gives a fixed identity. Otherwise a window takes the lowest display slot no other open window holds; it keeps the slot across reloads and announces it with a heartbeat. A closed window's slot becomes free, so reopened windows get their preferences back.

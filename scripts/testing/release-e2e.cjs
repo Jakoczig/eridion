@@ -168,8 +168,12 @@ function unpackInstaller (folder) {
 // and through the launcher where the program rewrites them.
 const KEEP = ['accounts-v1.json', 'provider-vault.bin', 'game-installation.json', 'setup.json', 'tls.json', 'webview2-fixture']
 let kept, device
+// The address of the installed program from its first start on: the web view
+// finds the displays' settings only under it (webapp/local_port.go).
+let address
 async function verifyPlayer (c, step, killed = false) {
   const facts = {}
+  if (address) assert.equal(c.address, address, step + ': the address changed, and the display settings with it')
   for (const n of KEEP) if (kept[n]) { assert.equal(sha(path.join(profile, n)), kept[n], step + ': ' + n + ' changed'); facts.unchanged = (facts.unchanged || 0) + 1 }
   assert.equal(fs.readFileSync(path.join(profile, 'galaxy-atlas-v2/e2e.bin'), 'utf8'), 'atlas', step + ': atlas data')
   const l = await c.rpc('getGoLauncher'); assert.equal(l.config.closeMode, 'quit', step + ': settings')
@@ -251,7 +255,7 @@ async function main () {
     assert.equal(setup(one, '--replace-development'), 0)
   } else assert.equal(setup(one), 0)
   assert.deepEqual([versionOf('app'), versionOf('app.previous')], [v1, v0])
-  start(launcher, args); c = await connect(program); const own100 = await verifyPlayer(c, 'after the change of numbers'); await quit(c, program)
+  start(launcher, args); c = await connect(program); const own100 = await verifyPlayer(c, 'after the change of numbers'); address = c.address; await quit(c, program)
   assert.deepEqual(own100, old220); note('a 2.2.0 development build is replaced by version 1 with the same profile', { from: v0, to: v1, ...own100 })
   const before = fs.readdirSync(profile).sort()
   assert.equal(setup(one), 0); assert.equal(versionOf('app'), v1)
@@ -377,7 +381,9 @@ async function main () {
   assert.ok(!fs.existsSync(program) && !fs.existsSync(launcher) && !fs.existsSync(menu)); if (WINDOWS) assert.equal(powershell("Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ERIDION'"), 'False')
   assert.deepEqual(fs.readdirSync(profile).sort(), all, 'player data was removed'); for (const n of Object.keys(kept)) assert.equal(sha(path.join(profile, n)), kept[n])
   note('uninstalled; settings and data are kept', { files: all.length })
+  note('the same address, and with it the display settings, from the first start to the last', { address })
   // And the accepted portable build still opens the profile.
+  address = null // it chooses another one at every start
   start(accepted, args); c = await connect(accepted); note('the accepted portable build still works with the profile', await verifyPlayer(c, 'portable again')); await quit(c, accepted)
   report.passed = true
 }

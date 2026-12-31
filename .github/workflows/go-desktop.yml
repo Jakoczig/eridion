@@ -19,7 +19,7 @@ jobs:
     # 21 December: the Windows job took 32.5 minutes on 20 December and hit
     # the former 35-minute limit in the motion suite on 21 December (runner
     # variance plus the new offline, consent and service-status tests).
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -64,7 +64,9 @@ jobs:
           cd go
           if [ "$RUNNER_OS" = Windows ]; then
             # Avoid contending for SQLite and credential-store I/O across suites.
-            go test -p 1 -count=1 -timeout=4m ./...
+            # The limit is for a test that hangs: ordinary Windows runners need
+            # up to 237 s for one package, slow ones more (24 December).
+            go test -p 1 -count=1 -timeout=10m ./...
           else
             go test -count=1 -timeout=4m ./...
           fi
@@ -535,6 +537,39 @@ jobs:
           mkdir -p go/bin/probe
           go -C go build -tags nativeprobe -ldflags "${{ steps.canonical_identity.outputs.ldflags }}" -o bin/probe/eridion-canonical.exe ./cmd/daedalus
           node scripts/testing/g4i-native-first-launch.cjs go/bin/eridion-canonical.exe go/bin/probe/eridion-canonical.exe
+      - name: Allow the restart test's program to create WebKit sandbox namespaces
+        if: runner.os == 'Linux'
+        run: |
+          sudo tee /etc/apparmor.d/eridion-g5d-ci > /dev/null <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          "/tmp/eridion-restart-*/app/eridion" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/eridion-g5d-ci
+      - name: Keep every display's settings over real restarts, kills and an update
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          # Two test builds of this source (tag nativeprobe, never distributed)
+          # that differ in their version, as before and after an update.
+          mkdir -p go/bin/restart
+          EXE=${{ runner.os == 'Windows' && '.exe' || '' }}
+          go -C go build -tags nativeprobe -ldflags "${{ steps.canonical_identity.outputs.ldflags }}" -o bin/restart/before$EXE ./cmd/daedalus
+          go -C go build -tags nativeprobe -ldflags "-X github.com/Jakoczig/eridion/go/internal/buildinfo.Version=0.0.0-restart-test" -o bin/restart/after$EXE ./cmd/daedalus
+          RUN="node scripts/testing/g5d-settings-restart.cjs go/bin/restart/before$EXE go/bin/restart/after$EXE"
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a dbus-run-session -- $RUN; else $RUN; fi
+      - name: Upload the restart evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eridion-g5d-restart-evidence-${{ runner.os }}
+          path: |
+            temp/g5d-settings-restart/*.json
+            temp/g5d-settings-restart/*.log
+          if-no-files-found: warn
+          retention-days: 14
       - name: Exercise the Updates section in every state
         run: node scripts/testing/g5a-updates-visual.cjs
       - name: Exercise the terminal presentation round on main and paired displays

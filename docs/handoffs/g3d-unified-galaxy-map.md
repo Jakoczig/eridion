@@ -16,7 +16,7 @@ FSD correction removes the route requirement, recognizes authoritative Status FS
 
 ## Verification evidence
 
-Focused controller tests initially failed for no-route/map policy and Go legacy-charge/episode continuity, then passed after correction. Remaining-leg context regression advances a 220-hop route to hop 210 and verifies every upcoming coordinate within the 192-point cap. Tests cover persisted independent settings, unselected viewers, unknown positions, hysteresis, asymmetric axis bounds, exact XYZ pixels/clipping, route overlays and queued resize after unmount.
+Focused controller tests initially failed for no-route/map policy and Go legacy-charge/episode continuity, then passed after correction. Remaining-leg context regression advances a 220-hop route to hop 210 and verifies every upcoming coordinate (the 192-point cap of that time was replaced by the complete route on 25 December). Tests cover persisted independent settings, unselected viewers, unknown positions, hysteresis, asymmetric axis bounds, exact XYZ pixels/clipping, route overlays and queued resize after unmount.
 
 Initial local Windows batch: 170 JavaScript tests, 28 build/asset tests, full Go tests, Go vet, security/build lint, React static build/export, executable offline smoke and native React bootstrap/shutdown passed. G2G, G2O, G2P, G2Q, G3C and G3D browser checks passed in disposable synthetic profiles. A subsequent failing-then-passing regression covers disabled-density fallback (171 JavaScript tests in the final suite). Search inspection also survives FSD overlays. Final Windows/Linux native, race/security and artifact results must be read from the exact-head PR evidence, not inferred from these local results.
 

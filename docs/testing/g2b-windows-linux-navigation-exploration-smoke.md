@@ -107,7 +107,7 @@ folders. CI retains mandatory Windows/Linux tests, security/build/vet, full Linu
 race plus 25 focused race/stress repetitions, all six executable/native modes and
 preview hashes. No production API calls or game actions are part of these checks.
 
-Bounds: 2,048 route hops; 256 KiB per public projection; 512 retained bodies/system;
+Bounds: 2,048 route hops; 256 KiB per public projection (route: 512 KiB); 512 retained bodies/system;
 8 cached systems total, 64 identity contexts; 128 one-slot projection subscriptions;
 32 signals/genus entries/event, 128-rune text. Overflow is explicit partial and an
 oversized route never invents a destination from a truncated list. Surface gravity

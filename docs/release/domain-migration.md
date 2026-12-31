@@ -72,7 +72,7 @@ Nothing here is deployed by a merge. In this order:
 
 ## GitHub settings by hand
 
-- The repository's website field still says `https://eridion.fitoserver.org/`: *About* › *Website* › `https://eridion.org/`.
+- Done: the repository's website field says `https://eridion.org/` (checked on 24 December).
 - The workflows use no repository variable or secret. If there are any that name the former address, nothing reads them.
 
 ## Going back

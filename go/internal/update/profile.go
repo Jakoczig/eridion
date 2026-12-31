@@ -66,8 +66,10 @@ const (
 
 // notKept: identities, keys and pairings are never copied or put back. Their
 // newer state is the right one also after a rollback; at worst the player
-// signs in or pairs again.
-var notKept = []string{"tls.json", "remote.json", "lan-remote.json", "restore.pending.json", "webview2-migration.json", formatName}
+// signs in or pairs again. The local address (webapp/local_port.go) stays as
+// it is for another reason: the web view's settings, which are not copied
+// either, are found only under it.
+var notKept = []string{"local-port.json", "tls.json", "remote.json", "lan-remote.json", "restore.pending.json", "webview2-migration.json", formatName}
 
 func settingsFiles(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
