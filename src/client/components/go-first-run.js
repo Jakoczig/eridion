@@ -685,7 +685,7 @@ export default function GoFirstRun ({ sendEvent, setup, onDone }) {
         <p className='efl-eyebrow'>Spansh route planning</p>
         <h1>Plot the next stop.</h1>
         <p className='efl-lead'>Use Spansh to plan long-distance routes. Auto-routing selects the next stop and plots it in the in-game Galaxy Map. You turn it on for each route.</p>
-        <div className='efl-notice efl-warning'><strong>Optional automation.</strong> Frontier’s policy is not settled for this feature. ERIDION assists route plotting only — it never flies your ship or performs jumps.</div>
+        <div className='efl-notice efl-warning'><strong>Optional automation.</strong> Frontier’s rules restrict automation in the game, and turning auto-routing on is your own decision. ERIDION plots routes only: it does not fly your ship or start hyperspace jumps.</div>
         {!spansh && <div className='efl-notice'><strong>Spansh Read is off.</strong> Auto-routing requires Spansh access.<br />{btn('Allow Spansh Read', allowSpansh, 'subtle')}</div>}
         {alert(error)}
         {row(<>{btn('Set up auto-routing', () => { setBindings('idle'); setPreview(null); go('bindings') }, 'primary', !spansh || !routing)}{btn('Not now', () => go('galaxy'), 'ghost')}</>)}

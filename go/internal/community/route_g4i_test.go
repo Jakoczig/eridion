@@ -169,7 +169,7 @@ func TestRouteAstronomyWaitsForItsOwnSpacing(t *testing.T) {
 		id := map[string]string{"Fixture Alpha": "1", "Fixture Beta": "2"}[name]
 		return reply(200, `{"name":"`+name+`","id64":`+id+`,"bodyCount":1,"bodies":[{"bodyId":0,"name":"`+name+`","type":"Star","subType":"M (Red dwarf) Star"}]}`)
 	})}
-	m := NewWithClock(t.TempDir(), client, time.Now)
+	m := NewWithClock(t.TempDir(), client, steadyClock())
 	m.edsmAstronomySpacing = 300 * time.Millisecond
 	m.astronomySpacing = 0
 	if err := m.AttachHistory(store); err != nil {

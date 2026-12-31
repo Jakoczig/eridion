@@ -1,0 +1,18 @@
+ERIDION is free, unofficial community software. It is not affiliated with or
+endorsed by Frontier Developments.
+
+OPTIONAL AUTOMATION
+
+On Windows, ERIDION can plot the next stop of a route in the game's Galaxy
+Map (auto-routing). It is off until you set it up yourself. Frontier's rules
+restrict automation in the game, and turning auto-routing on is your own
+decision. ERIDION plots routes only: it does not fly your ship or start
+hyperspace jumps.
+
+PICTURES OF THE GAME
+
+ERIDION uses imagery from Elite Dangerous, which is copyright Frontier
+Developments plc. It is not endorsed by nor reflects the views or opinions of
+Frontier Developments and no employee of Frontier Developments was involved
+in the making of it. These pictures are not covered by the GNU General Public
+License; THIRD-PARTY-NOTICES.txt lists them and all other components.

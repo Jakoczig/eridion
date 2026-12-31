@@ -56,7 +56,7 @@ Keep the provider flow sequential but allow Back. Failed sign-in or credential v
 
 Explain that Spansh can calculate routes, and ERIDION's optional auto-routing selects/plots the next stop using in-game navigation. It does not pilot the ship or trigger jumps.
 
-Use this concise caution: **Optional automation. Frontier's policy is not settled for this feature. ERIDION assists route plotting only — it never flies your ship or performs jumps.** Do not imply Frontier endorsement or bypass policy restrictions. The project's existing unresolved public-distribution policy gate remains.
+Use this concise caution (maintainer's decision, 26 December, replacing "Frontier's policy is not settled for this feature"): **Optional automation. Frontier's rules restrict automation in the game, and turning auto-routing on is your own decision. ERIDION plots routes only: it does not fly your ship or start hyperspace jumps.** Do not imply an approval or endorsement by Frontier. Installers, README, release notes and website say the same ([blockers.md](../../release/blockers.md), P1).
 
 - Show **Enable auto-routing** and **Not now**. No auto-routing by default.
 - If Spansh Read was declined earlier, require a distinct explicit opt-in to Spansh Read before enabling auto-routing. Do not silently widen consent.

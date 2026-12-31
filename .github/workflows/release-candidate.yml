@@ -17,20 +17,41 @@ on:
         type: string
   pull_request:
     branches: [go/g4i-physical-corrections, go/g5a-release-preparation, main, '**']
+    # What a release is made of and with; release-triggers.test.cjs compares
+    # it with what the programs import.
     paths:
       - '.github/workflows/release-*.yml'
       - 'scripts/release/**'
+      - 'scripts/build/go-build-identity.cjs'
+      - 'scripts/build/windows-version-resource.cjs'
       - 'scripts/testing/release-e2e.cjs'
+      - 'scripts/testing/hosting-e2e.cjs'
       - 'scripts/testing/installer-shots.cjs'
+      - 'tests/build/release-*.test.cjs'
+      - 'tests/helpers/release-fixture.cjs'
+      - 'resources/branding/**'
       - 'resources/installer/**'
       - 'resources/release/**'
+      - 'docs/licenses/**'
+      - 'docs/release/notes-*.md'
+      - 'src/client/data/privacy-notice.json'
+      - 'src/client/public/fonts/**'
+      - 'go/internal/buildinfo/**'
+      - 'go/internal/diskspace/**'
+      - 'go/internal/notice/**'
+      - 'go/internal/privatefs/**'
+      - 'go/internal/releasetool/**'
+      - 'go/internal/site/**'
       - 'go/internal/update/**'
       - 'go/cmd/eridion-launcher/**'
       - 'go/cmd/eridion-release/**'
       - 'go/go.mod'
+      - 'go/go.sum'
       - 'deploy/**'
+      - 'LICENSE'
+      - 'package.json'
       - 'package-lock.json'
-      - 'scripts/testing/hosting-e2e.cjs'
+      - 'upstream-sources.lock.json'
 permissions:
   contents: read
 concurrency:

@@ -41,3 +41,89 @@ func TestReferenceCacheTTLThrottleAndExactNearestDistance(t *testing.T) {
 		t.Fatal("unknown service fabricated")
 	}
 }
+
+// The time of a dispatch replaces that of its admission, on its own budget
+// and forward only.
+func TestDispatchMovesOnlyItsOwnAdmissionForward(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	next := func(budget string) time.Duration {
+		t.Helper()
+		at, _, err := s.ReadAvailabilityEvery(budget, "", now, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return at.Sub(now)
+	}
+	if s.RecordDispatch("edsm", now) == nil {
+		t.Error("a request that was never admitted was recorded")
+	}
+	for _, budget := range []string{"edsm", "edsm-astronomy"} {
+		if err := s.AuthorizeReadEvery(budget, "", "system", now, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ sent, next time.Duration }{{-time.Hour, time.Minute}, {0, time.Minute}, {1500 * time.Millisecond, 61500 * time.Millisecond}, {time.Second, 61500 * time.Millisecond}} {
+		if err := s.RecordDispatch("edsm", now.Add(c.sent)); err != nil {
+			t.Fatal(err)
+		}
+		if got := next("edsm"); got != c.next {
+			t.Errorf("sent after %v: the next slot is in %v, not %v", c.sent, got, c.next)
+		}
+	}
+	if next("edsm-astronomy") != time.Minute {
+		t.Error("another budget moved")
+	}
+}
+
+// Between its admission and its sending a request keeps its budget, however
+// long that takes: a second one would otherwise be sent right beside it.
+func TestAnAdmittedRequestKeepsItsBudgetUntilItIsSent(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	release, err := s.AuthorizeDispatch("edsm", "", "system", now, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Hour)
+	if _, err := s.AuthorizeDispatch("edsm", "", "system", now, time.Minute); err != ErrProviderCooldown {
+		t.Errorf("a second request was admitted before the first was sent: %v", err)
+	}
+	if err := s.AuthorizeRead("edsm", "system", now); err != ErrProviderCooldown {
+		t.Errorf("a request of another kind was admitted before the first was sent: %v", err)
+	}
+	if at, reason, err := s.ReadAvailability("edsm", now); err != nil || !at.Equal(now.Add(time.Minute)) || reason != WaitLocalSpacing {
+		t.Errorf("the slot is shown as open at %v (%s, %v)", at, reason, err)
+	}
+	if err := s.RecordNestedRead("edsm", "bodies", now); err != nil {
+		t.Errorf("a nested request was refused: %v", err)
+	}
+	if err := s.AuthorizeReadEvery("edsm-astronomy", "edsm", "system", now, time.Second); err != nil {
+		t.Errorf("another budget was held: %v", err)
+	}
+	// Given up or sent: the time decides again. Releasing twice, late, does
+	// not end the hold of the next request.
+	release()
+	now = now.Add(time.Minute)
+	next, err := s.AuthorizeDispatch("edsm", "", "system", now, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	now = now.Add(time.Hour)
+	if err := s.AuthorizeRead("edsm", "system", now); err != ErrProviderCooldown {
+		t.Errorf("an old release ended the hold of a later request: %v", err)
+	}
+	next()
+	if err := s.AuthorizeRead("edsm", "system", now); err != nil {
+		t.Error(err)
+	}
+}

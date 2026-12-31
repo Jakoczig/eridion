@@ -19,21 +19,19 @@ An earlier version of the register said that portraits and drawings had no recor
 
 Not distributed any more: the voice recordings, `noise.png`, and six Python scripts that were in the programs beside the drawings.
 
-## Open question: pictures of the game
+## Pictures of the game
 
-These files belong to Frontier Developments. No licence of a fan project can give rights in them, and they are not under the GPL. What allows fan projects to use them is Frontier's own published rule for media of the game: not commercially, with a credit, without suggesting an endorsement ([Frontier support](https://customersupport.frontier.co.uk/hc/en-us/articles/4404292442642-How-can-I-use-Elite-Dangerous-media)). **That page refuses automated readers, so its wording was seen only through a search engine and is not verified.** The consent the maintainer reports covers automation, targeting and the CAPI; pictures were not mentioned.
+These files belong to Frontier Developments. No licence of a fan project can give rights in them, and they are not under the GPL. What allows fan projects to use them is Frontier's own published rule for media of the game: not commercially, with a credit, without suggesting an endorsement ([Frontier support](https://customersupport.frontier.co.uk/hc/en-us/articles/4404292442642-How-can-I-use-Elite-Dangerous-media)).
 
-Please open the page in a browser and check three things:
+**Decided on 26 December 2026: the pictures stay.** The maintainer has reviewed Frontier's media policy and considers this use permitted. That is the maintainer's assessment. The repository holds no written permission from Frontier, and nothing in ERIDION may claim one. What was found beforehand is in [decisions-o3-o7.md](../release/decisions-o3-o7.md#o3-pictures-of-the-game).
 
-1. Do the rules cover pictures inside a free program, not only videos and websites?
-2. Are voluntary donations on the website compatible with "non-commercial"?
-3. Does Frontier ask for a certain sentence? ERIDION now shows the sentence of ICARUS Terminal in Credits and in the notices. The search engine quoted this one as preferred: "… was created using assets and imagery from Elite Dangerous, with the permission of Frontier Developments plc, for non-commercial purposes." It claims a permission, so it was not adopted without a check.
+What has to stay with the pictures:
 
-If you are in contact with Frontier anyway, one sentence asking about these pictures settles it.
+- "ERIDION uses imagery from Elite Dangerous, which is copyright Frontier Developments plc. It is not endorsed by nor reflects the views or opinions of Frontier Developments and no employee of Frontier Developments was involved in the making of it." It is in Credits, the README, both installers and `THIRD-PARTY-NOTICES.txt`. The website has the first sentence and says that ERIDION is not affiliated with or endorsed by Frontier Developments.
+- The distinction from the GPL-covered code, in the same places and in the licence column above.
+- Non-commercial use: donations are voluntary and unlock nothing.
 
-### If the answer is no
-
-Proposed replacements, not made, because they change the approved appearance:
+If Frontier ever objects, these replacements are possible; they are not made:
 
 | Asset | Proposal |
 | --- | --- |

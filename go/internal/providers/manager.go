@@ -1036,7 +1036,18 @@ func (m *Manager) providerRequest(req *http.Request) ([]byte, int, error) {
 		}
 		probe.sent.Store(true)
 	}
+	sent := m.opts.Now()
 	resp, err := m.client.Do(req)
+	if budget, ok := ctx.Value(dispatchBudgetKey{}).(string); ok {
+		m.mu.Lock()
+		store := m.history
+		m.mu.Unlock()
+		if store != nil {
+			if err := store.RecordDispatch(budget, sent); err != nil {
+				diaglog.Warn("provider.request", "The time of a request could not be recorded", "budget", budget, "error", err)
+			}
+		}
+	}
 	if err != nil {
 		failure := classifyTransport(ctx, err, connected.Load())
 		m.logRequest(req, 0, started, &failure)

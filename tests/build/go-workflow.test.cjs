@@ -60,7 +60,7 @@ test('G2B stacks on G2A and gates both preview uploads on native navigation and 
   }
   assert.match(steps.find(s => s.name === 'Executable navigation survey smoke').run, /--navigation-smoke-test.*--journal-dir/)
   assert.match(steps.find(s => s.name === 'Native navigation survey smoke').run, /--desktop-navigation-smoke-test/)
-  assert.match(steps.find(s => s.name === 'Race detector').run, /go test -race -count=1 -timeout=4m \.\/\.\.\./)
+  assert.match(steps.find(s => s.name === 'Race detector').run, /go test -race -count=1 -timeout=10m \.\/\.\.\./)
   assert.match(steps.find(s => s.name === 'Race detector').run, /-race -count=25.*TestG2B/)
   assert.ok(steps.findIndex(s => s.name === 'Package experimental preview') > steps.findIndex(s => s.name === 'Native navigation survey smoke'))
 })

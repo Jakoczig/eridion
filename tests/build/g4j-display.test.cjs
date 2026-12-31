@@ -37,7 +37,8 @@ function lockManager () {
           if (!held.has(name)) {
             held.set(name, owner)
             use({ name })
-            return Promise.resolve()
+            // Settles only when the page goes away (see gone).
+            return new Promise((resolve, reject) => { (owner.requests ||= []).push(reject) })
           }
           if (options.ifAvailable) return Promise.resolve(use(null))
           return new Promise((resolve, reject) => {
@@ -50,8 +51,12 @@ function lockManager () {
             })
           })
         },
-        query () { return Promise.resolve({ held: [...held.keys()].map(name => ({ name })), pending: waiting.map(({ name }) => ({ name })) }) }
+        query () { return owner.gone ? Promise.reject(new Error('the page has gone')) : Promise.resolve({ held: [...held.keys()].map(name => ({ name })), pending: waiting.map(({ name }) => ({ name })) }) }
       }
+    },
+    gone (owner) {
+      owner.gone = true
+      for (const reject of owner.requests || []) reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
     },
     release (owner) {
       for (const [name, by] of held) {
@@ -111,6 +116,9 @@ function open (site, { session = new Storage(), search = '', path = '/ship/statu
     navigate (to) { window.location.search = ''; window.location.href = 'http://h' + to; history.state = { as: to, url: to, __N: true } },
     beat: () => timers.forEach(fn => fn()),
     close: () => { (listeners.pagehide || []).forEach(fn => fn({})); site.locks?.release(owner) },
+    // A reload as WebKitGTK does it: the page is hidden, its locks are
+    // released, and all of its requests are rejected.
+    goAway: () => { (listeners.pagehide || []).forEach(fn => fn({})); site.locks?.release(owner); site.locks?.gone(owner) },
     // A reload: the document goes away without its window closing.
     unload: () => site.locks?.release(owner)
   }
@@ -539,6 +547,27 @@ test('a window that is moving does not change its mind while it closes', async (
 
 // Found with the native window: the page reloads when the journal tells the
 // ship, often before the terminal has gone on to the last page.
+// 26 December: WebKitGTK rejects the lock request of a page that goes away,
+// also one granted long ago. By then `window` is the next page of the same
+// window, so the old page moved that one to a temporary display.
+for (const age of ['just opened', 'long open']) {
+  test('a page that goes away does not move the window it was in: ' + age, async () => {
+    const site = origin()
+    assert.equal(open(site).prefs.displayId(), '1')
+    const session = new Storage()
+    const page = open(site, { session })
+    assert.equal(page.prefs.displayId(), '2')
+    page.prefs.updatePrefs(p => ({ ...p, hiddenTabs: ['/trade'] }))
+    if (age === 'long open') await settle() // its own wait for the lock is over
+    page.goAway(); await settle()
+    assert.deepEqual([session.getItem('eridion:display-slot'), page.reloads], ['2', []])
+    const next = open(site, { session }); await settle()
+    assert.equal(next.prefs.displayId(), '2', 'a reload keeps the display')
+    assert.deepEqual(next.prefs.readPrefs().hiddenTabs, ['/trade'], 'and its settings')
+    assert.deepEqual(next.reloads, [])
+  })
+}
+
 test('a reload on the way to the last page does not lose it', () => {
   const site = origin()
   const every = () => true

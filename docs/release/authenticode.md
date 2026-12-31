@@ -22,7 +22,7 @@
   node scripts/release/assemble.cjs --identity BUILD-IDENTITY.json --app eridion.exe --launcher launcher\ERIDION.exe --release-tool eridion-release.exe --out signed
   ```
 
-  This makes all Windows files again around the signed programs. It has not been tried with a real certificate.
+  This makes all Windows files again around the signed programs. It has not been tried with a real certificate. Replace the candidate's Windows files, `provenance-windows.json` and `SHA256SUMS-windows` by them, delete `SHA256SUMS` and make it again in that folder (`sha256sum -- * > SHA256SUMS`): the site is prepared only from files that agree.
 - `provenance-windows.json` says `signed by the maintainer's command` or `unsigned`, and the download page follows it.
 - No workflow knows the variable. A test keeps it that way: signing in ordinary CI would give the CI the publisher's authority.
 

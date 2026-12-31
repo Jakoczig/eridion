@@ -68,7 +68,7 @@ The maintainer's to change; nothing was changed. The reasons and the order for *
 | Rules › Rulesets, branch `main` | Require a pull request; require the checks `desktop (windows-latest)`, `desktop (ubuntu-24.04)`, `regression-tests` (both) and `build / collect`; require the branch to be up to date; block force pushes and deletion; no bypass |
 | Rules › Rulesets, tags `v*` | Only the maintainer may create; block changes and deletion |
 | Actions › General | Allow only actions of GitHub, at full revisions ("Require actions to be pinned to a full-length commit SHA"); workflow permissions "Read repository contents"; do not let Actions create or approve pull requests; approval for all outside contributors |
-| Security | Private vulnerability reporting, secret scanning with push protection, Dependabot alerts (not automatic updates) |
+| Security | Private vulnerability reporting (on since 30 December), secret scanning with push protection, Dependabot alerts (not automatic updates) |
 | Environments | None needed: no workflow signs, publishes or deploys |
 | Account | Two-factor authentication with a hardware key or passkey |
 

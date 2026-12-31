@@ -5,6 +5,8 @@ const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 
 // 24 December: the website moved from eridion.fitoserver.org to eridion.org.
+// 26 December: eridion.org is the only official domain. The former one is the
+// maintainer's personal infrastructure; nothing of the project may need it.
 const root = path.join(__dirname, '../..')
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n')
 const holding = text => {
@@ -12,14 +14,11 @@ const holding = text => {
   return found.trim().split('\n').sort()
 }
 
-// Every file that may name the former domain, and why. A new entry needs a
-// reason: a build must not depend on that domain.
+// Every file that may name the former domain, and why: a record of the past,
+// or a test that it is refused. Nothing else, no instruction for today.
 const FORMER = {
-  'docs/protocols/eridion-frontier-website-return.md': 'legacy: the former callback',
-  'docs/release/ct111.md': 'legacy: the server answers both names',
-  'docs/release/domain-migration.md': 'legacy: what the former address must keep doing',
-  'docs/release/hosting.md': 'legacy: no redirect from the former address',
-  'docs/release/release-day.md': 'legacy: both addresses are checked on the day',
+  'docs/protocols/eridion-frontier-website-return.md': 'history: the former callback',
+  'docs/release/domain-migration.md': 'history: the change and the separation',
   'docs/testing/g2p-launcher-settings-preview.md': 'history: instructions for one old preview',
   'docs/testing/g3c-hybrid-spatial-preview.md': 'history: instructions for one old preview',
   'docs/testing/g4e-signed-atlas-evidence.md': 'history: evidence of 29 November',
@@ -28,7 +27,7 @@ const FORMER = {
   'tests/service/g2o-atlas.test.js': 'test: a refused address'
 }
 
-test('the former domain is named only where it is history, compatibility or a refused address', () => {
+test('the former domain is named only where it is history or a refused address', () => {
   assert.deepEqual(holding('fitoserver'), Object.keys(FORMER).sort())
 })
 

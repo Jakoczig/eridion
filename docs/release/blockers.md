@@ -1,29 +1,33 @@
 # Release blocker register
 
-State: 24 December 2026, integration branch of ERIDION 1.0.0 ([#47](https://github.com/Jakoczig/eridion/pull/47)) with the corrections of G5D. **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
+State: 30 December 2026, after the maintainer's approval of the privacy notice and the preparation of CT 111 ([#49](https://github.com/Jakoczig/eridion/pull/49), on top of #47 and #48). Everything that is left before the release day is O1, the rest of O5, and O6. **Blocker**: must be settled before 1.0.0 is published. **Closed**: settled. **Limit**: accepted by the maintainer and stated publicly.
 
 Two kinds of evidence are kept apart:
 
-- **Maintainer confirmed**: the maintainer says so (G5B instructions, 23 December 2026). The repository holds no copy of the permission. Keep the original messages; they are the proof if somebody asks.
+- **Maintainer confirmed**: the maintainer says so (G5B instructions, 23 December 2026, and the dates named below). The repository holds no copy of the permission. Keep the original messages; they are the proof if somebody asks.
 - **Verified**: checked in the source, a file, a licence text or a test, as named.
 
 ## Open before publication
 
 | # | Item | Who | What to do |
 | --- | --- | --- | --- |
-| **O1** | **Production keys** do not exist | Maintainer | [Key ceremony](key-ceremony.md). A stable build refuses to run without the trust root: 1.0.0 could never update itself. |
-| **O2** | **Privacy notice** is a draft with six open points | Maintainer | Fill them in and approve it: [privacy.md](privacy.md). A stable build refuses a draft. |
-| **O3** | **Pictures of the game**: 38 engineer portraits, 13 Powerplay portraits, the galaxy background and some symbols | Maintainer | Confirm that Frontier's rules for fan projects cover them, or that Frontier's consent does: [ASSETS.md](../licenses/ASSETS.md#open-question-pictures-of-the-game). |
-| **O4** | **CT 111** is prepared, not set up | Maintainer | [ct111.md](ct111.md), including the facts about the container and the proxy that cannot be seen from here |
-| **O5** | **Physical acceptance** of 1.0.0-rc.1 | Maintainer | [Checklist](verification.md#physical-checks) |
-| **P1** | **Approval of automation and automatic targeting. Reopened on 24 December.** It had been closed as "Frontier's consent, maintainer confirmed". The repository holds no copy, and it is not known whether the consent covers automatic route plotting by every user of a public version. The maintainer calls the question unresolved. The feature stays in the program, off by default. | Maintainer | Together with O7: [decisions-o3-o7.md](decisions-o3-o7.md#o7-the-sentence-about-frontiers-policy). Until then the README says that automated targeting is not approved for public release. |
-| **O7** | **What the program and the pages say about automatic route plotting.** The first launch says "Frontier's policy is not settled for this feature." The [draft release notes](notes-1.0.0.md) and the website's #2 describe the feature without that remark. | Maintainer | Decide P1 first, then one wording for all four places: first launch, README, release notes, website. Options: [decisions-o3-o7.md](decisions-o3-o7.md#o7-the-sentence-about-frontiers-policy). |
-| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1 to O5, O7 and P1 |
+| **O1** | **Production trust root** is not in `main` yet. The keys exist: six, with twelve verified copies (maintainer confirmed, 30 December). The root was reviewed and accepted | Maintainer | Merge [#50](https://github.com/Jakoczig/eridion/pull/50), which adds only `trust/root.json`, as the last one. A stable build refuses to run without it: 1.0.0 could never update itself. |
+| **O5** | **Physical acceptance, the rest.** Windows: the candidate of `6b457ea0` is installed and passed the checks that the maintainer was given. Linux: its files, its build record and `install.sh --check` passed; **nobody has looked at the program on a Linux desktop yet** | Maintainer | [What passed and what is left](verification.md#results-for-the-last-candidate) |
+| **O9** | **Release at GitHub** does not exist. The website and the README will link to its files. | Maintainer | [release-day.md](release-day.md#d-github-release-website-and-readme). The website's helper refuses the pages until every file is there and is the approved one. |
+| **O6** | **Final authorization** to merge, tag, build 1.0.0, deploy and activate updates | Maintainer | After O1 and O5; O9 belongs to the release day |
 
 ## Closed
 
 | # | Item | Settled by | Evidence |
 | --- | --- | --- | --- |
+| O3 | Pictures of the game | They stay | **Maintainer decision, 26 December:** has reviewed Frontier's media policy and considers this use permitted. No written permission is documented or claimed. Attribution and non-affiliation in installers, website, README, Credits and notices. [ASSETS.md](../licenses/ASSETS.md#pictures-of-the-game) |
+| P1, O7 | Automatic route plotting, and what is said about it | Part of 1.0.0, optional and off by default, with its safeguards unchanged | **Maintainer decision, 26 December.** One notice everywhere: Frontier's rules restrict automation, turning it on is the player's decision, it neither flies nor jumps. No approval by Frontier is claimed. A test compares the texts. [decisions-o3-o7.md](decisions-o3-o7.md) |
+| O2 | Privacy notice | Approved, without a postal address | **Maintainer decision, 30 December.** The text is approved word for word. The maintainer refuses to publish a home or postal address, and closes the question as a decision. Whether Hungarian law asks this website for one was **not** answered: no exemption is confirmed or claimed. [privacy.md](privacy.md#the-decision-about-an-address) |
+| O4 | CT 111 | Fully prepared | **Maintainer confirmed, 30 December:** the reviewed program and units are installed, and both renewal keys with a passphrase each. A trial with the sandbox of the real service opened both keys and ended with "nothing is published yet". Both timers are inactive and disabled; they start on the release day. The encrypted copies used for the transfer were removed. Not seen from this repository. |
+| O4a | Earlier preparation of CT 111 | Done | **Maintainer confirmed, 26 December:** binaries, units, shared lock, private staging, firewall restrictions and HTTPS checked independently. Not seen from this repository. |
+| O8 | GitHub's contact routes | *Issues* and *Private vulnerability reporting* are on | **Maintainer confirmed and verified, 30 December:** read back through GitHub's interface for programs. The README and the website send people there. |
+| O2a | Facts of the privacy notice: operator, private address, logging and its rotation, legal basis, supervisory authority | Entered | **Maintainer confirmed, 26 December.** [privacy.md](privacy.md#confirmed-by-the-maintainer) |
+| D1 | Official domain | `eridion.org` alone | **Maintainer decision, 26 December.** No build was given to others that needs the former address. Verified by tests in both repositories. [domain-migration.md](domain-migration.md) |
 | P2 | Public CAPI integration, client ID in public source | Frontier's consent | **Maintainer confirmed.** The ID is a public PKCE client without a secret (verified: `go/internal/providers/types.go`). |
 | P3–P6 | Inara, Spansh, EDSM, EDDN, EDAstro, EliteBGS, Canonn, Raven Colonial | The providers' consent | **Maintainer confirmed**, for all providers together. Which provider agreed to what, and whether limits were named, is not recorded here. ERIDION keeps its own careful spacing either way. |
 | L2 | 41 controller drawings (the register said 47; six of those files were scripts) | MIT licence of EDRefCard | **Verified.** Source and licence: [ASSETS.md](../licenses/ASSETS.md) |
@@ -35,7 +39,7 @@ Two kinds of evidence are kept apart:
 | H3, H4 | Hosting and renewal | CT 111 | **Maintainer decision.** Tested with synthetic keys in the candidate workflow. |
 | S1 | Go vulnerabilities | Go 1.27.5 | [Security review](security-review.md) |
 | S5 | Workflow actions and rights | Pinned, read-only | Verified by a test. The [repository settings](security-review.md#recommended-repository-settings) are the maintainer's to change; the proposal for Actions is in [actions-permissions.md](actions-permissions.md). |
-| — | Appearance | Approved | **Maintainer confirmed** for installer, Updates section and download pages. New since then: a *Privacy* tab and the website's privacy page. |
+| — | Appearance | Approved | **Maintainer confirmed** for installer, Updates section and download pages. New since then: a *Privacy* tab, the website's privacy page, and one page of text in the Windows installer (the notice above). |
 
 ## Accepted limits
 
@@ -43,8 +47,10 @@ Two kinds of evidence are kept apart:
 | --- | --- | --- |
 | S3 | LAN displays use HTTP without encryption, for trusted networks only | Privacy notice, website, [LAN displays](../integrations/lan-remote-displays.md) |
 | S2 | Next.js 12 gets no more fixes. None of its known vulnerabilities is in what ERIDION distributes. | [Security review](security-review.md#nextjs-12) |
+| S7 | A failed renewal or check is reported in the container's journal only. The maintainer declined delivery to the outside. Installations notice after 14 days without a new timestamp. | [ct111.md](ct111.md#5-what-runs-by-itself) |
 | S6 | Builds are not proven to be reproducible elsewhere. Built twice on the same CI computer, all six files are identical. | [README](README.md#can-a-build-be-repeated) |
 | S4 | Nobody outside the project has reviewed the update system | Here |
+| O2 | The website names a person, an e-mail address and a GitHub account, but no postal address. Whether the law asks for one is unanswered. | [privacy.md](privacy.md#the-decision-about-an-address) |
 | C3 | Copies of the database before a conversion are kept until the player deletes them | Privacy notice |
 | L3 | FDevIDs and Coriolis data: identifiers and numbers of the game, attributed, no licence file at the source | `upstream-sources.lock.json` |
 | L5 | "ERIDION" has not been searched for as a trademark | Here |

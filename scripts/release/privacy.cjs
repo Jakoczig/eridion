@@ -12,7 +12,11 @@ const root = path.resolve(__dirname, '../..')
 const { homepage } = require('../../package.json')
 
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-const text = v => esc(v).replace(/\[\[(.*?)\]\]/g, '<strong>[to be completed: $1]</strong>')
+// The only addresses that the text may name become links.
+const PRIVACY_CONTACT = 'privacy@eridion.org'
+const LINKS = { [PRIVACY_CONTACT]: 'mailto:' + PRIVACY_CONTACT, ...Object.fromEntries(['https://github.com/Jakoczig', 'https://naih.hu/about-the-authority/how-to-make-a-complaint'].map(a => [a, a])) }
+const linked = v => Object.entries(LINKS).reduce((t, [shown, to]) => t.replace(shown, `<a href="${to}">${shown}</a>`), v)
+const text = v => linked(esc(v)).replace(/\[\[(.*?)\]\]/g, '<strong>[to be completed: $1]</strong>')
 // Addresses that other pages already link to.
 const ANCHORS = { local: ['desktop'], services: ['sharing'], displays: ['lan'], credentials: ['frontier', 'manual'], website: ['external'] }
 
@@ -44,13 +48,13 @@ function page (notice) {
 <section class="page-intro shell"><p class="eyebrow">ERIDION / PRIVACY</p><h1>${esc(notice.title)}<span>.</span></h1><p class="intro">${esc(notice.summary)}</p></section>
 <div class="shell doc-layout"><aside class="doc-nav"><strong class="micro">PRIVACY / INDEX</strong>${notice.sections.map(s => `<a href="#${s.id}">${esc(s.title)}</a>`).join('')}</aside>
 <div class="doc-content">
-${notice.status === 'approved' ? '' : `<div class="doc-callout"><strong>Draft for approval</strong><p>${questions(notice).length} points are still open. This page is not published.</p></div>\n`}${notice.sections.map(s => `<section id="${s.id}" class="doc-section">${(ANCHORS[s.id] || []).map(a => `<span id="${a}"></span>`).join('')}<h2>${esc(s.title)}</h2>${s.body.map(body).join('')}</section>`).join('\n')}
+${notice.status === 'approved' ? '' : `<div class="doc-callout"><strong>Draft for approval</strong><p>The operator has not approved this text yet; open points: ${questions(notice).length}. This page is not published.</p></div>\n`}${notice.sections.map(s => `<section id="${s.id}" class="doc-section">${(ANCHORS[s.id] || []).map(a => `<span id="${a}"></span>`).join('')}<h2>${esc(s.title)}</h2>${s.body.map(body).join('')}</section>`).join('\n')}
 <p class="fineprint">Version of ${esc(notice.updated)}. The same text is in ERIDION under Settings › Privacy.</p>
 </div></div>
 </main>
 <footer class="footer"><div class="shell">
 <div class="footer-main"><a class="brand" href="/" aria-label="ERIDION home"><img src="/assets/eridion-logo.svg" alt="" width="58" height="58"><span>ERIDION<small>TERMINAL</small></span></a><p>Independent. Open source.<br>Built for commanders.</p><div class="footer-links"><a href="/docs.html">Documentation</a><a href="/privacy.html" aria-current="page">Privacy &amp; Frontier</a><a href="https://github.com/Jakoczig/eridion/blob/main/LICENSE">GPL-3.0-or-later</a><a href="https://github.com/Jakoczig/eridion">Source code ↗</a></div></div>
-<p class="fineprint">ERIDION continues DAEDALUS Terminal by Varzeki and ICARUS Terminal by Iain Collins. Unofficial community software, not affiliated with or endorsed by Frontier Developments plc. Elite Dangerous and its trademarks belong to their respective owners.</p>
+<p class="fineprint">ERIDION continues DAEDALUS Terminal by Varzeki and ICARUS Terminal by Iain Collins. Unofficial community software, not affiliated with or endorsed by Frontier Developments. ERIDION uses imagery from Elite Dangerous, which is copyright Frontier Developments plc. The GPL covers ERIDION's own code, not that imagery. Elite Dangerous and its trademarks belong to their respective owners.</p>
 </div></footer>
 </body>
 </html>
@@ -64,4 +68,4 @@ if (require.main === module) {
   const notice = read(); fs.writeFileSync(process.argv[i + 1], page(notice))
   console.log(`${notice.status}; open: ${questions(notice).join(' | ') || 'nothing'}`)
 }
-module.exports = { page, questions, read }
+module.exports = { page, questions, read, PRIVACY_CONTACT }

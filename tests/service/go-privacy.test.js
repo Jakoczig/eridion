@@ -4,7 +4,7 @@ const { harness } = require('../helpers/go-panel-harness.cjs')
 const { page, questions, read } = require('../../scripts/release/privacy.cjs')
 
 // One text for the launcher and the website. A stable version is not built
-// while the operator's details are missing (scripts/release/build.cjs).
+// before the operator approved it (scripts/release/build.cjs).
 test('the launcher and the website show the whole notice and what is still open', t => {
   const notice = read(); const h = harness('go-privacy'); t.after(() => h.unmount())
   const launcher = h.html(); const site = page(notice)

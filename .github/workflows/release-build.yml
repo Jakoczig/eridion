@@ -196,11 +196,12 @@ jobs:
           VERSION=$(node -p "require('$FILES/provenance-linux.json').version")
           git fetch --no-tags --depth=1 origin 06a69635623c5bfacff51785a33fbb5f09948c9d
           node scripts/release/sources.cjs --version "$VERSION" --out "$FILES"
+          # The list of the whole assembly: site.cjs checks the sources against it.
+          (cd "$FILES" && sha256sum -- * > SHA256SUMS)
           node scripts/release/site.cjs --files "$FILES" --notes docs/release/notes-candidate.md --date "$(git show -s --format=%cs HEAD)" --out "$RUNNER_TEMP/site" --staging
           mkdir "$RUNNER_TEMP/target" && echo staging > "$RUNNER_TEMP/target/.eridion-release-target"
           node scripts/release/publish.cjs --site "$RUNNER_TEMP/site" --target "$RUNNER_TEMP/target"
           (cd "$RUNNER_TEMP/target/releases/$VERSION" && sha256sum --check --strict SHA256SUMS)
-          (cd "$FILES" && sha256sum -- * > SHA256SUMS)
       - name: Try the hosting of the container, with synthetic keys
         env:
           FILES: ${{ runner.temp }}/files

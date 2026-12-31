@@ -758,6 +758,13 @@ func (m *Manager) getParams(ctx context.Context, path string, params url.Values,
 	}
 	req.Header.Set("User-Agent", buildinfo.UserAgent("read-only system lookup"))
 	req.Header.Set("Accept", "application/json")
+	// An admitted request keeps its budget until it is sent, or given up.
+	var release func()
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
 	if account != nil && account.db != nil && astronomy {
 		// One lookup may send a second EDSM request (metadata, then bodies);
 		// it is recorded on the same budget without a second wait.
@@ -765,7 +772,7 @@ func (m *Manager) getParams(ctx context.Context, path string, params url.Values,
 		if account.admitted {
 			err = account.db.RecordNestedRead(EDSMAstronomyBudget, path, m.now())
 		} else {
-			err = account.db.AuthorizeReadEvery(EDSMAstronomyBudget, "edsm", path, m.now(), m.edsmAstronomySpacing)
+			release, err = account.db.AuthorizeDispatch(EDSMAstronomyBudget, "edsm", path, m.now(), m.edsmAstronomySpacing)
 			account.admitted = err == nil
 		}
 		if err != nil {
@@ -779,7 +786,7 @@ func (m *Manager) getParams(ctx context.Context, path string, params url.Values,
 		if account.admitted {
 			err = account.db.RecordNestedRead("edsm", path, m.now())
 		} else {
-			err = account.db.AuthorizeRead("edsm", path, m.now())
+			release, err = account.db.AuthorizeDispatch("edsm", "", path, m.now(), time.Minute)
 			account.admitted = err == nil
 		}
 		if errors.Is(err, history.ErrProviderCooldown) {
@@ -793,7 +800,19 @@ func (m *Manager) getParams(ctx context.Context, path string, params url.Values,
 	if err := m.requestAllowed(ctx); err != nil {
 		return err
 	}
+	sent := m.now()
 	res, err := m.client.Do(req)
+	if account != nil && account.db != nil {
+		// The next lookup is spaced from the moment of sending, not from the
+		// admission above.
+		budget := "edsm"
+		if astronomy {
+			budget = EDSMAstronomyBudget
+		}
+		if err := account.db.RecordDispatch(budget, sent); err != nil {
+			diaglog.Warn("astronomy.budget", "The time of a request could not be recorded", "budget", budget, "error", err)
+		}
+	}
 	if err != nil {
 		if ctx.Err() == nil {
 			m.reportOutcome(0, "system map lookup: no reply")

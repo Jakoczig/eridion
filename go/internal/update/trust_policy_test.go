@@ -1,6 +1,7 @@
 package update_test
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"os"
 	"os/exec"
@@ -26,6 +27,11 @@ func TestProductionRoot(t *testing.T) {
 	}
 	if err = update.CheckProductionRoot(raw); err != nil {
 		t.Fatal(err)
+	}
+	// Signatures survive other line ends, but not the fingerprint that the
+	// maintainer compares: .gitattributes keeps the file as it was signed.
+	if bytes.ContainsRune(raw, '\r') {
+		t.Fatal("the checkout changed the line ends of the trust root")
 	}
 }
 

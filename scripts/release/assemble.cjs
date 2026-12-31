@@ -115,7 +115,8 @@ function assemble ({ identity, app, launcher, releaseTool, out, testTrust, maken
     // ---- Installers.
     if (windows) {
       const added = path.join(root, 'resources/installer/windows/MicrosoftEdgeWebview2Setup.exe'); fs.utimesSync(added, new Date(id.sourceDate), new Date(id.sourceDate))
-      const defines = { VERSION: version, NUMERIC: numericOf(id), PAYLOAD: folder, OUTPUT: file('-setup.exe') }
+      const notice = path.join(work, 'notice.txt'); fs.writeFileSync(notice, fs.readFileSync(path.join(root, 'resources/installer/notice.txt'), 'utf8').replace(/\r?\n/g, '\r\n'))
+      const defines = { VERSION: version, NUMERIC: numericOf(id), PAYLOAD: folder, NOTICE: notice, OUTPUT: file('-setup.exe') }
       if (process.env.ERIDION_SIGN_COMMAND) defines.SIGN = process.env.ERIDION_SIGN_COMMAND
       execFileSync(makensis, ['-V2', '-INPUTCHARSET', 'UTF8', ...Object.entries(defines).map(([k, v]) => `-D${k}=${v}`), 'eridion.nsi'], { cwd: path.join(root, 'resources/installer/windows'), stdio: 'inherit' })
     } else {
@@ -123,6 +124,7 @@ function assemble ({ identity, app, launcher, releaseTool, out, testTrust, maken
       const installer = path.join(work, name); fs.mkdirSync(installer)
       fs.renameSync(folder, path.join(installer, 'payload'))
       for (const n of ['install.sh', 'eridion.apparmor']) fs.copyFileSync(path.join(root, 'resources/installer/linux', n), path.join(installer, n))
+      fs.copyFileSync(path.join(root, 'resources/installer/notice.txt'), path.join(installer, 'notice.txt'))
       fs.chmodSync(path.join(installer, 'install.sh'), 0o755)
       tar([...reproducible(id), '-czf', file('-installer.tar.gz'), name], work)
     }

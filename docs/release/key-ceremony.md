@@ -1,6 +1,6 @@
 # Signing keys
 
-**No production key exists.** This is the procedure for creating them. The maintainer carries it out; nobody else sees a key or a passphrase, and no assistant takes part in the steps that show one.
+**Carried out on 30 December 2026** (maintainer confirmed): six encrypted keys, and all twelve copies signed and were verified. The public root has the SHA-256 `6f00a35546704e0c61a2c182bed2394506c5abbca1688dc0b03187be883dfc4f`. This is the procedure, also for the next time. The maintainer carries it out; nobody else sees a key or a passphrase, and no assistant takes part in the steps that show one.
 
 Never in GitHub, in the source, in a program, in a chat, in a log or in a cloud drive: a key file or a passphrase. The only exception is the container, which holds the two renewal keys ([ct111.md](ct111.md)).
 
@@ -25,7 +25,7 @@ The renewal service on CT 111 uses the last two keys alone, every day. They cann
 
 You need: a computer without a network, started from a trusted medium; `eridion-release` from the candidate's artifact `maintainer-tools-<commit>`, with its checksum compared; four or more new USB sticks; paper. Then:
 
-1. For each key: `eridion-release key-new --role root --out root-1.key` (also `root-2.key`, `root-3.key`; `--role targets --out targets.key`; `--role snapshot --out snapshot.key`; `--role timestamp --out timestamp.key`). It asks for a passphrase twice, shows nothing of it, and prints the public key. Use six random words, different for each root key and for `targets`. The two renewal keys share one passphrase, which no other key has.
+1. For each key: `eridion-release key-new --role root --out root-1.key` (also `root-2.key`, `root-3.key`; `--role targets --out targets.key`; `--role snapshot --out snapshot.key`; `--role timestamp --out timestamp.key`). It asks for a passphrase twice, shows nothing of it, and prints the public key. Use six random words, different for every key, also for the two renewal keys.
 2. Copy each key file to two media. Write the passphrases on paper and keep paper and medium in different places.
 3. Make the first root and have two holders sign it:
 
@@ -38,7 +38,7 @@ You need: a computer without a network, started from a trusted medium; `eridion-
    ```
 4. **Try every copy**, also those of the second set: sign a trial list in another folder with each. A copy that was never opened is not a copy.
 5. Compare the printed SHA-256 on two computers. Commit `1.root.json` as `go/internal/update/trust/root.json` through a reviewed pull request that contains nothing else. It holds public keys only.
-6. Copy `snapshot.key`, `timestamp.key` and `1.root.json` to the container ([ct111.md](ct111.md#3-keys)). Take nothing else there.
+6. Copy `snapshot.key`, `timestamp.key` and `1.root.json` to the container and type the passphrases of the two keys there ([ct111.md](ct111.md#3-keys)). Take nothing else there. (Done on 30 December, maintainer confirmed.)
 7. Write down date, participants, fingerprint and storage places, without passphrases.
 
 Only programs built after step 5 can update themselves, so the ceremony comes before 1.0.0 is built. The first release list is signed when 1.0.0 exists. `eridion-release` never overwrites a key file.

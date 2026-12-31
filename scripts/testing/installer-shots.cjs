@@ -32,6 +32,7 @@ async function main () {
   const shot = name => ui('shot', title, path.join(out, `${++n}-${name}.png`))
   spawn(setup, [], { detached: true, stdio: 'ignore' }).unref()
   ui('wait', title, 'Next >'); shot('welcome'); ui('click', title, 'Next >'); await delay(700)
+  shot('notice'); ui('click', title, 'Next >'); await delay(700)
   shot('license'); ui('click', title, 'Next >'); await delay(700)
   shot('folder'); ui('click', title, 'Next >'); await delay(700)
   shot('options'); ui('click', title, 'Install')
