@@ -45,4 +45,17 @@ function releaseFiles (dir, { version = '1.0.0-rc.3', trust = PRODUCTION, revisi
   return dir
 }
 
-module.exports = { releaseFiles, seal, identity, digest, NAMES, REVISION, REFERENCE, PRODUCTION }
+// The README's list of downloads as it was until 1.0.0 was published: what it
+// has to look like while there is nothing to download.
+const UNPUBLISHED_README = `# ERIDION Terminal
+
+## Downloads
+
+<!-- downloads -->
+**No version has been published yet.** 1.0.0 for Windows and Linux is being prepared ([state](docs/release/blockers.md)). Its files, checksums and source archives will be in this repository's [releases](https://github.com/Jakoczig/eridion/releases) and at <https://eridion.org/>, and nowhere else. The artifacts of workflow runs are test builds.
+<!-- /downloads -->
+
+## What it does
+`
+
+module.exports = { UNPUBLISHED_README, releaseFiles, seal, identity, digest, NAMES, REVISION, REFERENCE, PRODUCTION }

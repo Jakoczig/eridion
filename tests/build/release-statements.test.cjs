@@ -10,7 +10,7 @@ const { site } = require('../../scripts/release/site.cjs')
 const { prepare } = require('../../scripts/release/github.cjs')
 const { ready } = require('../../scripts/release/build.cjs')
 const privacy = require('../../scripts/release/privacy.cjs')
-const { releaseFiles, digest } = require('../helpers/release-fixture.cjs')
+const { UNPUBLISHED_README, releaseFiles, digest } = require('../helpers/release-fixture.cjs')
 
 const root = path.resolve(__dirname, '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -145,9 +145,100 @@ test('the only e-mail address in public texts is the approved one for privacy', 
   }
 })
 
-test('the README offers nothing before there is a release', () => {
-  const text = read('README.md'); assert.match(text, /<!-- downloads -->[\s\S]*No version has been published yet[\s\S]*<!-- \/downloads -->/)
-  assert.doesNotMatch(text, /releases\/download\/|\/actions\/runs/)
+// ---- What the README offers. The published version is named here by hand, in
+// the pull request that lists it: a README cannot approve its own links.
+const PUBLISHED = '1.0.0'
+const REPOSITORY = 'https://github.com/Jakoczig/eridion'
+// What GitHub shows as a link or can hide one in, and what leads to a file.
+const LINK = /[[\]<>]|:\/\/|www\.|&#?\w+;/i
+const OFFER = /releases\/(download|latest|tag)|\/actions\/|nightly\.link|eridion\.org\/(releases|updates)|\.(exe|msi|msix|zip|7z|tgz|gz|xz|deb|rpm|appimage)\b|\[[^\]]*download[^\]]*\]\s*[([:]|:\/\/[^\s)]*download/i
+
+function downloads (readme) {
+  assert.deepEqual(readme.match(/<!-- \/?downloads -->/g), ['<!-- downloads -->', '<!-- /downloads -->'], 'one marked list of downloads')
+  const [before, list, after] = readme.split(/<!-- \/?downloads -->/)
+  assert.doesNotMatch(before + after, OFFER, 'a download outside the list')
+  return list
+}
+
+function offersNothing (readme) {
+  const list = downloads(readme)
+  assert.match(list, /No version has been published yet/, 'the list says that nothing is published')
+  assert.doesNotMatch(list, OFFER, 'a download before the release')
+}
+
+// Every approved entry is there once, with its name, its address and what it
+// is; without them nothing is left that is a link or names another version.
+function offersOnly (version, readme) {
+  let rest = downloads(readme)
+  const entry = (what, end) => { const name = `eridion-${version}-${end}`; return `| ${what} | [${name}](${REPOSITORY}/releases/download/v${version}/${name}) |` }
+  for (const approved of [
+    entry('Windows, installer', 'windows-amd64-setup.exe'), entry('Windows, portable', 'windows-amd64-portable.zip'),
+    entry('Linux, installer', 'linux-amd64-installer.tar.gz'), entry('Linux, portable', 'linux-amd64-portable.tar.gz'),
+    `are at https://eridion.org/releases/${version}/. [All files, source archives and release notes](${REPOSITORY}/releases/tag/v${version}).`
+  ]) {
+    assert.equal(rest.split(approved).length, 2, 'not there exactly once: ' + approved)
+    rest = rest.replace(approved, ' ')
+  }
+  assert.doesNotMatch(rest, LINK, 'a link that is not approved'); assert.doesNotMatch(rest, OFFER, 'a file that is not approved')
+  assert.ok(rest.includes(`**ERIDION ${version}** (`), 'the heading names the version')
+  assert.deepEqual(rest.match(/\d+\.\d+\.\d+[\w.+-]*/g), [version], 'another version'); assert.doesNotMatch(rest, /No version has been published/)
+}
+
+test('the README offers exactly the files of the published release', () => offersOnly(PUBLISHED, read('README.md')))
+
+test('the README offers nothing before there is a release, and the release puts exactly its files there', async t => {
+  offersNothing(UNPUBLISHED_README)
+  assert.throws(() => offersOnly(PUBLISHED, UNPUBLISHED_README), /not there exactly once/)
+  assert.throws(() => offersNothing(read('README.md')), /nothing is published/)
+  for (const [name, link] of [['a release', `${REPOSITORY}/releases/download/v1.0.0/eridion-1.0.0-windows-amd64-setup.exe`], ['the latest release', `${REPOSITORY}/releases/latest`], ['a workflow run', `${REPOSITORY}/actions/runs/1`]]) {
+    await t.test(name, () => { for (const mark of ['<!-- /downloads -->', '## What it does']) assert.throws(() => offersNothing(UNPUBLISHED_README.replace(mark, `[File](${link})\n${mark}`)), /a download (before the release|outside the list)/) })
+  }
+  const files = releaseFiles(temp(t), { version: '1.0.0' }); const out = temp(t); const made = temp(t); const readme = path.join(temp(t), 'README.md')
+  site({ files, notes: path.join(files, 'notes.md'), date: '2027-01-31', out }); fs.writeFileSync(readme, UNPUBLISHED_README)
+  prepare({ site: out, version: '1.0.0', out: made, readme }); offersOnly('1.0.0', fs.readFileSync(path.join(made, 'README.md'), 'utf8'))
+})
+
+test('a README with any other download is refused', async t => {
+  const good = read('README.md'); const V = PUBLISHED; const at = `${REPOSITORY}/releases/download/v${V}/`
+  const setup = `eridion-${V}-windows-amd64-setup.exe`; const portable = `eridion-${V}-windows-amd64-portable.zip`; const link = `[${setup}](${at}${setup})`
+  const to = address => s => s.replace(`(${at}${setup})`, `(${address})`)
+  const listed = text => s => s.replace('<!-- /downloads -->', text + '\n<!-- /downloads -->')
+  const elsewhere = text => s => s.replace('## What it does', text + '\n\n## What it does')
+  const ONCE = /not there exactly once/; const OTHER = /a link that is not approved/; const OUTSIDE = /a download outside the list/
+  for (const [name, why, change] of [
+    ['another version everywhere', ONCE, s => s.replaceAll(V, '1.0.1')],
+    ['another version in one address', ONCE, to(`${REPOSITORY}/releases/download/v0.9.0/${setup}`)],
+    ['a candidate', ONCE, to(`${REPOSITORY}/releases/download/v${V}-rc.1/${setup}`)],
+    ['another version in the name of a file', ONCE, s => s.replace(`[${setup}]`, `[${setup.replace(V, '1.0.1')}]`)],
+    ['another version in the heading', /the heading names the version/, s => s.replace(`**ERIDION ${V}**`, '**ERIDION 1.0.1**')],
+    ['another version in the text', /another version/, listed('ERIDION 1.0.1 is out.')],
+    ['whatever is the latest', ONCE, to(`${REPOSITORY}/releases/latest/download/${setup}`)],
+    ['another host', ONCE, to(`https://example.invalid/${setup}`)],
+    ['a host that looks like GitHub', ONCE, to(at.replace('github.com', 'github.com.example.invalid') + setup)],
+    ['another owner at GitHub', ONCE, to(at.replace('Jakoczig', 'someone') + setup)],
+    ['no encryption', ONCE, to(at.replace('https:', 'http:') + setup)],
+    ['another page for all files', ONCE, s => s.replace('https://eridion.org/releases/', 'https://eridion.org.example.invalid/releases/')],
+    ['another page of the release', ONCE, s => s.replace(`${REPOSITORY}/releases/tag/`, 'https://example.invalid/releases/tag/')],
+    ['the artifact of a workflow run', ONCE, to(`${REPOSITORY}/actions/runs/52952472137/artifacts/1`)],
+    ['the artifact of a workflow run as well', OTHER, listed(`[Test build](${REPOSITORY}/actions/runs/52952472137)`)],
+    ['the address of another file', ONCE, to(at + portable)],
+    ['a file under the wrong description', ONCE, s => s.replace('| Windows, installer |', '| Linux, installer |')],
+    ['a file that is missing', ONCE, s => s.split('\n').filter(l => !l.includes(setup)).join('\n')],
+    ['a file twice', ONCE, listed(`| Windows, installer | ${link} |`)],
+    ['the file of an update', OTHER, listed(`| Windows, update | [eridion-${V}-windows-amd64.update.zip](${at}eridion-${V}-windows-amd64.update.zip) | 1.0 MiB |`)],
+    ['an approved address under another name', OTHER, listed(`[Mirror](${at}${setup})`)],
+    ['another link as HTML', OTHER, listed('<a href="//example.invalid/setup">Setup</a>')],
+    ['another link by reference', OTHER, listed('[Setup][1]')],
+    ['another bare address', OTHER, listed('See ftp://example.invalid/setup')],
+    ['another address without a scheme', OTHER, listed('See www.example.invalid')],
+    ['a file that is only named', /a file that is not approved/, listed('Then start eridion-setup.exe.')],
+    ['a release outside the list', OUTSIDE, elsewhere(link)],
+    ['a workflow run outside the list', OUTSIDE, elsewhere(`[Test build](${REPOSITORY}/actions/runs/1)`)],
+    ['a program outside the list', OUTSIDE, elsewhere('[Setup](https://example.invalid/setup.exe)')],
+    ['a download outside the list by its name', OUTSIDE, elsewhere('[Download ERIDION](https://example.invalid/)')],
+    ['a second list', /one marked list/, s => s + '\n<!-- downloads -->\n<!-- /downloads -->\n'],
+    ['no list', /one marked list/, s => s.replace('<!-- downloads -->', '')]
+  ]) await t.test(name, () => { const bad = change(good); assert.notEqual(bad, good); assert.throws(() => offersOnly(V, bad), why) })
 })
 
 test('the privacy notice names what is confirmed, and only an approved one without open points allows a stable build', () => {
