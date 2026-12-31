@@ -1,5 +1,5 @@
-# Module symbols shared by several numeric IDs in EDCD/FDevIDs c7c29f7a13df543d4bc8b947eab29f88e06100fa.
-# Reviewed 2026-11-24: each is a standard module (lowest ID) plus newer pre-built
+# Module symbols shared by several numeric IDs in EDCD/FDevIDs 87e3d7922bf335ac20006fa4c30717937a359033.
+# Reviewed 2026-11-24 and 2026-12-31 (three Merc Gear items of update 4.5): each is a standard module (lowest ID) plus newer pre-built
 # variants. A shared symbol is never collapsed: catalog.ResolveModule needs the
 # numeric ID, or resolves to the standard module only when no engineering is
 # reported. A new shared symbol fails TestUpstreamLockConformance until reviewed here.
@@ -11,6 +11,7 @@ Hpt_CausticMissile_Fixed_Medium 128833995 Enzyme Missile Rack | 129045429 High-Y
 Hpt_Mining_AbrBlstr_Fixed_Small 128915458 Abrasion Blaster | 129045428 Far-Reaching Abrasion Blaster
 Hpt_MiningLaser_Fixed_Small 128049525 Mining Laser | 129045432 Long Range Mining Laser
 Hpt_MultiCannon_Fixed_Medium 128049456 Multi-Cannon | 129045433 Rapid Phase Multi-Cannon
+Hpt_PlasmaAccelerator_Fixed_Large 128049466 Plasma Accelerator | 129055876 Rapid Plasma Accelerator
 Hpt_PulseLaserBurst_Gimbal_Medium 128049405 Burst Laser | 129046188 Regenerative Burst Laser
 Hpt_Railgun_Fixed_Medium 128049489 Rail Gun | 129044375 Enduring Feedback Rail Gun
 Hpt_Slugshot_Gimbal_Large 128671321 Fragment Cannon | 129045430 Double Screaming Fragment Cannon
@@ -25,3 +26,5 @@ Int_PowerDistributor_Size4_Class2 128064194 Power Distributor | 129045440 Suppor
 Int_PowerDistributor_Size4_Class5 128064197 Power Distributor | 129045441 Support Focused Power Distributor
 Int_PowerDistributor_Size5_Class5 128064202 Power Distributor | 129044376 Balanced Power Distributor
 Int_PowerDistributor_Size6_Class5 128064207 Power Distributor | 129045442 Support Focused Power Distributor
+Int_Powerplant_Size5_Class5 128064052 Power Plant | 129055874 Heat Efficient Power Plant
+Int_Powerplant_Size6_Class5 128064057 Power Plant | 129055873 Heat Efficient Power Plant

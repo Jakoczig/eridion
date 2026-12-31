@@ -4,9 +4,9 @@
     {
       "id": "edcd-fdevids",
       "repository": "https://github.com/EDCD/FDevIDs",
-      "revision": "c7c29f7a13df543d4bc8b947eab29f88e06100fa",
-      "observedHead": "c7c29f7a13df543d4bc8b947eab29f88e06100fa",
-      "checkedAt": "2026-11-24",
+      "revision": "87e3d7922bf335ac20006fa4c30717937a359033",
+      "observedHead": "87e3d7922bf335ac20006fa4c30717937a359033",
+      "checkedAt": "2026-12-31",
       "status": "current",
       "license": "No license file in the repository at this revision. Community-collected Frontier identifiers and English labels; the repository has redistributed these files with EDCD attribution since the inherited application. Frontier retains rights in game data. Recorded per correction plan Task 23; not a new redistribution posture.",
       "attribution": "Includes game data collated and provided by EDCD (https://github.com/EDCD/FDevIDs).",
@@ -14,7 +14,7 @@
       "files": [
         {
           "path": "shipyard.csv",
-          "sha256": "c7c12f88aac59c9f43eb9ea67697c91d6c1917d064940b37268e2b70cbcbb4bc",
+          "sha256": "e4d8c3a0dc3f7187c42e3be8eb5c11053973521d2d119810234418705359113c",
           "bundled": [
             "go/internal/catalog/shipyard.csv",
             "resources/data/edcd/fdevids/shipyard.csv"
@@ -22,7 +22,7 @@
         },
         {
           "path": "outfitting.csv",
-          "sha256": "6648f1554f11c2849382861f8110dea7907d00ccd96d6fc2471573d6068dfc64",
+          "sha256": "3eb7f2c0e9c72080f29816fa0fc6a3cb63274b9913b5b95aa229961a52d8f609",
           "bundled": [
             "go/internal/catalog/outfitting.csv",
             "resources/data/edcd/fdevids/outfitting.csv"
@@ -57,9 +57,9 @@
     {
       "id": "edcd-eddn-schemas",
       "repository": "https://github.com/EDCD/EDDN",
-      "revision": "153e62426eb58b6cd23def535cb4b7e1082e777f",
-      "observedHead": "153e62426eb58b6cd23def535cb4b7e1082e777f",
-      "checkedAt": "2026-11-24",
+      "revision": "1c8dbb0f9e49c92b8f58b36c0411fec7724b467e",
+      "observedHead": "1c8dbb0f9e49c92b8f58b36c0411fec7724b467e",
+      "checkedAt": "2026-12-31",
       "status": "current",
       "license": "BSD-3-Clause (bundled LICENSE).",
       "attribution": "EDDN schemas (c) 2018 EDDN, BSD-3-Clause.",
@@ -127,7 +127,7 @@
       "repository": "https://github.com/EDCD/coriolis-data",
       "revision": "0db9234b5b9ce8c939ea84133d7ce336eea88e27",
       "observedHead": "0db9234b5b9ce8c939ea84133d7ce336eea88e27",
-      "checkedAt": "2026-11-29",
+      "checkedAt": "2026-12-31",
       "status": "current",
       "license": "Frontier Developments game data. Coriolis MIT terms cover code only. The generated files select numeric gameplay facts and identifiers and do not vendor upstream JSON or descriptions.",
       "attribution": "Frontier Developments and EDCD Coriolis data contributors.",
@@ -135,14 +135,14 @@
       "files": [
         {
           "path": "stock-stats.json (derived)",
-          "sha256": "2e15231da0bfa5e4324a462a54f6e4ec700d4b7bdc1620b6cb954c1a66bd64d4",
+          "sha256": "5515a4efb8f4d1104fe5f08f14664860bd6fee9c99b4c9de86bf52b30b5a4c05",
           "bundled": [
             "go/internal/catalog/stock-stats.json"
           ]
         },
         {
           "path": "g4c-fsd-stock.json (derived)",
-          "sha256": "daabbcc19accd39809bfced5c3db4dda2854500659a19c732b2d7a6db93a3d1a",
+          "sha256": "8cf6fc253777461a04bfaad8c92646508b0d4e6d23e62f4891a4100fb52d62b0",
           "bundled": [
             "scripts/build/g4c-fsd-stock.json",
             "go/internal/fsdrange/fsd-reference.json"
@@ -155,7 +155,7 @@
       "repository": "https://github.com/Silarn/EDMC-BioScan",
       "revision": "fc6b85c3de48c8fb79fa9e4f79ad780e48f56629",
       "observedHead": "fc6b85c3de48c8fb79fa9e4f79ad780e48f56629",
-      "checkedAt": "2026-11-30",
+      "checkedAt": "2026-12-31",
       "status": "current",
       "license": "GPL-2.0-or-later (README and load.py grant; LICENSE.txt is GPL-2.0); GPL-3.0 selected for ERIDION.",
       "attribution": "Jeremy Rimpo (Silarn), EDMC-BioScan",
@@ -341,7 +341,7 @@
       "repository": "https://github.com/Silarn/EDMC-ExploData",
       "revision": "fd4e188defd6405e46398fb0a54ac8669c9e2189",
       "observedHead": "fd4e188defd6405e46398fb0a54ac8669c9e2189",
-      "checkedAt": "2026-11-30",
+      "checkedAt": "2026-12-31",
       "status": "current",
       "license": "GPL-2.0-or-later (load.py/const.py grant; LICENSE.txt is GPL-2.0); GPL-3.0 selected for ERIDION.",
       "attribution": "Silarn, EDMC-ExploData",
@@ -368,7 +368,7 @@
       "repository": "https://github.com/bgol/LandingPad",
       "revision": "3029c0a4c9eda80fc32da7aaa56f308463d2e7d6",
       "observedHead": "3029c0a4c9eda80fc32da7aaa56f308463d2e7d6",
-      "checkedAt": "2026-11-30",
+      "checkedAt": "2026-12-31",
       "status": "current",
       "license": "GPL v2 license file at selected revision. Reference only, with no code or assets bundled.",
       "attribution": "Bernd Lohmüller and LandingPad contributors",
@@ -399,9 +399,9 @@
     {
       "id": "peddell-elite-region-map",
       "repository": "https://github.com/klightspeed/EliteDangerousRegionMap",
-      "revision": "6c1191a58e1e593966f44f16235ab39d1ad24d84",
-      "observedHead": "6c1191a58e1e593966f44f16235ab39d1ad24d84",
-      "checkedAt": "2026-11-30",
+      "revision": "4bd78f87ac0b48615899ce4f65144db8eed49873",
+      "observedHead": "4bd78f87ac0b48615899ce4f65144db8eed49873",
+      "checkedAt": "2026-12-31",
       "status": "current",
       "license": "MIT",
       "attribution": "Ben Peddell, EliteDangerousRegionMap",

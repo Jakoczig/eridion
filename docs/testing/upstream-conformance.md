@@ -10,6 +10,7 @@ ERIDION bundles reviewed copies of upstream community data. Nothing is downloade
 | `edcd-eddn-schemas` | `EDCD/EDDN` `schemas/*.json` | `go/internal/providers/schemas/` with the upstream `LICENSE` | BSD-3-Clause; licence file bundled. |
 | `silarn-bioscan`, `silarn-explodata` | EDMC-BioScan rule modules, regions, nebula sectors; ExploData `genus.py` | vendored under `go/internal/fieldops/upstream/` (with each LICENSE.txt); `bio-rules.json` and `predicate-support.json` generated from them by `go run ./cmd/bioscan-rules` | GPL-2.0-or-later, GPL-3.0 selected; see docs/testing/bioscan-conformance.md. |
 | `coriolis-modules` | Coriolis data (derived stock statistics) | `go/internal/catalog/modules.json` | Unpinned: the inherited derivation never recorded its revision. Game data belongs to Frontier; Coriolis code is MIT. Stock statistics only. ERIDION does not claim Coriolis or EDSY parity. |
+| `coriolis-stock-facts` | Coriolis data at a recorded revision | `go/internal/catalog/stock-stats.json`, `scripts/build/g4c-fsd-stock.json` and its copy `go/internal/fsdrange/fsd-reference.json`, written by the two generators in `scripts/build/` | As above. |
 
 ## Statuses
 

@@ -231,6 +231,41 @@
       "fuelMultiplier": 0.013,
       "fuelPower": 2.75
     },
+    "int_hyperdrive_overcharge_size8_class1": {
+      "id": 129036576,
+      "optimalMass": 2800,
+      "maxFuelPerJump": 13.6,
+      "fuelMultiplier": 0.008,
+      "fuelPower": 2.9
+    },
+    "int_hyperdrive_overcharge_size8_class2": {
+      "id": 129036577,
+      "optimalMass": 4200,
+      "maxFuelPerJump": 20.4,
+      "fuelMultiplier": 0.012,
+      "fuelPower": 2.9
+    },
+    "int_hyperdrive_overcharge_size8_class3": {
+      "id": 129036578,
+      "optimalMass": 4200,
+      "maxFuelPerJump": 20.4,
+      "fuelMultiplier": 0.012,
+      "fuelPower": 2.9
+    },
+    "int_hyperdrive_overcharge_size8_class4": {
+      "id": 129036579,
+      "optimalMass": 4200,
+      "maxFuelPerJump": 20.4,
+      "fuelMultiplier": 0.012,
+      "fuelPower": 2.9
+    },
+    "int_hyperdrive_overcharge_size8_class5": {
+      "id": 129036580,
+      "optimalMass": 4670,
+      "maxFuelPerJump": 20.7,
+      "fuelMultiplier": 0.013,
+      "fuelPower": 2.9
+    },
     "int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii": {
       "id": 129038968,
       "optimalMass": 4670,

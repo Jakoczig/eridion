@@ -8,19 +8,14 @@ import (
 )
 
 // Game update 4.5.0.0 (Law & Disorder, 9 December 2026) added a ship and
-// modules the pinned EDCD/FDevIDs revision does not list yet. They are kept
-// in supplement-4-5.csv, a reviewed ERIDION file, so the pinned copies stay
-// byte-identical to upstream. PROVENANCE.md explains every evidence label.
-// When a pinned refresh lists an identifier, the pinned row wins.
-//
-// The supplement identifies and labels modules only. It is not read by the
-// EDDN publication inventory (public_inventory.go): availability of these
-// items has not been reviewed, so a station snapshot containing one stays
-// unpublished instead of being sent with an item missing.
+// modules. The pinned EDCD/FDevIDs revision lists and names them all.
+// supplement-4-5.csv is a reviewed ERIDION file with what those lists do not
+// have: mass, power and slot restrictions, each with its evidence
+// (PROVENANCE.md). It never identifies or names a module, and it marks which
+// variants of a shared symbol did not exist before the update.
 var update45 = time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
 
 type supplementRow struct {
-	Entry
 	fits        string
 	mass, power *float64
 }
@@ -40,38 +35,27 @@ func loadSupplement() {
 	}
 	for _, row := range rows[1:] {
 		get := func(name string) string { return row[cols[name]] }
-		if get("category") == "ship" {
-			if key := strings.ToLower(get("symbol")); labels[key] == "" {
-				labels[key] = get("name")
-			}
+		// Only the exact module the row was reviewed for.
+		if e, ok := entries[get("id")]; !ok || moduleKey(e.Symbol) != moduleKey(get("symbol")) {
 			continue
 		}
-		e := Entry{ID: get("id"), Symbol: get("symbol"), Category: get("category"), Name: get("name"), Mount: get("mount"), Guidance: get("guidance"), Ship: get("ship"), Rating: get("rating")}
-		if _, pinned := entries[e.ID]; pinned || e.ID == "" {
-			continue
-		}
-		if n, err := strconv.Atoi(get("class")); err == nil && n >= 0 && n <= 8 {
-			e.Class = &n
-		}
-		r := supplementRow{Entry: e, fits: get("fits")}
+		r := supplementRow{fits: get("fits")}
 		if v, err := strconv.ParseFloat(get("mass"), 64); err == nil {
 			r.mass = &v
 		}
 		if v, err := strconv.ParseFloat(get("power"), 64); err == nil {
 			r.power = &v
 		}
-		entries[e.ID] = e
-		supplement[e.ID] = r
-		candidates[moduleKey(e.Symbol)] = append(candidates[moduleKey(e.Symbol)], e.ID)
+		supplement[get("id")] = r
 	}
 }
 
-// describeSupplement attaches the published figures and slot restriction to
-// symbols that only the supplement uses.
+// describeSupplement attaches the reviewed figures and slot restriction to
+// symbols that one module of the update uses alone.
 func describeSupplement() {
 	for id, r := range supplement {
-		key := moduleKey(r.Symbol)
-		if len(candidates[key]) != 1 || candidates[key][0] != id {
+		key := moduleKey(entries[id].Symbol)
+		if len(candidates[key]) != 1 {
 			continue
 		}
 		m := modules[key]
@@ -83,8 +67,8 @@ func describeSupplement() {
 	}
 }
 
-// sharedWithSupplementOnly reports a symbol whose pinned meaning is one
-// standard module and whose other variants all come from the supplement.
+// sharedWithSupplementOnly reports a symbol that named one standard module
+// before the update and whose other variants all came with it.
 func sharedWithSupplementOnly(symbol string) bool {
 	once.Do(initData)
 	ids := candidates[moduleKey(symbol)]

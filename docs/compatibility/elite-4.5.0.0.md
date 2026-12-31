@@ -1,10 +1,24 @@
 # Elite Dangerous 4.5.0.0 (Law & Disorder): compatibility matrix
 
-Internal record of the 4.5 compatibility update. Reviewed on 10 December 2026, one day after the release of 9 December 2026.
+Internal record of the 4.5 compatibility update. Reviewed on 10 December 2026, one day after the release of 9 December 2026. Reviewed again on 31 December 2026 for ERIDION 1.0.2; see the next section.
 
 Status values: **implemented** (changed and tested), **unaffected** (checked, nothing to change), **awaiting upstream** (a provider or data project has not published what is needed), **awaiting game evidence** (no real record seen yet).
 
-## Evidence
+## Second review: 31 December 2026
+
+The newest Live version is 4.5.0.2. No later update or hotfix was announced up to this date.
+
+| Version | Released | Catalogue changes in the official notes |
+| --- | --- | --- |
+| 4.5.0.0 | 9 December 2026 | New ship, new modules, Kill Warrant Scanner removed |
+| 4.5.0.1 | 15 December 2026 | None |
+| 4.5.0.2 | 17 December 2026 | None. Illegal commodities sell for more in higher security markets, but ERIDION uses reported prices. |
+
+The notes were read through Steam's public news feed, because the official site refuses automated reading. SHA-256 prefixes of the feed's text: `43363ceeafb7` (4.5.0.0), `ef4c269668eb` (4.5.0.1), `e495b754fe74` (4.5.0.2).
+
+EDCD/FDevIDs now lists the ship and all modules of the update, so the rows below marked `awaiting upstream` for these identities are done. The details are in the [1.0.2 data report](data-refresh-1.0.2.md).
+
+## Evidence (first review)
 
 | Source | Revision or date | What it gives |
 | --- | --- | --- |
@@ -44,15 +58,15 @@ The relay client sent only the subscription. Uploader identifiers were dropped o
 
 | Finding | Component | Status |
 | --- | --- | --- |
-| Copperhead is `MediumSmuggler01`, medium pad | `catalog/supplement-4-5.csv` | Implemented: name, armour, Ship pages, Fleet, telemetry |
+| Copperhead is `MediumSmuggler01` (`129051871`), medium pad | `catalog/shipyard.csv` | Implemented: name, armour, Ship pages, Fleet, telemetry. Pinned since 31 December. |
 | Core PP6 Thr6 FSD5 LS4 PD7 Sens6 Fuel5; optional 6, 6, 5, 5, 5, 5, 4, 4, 2, 1 (one size 6 and one size 5 for cargo) | Ship pages show the game's own Loadout slots | Confirmed by the patch notes and EDSY. ERIDION has no outfitting planner, so there is nothing to restrict. |
 | Hardpoints 2 large, 4 medium; 4 utility | — | EDSY only; not stated as fact in the app |
 | Jump range and route fuel | `g4c-fsd-stock.json`, Loadout | Unaffected: uses the fitted drive, reported mass and tank |
-| Hull heat, mass lock, acceleration, numeric ship ID | — | Awaiting upstream; nothing is shown |
+| Hull heat, mass lock, acceleration | — | Awaiting upstream; nothing is shown |
 | Ship image | — | Unaffected: ERIDION ships no hull images |
 | Manifest Scan Neutraliser, Emissions Sink Stabiliser (Copperhead only), Scanner Scrambler, FSD Destabiliser Mine Launcher S/M/L | `catalog` | Implemented; IDs seen in live listings |
 | Mk II Cargo Rack, size 5 | `catalog` | Implemented |
-| Rapid Plasma Accelerator (`129055876`), Super Low Emissions Powerplant (`129055874` 5A, `129055873` 6A) | `catalog/resolve.go` | Implemented by numeric ID. They share the standard module's symbol: without an ID ERIDION shows the generic name and never guesses. The names are inferred: these are the only new Merc Gear IDs on sale. |
+| Rapid Plasma Accelerator (`129055876`), Super Low Emissions Powerplant (`129055874` 5A, `129055873` 6A) | `catalog/resolve.go` | Implemented by numeric ID. They share the standard module's symbol: without an ID ERIDION shows the generic name and never guesses. Since 31 December the names come from the pinned list, which calls the power plants "Heat Efficient Power Plant". |
 | Kill Warrant Scanner removed | blueprint lists, `catalog` | Implemented: no blueprint offers it. Recorded loadouts keep it unchanged. No live listing sells it. |
 | Reimbursement for removed modules | — | No amount is calculated. A later real Loadout or balance is recorded as usual. |
 | "Experimental Weapon Stabiliser" slot category is now "Experimental" | — | Unaffected: the category is not shown; the module keeps its name |
