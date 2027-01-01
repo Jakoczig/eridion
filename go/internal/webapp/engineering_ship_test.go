@@ -49,11 +49,32 @@ func TestEngineeringAnswersNameTheirShip(t *testing.T) {
 		}
 		return answer{wishlist.ShipID, status.ShipID, blueprints.Data.ShipID, blueprints.Data.Ship.Modules, status.Modules}
 	}
+	// The three answers are read one after another, so a change of ship can fall
+	// between them. Each of them has to be right on its own, at any moment: a
+	// ship's key comes only with that ship's modules, and without a key there
+	// are no modules of either ship.
+	const firstOnly, secondOnly = "hpt_mininglaser_fixed_medium", "hpt_cannon_gimbal_large"
+	firstShip := ""
+	check := func(what, name, ship string, modules map[string]module) {
+		t.Helper()
+		has := map[string]bool{}
+		for _, m := range modules {
+			has[m.Symbol] = true
+		}
+		if has[firstOnly] != (ship != "" && ship == firstShip) || has[secondOnly] != (ship != "" && ship != firstShip) {
+			t.Fatalf("%s: %s names ship %q (the first is %q) with %+v", what, name, ship, firstShip, modules)
+		}
+	}
 	wait := func(what string, done func(answer) bool) answer {
 		t.Helper()
 		var last answer
 		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-			if last = read(); done(last) {
+			last = read()
+			if firstShip != "" {
+				check(what, "getBlueprints", last.blueprints, last.modules)
+				check(what, "getShipStatus", last.status, last.shown)
+			}
+			if done(last) {
 				return last
 			}
 		}
@@ -62,10 +83,10 @@ func TestEngineeringAnswersNameTheirShip(t *testing.T) {
 	}
 	same := func(a answer) bool { return a.wishlist == a.blueprints && a.wishlist == a.status }
 
-	first := wait("first ship", func(a answer) bool { return a.wishlist != "" && len(a.modules) != 0 })
-	if !same(first) {
-		t.Fatalf("the modules do not name their ship: %+v", first)
-	}
+	first := wait("first ship", func(a answer) bool { return a.wishlist != "" && same(a) && len(a.modules) != 0 })
+	firstShip = first.wishlist
+	check("first ship", "getBlueprints", first.blueprints, first.modules)
+	check("first ship", "getShipStatus", first.status, first.shown)
 
 	at := time.Now()
 	event := func(line string) {
@@ -74,13 +95,13 @@ func TestEngineeringAnswersNameTheirShip(t *testing.T) {
 	}
 	event(`{"event":"ShipyardSwap","ShipType":"python","ShipID":124,"StoreOldShip":"Asp","StoreShipID":123}`)
 	// Between the swap and the Loadout nothing is known about the new ship.
-	between := wait("swap", func(a answer) bool { return a.wishlist != first.wishlist })
-	if !same(between) || between.wishlist != "" || len(between.modules) != 0 {
-		t.Fatalf("modules of the old ship after the swap: %+v", between)
+	between := wait("swap", func(a answer) bool { return same(a) && a.wishlist != first.wishlist })
+	if between.wishlist != "" || len(between.modules) != 0 {
+		t.Fatalf("modules without a known ship after the swap: %+v", between)
 	}
 	event(`{"event":"Loadout","Ship":"python","ShipID":124,"Modules":[{"Slot":"LargeHardpoint1","Item":"hpt_cannon_gimbal_large","On":true}]}`)
-	second := wait("second ship", func(a answer) bool { return len(a.modules) != 0 })
-	if !same(second) || second.wishlist == "" || second.wishlist == first.wishlist || second.modules["LargeHardpoint1"].Symbol != "hpt_cannon_gimbal_large" {
+	second := wait("second ship", func(a answer) bool { return same(a) && len(a.modules) != 0 })
+	if second.wishlist == "" || second.wishlist == first.wishlist || second.modules["LargeHardpoint1"].Symbol != "hpt_cannon_gimbal_large" {
 		t.Fatalf("second ship: %+v", second)
 	}
 
