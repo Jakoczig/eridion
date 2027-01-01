@@ -1,21 +1,19 @@
 const assert = require('node:assert/strict')
-const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { test } = require('node:test')
 
 const root = path.join(__dirname, '../..')
-const pin = '06a69635623c5bfacff51785a33fbb5f09948c9d'
-const pinned = file => execFileSync('git', ['show', pin + ':' + file], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).replaceAll('\r\n', '\n')
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replaceAll('\r\n', '\n')
 const strip = source => source.replace(/^import .*\n/gm, '').replace(/^export default /gm, '').replace(/^export /gm, '')
 
 // Game update 4.5 removed the Kill Warrant Scanner: no blueprint offers it,
 // and one fitted in an earlier loadout still shows its engineering.
 test('blueprints no longer offer the Kill Warrant Scanner', () => {
-  const catalog = JSON.parse(pinned('src/service/data/edcd/coriolis/blueprints.json'))
+  // The catalogue that the program contains: since 1.0.2 not the pinned one.
+  const catalog = JSON.parse(read('src/service/data/edcd/coriolis/blueprints.json'))
   const offered = catalog.filter(b => b.modulename.includes('Kill warrant scanner')).map(b => b.symbol)
-  assert.ok(offered.length >= 6, 'the pinned catalogue still lists it')
+  assert.ok(offered.length >= 6, 'the catalogue still lists it')
   // eslint-disable-next-line no-new-func
   const contracts = new Function('materialCatalog', 'materialUses', 'engineerCatalog', 'blueprintCatalog', 'traders', 'sources', 'prerequisites', 'unlockStations',
     strip(read('scripts/build/g4b-engineering.js')) + ';return engineeringContracts')({}, {}, [], catalog, [], {}, {}, {})
