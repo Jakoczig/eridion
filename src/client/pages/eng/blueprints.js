@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { Fragment, useState, useEffect } from 'react'
 import animateTableEffect from 'lib/animate-table-effect'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
@@ -10,6 +10,7 @@ import Layout from 'components/layout'
 import Panel from 'components/panel'
 import CopyOnClick from 'components/copy-on-click'
 import { addToWishlist, getActiveShipId, setActiveShipId } from 'lib/wishlist'
+import { moduleGrades } from 'lib/engineering-calc'
 
 export default function EngineeringMaterialsPage () {
   const router = useRouter()
@@ -272,6 +273,10 @@ export default function EngineeringMaterialsPage () {
                   <td>
                     <span className={selectedBlueprint?.engineers[engineer]?.rank === 0 ? 'text-info text-muted' : 'text-info'}>
                       <CopyOnClick>{engineer}</CopyOnClick>
+                      {moduleGrades(selectedBlueprint?.engineers[engineer]) &&
+                        <span data-module-grades className='text-primary text-no-transform' style={{ display: 'block' }}>
+                          {moduleGrades(selectedBlueprint?.engineers[engineer]).split(', ').map((part, i) => <Fragment key={part}>{i > 0 && ', '}<span style={{ whiteSpace: 'nowrap' }}>{part}</span></Fragment>)}
+                        </span>}
                       <span className='visible-medium text-primary'>
                         <br />
                         {
@@ -329,7 +334,7 @@ export default function EngineeringMaterialsPage () {
 
             function handleAddToWishlist () {
               if (!shipId) return
-              addToWishlist(shipId, { id: crypto.randomUUID(), blueprintSymbol: selectedBlueprint.symbol, grade: gradeNum, quantity: 1 })
+              addToWishlist(shipId, { id: crypto.randomUUID(), type: 'engineering', blueprintSymbol: selectedBlueprint.symbol, blueprintName: selectedBlueprint.name, grade: gradeNum, quantity: 1 })
               setWishlistConfirmed(confirmedKey)
               setTimeout(() => setWishlistConfirmed(null), 2000)
             }

@@ -690,12 +690,12 @@ func addLegacyRouteCommunity(route map[string]any, summaries func(map[string]str
 
 // legacyShip converts only witnessed and catalogue-resolved values. It does not
 // expose raw Loadout records or attempt to reconstruct engineering multipliers.
-func legacyShip(v paritystate.View) map[string]any {
+func legacyShip(v paritystate.View, boost navstate.JumpBoost) map[string]any {
 	if v.Ship.Controlled == "vessel" && v.Ship.Vessel != nil {
 		return legacyVessel(v)
 	}
 	modules := legacyModules(v.Modules)
-	currentRange, rangeNote := currentJumpRange(v)
+	jump := chargedJumpRange(v, boost)
 	shipType := catalog.ShipDisplayName(v.Ship.ShipType)
 	if shipType == "" {
 		shipType = "Unknown"
@@ -720,9 +720,12 @@ func legacyShip(v paritystate.View) map[string]any {
 		"modules": modules, "pips": pips, "fuelLevel": v.Status.FuelMainT,
 		"fuelReservoir": v.Status.FuelReservoirT, "fuelCapacity": v.Ship.FuelCapacityT,
 		"maxJumpRange": v.Ship.MaxJumpRangeLY, "rebuy": v.Ship.RebuyCredits,
-		// 13 December: the current unboosted range (fuel, cargo, loadout);
-		// nil when it cannot be calculated, never the theoretical maximum.
-		"currentJumpRange": rounded(currentRange), "currentJumpRangeNote": rangeNote,
+		// 13 December: the current range (fuel, cargo, loadout); nil when it
+		// cannot be calculated, never the theoretical maximum. 1.0.2: it
+		// includes the charge for the next jump, named beside it with the
+		// range without it (as in shipTelemetryView).
+		"currentJumpRange": rounded(jump.RangeLY), "currentJumpRangeNote": jump.Note,
+		"jumpCharge": jump.Charge, "jumpChargeMultiplier": jump.Multiplier, "ordinaryJumpRange": rounded(jump.OrdinaryLY),
 		"onBoard": v.Status.Flags != nil && v.Status.Flags.InMainShip,
 		"cargo":   map[string]any{"capacity": v.Ship.CargoCapacityT, "count": v.Cargo.Count, "inventory": cargo},
 	}
@@ -889,11 +892,15 @@ func legacyRouteLookupPoints(route navstate.NavigationView, navigation navcontex
 // Frontier evidence, in their established precedence) when that identity
 // is of the same ship model; never another ship's name (17 December).
 func (s *Server) legacyShipStatus() map[string]any {
-	parity := s.game.Workspace().Parity
-	out := legacyShip(parity)
+	workspace, shipID := s.game.EngineeringWorkspace()
+	parity := workspace.Parity
+	out := legacyShip(parity, workspace.Boost)
+	// The ship whose modules these are; the Nomad has no wishlist.
+	out["shipId"] = ""
 	if out["vehicle"] == "vessel" {
 		return out
 	}
+	out["shipId"] = shipID
 	if id := s.game.OwnerShipIdentity(); id["shipName"] != "" && parity.Ship.ShipType != "" && id["shipType"] == catalog.ShipDisplayName(parity.Ship.ShipType) {
 		out["name"] = id["shipName"]
 	}

@@ -4000,6 +4000,21 @@
       "mass": 2,
       "power": 1.91
     },
+    "128915454": {
+      "symbol": "hpt_mining_subsurfdispmisle_fixed_small",
+      "mass": 2,
+      "power": 0.42
+    },
+    "128915456": {
+      "symbol": "hpt_mining_subsurfdispmisle_fixed_medium",
+      "mass": 4,
+      "power": 1.01
+    },
+    "128915457": {
+      "symbol": "hpt_mining_subsurfdispmisle_turret_medium",
+      "mass": 4,
+      "power": 0.93
+    },
     "128915458": {
       "symbol": "hpt_mining_abrblstr_fixed_small",
       "mass": 2,
@@ -4009,6 +4024,11 @@
       "symbol": "hpt_mining_abrblstr_turret_small",
       "mass": 2,
       "power": 0.47
+    },
+    "128915460": {
+      "symbol": "hpt_mining_seismchrgwarhd_fixed_medium",
+      "mass": 4,
+      "power": 1.2
     },
     "128915461": {
       "symbol": "hpt_mining_seismchrgwarhd_turret_medium",
@@ -4068,6 +4088,10 @@
       "symbol": "hpt_dumbfiremissilerack_fixed_medium_advanced",
       "mass": 4,
       "power": 1.2
+    },
+    "128957069": {
+      "symbol": "int_corrosionproofcargorack_size5_class1",
+      "mass": 0
     },
     "128975719": {
       "symbol": "int_planetapproachsuite_advanced",
@@ -4137,6 +4161,11 @@
     "129019260": {
       "symbol": "int_expmodulestabiliser_size3_class3",
       "mass": 8,
+      "power": 0
+    },
+    "129019261": {
+      "symbol": "int_expmodulestabiliser_size5_class3",
+      "mass": 20,
       "power": 0
     },
     "129019262": {
@@ -4393,6 +4422,36 @@
       "power": 1.4,
       "limpetLimit": 14
     },
+    "129036576": {
+      "symbol": "int_hyperdrive_overcharge_size8_class1",
+      "mass": 160,
+      "power": 0.7
+    },
+    "129036577": {
+      "symbol": "int_hyperdrive_overcharge_size8_class2",
+      "mass": 64,
+      "power": 0.88
+    },
+    "129036578": {
+      "symbol": "int_hyperdrive_overcharge_size8_class3",
+      "mass": 160,
+      "power": 0.88
+    },
+    "129036579": {
+      "symbol": "int_hyperdrive_overcharge_size8_class4",
+      "mass": 160,
+      "power": 0.88
+    },
+    "129036580": {
+      "symbol": "int_hyperdrive_overcharge_size8_class5",
+      "mass": 160,
+      "power": 1.05
+    },
+    "129038968": {
+      "symbol": "int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii",
+      "mass": 160,
+      "power": 1.05
+    },
     "129039228": {
       "symbol": "int_engine_size7_class5_gravityoptimised_mkii",
       "mass": 80,
@@ -4402,6 +4461,11 @@
       "symbol": "hpt_mkiiplasmashockautocannon_fixed_large",
       "mass": 8,
       "power": 1.51
+    },
+    "129041074": {
+      "symbol": "int_mkiiagileboost_engine_size5_class5",
+      "mass": 20,
+      "power": 6.29
     }
   }
 }

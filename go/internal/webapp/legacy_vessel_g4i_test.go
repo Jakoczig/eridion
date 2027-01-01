@@ -3,6 +3,7 @@ package webapp
 import (
 	"testing"
 
+	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 	"github.com/Jakoczig/eridion/go/internal/shipstate"
 )
@@ -18,7 +19,7 @@ func TestShipPageShowsThePilotedNomad(t *testing.T) {
 		Modules: []paritystate.Module{{Slot: "PowerPlant", Item: "int_powerplant_size2_class1", Engineering: &paritystate.Engineering{Blueprint: "PowerPlant_Boosted", Grade: &grade}}},
 		Status:  paritystate.StatusView{State: "known", Flags: &paritystate.StatusFlags{InMainShip: true}, FuelMainT: f(30)},
 	}
-	ship := legacyShip(mothership)
+	ship := legacyShip(mothership, navstate.JumpBoost{})
 	if ship["type"] != "Anaconda" || ship["vehicle"] != nil || ship["fuelLevel"].(*float64) == nil {
 		t.Fatalf("mothership page: %v", ship)
 	}
@@ -28,7 +29,7 @@ func TestShipPageShowsThePilotedNomad(t *testing.T) {
 	nomad.VesselModules = []paritystate.Module{{Slot: "MainEngines", Item: "int_engine_lander"}}
 	nomad.VesselStatus = &paritystate.VesselTelemetry{FuelMainT: f(0.4)}
 	nomad.Status = paritystate.StatusView{State: "known", Flags: &paritystate.StatusFlags{}}
-	page := legacyShip(nomad)
+	page := legacyShip(nomad, navstate.JumpBoost{})
 	modules := page["modules"].(map[string]any)
 	if page["type"] != "Nomad" || page["vehicle"] != "vessel" || page["mothership"] != "Anaconda" || page["onBoard"] != true {
 		t.Fatalf("Nomad page: %v", page)

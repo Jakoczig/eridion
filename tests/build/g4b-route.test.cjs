@@ -67,10 +67,11 @@ test('stock forecast catalogue covers exact standard FSD and Guardian booster id
       const [id, symbol] = row.split(',')
       return [id, symbol.toLowerCase()]
     }))
-  // 65 stock modules and the size 8 Mk II SCO drive, all from the pinned
-  // revision; the Mk II has no edID there, so its identity is the pinned
-  // FDevIDs row (13 December; previously 65).
-  assert.equal(Object.keys(catalogue.modules).length, 66)
+  // 65 stock modules and the six size 8 SCO drives, all from the pinned
+  // revision; the size 8 drives have no edID there, so their identity is the
+  // pinned FDevIDs row (Mk II since 13 December, the others since 31 December).
+  assert.equal(Object.keys(catalogue.modules).length, 71)
+  assert.deepEqual(catalogue.modules.int_hyperdrive_overcharge_size8_class5, { id: 129036580, optimalMass: 4670, maxFuelPerJump: 20.7, fuelMultiplier: 0.013, fuelPower: 2.9 })
   assert.deepEqual(catalogue.modules.int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii, { id: 129038968, optimalMass: 4670, maxFuelPerJump: 6.8, fuelMultiplier: 0.011, fuelPower: 2.5025 })
   // The host model embeds the same reference (both copies are -text and
   // pinned in upstream-sources.lock.json; compared as data here).

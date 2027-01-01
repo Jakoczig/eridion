@@ -46,11 +46,19 @@ type criteriaZone struct {
 	MinLY, MaxLY float64
 	Center       [3]float64
 }
+
+// criteriaCorrection records a credit value ERIDION uses instead of the
+// pinned upstream one (bioconvert.Correction).
+type criteriaCorrection struct {
+	Symbol, Reason  string
+	Upstream, Value float64
+}
 type criteriaPack struct {
 	Format                         int
 	Version, Notice                string
 	Genera                         []criteriaGenus
 	Species                        []criteriaSpecies
+	Corrections                    []criteriaCorrection
 	GuardianZones, TuberZones      []criteriaZone
 	NebulaSectors                  []string
 	RegionMap                      map[string][]int

@@ -46,6 +46,18 @@ export function setActiveShipId (shipId) {
   } catch (_) { /* not in browser context */ }
 }
 
+/**
+ * The ship in use: the one the service names in getShipStatus or, while it
+ * does not know the ship, the last known one. Stored for the other pages.
+ * @param {object} status — getShipStatus() result
+ * @returns {string|null}
+ */
+export function activeShip (status) {
+  const shipId = status?.shipId || getActiveShipId()
+  if (shipId && shipId !== getActiveShipId()) setActiveShipId(shipId)
+  return shipId
+}
+
 // ---------------------------------------------------------------------------
 // Wishlist storage key helper
 // ---------------------------------------------------------------------------
@@ -61,13 +73,14 @@ function wishlistKey (shipId) {
 /**
  * Return the wishlist for the given ship.
  * Returns an empty array when no wishlist exists yet.
+ * The blueprint page saved its goals without a type until 1.0.2.
  * @param {string|number} shipId
  * @returns {Array}
  */
 export function getWishlist (shipId) {
   try {
     const raw = window.localStorage.getItem(wishlistKey(shipId))
-    return raw ? JSON.parse(raw) : []
+    return raw ? JSON.parse(raw).map(item => item.type || !item.blueprintSymbol ? item : { ...item, type: 'engineering' }) : []
   } catch (_) {
     return []
   }

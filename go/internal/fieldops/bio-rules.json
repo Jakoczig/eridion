@@ -2993,7 +2993,7 @@
    "genus": "$Codex_Ent_Conchas_Genus_Name;",
    "symbol": "$Codex_Ent_Conchas_04_Name;",
    "name": "Concha Biconcavis",
-   "value": 16777215,
+   "value": 19010800,
    "file": "concha.py",
    "rulesets": [
     {
@@ -6050,6 +6050,14 @@
      "min_temperature": 80
     }
    ]
+  }
+ ],
+ "corrections": [
+  {
+   "symbol": "$Codex_Ent_Conchas_04_Name;",
+   "upstream": 16777215,
+   "value": 19010800,
+   "reason": "Concha Biconcavis: 16,777,215 is 2^24 - 1 and appears only in older references; newer ones agree on 19,010,800 (reviewed 2026-12-31)"
   }
  ],
  "guardianZones": [

@@ -54,16 +54,38 @@ function engineers (data) {
   }).sort(byName)
 }
 
+const moduleTypes = blueprintCatalog.map(item => Object.entries(item.moduleTypes).map(([type, pattern]) => [type, new RegExp(pattern)]))
+const typeOf = (types, symbol) => types.find(([, pattern]) => pattern.test(symbol))?.[0]
+const words = value => ' ' + (value ?? '').toLowerCase() + ' '
+// Where a module goes: on a hardpoint or utility mount, or inside the ship.
+const mount = symbol => /(?:^|\^)(hpt|int)_/.exec(symbol)?.[1]
+
+// Whether a blueprint fits a fitted module: the type of the module, false, or
+// null when that is not known. The symbol decides. A name alone does not: an
+// interdictor is a 'Frame Shift Drive Interdictor'. But a module that is new to
+// the catalogue, or named like one the blueprint is for, is not refused, unless
+// it goes elsewhere: the 'FSD Destabiliser Mine Launcher' is no drive.
+function fit (blueprint, types, module) {
+  const symbol = normalize(module.symbol) ?? ''
+  const type = typeOf(types, symbol)
+  if (type) return type
+  if (moduleTypes.some(other => typeOf(other, symbol)) || symbol.includes('guardian')) return false
+  if (mount(symbol) && !types.some(([, pattern]) => mount(pattern.source) === mount(symbol))) return false
+  return module.class == null || blueprint.modulename.some(name => words(module.name).includes(words(name))) ? null : false
+}
+
 function blueprints (snapshot) {
   const inventory = new Map(materials(snapshot.materials).map(item => [normalize(item.name), item]))
   const people = new Map(engineers({ engineers: snapshot.engineers, reported: snapshot.engineersReported }).map(item => [normalize(item.name), item]))
-  return blueprintCatalog.map(blueprint => {
+  return blueprintCatalog.map((blueprint, index) => {
     const [module, upgrade] = blueprint.symbol.split('_')
     const providers = {}
     for (const [name, value] of Object.entries(blueprint.engineers)) {
       const person = people.get(normalize(name))
       if (person) providers[name] = { ...value, system: person.system.name, location: person.system.position, rank: person.progress.rank, progress: person.progress.status }
     }
+    const fitted = {}
+    for (const item of Object.values(snapshot.ship.modules)) fitted[item.slot] = { module: item.name || item.symbol, type: fit(blueprint, moduleTypes[index], item) }
     return {
       symbol: blueprint.symbol,
       name: (upgrade + ' ' + module).replace(/([a-z])([A-Z])/g, '$1 $2').replace('Misc', 'Utility').trim(),
@@ -75,6 +97,9 @@ function blueprints (snapshot) {
       })),
       modules: blueprint.modulename.filter(name => !retiredModules.has(name)),
       appliedToModules: Object.values(snapshot.ship.modules).filter(item => item.engineering?.symbol === blueprint.symbol),
+      // The modules say something only about the ship they were read from.
+      fitted,
+      fittedShip: snapshot.shipId,
       engineers: providers
     }
   }).sort(byName)

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
 
@@ -328,7 +329,7 @@ func TestShipTelemetryMatchesFuelWarningAndSpansh(t *testing.T) {
 			return tv.State == "live" && tv.FuelLevel != nil && *tv.FuelLevel == fuel && tv.CargoT != nil && *tv.CargoT == cargo
 		})
 		// The page's full read of the same evidence agrees.
-		page := legacyShip(s.game.Workspace().Parity)
+		page := legacyShip(s.game.Workspace().Parity, navstate.JumpBoost{})
 		if r, _ := page["currentJumpRange"].(*float64); f(r) != f(tv.CurrentJumpRange) {
 			t.Fatalf("%s: getShipStatus range %v, telemetry %v", name, f(r), f(tv.CurrentJumpRange))
 		}

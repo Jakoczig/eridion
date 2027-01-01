@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Jakoczig/eridion/go/internal/fsdrange"
+	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
 
@@ -75,7 +76,9 @@ func rangeEvidence(v paritystate.View) (in fsdrange.Input, scoop bool, note stri
 }
 
 // currentJumpRange is the ship's current unboosted single-jump range in
-// LY, or nil with the reason.
+// LY, or nil with the reason. Spansh and the route estimates start from it
+// and apply a multiplier themselves; what the ship can jump now, including
+// an active charge, is chargedJumpRange.
 func currentJumpRange(v paritystate.View) (*float64, string) {
 	in, _, note := rangeEvidence(v)
 	if note != "" {
@@ -90,6 +93,44 @@ func currentJumpRange(v paritystate.View) (*float64, string) {
 	}
 	value := r.RangeLY
 	return &value, ""
+}
+
+// jumpRangeView is the range of the ship's next jump as displays show it.
+type jumpRangeView struct {
+	// RangeLY includes the charge while Multiplier is set; nil with Note
+	// when it cannot be calculated.
+	RangeLY *float64
+	Note    string
+	// Charge is the kind of charge the journal reports for the next jump
+	// (neutron, white_dwarf, basic, standard, premium), "unknown" when its
+	// strength cannot be told, and "" without one or without a range.
+	Charge     string
+	Multiplier float64  // 0 unless the charge is included in RangeLY
+	OrdinaryLY *float64 // the range without the charge, while it is included
+}
+
+// chargedJumpRange is the current range including the charge for the next
+// jump (1.0.2). A charge multiplies the whole ordinary range, the Guardian
+// booster's part included, and never raises the fuel a jump may use: the
+// physical supercharged jumps of 13 December match that model
+// (fsdrange.TestSuperchargedJumpsMultiplyTheWholeRange). The journal states
+// the multiplier. One the fitted drive cannot give (the drive was changed
+// after the charge) or an unknown one is never applied: the range stays the
+// ordinary one and Charge says so.
+func chargedJumpRange(v paritystate.View, boost navstate.JumpBoost) jumpRangeView {
+	ordinary, note := currentJumpRange(v)
+	out := jumpRangeView{RangeLY: ordinary, Note: note}
+	if ordinary == nil || boost.Kind == "" {
+		return out
+	}
+	if !(boost.Multiplier > 1) || !chargeFitsDrive(v, boost) {
+		out.Charge = "unknown"
+		return out
+	}
+	charged := *ordinary * boost.Multiplier
+	out.RangeLY, out.OrdinaryLY = &charged, ordinary
+	out.Charge, out.Multiplier = boost.Kind, boost.Multiplier
+	return out
 }
 
 // plannerRange is the range sent to Spansh: two decimals, rounded down so

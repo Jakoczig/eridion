@@ -1,5 +1,7 @@
 // Convert files from raw data to useable / enriched JSON for the inherited
 // Node service. Not part of any build; see scripts/assets/package.json.
+// The blueprints and their materials come from
+// scripts/build/generate-engineering-data.cjs instead.
 const { glob } = require('glob')
 const csv = require('csvtojson')
 const fs = require('fs')
@@ -17,9 +19,7 @@ const ROOT_OUTPUT_DATA_DIR = path.join('src', 'service', 'data')
 
 ;(async () => {
   await fdevids()
-  coriolisDataBlueprints()
   await coriolisDataModules()
-  materialUses()
   await codexArticles()
 })()
 
@@ -34,57 +34,6 @@ async function fdevids () {
     const basename = path.basename(pathToFile, '.csv')
     fs.writeFileSync(`${ROOT_OUTPUT_DATA_DIR}/${dataDir}/${basename}.json`, JSON.stringify(jsonOutput, null, 2))
   }
-}
-
-function coriolisDataBlueprints () {
-  // https://github.com/EDCD/coriolis-data
-  const dataDir = 'edcd/coriolis/modifications'
-  const outputDir = `${ROOT_OUTPUT_DATA_DIR}/edcd/coriolis`
-  fs.mkdirSync(outputDir, { recursive: true })
-  const blueprints = JSON.parse(fs.readFileSync(`${ROOT_INPUT_DATA_DIR}/${dataDir}/blueprints.json`))
-  const modifications = JSON.parse(fs.readFileSync(`${ROOT_INPUT_DATA_DIR}/${dataDir}/modifications.json`))
-  const modules = JSON.parse(fs.readFileSync(`${ROOT_INPUT_DATA_DIR}/${dataDir}/modules.json`))
-
-  const moduleBlueprints = {}
-  Object.keys(modules).forEach(module => {
-    Object.keys(modules[module].blueprints).forEach(blueprintName => {
-      moduleBlueprints[blueprintName] = modules[module].blueprints[blueprintName]
-    })
-  })
-
-  const output = []
-  Object.keys(blueprints).forEach(blueprintSymbol => {
-    const blueprint = blueprints[blueprintSymbol]
-    blueprint.symbol = blueprintSymbol
-    blueprint.engineers = {}
-
-    Object.keys(blueprint.grades).forEach(grade => {
-      const features = {}
-
-      // Get all engineers who can make this grade
-      moduleBlueprints?.[blueprintSymbol]?.grades[grade]?.engineers.forEach(engineer => {
-        if (!blueprint.engineers[engineer]) {
-          blueprint.engineers[engineer] = { grades: [] }
-        }
-        blueprint.engineers[engineer].grades.push(grade)
-      })
-
-      Object.entries(blueprint.grades[grade].features).forEach(([k, v]) => {
-        features[getEngineeringPropertyName(k)] = {
-          value: v,
-          type: modifications[k].type,
-          method: modifications[k].method,
-          improvement: ((Math.max(...v) > 0 && modifications[k].higherbetter === true) || (Math.min(...v) < 0 && modifications[k].higherbetter === false))
-        }
-      })
-
-      blueprint.grades[grade].features = features
-    })
-
-    output.push(blueprint)
-  })
-
-  fs.writeFileSync(`${outputDir}/blueprints.json`, JSON.stringify(output, null, 2))
 }
 
 async function coriolisDataModules () {
@@ -120,40 +69,6 @@ async function coriolisDataModules () {
 
     fs.writeFileSync(`${outputDir}/modules.json`, JSON.stringify(modules, null, 2))
 }
-
-function materialUses () {
-  const materials = JSON.parse(fs.readFileSync(`${ROOT_OUTPUT_DATA_DIR}/edcd/fdevids/material.json`))
-  const blueprints = JSON.parse(fs.readFileSync(`${ROOT_OUTPUT_DATA_DIR}/edcd/coriolis/blueprints.json`))
-
-  const materialUses = materials.map(material => {
-    const blueprintsMaterialIsUsedIn = []
-
-    blueprints.forEach(blueprint => {
-      const newBlueprint = {
-        symbol: blueprint.symbol,
-        name: blueprint.name,
-        grades: []
-      }
-
-      Object.keys(blueprint.grades).forEach(grade => {
-        if (blueprint.grades[grade].components[material.name]) {
-          newBlueprint.grades.push(grade)
-        }
-      })
-
-      if (newBlueprint.grades.length > 0) blueprintsMaterialIsUsedIn.push(newBlueprint)
-    })
-
-    return ({
-      symbol: material.symbol,
-      name: material.name,
-      blueprints: blueprintsMaterialIsUsedIn
-    })
-  })
-
-  fs.writeFileSync(`${ROOT_OUTPUT_DATA_DIR}/material-uses.json`, JSON.stringify(materialUses, null, 2))
-}
-
 
 async function codexArticles () {
   const pathToFile = path.join(RESOURCES_DIR, 'data', 'fandom', 'elite_dangerousfandomcom-20220527-wikidump', 'elite_dangerousfandomcom-20220527-current.xml')

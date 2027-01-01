@@ -10,6 +10,8 @@ ERIDION bundles reviewed copies of upstream community data. Nothing is downloade
 | `edcd-eddn-schemas` | `EDCD/EDDN` `schemas/*.json` | `go/internal/providers/schemas/` with the upstream `LICENSE` | BSD-3-Clause; licence file bundled. |
 | `silarn-bioscan`, `silarn-explodata` | EDMC-BioScan rule modules, regions, nebula sectors; ExploData `genus.py` | vendored under `go/internal/fieldops/upstream/` (with each LICENSE.txt); `bio-rules.json` and `predicate-support.json` generated from them by `go run ./cmd/bioscan-rules` | GPL-2.0-or-later, GPL-3.0 selected; see docs/testing/bioscan-conformance.md. |
 | `coriolis-modules` | Coriolis data (derived stock statistics) | `go/internal/catalog/modules.json` | Unpinned: the inherited derivation never recorded its revision. Game data belongs to Frontier; Coriolis code is MIT. Stock statistics only. ERIDION does not claim Coriolis or EDSY parity. |
+| `coriolis-stock-facts` | Coriolis data at a recorded revision | `go/internal/catalog/stock-stats.json`, `scripts/build/g4c-fsd-stock.json` and its copy `go/internal/fsdrange/fsd-reference.json`, written by the two generators in `scripts/build/` | As above. |
+| `coriolis-engineering-facts` | Coriolis data at the same revision | `src/service/data/edcd/coriolis/blueprints.json`, `src/service/data/material-uses.json`, written by `scripts/build/generate-engineering-data.cjs` | As above. |
 
 ## Statuses
 
@@ -49,7 +51,8 @@ Run every command from the repository root.
 Upstream files are never edited by hand: `verify`, and `TestUpstreamLockConformance` in CI, fail on any hand edit. Local review decisions live in separate files that `refresh` refuses to write:
 
 - `go/internal/catalog/entitlement-review.csv`: which FDevIDs entitlement values are ordinary public stock and which are excluded from EDDN. An entitlement not listed suppresses the station snapshot until it has been reviewed.
-- `go/internal/catalog/inventory-id-review.csv`: per-ID decisions. Its `watermark` row marks the last reviewed catalogue: an ID above it with a generic entitlement (blank or Horizons) is unverified until it has a row here.
+- `go/internal/catalog/inventory-reviewed.csv`: ID and symbol of the ordinary stock in the catalogue that was reviewed before the G3I refresh. An item is public only if it is listed here and its entitlement is still an ordinary one, or if the next file says so.
+- `go/internal/catalog/inventory-id-review.csv`: per-ID decisions with evidence, `ordinary` or `excluded`. A new item needs a row here before it can be published, whatever its number and entitlement. Until 1.0.2 a number (the "watermark") separated old from new; two older numbers that upstream added later got past it.
 - `go/internal/catalog/collisions-reviewed.txt`: the reviewed set of symbols shared by several numeric IDs (for example standard and pre-engineered variants). A new shared symbol fails CI until it is reviewed.
 - `go/internal/catalog/PROVENANCE.md`: provenance and licensing record.
 
@@ -59,7 +62,7 @@ The "Go tests" step (`go test ./...`, Linux and Windows) runs:
 
 - `TestUpstreamLockConformance` (`go/internal/catalog`): checks that the lock is well formed, with each current source pinned and appearing once. Every bundled copy, both catalogue and resources copies, must match the locked hash (generated-data consistency). Each of the five CSVs must still have the header columns the catalogue parses (schema drift), with no duplicate or empty IDs. The set of shared symbols must equal `collisions-reviewed.txt`.
 - `TestAuditModuleIdentityCollisions` and `TestAuditNewHullLabels`: numeric-ID-first resolution, ambiguous shared symbols, and labels for the newer hulls.
-- `TestAuditNewIDsNeedReview` and `TestInventoryIDReviewIsWellFormed`: the per-ID review rules.
+- `TestAuditNewIDsNeedReview`, `TestReviewUnseenIDsAreNeverPublic` and `TestInventoryIDReviewIsWellFormed`: the per-ID review rules. The public items of the catalogue are exactly the reviewed ones.
 - `TestBioRulesGeneratedFromPinnedSources` (`go/internal/fieldops`): the BioScan rules and predicate manifest equal the converter's output from the vendored files.
 - `go/cmd/upstream-sources` tests: verify, check statuses (via a fake transport, with no network), CSV diff, the fetch and refresh guards.
 
@@ -72,5 +75,5 @@ No CI step uses the network for upstream data. `check` and `fetch` are run by a 
 1. Run `check`; if it reports `update_available`, `fetch` the new head into a temporary directory.
 2. Run `diff` and read the report: new IDs, renamed items, new entitlement values, new shared symbols.
 3. Run `refresh`, then `check -write` and `go test ./internal/catalog ./internal/providers`.
-4. Review any new entitlement value, shared symbol or new ID, and record the decision in the manual files. Raise the watermark only after every ID below it has been reviewed.
+4. Review any new entitlement value, shared symbol or new ID, and record the decision in the manual files. An ID without a row stays unverified, and a station snapshot that contains it is withheld.
 5. Add a dated note to `PROVENANCE.md`, then commit the data, lock and manual-file changes together.

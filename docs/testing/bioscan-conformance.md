@@ -143,6 +143,47 @@ These are in `go/internal/fieldops/bio_conformance_test.go`. Expected values are
 | `bodies` without `FSSAllBodiesFound` / after it / with a water giant | unknown / fail / pass | not evaluated |
 | Radicoida Unicus in HIP 87621 | possible | not sourced |
 
+## Upstream review: 31 December 2026
+
+This review was made for ERIDION 1.0.2. It asks whether the prediction rules or their requirements have been updated since the pinned revision, and whether a better, suitably licensed source exists.
+
+**Result: the prediction algorithm and its criteria stay as they are. One credit value is corrected.**
+
+### Pinned sources
+
+Both repositories still have the pinned revision as the head of their only release branch: BioScan `fc6b85c3de48c8fb79fa9e4f79ad780e48f56629` and ExploData `fd4e188defd6405e46398fb0a54ac8669c9e2189`. There is no newer ruleset, species, region or nebula file to adopt. None of the official update notes read for this review (Steam news feed, late November 2022 to 17 December 2026) names a new organism that can be sampled.
+
+### Other sources compared
+
+| Source | What it offers | Decision |
+| --- | --- | --- |
+| [EDCD/EDDI](https://github.com/EDCD/EDDI) `2dd21ee240ebd0a619ca053490d154ac4ae36e19` (27 December 2026, Apache-2.0) | Values for the same species; observed ranges per colour variant, taken from Canonn statistics, Canonn's spreadsheet, ED-DSN and BioScan itself | Values used as a cross-check. Ranges not adopted: EDDI's own comment says the main source has "lots of outliers", and the table lists landable biology on water worlds, gas giants and stars |
+| [EDEXO](https://bahuckel.com/projects/edexo-compare) v1.4.11 (data September 2021 to October 2026) | A statistical predictor built from EDDN sightings, with its own accuracy figures | Not adopted. Its data is CC BY-NC-SA 3.0, which cannot be combined with ERIDION's GPL-3.0 distribution, and it publishes no comparison with BioScan. Its price table was used as a cross-check |
+| [EDFM wiki](https://edfieldmanual.com/wiki/Exobiology) (3 October 2026) | Values that cite BioScan and ExploData at the same pinned revisions, and Canonn | Cross-check of one value |
+| SrvSurvey (GPL-3.0) | A separate criteria file | **Not compared.** Its repository could not be read from the development environment |
+
+### Species and values
+
+ERIDION has 119 records: 118 species, and one upstream record with the spelling "Stratum Aranaemus" and no criteria. EDEXO lists the same 118 species. EDDI has all of them too.
+
+| Species | ERIDION before | EDDI | EDEXO | Now |
+| --- | ---: | ---: | ---: | ---: |
+| Concha Biconcavis | 16,777,215 | 19,010,800 | 19,010,800 | **19,010,800** |
+| Radicoida Unicus | 119,037 | 952,296 | 119,037 | 119,037 |
+| The other 116 | same | same | same | unchanged |
+
+- **Concha Biconcavis.** 16,777,215 is 2<sup>24</sup> − 1, the pattern of a number format limit, and is found in BioScan and in references from 2022. EDDI, EDEXO, the EDFM wiki and ERIDION's own earlier JavaScript table have 19,010,800. The effect was a base value 2,233,585 credits too low, and a first-logged estimate 11,167,925 credits too low. The evidence is published references, not a sale receipt seen by ERIDION; confirmed sales always come from the journal.
+- **Radicoida Unicus.** EDDI's figure is exactly eight times the other one. Three sources have 119,037, so it is kept.
+- **Thargoid structures.** EDEXO also prices eight Thargoid entries (barnacles, coral, spires) and marks them "never predicted". ERIDION has no value for them. No permissively licensed source with journal symbols was found, so they stay without a value.
+
+The vendored files stay byte-identical. `bioconvert/corrections.go` replaces the one value while `bio-rules.json` is generated, and records the upstream value, the value used and the reason under `corrections`. If upstream changes that value, generation fails until the correction has been reviewed again.
+
+### Requirements
+
+EDDI's observed ranges were compared with ERIDION's limits per species, with a tolerance of 0.002 g and 10 K. For 69 of the 119 records the observations lie inside the limits, 48 have at least one observation outside, and 2 cannot be compared. This is not evidence of 48 wrong limits: the same rows contain impossible bodies, and no number of finds is given that would separate an outlier from a rule. No criterion was changed on this basis.
+
+No reproducible false positive or false negative with journal evidence was available. A correction of a criterion needs the body's Scan event and the ScanOrganic event of the same body; one such pair is enough for a regression test.
+
 ## Owner acceptance still required
 
 These are fixture results. The following need real-game observation by the owner, because they cannot be shown with synthetic data:

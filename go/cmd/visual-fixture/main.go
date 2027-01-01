@@ -446,6 +446,11 @@ func main() {
 				// an arrival (G4I exploration auto-switch).
 				e = map[string]any{"event": "Scan", "timestamp": at, "ScanType": "AutoScan", "BodyName": "Fixture Alpha", "BodyID": 0, "StarSystem": "Fixture Alpha", "SystemAddress": uint64(9007199254740993), "DistanceFromArrivalLS": 0, "StarType": "G"}
 			}
+			if update45 && kind == "second-ship" {
+				// Another ship of the commander, with a cannon.
+				e = map[string]any{"event": "Loadout", "timestamp": at, "Ship": "python", "ShipID": 22, "ShipName": "Second Fixture", "ShipIdent": "FX-22",
+					"Modules": []map[string]any{{"Slot": "LargeHardpoint1", "Item": "hpt_cannon_gimbal_large", "On": true, "Priority": 0, "Health": 1.0}}}
+			}
 			if e != nil {
 				raw, _ := json.Marshal(e)
 				f, err := os.OpenFile(filepath.Join(journalDir, "Journal.20260101.01.log"), os.O_WRONLY|os.O_APPEND, 0600)

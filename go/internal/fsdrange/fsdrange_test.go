@@ -24,6 +24,34 @@ func TestGameReportedMaximumIsReproduced(t *testing.T) {
 	}
 }
 
+// The five ordinary size 8 SCO drives. The game's MaxJumpRange of a stock
+// Caspian Explorer is reproduced for the 8E drive (two real Loadout records of
+// 23 June 2026, published with jixxed/ed-odyssey-materials-helper 86d3965, MIT).
+// The figures of the other ratings agree between Coriolis and EDSY.
+func TestSizeEightOverchargeDrives(t *testing.T) {
+	for unladen, want := range map[float64]float64{1654: 21.828001, 1671.800049: 21.597466} {
+		r, err := Current(Input{Drive: "int_hyperdrive_overcharge_size8_class1", DriveID: "129036576", UnladenMass: unladen, MainFuel: 13.6})
+		if err != nil || math.Abs(r.RangeLY-want) > 0.0005 {
+			t.Errorf("unladen %.1f t: %+v %v, game %.6f LY", unladen, r, err, want)
+		}
+	}
+	for symbol, want := range map[string]Module{
+		"int_hyperdrive_overcharge_size8_class1": {ID: 129036576, OptimalMass: 2800, MaxFuelPerJump: 13.6, FuelMultiplier: 0.008, FuelPower: 2.9},
+		"int_hyperdrive_overcharge_size8_class2": {ID: 129036577, OptimalMass: 4200, MaxFuelPerJump: 20.4, FuelMultiplier: 0.012, FuelPower: 2.9},
+		"int_hyperdrive_overcharge_size8_class3": {ID: 129036578, OptimalMass: 4200, MaxFuelPerJump: 20.4, FuelMultiplier: 0.012, FuelPower: 2.9},
+		"int_hyperdrive_overcharge_size8_class4": {ID: 129036579, OptimalMass: 4200, MaxFuelPerJump: 20.4, FuelMultiplier: 0.012, FuelPower: 2.9},
+		"int_hyperdrive_overcharge_size8_class5": {ID: 129036580, OptimalMass: 4670, MaxFuelPerJump: 20.7, FuelMultiplier: 0.013, FuelPower: 2.9},
+	} {
+		if got, ok := Lookup(symbol); !ok || got != want {
+			t.Errorf("%s: %+v", symbol, got)
+		}
+	}
+	// No source publishes usable figures for the conventional size 8 drives.
+	if _, ok := Lookup("int_hyperdrive_size8_class5"); ok {
+		t.Error("figures for a drive without a source")
+	}
+}
+
 // Ten ordinary (unboosted) FSDJump records: distance, fuel used, main tank
 // before the jump, cargo. The model's fuel for each distance matches.
 func TestPhysicalJumpsAreReproduced(t *testing.T) {

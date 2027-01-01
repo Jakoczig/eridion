@@ -261,15 +261,17 @@ const CATEGORY_EXPERIMENTALS = {
 const FD_CATEGORY_RULES = [
   // Hardpoints
   { test: s => s.startsWith('hpt_beamlaser'), category: 'BEAM_LASER' },
-  { test: s => s.startsWith('hpt_burstlaser'), category: 'BURST_LASER' },
+  // The game's own symbols: a burst laser is "hpt_pulselaserburst", a seeker
+  // rack "hpt_basicmissilerack" and a torpedo pylon "hpt_advancedtorppylon".
+  { test: s => s.startsWith('hpt_burstlaser') || s.startsWith('hpt_pulselaserburst'), category: 'BURST_LASER' },
   { test: s => s.startsWith('hpt_pulselaser'), category: 'PULSE_LASER' },
   { test: s => s.startsWith('hpt_multicannon'), category: 'MULTI_CANNON' },
   { test: s => s.startsWith('hpt_cannon'), category: 'CANNON' },
   { test: s => s.startsWith('hpt_slugshot'), category: 'FRAGMENT_CANNON' },
   { test: s => s.startsWith('hpt_minelauncher') || s.startsWith('hpt_shockminelauncher'), category: 'MINE_LAUNCHER' },
-  { test: s => s.startsWith('hpt_dumbfiremissile') || s.startsWith('hpt_basicmissilerack') || s.startsWith('hpt_advancedmissilerack') || s.startsWith('hpt_rocketlauncher'), category: 'DUMBFIRE_MISSILE_RACK' },
-  { test: s => s.startsWith('hpt_seekermissilerack'), category: 'SEEKER_MISSILE_RACK' },
-  { test: s => s.startsWith('hpt_torpedo'), category: 'TORPEDO_PYLON' },
+  { test: s => s.startsWith('hpt_dumbfiremissile') || s.startsWith('hpt_advancedmissilerack') || s.startsWith('hpt_rocketlauncher'), category: 'DUMBFIRE_MISSILE_RACK' },
+  { test: s => s.startsWith('hpt_seekermissilerack') || s.startsWith('hpt_basicmissilerack'), category: 'SEEKER_MISSILE_RACK' },
+  { test: s => s.startsWith('hpt_torpedo') || s.startsWith('hpt_advancedtorppylon'), category: 'TORPEDO_PYLON' },
   { test: s => s.startsWith('hpt_plasmaaccelerator'), category: 'PLASMA_ACCELERATOR' },
   { test: s => s.startsWith('hpt_railgun'), category: 'RAIL_GUN' },
   // Utility — no experimentals by default; shield boosters are utility mounts

@@ -592,8 +592,7 @@
         "name": "Rapid charge",
         "grades": [
           "1",
-          "3",
-          "4"
+          "3"
         ]
       },
       {
@@ -929,7 +928,8 @@
         "symbol": "ShieldCellBank_Rapid",
         "name": "Rapid charge",
         "grades": [
-          "2"
+          "2",
+          "4"
         ]
       },
       {
@@ -1746,6 +1746,13 @@
     "name": "Zirconium",
     "blueprints": [
       {
+        "symbol": "Armour_Explosive",
+        "name": "Blast resistant",
+        "grades": [
+          "3"
+        ]
+      },
+      {
         "symbol": "HullReinforcement_Explosive",
         "name": "Blast resistant",
         "grades": [
@@ -2415,8 +2422,7 @@
         "symbol": "ShieldCellBank_Rapid",
         "name": "Rapid charge",
         "grades": [
-          "3",
-          "4"
+          "3"
         ]
       }
     ]
@@ -3046,6 +3052,13 @@
         ]
       },
       {
+        "symbol": "ShieldCellBank_Rapid",
+        "name": "Rapid charge",
+        "grades": [
+          "4"
+        ]
+      },
+      {
         "symbol": "MC_Overcharged",
         "name": "Overcharged",
         "grades": [
@@ -3147,8 +3160,7 @@
         "symbol": "ShieldCellBank_Rapid",
         "name": "Rapid charge",
         "grades": [
-          "3",
-          "4"
+          "3"
         ]
       },
       {
@@ -3321,7 +3333,8 @@
         "symbol": "FSDinterdictor_Expanded",
         "name": "Expanded capture arc",
         "grades": [
-          "3"
+          "3",
+          "5"
         ]
       },
       {
@@ -4024,6 +4037,13 @@
     "symbol": "ThermicAlloys",
     "name": "Thermic Alloys",
     "blueprints": [
+      {
+        "symbol": "ShieldCellBank_Rapid",
+        "name": "Rapid charge",
+        "grades": [
+          "4"
+        ]
+      },
       {
         "symbol": "ShieldGenerator_Optimised",
         "name": "Enhanced low power",
@@ -5628,6 +5648,13 @@
         ]
       },
       {
+        "symbol": "FSDinterdictor_Expanded",
+        "name": "Expanded capture arc",
+        "grades": [
+          "5"
+        ]
+      },
+      {
         "symbol": "FSDinterdictor_LongRange",
         "name": "Long range",
         "grades": [
@@ -5748,6 +5775,13 @@
     "symbol": "ClassifiedScanData",
     "name": "Classified Scan Fragment",
     "blueprints": [
+      {
+        "symbol": "FSDinterdictor_Expanded",
+        "name": "Expanded capture arc",
+        "grades": [
+          "5"
+        ]
+      },
       {
         "symbol": "Scanner_WideAngle",
         "name": "Wide angle",

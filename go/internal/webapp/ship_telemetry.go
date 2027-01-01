@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"sync"
 
+	"github.com/Jakoczig/eridion/go/internal/navstate"
 	"github.com/Jakoczig/eridion/go/internal/paritystate"
 )
 
@@ -16,6 +17,10 @@ import (
 // insufficient-fuel warning, with the same calculation getShipStatus and
 // Spansh use (currentJumpRange). Displays receive it as a small push only
 // when a value changes; the page never computes a range itself.
+//
+// 1.0.2: the range includes the charge for the next jump (chargedJumpRange)
+// and says so: JumpCharge names it, JumpChargeMultiplier is the multiplier
+// already applied and OrdinaryJumpRange the range without it.
 type shipTelemetryView struct {
 	// State is "live" (values below), "vessel" (the Nomad is piloted: the
 	// page's vessel view stays as read) or "unavailable" (no running
@@ -30,18 +35,22 @@ type shipTelemetryView struct {
 	CargoT               *float64 `json:"cargoT"`
 	CurrentJumpRange     *float64 `json:"currentJumpRange"`
 	CurrentJumpRangeNote string   `json:"currentJumpRangeNote,omitempty"`
+	JumpCharge           string   `json:"jumpCharge,omitempty"`
+	JumpChargeMultiplier float64  `json:"jumpChargeMultiplier,omitempty"`
+	OrdinaryJumpRange    *float64 `json:"ordinaryJumpRange,omitempty"`
 }
 
 func (v shipTelemetryView) equal(o shipTelemetryView) bool {
 	same := func(a, b *float64) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
 	return v.State == o.State && v.Ship == o.Ship && v.OnBoard == o.OnBoard && same(v.FuelLevel, o.FuelLevel) &&
 		same(v.FuelReservoir, o.FuelReservoir) && same(v.CargoT, o.CargoT) && same(v.CurrentJumpRange, o.CurrentJumpRange) &&
-		v.CurrentJumpRangeNote == o.CurrentJumpRangeNote
+		v.CurrentJumpRangeNote == o.CurrentJumpRangeNote && v.JumpCharge == o.JumpCharge &&
+		v.JumpChargeMultiplier == o.JumpChargeMultiplier && same(v.OrdinaryJumpRange, o.OrdinaryJumpRange)
 }
 
 // shipTelemetry projects the fields of legacyShip that depend on live
 // Status, from the same view and with the same rounding.
-func shipTelemetry(key string, v paritystate.View) shipTelemetryView {
+func shipTelemetry(key string, v paritystate.View, boost navstate.JumpBoost) shipTelemetryView {
 	if key == "" {
 		return shipTelemetryView{State: "unavailable"}
 	}
@@ -51,10 +60,11 @@ func shipTelemetry(key string, v paritystate.View) shipTelemetryView {
 		out.State = "vessel"
 		return out
 	}
-	current, note := currentJumpRange(v)
+	jump := chargedJumpRange(v, boost)
 	out.OnBoard = v.Status.Flags != nil && v.Status.Flags.InMainShip
 	out.FuelLevel, out.FuelReservoir, out.CargoT = rounded(v.Status.FuelMainT), rounded(v.Status.FuelReservoirT), rounded(v.Status.CargoT)
-	out.CurrentJumpRange, out.CurrentJumpRangeNote = rounded(current), note
+	out.CurrentJumpRange, out.CurrentJumpRangeNote = rounded(jump.RangeLY), jump.Note
+	out.JumpCharge, out.JumpChargeMultiplier, out.OrdinaryJumpRange = jump.Charge, jump.Multiplier, rounded(jump.OrdinaryLY)
 	return out
 }
 

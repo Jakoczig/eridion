@@ -17,6 +17,28 @@ The tool writes diagram files in place and relies on `@xmldom/xmldom`. No packag
 
 The inherited idempotence claim has not been established by this cleanup.
 
+## Diagnostics of the browser suites
+
+[scripts/testing/browser-diagnostics.cjs](../../scripts/testing/browser-diagnostics.cjs) records what the browser and the test host do while a browser suite runs. The suites get it through the shared helpers in `g2d-visual.cjs`. It is test code and not part of ERIDION.
+
+When a suite ends with an error, the job log shows a section *Browser diagnostics*, and the suite's output folder has the same as `diagnostics.json`. A suite that passes writes nothing.
+
+| Recorded | Tells apart |
+| --- | --- |
+| Each request: method, path, status, and when it was sent, held by the suite, released, answered and ended | A request the page never sent, one the suite did not release, and one the host did not answer |
+| Commands that the browser refused, also those that a suite ignores | A lost request and a slow one |
+| Web sockets: state and number of messages | A connection that was never opened, and one that closed |
+| The host: time until it was ready, exit code or signal, whether the suite asked it to stop, last lines of its error output | A crash and an ordinary stop |
+| At a failed wait: does the host answer a direct request, and which page is loaded | A stuck host and a stuck page |
+
+It repeats nothing, makes no wait longer and hides no error. Once a wait has failed, asking for the state takes two seconds at most.
+
+Headers, cookies, bodies, web-socket messages, query strings and the text of the page are never recorded. Folders, user and computer names, e-mail addresses, network addresses and anything that looks like a token are replaced. The suites use fabricated journals only.
+
+Suites that start the program or the browser themselves (`g3k-perf`, `g4g-perf`, `g4g-bioscan-probe`, `g4i-autoswitch-visual`, `g4i-radar-visual`, `g4i-workload-probe`, `g4i-native-first-launch`, `g5d-settings-restart`) are covered only where they use the shared helpers.
+
+The tests use a simulated browser and real processes. No test provokes a failure with real Chrome or Edge, so the first real failure is also the first full trial.
+
 ## Retired experiments
 
 The removed `_tmp/` files were machine-specific probes, incomplete SVG diagnostics, or duplicated Steam/ControlSchemes discovery. The old SVG audit's attribute-count regex did not correctly count ordinary `data-label=` attributes.

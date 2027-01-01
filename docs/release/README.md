@@ -21,6 +21,7 @@ How an ERIDION release is made, signed and published. **Nothing here has been pu
 | [decisions-o3-o7.md](decisions-o3-o7.md) | Pictures of the game and automatic route plotting: the maintainer's decisions, with the evidence and options before them |
 | [release-day.md](release-day.md) | Checklist for 1.0.0, from the decisions to the way back |
 | [hotfix-1.0.1.md](hotfix-1.0.1.md) | The corrections of 1.0.1, what is left to check in the game, and what differs when it is published |
+| [correctness-1.0.2.md](correctness-1.0.2.md) | The corrections and data of 1.0.2, what is left to check in the game, and defects that were found and not changed |
 
 ## Who may do what
 

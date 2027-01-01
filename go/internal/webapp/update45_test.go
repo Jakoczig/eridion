@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Jakoczig/eridion/go/internal/history"
+	"github.com/Jakoczig/eridion/go/internal/navstate"
 )
 
 // Game update 4.5 on a running host, through the journal and Status files.
@@ -29,7 +30,7 @@ func TestUpdate45LiveSession(t *testing.T) {
 		t.Fatal(e)
 	}
 
-	ship := legacyShip(s.game.Workspace().Parity)
+	ship := legacyShip(s.game.Workspace().Parity, navstate.JumpBoost{})
 	modules := ship["modules"].(map[string]any)
 	field := func(slot, key string) any {
 		m, _ := modules[slot].(map[string]any)

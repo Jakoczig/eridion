@@ -101,6 +101,11 @@ func TestRefreshKeepsManualCorrectionsAndNeedsRevision(t *testing.T) {
 	if err := Refresh(&bad, "s", root, dir, "153e62426eb58b6cd23def535cb4b7e1082e777f"); err == nil {
 		t.Fatal("refresh overwrote a manual correction file")
 	}
+	for _, name := range []string{"inventory-id-review.csv", "inventory-reviewed.csv", "supplement-4-5.csv"} {
+		if _, err := refreshTarget(root, "go/internal/catalog/"+name); err == nil {
+			t.Errorf("refresh may overwrite the review record %s", name)
+		}
+	}
 	bad.Sources[0].Files[0].Bundled = []string{"../outside.csv"}
 	if err := Refresh(&bad, "s", root, dir, "153e62426eb58b6cd23def535cb4b7e1082e777f"); err == nil {
 		t.Fatal("refresh wrote outside the repository")

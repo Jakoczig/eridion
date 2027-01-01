@@ -126,7 +126,7 @@ const isEngineering = () => typeof window !== 'undefined' && /^\\/eng\\/(wishlis
 function sendEvent (name, message, timeout) {
   if (name !== 'getShipStatus' || !isEngineering()) return sendRPC(name, message, timeout)
   return Promise.all([sendRPC(name, message, timeout), hydrateWishlist(socket, sendRPC)])
-    .then(([ship, shipId]) => ({ ...ship, shipId }))
+    .then(([ship]) => ship)
 }
 setWishlistTransport(sendRPC)
 if (typeof window !== 'undefined') window.setInterval(() => {

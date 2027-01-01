@@ -14,7 +14,9 @@ import (
 // the opted-in synthetic G2E browser fixture: "g4j-fuel-<main>-<cargo>"
 // writes the main ship's live Status with that main tank fuel and cargo (in
 // tonnes), "g4j-srv" the Status of the SRV. Each also appends a live journal
-// record so the session is live. Disposable journal directory only.
+// record so the session is live. "g4j-charge" (1.0.2) reports a neutron star's
+// charge of an ordinary drive, and nothing else. Disposable journal directory
+// only.
 func writeDisplayFixture(dir, command string) bool {
 	if !strings.HasPrefix(command, "g4j-") {
 		return false
@@ -23,6 +25,10 @@ func writeDisplayFixture(dir, command string) bool {
 		return writeRouteCase(dir, strings.TrimPrefix(command, "g4j-route-"))
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if command == "g4j-charge" {
+		appendFixtureRecord(dir, map[string]any{"timestamp": now, "event": "JetConeBoost", "BoostValue": 4.0})
+		return true
+	}
 	status := map[string]any{"event": "Status", "timestamp": now, "Flags2": 0, "Pips": []int{4, 4, 4}, "GuiFocus": 0}
 	switch {
 	case command == "g4j-srv":
@@ -48,19 +54,24 @@ func writeDisplayFixture(dir, command string) bool {
 	default:
 		return false
 	}
-	file, err := os.OpenFile(filepath.Join(dir, "Journal.20260101.01.log"), os.O_WRONLY|os.O_APPEND, 0600)
-	if err != nil {
-		panic(err)
-	}
-	if err := json.NewEncoder(file).Encode(map[string]any{"timestamp": now, "event": "Music", "MusicTrack": "NoTrack"}); err != nil {
-		panic(err)
-	}
-	_ = file.Close()
+	appendFixtureRecord(dir, map[string]any{"timestamp": now, "event": "Music", "MusicTrack": "NoTrack"})
 	raw, _ := json.Marshal(status)
 	if err := os.WriteFile(filepath.Join(dir, "Status.json"), raw, 0600); err != nil {
 		panic(err)
 	}
 	return true
+}
+
+// appendFixtureRecord adds one record to the disposable synthetic journal.
+func appendFixtureRecord(dir string, record map[string]any) {
+	file, err := os.OpenFile(filepath.Join(dir, "Journal.20260101.01.log"), os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		panic(err)
+	}
+	if err := json.NewEncoder(file).Encode(record); err != nil {
+		panic(err)
+	}
+	_ = file.Close()
 }
 
 // writeRouteCase (19 December, Route layout): g4j-route-<stops>-<name length>
@@ -91,13 +102,6 @@ func writeRouteCase(dir, spec string) bool {
 	if err := os.WriteFile(filepath.Join(dir, "NavRoute.json"), raw, 0600); err != nil {
 		panic(err)
 	}
-	file, err := os.OpenFile(filepath.Join(dir, "Journal.20260101.01.log"), os.O_WRONLY|os.O_APPEND, 0600)
-	if err != nil {
-		panic(err)
-	}
-	if err := json.NewEncoder(file).Encode(map[string]any{"timestamp": now, "event": "NavRoute"}); err != nil {
-		panic(err)
-	}
-	_ = file.Close()
+	appendFixtureRecord(dir, map[string]any{"timestamp": now, "event": "NavRoute"})
 	return true
 }

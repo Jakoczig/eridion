@@ -5,14 +5,17 @@ import { useSocket, sendEvent, eventListener } from 'lib/socket'
 import { EngineeringPanelNavItems } from 'lib/navigation-items'
 import Layout from 'components/layout'
 import Panel from 'components/panel'
-import { getActiveShipId, setActiveShipId, getWishlist, getAllKnownShips, storeKnownShip } from 'lib/wishlist'
+import { activeShip, setActiveShipId, getWishlist, getAllKnownShips, storeKnownShip } from 'lib/wishlist'
 import {
   aggregateMaterialRequirements,
   allocateTradeSuggestions,
+  blueprintsForShip,
   generateSmartRoute,
   buildEngineerRoute,
+  planEngineeringGoals,
   findNearestTrader,
-  calculateDistance
+  calculateDistance,
+  routeBlueprintLabel
 } from 'lib/engineering-calc'
 
 // ── Collection method settings ──────────────────────────────────────────────
@@ -203,7 +206,8 @@ function EngineerStopBody ({ stop }) {
       {(stop.blueprints ?? []).map((bp, i) =>
         <div key={`bp_${i}`} style={{ fontSize: 'inherit', marginBottom: '.15rem' }}>
           <span className='text-primary'>{bp.name}</span>
-          <span className='text-muted'> G{bp.grade}</span>
+          <span className='text-muted'>{routeBlueprintLabel(bp).slice(bp.name.length)}</span>
+          {bp.note && <span className='text-warning'> — not confirmed: {bp.note}</span>}
         </div>
       )}
     </>
@@ -290,7 +294,7 @@ function CollectionMethodSettings ({ methods, onChange }) {
   )
 }
 
-function SmartRouteTab ({ wishlist, blueprints, materials, engineers, materialSources, materialTraders, currentSystem, prerequisites, unlockStations }) {
+function SmartRouteTab ({ wishlist, unassignable, blueprints, materials, engineers, materialSources, materialTraders, currentSystem, prerequisites, unlockStations }) {
   const [methods, setMethods] = useState(loadCollectionMethods)
 
   function handleMethodChange (newMethods) {
@@ -330,6 +334,9 @@ function SmartRouteTab ({ wishlist, blueprints, materials, engineers, materialSo
     return { route: stops, totalDistance: Math.round(totalDist), stopCount: stops.length }
   }, [wishlist, blueprints, materials, engineers, materialSources, materialTraders, methods, currentSystem])
 
+  if (!wishlist.length && unassignable > 0) {
+    return <div className='text-muted' style={{ padding: '2rem 0' }}>No route: none of the modifications can be assigned to an engineer.</div>
+  }
   if (!wishlist.length) {
     return (
       <div className='text-muted' style={{ padding: '2rem 0' }}>
@@ -465,20 +472,8 @@ function EngineerRouteTab ({ wishlist, blueprints, engineers, currentSystem, pre
 
   const unassignableCount = useMemo(() => {
     if (!wishlist.length || !blueprints.length || !engineers.length) return 0
-    let count = 0
-    for (const item of wishlist) {
-      if (item.type !== 'engineering') continue
-      const bp = blueprints.find(b => b.symbol.toLowerCase() === (item.blueprintSymbol ?? '').toLowerCase())
-      if (!bp) { count++; continue }
-      const hasEngineer = Object.entries(bp.engineers ?? {}).some(([engName, engInfo]) => {
-        const grades = (engInfo.grades ?? []).map(String)
-        if (!grades.includes(String(item.grade))) return false
-        return engineers.some(e => e.name === engName)
-      })
-      if (!hasEngineer) count++
-    }
-    return count
-  }, [wishlist, blueprints, engineers])
+    return planEngineeringGoals(wishlist, blueprints, engineers, currentSystem?.position ?? null).filter(goal => !goal.engineer).length
+  }, [wishlist, blueprints, engineers, currentSystem])
 
   if (!wishlist.length) {
     return <div className='text-muted' style={{ padding: '2rem 0' }}>No wishlist — add blueprints in the Wishlist tab first.</div>
@@ -520,7 +515,7 @@ function EngineerRouteTab ({ wishlist, blueprints, engineers, currentSystem, pre
               <div style={{ marginTop: '.4rem' }}>
                 <span className='text-muted' style={{ fontSize: '.85em' }}>Blueprints to apply: </span>
                 <span style={{ fontSize: 'inherit' }}>
-                  {stop.blueprints.map(bp => `${bp.name} G${bp.grade}`).join(', ')}
+                  {stop.blueprints.map(routeBlueprintLabel).join(', ')}
                 </span>
               </div>}
           </div>
@@ -533,7 +528,7 @@ function EngineerRouteTab ({ wishlist, blueprints, engineers, currentSystem, pre
       )}
       {unassignableCount > 0 && (
         <div className='text-warning' style={{ textAlign: 'center', marginTop: '1rem', fontSize: '1.4rem' }}>
-          ⚠ {unassignableCount} blueprint grade(s) in your wishlist have no known engineer — check engineer data is up to date
+          ⚠ {unassignableCount} blueprint grade(s) in your wishlist cannot be assigned to an engineer
         </div>
       )}
     </>
@@ -673,10 +668,28 @@ function CollectionGuideTab ({ wishlist, blueprints, materials, materialSources 
 const MATERIAL_EVENTS = ['Materials', 'MaterialCollected', 'MaterialDiscarded', 'MaterialTrade', 'EngineerCraft']
 
 
+/** Calls `load` and passes its answer on, unless it was called again meanwhile. */
+function latestOnly (load, show) {
+  let last = 0
+  return async () => {
+    const call = ++last
+    const answer = await load()
+    if (call === last) show(answer)
+  }
+}
+
+function GoalLine ({ goal }) {
+  return (
+    <div style={{ fontSize: '1.3rem' }}>
+      {goal.slot && <>{goal.slot} &mdash; </>}{goal.name} G{goal.grade}{goal.engineer && <> &rarr; {goal.engineer.name}</>}: {goal.note}
+    </div>
+  )
+}
+
 export default function EngineeringMaterialPlannerPage () {
   const { connected, active, ready } = useSocket()
   const [componentReady, setComponentReady] = useState(false)
-  const [blueprints, setBlueprints] = useState([])
+  const [loadedBlueprints, setBlueprints] = useState([])
   const [materials, setMaterials] = useState([])
   const [engineers, setEngineers] = useState([])
   const [currentSystem, setCurrentSystem] = useState(null)
@@ -688,6 +701,7 @@ export default function EngineeringMaterialPlannerPage () {
   const [viewShipId, setViewShipId] = useState(null)
   const [activeShipId, setActiveShipIdState] = useState(null)
   const [knownShips, setKnownShips] = useState({})
+  const [loadBlueprints] = useState(() => latestOnly(() => sendEvent('getBlueprints'), answer => setBlueprints(answer ?? [])))
 
   useEffect(animateTableEffect)
 
@@ -695,8 +709,8 @@ export default function EngineeringMaterialPlannerPage () {
     ;(async () => {
       if (!connected) return
 
-      const [newBlueprints, newMaterials, newEngineers, newSystem, newSources, newTraders, newPrereqs, newUnlockStations, newShipStatus] = await Promise.all([
-        sendEvent('getBlueprints'),
+      const [, newMaterials, newEngineers, newSystem, newSources, newTraders, newPrereqs, newUnlockStations, newShipStatus] = await Promise.all([
+        loadBlueprints(),
         sendEvent('getMaterials'),
         sendEvent('getEngineers'),
         sendEvent('getSystem'),
@@ -707,7 +721,6 @@ export default function EngineeringMaterialPlannerPage () {
         sendEvent('getShipStatus')
       ])
 
-      setBlueprints(newBlueprints ?? [])
       setMaterials(newMaterials ?? [])
       setEngineers(newEngineers ?? [])
       if (newSystem?.position) setCurrentSystem(newSystem)
@@ -716,12 +729,12 @@ export default function EngineeringMaterialPlannerPage () {
       setPrerequisites(newPrereqs ?? {})
       setUnlockStations(newUnlockStations ?? {})
 
-      const shipId = getActiveShipId()
+      const shipId = activeShip(newShipStatus)
       if (shipId) {
         setActiveShipIdState(shipId)
         setViewShipId(shipId)
         setWishlist(getWishlist(shipId))
-        if (newShipStatus?.name || newShipStatus?.type) {
+        if (newShipStatus?.shipId === shipId && (newShipStatus.name || newShipStatus.type)) {
           storeKnownShip(shipId, { name: newShipStatus.name, type: newShipStatus.type })
         }
       } else {
@@ -744,6 +757,8 @@ export default function EngineeringMaterialPlannerPage () {
     if (log.event === 'EngineerProgress') {
       setEngineers((await sendEvent('getEngineers')) ?? [])
     }
+    // Boarding a ship or changing its modules changes what is fitted.
+    if (log.event === 'Loadout') loadBlueprints()
     if (log.event === 'Loadout' && log.ShipID != null) {
       const id = String(log.ShipID)
       setActiveShipId(id)
@@ -762,31 +777,20 @@ export default function EngineeringMaterialPlannerPage () {
   }), [])
 
   const isViewingInactiveShip = !!(viewShipId && activeShipId && viewShipId !== activeShipId)
+  const blueprints = useMemo(() => blueprintsForShip(loadedBlueprints, viewShipId), [loadedBlueprints, viewShipId])
 
-  const unassignableItems = useMemo(() => {
-    if (!wishlist.length || !blueprints.length) return []
-    const items = []
-    for (const item of wishlist) {
-      if (item.type !== 'engineering') continue
-      const bp = blueprints.find(b => b.symbol.toLowerCase() === (item.blueprintSymbol ?? '').toLowerCase())
-      if (!bp) continue
-      const engEntries = Object.entries(bp.engineers ?? {})
-      // Skip if service failed to enrich engineer data (empty object = lookup failure, not truly unassignable)
-      if (engEntries.length === 0) continue
-      const hasEngineer = engEntries.some(([, engInfo]) => {
-        const grades = (engInfo.grades ?? []).map(String)
-        return grades.includes(String(item.grade))
-      })
-      if (!hasEngineer) {
-        items.push({
-          blueprintName: item.blueprintName ?? bp.name,
-          moduleSlot: item.moduleSlot ?? '',
-          grade: item.grade
-        })
-      }
-    }
-    return items
-  }, [wishlist, blueprints])
+  // The same decision as the route's own: see planEngineeringGoals.
+  const goals = useMemo(() => {
+    if (!blueprints.length || !engineers.length) return []
+    return planEngineeringGoals(wishlist, blueprints, engineers, currentSystem?.position ?? null)
+  }, [wishlist, blueprints, engineers, currentSystem])
+  const unassignableGoals = goals.filter(goal => !goal.engineer)
+  const unconfirmedGoals = goals.filter(goal => goal.engineer && goal.note)
+  // Materials are collected only for what an engineer can apply.
+  const plannedWishlist = useMemo(() => {
+    const left = new Set(goals.filter(goal => !goal.engineer).map(goal => goal.item))
+    return wishlist.filter(item => !left.has(item))
+  }, [wishlist, goals])
 
   const lockedItems = useMemo(() => {
     if (!wishlist.length || !blueprints.length || !engineers.length) return []
@@ -853,7 +857,8 @@ export default function EngineeringMaterialPlannerPage () {
           </div>}
 
         <SmartRouteTab
-          wishlist={wishlist}
+          wishlist={plannedWishlist}
+          unassignable={unassignableGoals.length}
           blueprints={blueprints}
           materials={materials}
           engineers={engineers}
@@ -864,7 +869,7 @@ export default function EngineeringMaterialPlannerPage () {
           unlockStations={unlockStations}
         />
 
-        {(lockedItems.length > 0 || unassignableItems.length > 0) && (
+        {(lockedItems.length > 0 || unassignableGoals.length > 0 || unconfirmedGoals.length > 0) && (
           <div style={{ marginTop: '1.5rem', textAlign: 'center' }}>
             {lockedItems.length > 0 && (
               <div className='text-danger' style={{ fontSize: '1.4rem', marginBottom: '.75rem' }}>
@@ -878,16 +883,20 @@ export default function EngineeringMaterialPlannerPage () {
                 ))}
               </div>
             )}
-            {unassignableItems.length > 0 && (
+            {unassignableGoals.length > 0 && (
+              <div className='text-warning' style={{ fontSize: '1.4rem', marginBottom: '.75rem' }}>
+                <div className='text-uppercase' style={{ fontWeight: 600, marginBottom: '.4rem' }}>
+                  {unassignableGoals.length} MODIFICATION(S) CANNOT BE ASSIGNED TO AN ENGINEER
+                </div>
+                {unassignableGoals.map((goal, i) => <GoalLine key={i} goal={goal} />)}
+              </div>
+            )}
+            {unconfirmedGoals.length > 0 && (
               <div className='text-warning' style={{ fontSize: '1.4rem' }}>
                 <div className='text-uppercase' style={{ fontWeight: 600, marginBottom: '.4rem' }}>
-                  {unassignableItems.length} MODIFICATION(S) HAVE NO ENGINEER LISTED IN BLUEPRINT DATA
+                  {unconfirmedGoals.length} MODIFICATION(S) WITH AN UNCONFIRMED MODULE
                 </div>
-                {unassignableItems.map((item, i) => (
-                  <div key={i} style={{ fontSize: '1.3rem' }}>
-                    {item.moduleSlot || 'Unknown slot'} &mdash; {item.blueprintName} G{item.grade}
-                  </div>
-                ))}
+                {unconfirmedGoals.map((goal, i) => <GoalLine key={i} goal={goal} />)}
               </div>
             )}
           </div>

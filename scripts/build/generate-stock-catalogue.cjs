@@ -1,7 +1,7 @@
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
-const { revision } = require('./generate-fsd-reference.cjs')
+const { fdevIDs, identify, revision } = require('./generate-fsd-reference.cjs')
 
 const checkout = process.argv[2]
 if (!checkout) throw Error('Pass a local checkout of EDCD/coriolis-data')
@@ -11,13 +11,14 @@ const ids = new Map(csv.split(/\r?\n/).map(row => {
   const [id, symbol] = row.split(',')
   return [Number(id), symbol?.toLowerCase()]
 }))
+const identities = fdevIDs()
 const modules = {}
 const conflicts = new Set()
 for (const file of git(['ls-tree', '-r', '--name-only', revision, 'modules']).trim().split('\n')) {
   if (!file.endsWith('.json')) continue
   for (const group of Object.values(JSON.parse(git(['show', revision + ':' + file])))) {
     for (const item of group) {
-      const id = item.edID
+      const id = identify(item, identities)
       const symbol = item.symbol?.toLowerCase()
       if (!Number.isSafeInteger(id) || id <= 0 || !symbol || ids.get(id) !== symbol) continue
       const stats = { symbol }
