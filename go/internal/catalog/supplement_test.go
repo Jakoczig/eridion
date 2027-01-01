@@ -39,6 +39,29 @@ func TestUpdate45CopperheadAndModules(t *testing.T) {
 	}
 }
 
+// The pinned list files the FSD Destabiliser Mine Launcher under "internal".
+// The official 4.5 notes name small, medium and large hardpoints, as the "Hpt_"
+// symbol does. The pinned copy is not edited by hand: nothing in ERIDION may
+// depend on that field, and these are the only rows known to be wrong. When
+// the list is corrected, or another row goes wrong, this test asks for a review.
+func TestUpstreamCategoryContradictsTheSymbolOnlyWhereReviewed(t *testing.T) {
+	once.Do(initData)
+	reviewed := map[string]bool{"129051857": true, "129051858": true, "129051859": true}
+	for id, e := range entries {
+		symbol := strings.ToLower(e.Symbol)
+		mounted := strings.HasPrefix(symbol, "hpt_")
+		contradicts := mounted && (e.Category == "internal" || e.Category == "standard") || strings.HasPrefix(symbol, "int_") && (e.Category == "hardpoint" || e.Category == "utility")
+		if contradicts != reviewed[id] {
+			t.Errorf("%s %s: category %q", id, e.Symbol, e.Category)
+		}
+	}
+	for id := range reviewed {
+		if r := ResolveModule(entries[id].Symbol, id, false); r.Status != StatusExactID || r.Module.Name != "FSD Destabiliser Mine Launcher" || r.Module.Description != "" {
+			t.Errorf("%s: %+v", id, r)
+		}
+	}
+}
+
 // Merc Gear shares the standard module's symbol. Only the exact numeric ID
 // names it; a symbol alone never does, and a loadout from before 4.5 keeps
 // its exact identification.

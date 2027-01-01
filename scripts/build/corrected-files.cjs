@@ -19,6 +19,7 @@ const correctedFiles = {
   'src/client/pages/eng/material-planner.js': 'e18c8f4631509658dce67b29ffc87774fc7c271b',
   'src/client/pages/eng/wishlist.js': '56bcca15ce982a243f113ff54d3658d42d4b29da',
   'src/service/data/edcd/coriolis/blueprints.json': '1888933a144fe6eb4d4f9673ef8b083a8f3e7827',
+  'src/service/data/engineering-experimentals.js': '3cc77b6c6d5564d5c638a8cce17328a36f1121f6',
   'src/service/data/material-uses.json': '33c86e857498929b03ef1d3b35f277ec527e5dd9',
   'src/service/lib/system-map.js': '526bd7a011ec53ec7f92ecf7df87347b8719ac42'
 }
