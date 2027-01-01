@@ -78,6 +78,7 @@ These are older than 1.0.2 and outside its purpose. They are listed for the main
 | Finding | Where |
 | --- | --- |
 | **Two timeouts in Windows CI**, both directly after a test restarted its host: the launcher stayed on "Connecting to ERIDION…". The cause is unknown and the test was not changed. The new diagnostics should show it the next time | `scripts/testing/g4i-first-run-visual.cjs`, runs 52913948646 and 53042731533 |
+| **One Go test timed out in Windows CI**: while the shared test fixture switched on the access for other devices, the answer took longer than the 3 seconds of the test's client. That request writes three files to disk and waits for each. This branch does not change that code, and the test passed 20 of 20 times on a busy Linux computer. The cause is unknown; the limit was not raised | `TestShipTelemetryMatchesFuelWarningAndSpansh`, run 53061207002 |
 | The terminal's request for a session has no time limit, the launcher's has 10 seconds | `scripts/build/g4a-preview.cjs` |
 | The module cards of the wishlist choose blueprints by name. They can offer one that the planner then refuses, such as a drive blueprint on an interdictor | `src/client/pages/eng/wishlist.js` |
 | The Blueprints and Engineers pages notice a change of ship only after the wishlist or the planner was open | `src/client/pages/eng/` |
