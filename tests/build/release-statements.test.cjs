@@ -156,7 +156,7 @@ test('the only e-mail address in public texts is the approved one for privacy', 
 
 // ---- What the README offers. The published version is named here by hand, in
 // the pull request that lists it: a README cannot approve its own links.
-const PUBLISHED = '1.0.0'
+const PUBLISHED = '1.0.1'
 const REPOSITORY = 'https://github.com/Jakoczig/eridion'
 // What GitHub shows as a link or can hide one in, and what leads to a file.
 const LINK = /[[\]<>]|:\/\/|www\.|&#?\w+;/i
@@ -210,17 +210,18 @@ test('the README offers nothing before there is a release, and the release puts 
 test('a README with any other download is refused', async t => {
   const good = read('README.md'); const V = PUBLISHED; const at = `${REPOSITORY}/releases/download/v${V}/`
   const setup = `eridion-${V}-windows-amd64-setup.exe`; const portable = `eridion-${V}-windows-amd64-portable.zip`; const link = `[${setup}](${at}${setup})`
+  const ANOTHER = '99.0.0' // never the published version, so that the next release changes one line
   const to = address => s => s.replace(`(${at}${setup})`, `(${address})`)
   const listed = text => s => s.replace('<!-- /downloads -->', text + '\n<!-- /downloads -->')
   const elsewhere = text => s => s.replace('## What it does', text + '\n\n## What it does')
   const ONCE = /not there exactly once/; const OTHER = /a link that is not approved/; const OUTSIDE = /a download outside the list/
   for (const [name, why, change] of [
-    ['another version everywhere', ONCE, s => s.replaceAll(V, '1.0.1')],
+    ['another version everywhere', ONCE, s => s.replaceAll(V, ANOTHER)],
     ['another version in one address', ONCE, to(`${REPOSITORY}/releases/download/v0.9.0/${setup}`)],
     ['a candidate', ONCE, to(`${REPOSITORY}/releases/download/v${V}-rc.1/${setup}`)],
-    ['another version in the name of a file', ONCE, s => s.replace(`[${setup}]`, `[${setup.replace(V, '1.0.1')}]`)],
-    ['another version in the heading', /the heading names the version/, s => s.replace(`**ERIDION ${V}**`, '**ERIDION 1.0.1**')],
-    ['another version in the text', /another version/, listed('ERIDION 1.0.1 is out.')],
+    ['another version in the name of a file', ONCE, s => s.replace(`[${setup}]`, `[${setup.replace(V, ANOTHER)}]`)],
+    ['another version in the heading', /the heading names the version/, s => s.replace(`**ERIDION ${V}**`, `**ERIDION ${ANOTHER}**`)],
+    ['another version in the text', /another version/, listed(`ERIDION ${ANOTHER} is out.`)],
     ['whatever is the latest', ONCE, to(`${REPOSITORY}/releases/latest/download/${setup}`)],
     ['another host', ONCE, to(`https://example.invalid/${setup}`)],
     ['a host that looks like GitHub', ONCE, to(at.replace('github.com', 'github.com.example.invalid') + setup)],
