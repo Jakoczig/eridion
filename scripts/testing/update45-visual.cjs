@@ -92,6 +92,66 @@ async function main () {
       assert.deepEqual(split, [], 'module types broken across lines')
       await shot(display, 'blueprint-' + name)
     }
+    // 1.0.2 review (R02): a goal goes only to an engineer who does the module
+    // in its slot, each ship has its own goals, and the modules of the ship in
+    // use say nothing about another ship.
+    const saveGoals = goals => evaluate(owner, `(async()=>{
+      const conn = new WebSocket('ws://'+location.host+'/?compat=g4a')
+      await new Promise((resolve,reject)=>{conn.onopen=resolve;conn.onerror=reject})
+      const call=(name,message)=>new Promise((resolve,reject)=>{
+        const id='goals-'+name
+        const read=event=>{const frame=JSON.parse(event.data);if(frame.requestId!==id)return;conn.removeEventListener('message',read);frame.error?reject(Error(frame.error)):resolve(frame.message)}
+        conn.addEventListener('message',read);conn.send(JSON.stringify({requestId:id,name,message}))
+      })
+      // The page stores the ship it finds at the same time: the host refuses a
+      // save of an older revision, which is then read again.
+      for (let attempt=0;;attempt++) {
+        const {revision,data,shipId}=await call('getEngineeringWishlist')
+        data['daedalus_engineering_wishlist_'+shipId]=${JSON.stringify(goals)}
+        const saved=await call('saveEngineeringWishlist',{revision,data}).then(()=>true,error=>{if(attempt===4)throw error})
+        if (saved) { conn.close(); return shipId }
+      }
+    })()`)
+    const savedGoals = ship => evaluate(owner, `new Promise((resolve,reject)=>{
+      const conn = new WebSocket('ws://'+location.host+'/?compat=g4a')
+      conn.onopen=()=>conn.send(JSON.stringify({requestId:'saved-goals',name:'getEngineeringWishlist'}))
+      conn.onerror=reject
+      conn.addEventListener('message',event=>{const frame=JSON.parse(event.data);if(frame.requestId==='saved-goals'){conn.close();resolve(frame.message.data[${JSON.stringify('daedalus_engineering_wishlist_' + ship)}])}})
+    })`)
+    const chooseShip = ship => evaluate(owner, `(()=>{const select=document.querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,${JSON.stringify(ship)});select.dispatchEvent(new Event('change',{bubbles:true}))})()`)
+    const weapon = (slot, id) => ({ id, type: 'engineering', moduleSlot: slot, blueprintSymbol: 'Weapon_Overcharged', blueprintName: 'Overcharged Weapon', grade: 5, quantity: 1 })
+    // The third goal is as the blueprint page of 1.0.1 saved it.
+    const firstShip = await saveGoals([weapon('LargeHardpoint1', 'a'), weapon('LargeHardpoint2', 'b'), { id: 'c', blueprintSymbol: 'FSD_LongRange', grade: 1, quantity: 1 }])
+    await visit(owner, host.url, '/eng/material-planner')
+    for (const value of ['Overcharged Weapon G5 (Plasma Accelerator)', '1 MODIFICATION(S) CANNOT BE ASSIGNED TO AN ENGINEER', 'FSD Destabiliser Mine Launcher does not take this blueprint', 'Long Range FSD G1']) await has(owner, value)
+    assert.doesNotMatch(await text(owner), /unconfirmed module/i)
+    await shot(owner, 'planner-first-ship')
+    host.child.stdin.write('second-ship\n')
+    // The page notices the other ship by itself and opens that ship's list.
+    await has(owner, 'Your engineering wishlist is empty')
+    const secondShip = await saveGoals([weapon('LargeHardpoint1', 'd')])
+    assert.notEqual(secondShip, firstShip)
+    await has(owner, 'Overcharged Weapon G5 (Cannon)')
+    await has(owner, 'The Sarge')
+    assert.doesNotMatch(await text(owner), /Plasma Accelerator|cannot be assigned|unconfirmed module/i)
+    await visit(owner, host.url, '/eng/material-planner')
+    await has(owner, 'The Sarge')
+    await shot(owner, 'planner-second-ship')
+    // The first ship's goals in the selector: its modules are not known now.
+    await chooseShip(firstShip)
+    for (const value of ['not your active ship', '2 MODIFICATION(S) WITH AN UNCONFIRMED MODULE', 'The modules of this ship are not known']) await has(owner, value)
+    await shot(owner, 'planner-other-ship')
+    // Editing that list keeps its slot goals: they are not judged by the
+    // modules of the ship in use.
+    await visit(owner, host.url, '/eng/wishlist')
+    await has(owner, 'Second Fixture')
+    await chooseShip(firstShip)
+    await has(owner, 'Long Range FSD')
+    await shot(owner, 'wishlist-other-ship')
+    await evaluate(owner, 'document.querySelector("button[title=\\"Remove from wishlist\\"]").click()')
+    await waitFor(async () => !(await savedGoals(firstShip)).some(item => item.id === 'c'))
+    assert.deepEqual((await savedGoals(firstShip)).map(item => [item.id, item.moduleSlot]), [['a', 'LargeHardpoint1'], ['b', 'LargeHardpoint2']])
+    assert.deepEqual((await savedGoals(secondShip)).map(item => item.id), ['d'])
     // The service accepts four connections of one device. Pages that the
     // display has left must not hold them (24 December: a changed cache
     // header let the browser keep such pages alive).

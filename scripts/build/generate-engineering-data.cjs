@@ -70,9 +70,31 @@ const featureNames = {
   optmulrotation: 'Optimal Rotation Multiplier'
 }
 
-// Module types that share a blueprint although different engineers make it:
-// upstream group, name, and the journal symbols of that type.
+// Module types a blueprint fits: upstream group, name, and the journal symbols
+// of that type. Different engineers make some blueprints for each type.
 const moduleTypes = {
+  am: ['Auto Field-Maintenance Unit', '^int_repairer_'],
+  bh: ['Armour', '_armour_'],
+  bsg: ['Bi-Weave Shield Generator', '^int_shieldgenerator_.*_fast$'],
+  psg: ['Prismatic Shield Generator', '^int_shieldgenerator_.*_strong$'],
+  sg: ['Shield Generator', '^int_shieldgenerator_(?!.*_(fast|strong)$)'],
+  cc: ['Collector Limpet Controller', '^int_dronecontrol_collection_'],
+  fi: ['Frame Shift Drive Interdictor', '^int_fsdinterdictor_'],
+  fs: ['Fuel Scoop', '^int_fuelscoop_'],
+  fsd: ['Frame Shift Drive', '^int_hyperdrive_'],
+  fx: ['Fuel Transfer Limpet Controller', '^int_dronecontrol_fueltransfer_'],
+  hb: ['Hatch Breaker Limpet Controller', '^int_dronecontrol_resourcesiphon'],
+  hr: ['Hull Reinforcement Package', '^int_hullreinforcement_'],
+  ls: ['Life Support', '^int_lifesupport_'],
+  pc: ['Prospector Limpet Controller', '^int_dronecontrol_prospector_'],
+  pd: ['Power Distributor', '^int_powerdistributor_'],
+  pp: ['Power Plant', '^int_powerplant_'],
+  rf: ['Refinery', '^int_refinery_'],
+  s: ['Sensors', '^int_sensors_'],
+  sb: ['Shield Booster', '^hpt_shieldbooster_'],
+  scb: ['Shield Cell Bank', '^int_shieldcellbank_'],
+  ss: ['Detailed Surface Scanner', '^int_detailedsurfacescanner'],
+  t: ['Thrusters', '^int_engine_'],
   bl: ['Beam Laser', '^hpt_beamlaser_'],
   ul: ['Burst Laser', '^hpt_pulselaserburst_'],
   pl: ['Pulse Laser', '^hpt_pulselaser_'],
@@ -150,15 +172,15 @@ function engineersOf (symbol, modules, blueprints, known) {
   const result = {}
   const types = {}
   for (const [group, engineers] of lists) {
-    if (shared && !moduleTypes[group]) throw Error('Unknown module type: ' + group)
-    if (shared) types[moduleTypes[group][0]] = moduleTypes[group][1]
+    if (!moduleTypes[group]) throw Error('Unknown module type: ' + group)
+    types[moduleTypes[group][0]] = moduleTypes[group][1]
     for (const [name, grades] of Object.entries(engineers)) {
       const entry = (result[name] ??= shared ? { grades: [], modules: {} } : { grades: [] })
       entry.grades = [...new Set([...entry.grades, ...grades])].sort()
       if (shared) entry.modules[moduleTypes[group][0]] = grades
     }
   }
-  return { engineers: result, ...(shared ? { moduleTypes: types } : {}) }
+  return { engineers: result, moduleTypes: types }
 }
 
 function build (read, { reviewed = true } = {}) {

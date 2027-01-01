@@ -487,6 +487,18 @@ func (s *Service) Ship() shipstate.View {
 func (s *Service) Workspace() WorkspaceView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.workspaceLocked()
+}
+
+// EngineeringWorkspace is Workspace with the wishlist key of the main ship its
+// modules belong to ("" = unknown), read together.
+func (s *Service) EngineeringWorkspace() (WorkspaceView, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.workspaceLocked(), s.engineeringShipLocked(s.displayFIDLocked())
+}
+
+func (s *Service) workspaceLocked() WorkspaceView {
 	var w *WorkspaceView
 	switch {
 	case s.cachedImportLocked():

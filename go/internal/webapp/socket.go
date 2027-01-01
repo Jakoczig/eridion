@@ -1033,14 +1033,17 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request, principal s
 			message := map[string]any{"g4bEngineering": true}
 			switch request.Name {
 			case "getMaterials", "getEngineers", "getBlueprints":
-				view := s.game.Workspace()
+				view, shipID := s.game.EngineeringWorkspace()
 				switch request.Name {
 				case "getMaterials":
 					message["data"] = view.Parity.Materials
 				case "getEngineers":
 					message["data"] = map[string]any{"engineers": view.Activity.Commander.Engineers, "reported": view.Activity.Commander.EngineersReported}
 				case "getBlueprints":
-					message["data"] = map[string]any{"materials": view.Parity.Materials, "engineers": view.Activity.Commander.Engineers, "engineersReported": view.Activity.Commander.EngineersReported, "ship": legacyShip(view.Parity, view.Boost)}
+					// The wishlist belongs to the main ship, also while the
+					// commander pilots its Nomad.
+					view.Parity.Ship.Vessel = nil
+					message["data"] = map[string]any{"materials": view.Parity.Materials, "engineers": view.Activity.Commander.Engineers, "engineersReported": view.Activity.Commander.EngineersReported, "ship": legacyShip(view.Parity, view.Boost), "shipId": shipID}
 				}
 			}
 			response["message"] = message

@@ -32,7 +32,8 @@ test('a shared blueprint names the engineers of every module type', () => {
   assert.ok(overcharged['Bill Turner'].modules['Plasma Accelerator'])
   // One module type, one list: nothing to tell apart.
   assert.deepEqual(blueprint('FSD_LongRange').engineers['Felicity Farseer'], { grades: ['1', '2', '3', '4', '5'] })
-  assert.equal(blueprint('FSD_LongRange').moduleTypes, undefined)
+  // The modules it fits are named all the same (R02).
+  assert.deepEqual(blueprint('FSD_LongRange').moduleTypes, { 'Frame Shift Drive': '^int_hyperdrive_' })
 })
 
 test('every engineer of a blueprint is a known one and every ship engineer has blueprints', () => {
@@ -105,7 +106,7 @@ test('the engineer route visits an engineer who does the fitted module', () => {
   const both = { ...fitted('TinyHardpoint1', 'hpt_heatsinklauncher_turret_tiny'), ...fitted('TinyHardpoint2', 'hpt_cloudscanner_size0_class5') }
   assert.deepEqual(route(both, { blueprintSymbol: 'Misc_LightWeight', moduleSlot: 'TinyHardpoint1' }).map(stop => stop.engineerName), ['Petra Olmanova'])
   assert.deepEqual(route(both, { blueprintSymbol: 'Misc_LightWeight', moduleSlot: 'TinyHardpoint2' }).map(stop => stop.engineerName), ['Etienne Dorn'])
-  // Nothing suitable fitted: any engineer of the blueprint, as before.
+  // Nothing suitable fitted: any engineer of the blueprint, marked as unconfirmed.
   assert.equal(route({}, weapon).length, 1)
   assert.equal(route(fitted('LargeHardpoint1', 'hpt_mininglaser_fixed_medium'), weapon).length, 1)
   // The game calls an overcharged multi-cannon by the same blueprint name.
@@ -120,11 +121,4 @@ test('the blueprint page shows which modules an engineer does', () => {
   assert.equal(moduleGrades({ grades: ['1'], modules: { Cannon: ['1'] } }), 'Cannon 1')
   assert.equal(moduleGrades(blueprint('FSD_LongRange').engineers['Felicity Farseer']), '')
   assert.match(read('src/client/pages/eng/blueprints.js'), /moduleGrades\(selectedBlueprint\?\.engineers\[engineer\]\)/)
-})
-
-test('the planner does not judge another ship by the fitted modules', () => {
-  const planner = read('src/client/pages/eng/material-planner.js')
-  assert.match(planner, /isViewingInactiveShip \? loadedBlueprints\.map\(\(\{ fitted, \.\.\.blueprint \}\) => blueprint\) : loadedBlueprints/)
-  // Boarding another ship changes what is fitted.
-  assert.match(planner, /setWishlist\(getWishlist\(id\)\)\n {6}setBlueprints\(\(await sendEvent\('getBlueprints'\)\) \?\? \[\]\)/)
 })

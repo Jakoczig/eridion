@@ -892,12 +892,15 @@ func legacyRouteLookupPoints(route navstate.NavigationView, navigation navcontex
 // Frontier evidence, in their established precedence) when that identity
 // is of the same ship model; never another ship's name (17 December).
 func (s *Server) legacyShipStatus() map[string]any {
-	workspace := s.game.Workspace()
+	workspace, shipID := s.game.EngineeringWorkspace()
 	parity := workspace.Parity
 	out := legacyShip(parity, workspace.Boost)
+	// The ship whose modules these are; the Nomad has no wishlist.
+	out["shipId"] = ""
 	if out["vehicle"] == "vessel" {
 		return out
 	}
+	out["shipId"] = shipID
 	if id := s.game.OwnerShipIdentity(); id["shipName"] != "" && parity.Ship.ShipType != "" && id["shipType"] == catalog.ShipDisplayName(parity.Ship.ShipType) {
 		out["name"] = id["shipName"]
 	}

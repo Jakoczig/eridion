@@ -23,11 +23,17 @@ func (s *Service) ReadEngineeringWishlist(ctx context.Context) (EngineeringWishl
 		return EngineeringWishlist{}, "", errors.New("Select a verified commander in the launcher")
 	}
 	w, err := s.store.Wishlist(ctx, fid)
-	var key string
-	if ship := s.views.ship.LastKnownIdentity(fid); ship != "" {
-		key = fmt.Sprintf("%x", sha256.Sum256([]byte("engineering-ship\x00"+fid+"\x00"+ship)))
+	return EngineeringWishlist{Wishlist: w, ShipID: s.engineeringShipLocked(fid)}, fid, err
+}
+
+// engineeringShipLocked is the key of the commander's ship in the engineering
+// wishlist. It is unknown during an import, which passes through earlier ships.
+func (s *Service) engineeringShipLocked(fid string) string {
+	ship := s.views.ship.LastKnownIdentity(fid)
+	if ship == "" || s.summary.ImportInProgress {
+		return ""
 	}
-	return EngineeringWishlist{Wishlist: w, ShipID: key}, fid, err
+	return fmt.Sprintf("%x", sha256.Sum256([]byte("engineering-ship\x00"+fid+"\x00"+ship)))
 }
 
 func (s *Service) SaveEngineeringWishlist(ctx context.Context, fid string, w history.Wishlist) error {

@@ -5,7 +5,7 @@ import { UNKNOWN_VALUE } from '../../../shared/consts'
 import { useSocket, sendEvent, eventListener } from 'lib/socket'
 import { EngineeringPanelNavItems } from 'lib/navigation-items'
 import { getActiveShipId, setActiveShipId, getWishlist, addToWishlist, removeFromWishlist } from 'lib/wishlist'
-import { buildEngineerRoute } from 'lib/engineering-calc'
+import { blueprintsForShip, buildEngineerRoute } from 'lib/engineering-calc'
 import Layout from 'components/layout'
 import Panel from 'components/panel'
 import CopyOnClick from 'components/copy-on-click'
@@ -266,12 +266,12 @@ export default function EngineeringEngineersPage () {
 
   const neededEngineers = useMemo(() => {
     if (!engineers || !blueprints || !wishlist.length) return []
-    const stops = buildEngineerRoute(wishlist, blueprints, engineers, currentSystem?.position ?? null)
+    const stops = buildEngineerRoute(wishlist, blueprintsForShip(blueprints, shipId), engineers, currentSystem?.position ?? null)
     return stops
       .filter(s => s.type === 'engineer')
       .map(stop => engineers.find(e => String(e.id) === String(stop.engineerId)))
       .filter(Boolean)
-  }, [engineers, blueprints, wishlist, currentSystem])
+  }, [engineers, blueprints, wishlist, currentSystem, shipId])
 
   const cardProps = {
     currentSystem,

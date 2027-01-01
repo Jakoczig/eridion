@@ -7,4 +7,5 @@
 {"timestamp":"2026-12-10T08:00:06Z","event":"NotAKnownEvent45","Nested":{"a":[1,{"b":null}]}}
 {"timestamp":"2026-12-10T08:00:07Z","event":"CrimeConfirm","Jurisdictions":[{"Type":"Faction","Name":"Fixture Syndicate","FactionID":1001,"ConfirmedBounty":1000,"ConfirmedFine":200}]}
 {"timestamp":"2026-12-10T08:00:08Z","event":"CrimeBountyPayoff","WasGlobalPayoff":0,"Jurisdictions":[{"Type":"Faction","Name":"Fixture Cooperative","FactionID":1002,"CrimeTier":2,"Bounty":4000,"Fine":0}]}
+{"timestamp":"2026-12-10T08:00:09Z","event":"EngineerProgress","Engineers":[{"Engineer":"Bill Turner","EngineerID":300010,"Progress":"Unlocked","RankProgress":0,"Rank":5},{"Engineer":"Felicity Farseer","EngineerID":300100,"Progress":"Unlocked","RankProgress":0,"Rank":5},{"Engineer":"The Sarge","EngineerID":300040,"Progress":"Unlocked","RankProgress":0,"Rank":5}]}
 {"timestamp":"2026-12-10T08:00:30Z","event":"Cargo","Vessel":"Ship","Count":3}

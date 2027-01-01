@@ -163,7 +163,7 @@
       "files": [
         {
           "path": "blueprints.json (derived)",
-          "sha256": "5ad8fbc998050c1ba697fcee8f04330bcb8d83edae861a1769aaa3bc4d926bc7",
+          "sha256": "18616ae897f4bdd76827fc235f0ae413349997cf07ab8efef19e71a19dd24c67",
           "bundled": [
             "src/service/data/edcd/coriolis/blueprints.json"
           ]

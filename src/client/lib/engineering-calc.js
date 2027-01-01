@@ -676,62 +676,101 @@ function engineerTypes (engineerInfo, grade) {
   return Object.keys(engineerInfo.modules).filter(type => engineerInfo.modules[type].map(String).includes(String(grade))).sort()
 }
 
+/** Blueprints for the wishlist of one ship: without the modules of another. */
+export function blueprintsForShip (blueprints, shipId) {
+  return blueprints.map(bp => shipId && bp.fittedShip === shipId ? bp : { ...bp, fitted: {} })
+}
+
 /**
- * Resolve which engineer handles which blueprint, choosing exactly one per item.
- * For a shared blueprint, engineers who modify the module in the item's slot
- * (or, without a slot, one fitted on the ship) come first.
+ * Module types a goal is for: that of the module in its slot or, without a
+ * slot, those of every fitted module the blueprint fits. Another slot is never
+ * used in place of the goal's own.
+ *
+ * @returns {{ types?: string[], refused?: string, unknown?: string, inSlot?: boolean }}
+ */
+function goalModules (item, bp) {
+  const fitted = bp.fitted ?? {}
+  const reported = Object.keys(fitted).length > 0
+  if (!item.moduleSlot) {
+    const types = [...new Set(Object.values(fitted).map(entry => entry.type).filter(Boolean))].sort()
+    if (types.length > 0) return { types }
+    return { unknown: reported ? 'No fitted module takes this blueprint' : 'The modules of this ship are not known' }
+  }
+  const entry = fitted[item.moduleSlot]
+  if (entry?.type) return { types: [entry.type] }
+  if (entry?.type === false) return { refused: `${entry.module} does not take this blueprint` }
+  if (entry) return { unknown: `It is not known whether ${entry.module} takes this blueprint`, inSlot: true }
+  if (reported) return { unknown: 'No module is reported in this slot', inSlot: true }
+  return { unknown: 'The modules of this ship are not known' }
+}
+
+/**
+ * Choose one engineer for each blueprint goal of the wishlist. The routes and
+ * the planner's warnings both use this decision, so they cannot disagree.
+ *
+ * Only an engineer who does the goal's module type is chosen; without one,
+ * `engineer` is null and `note` says why. `note` with an engineer: the module
+ * is not known, so whether this engineer does it is not confirmed.
  * Prefer unlocked engineers, then known/invited, then any; within tier, pick nearest.
  *
- * @returns {Object} engineerId → [{ symbol, grade, name, moduleName, moduleTypes }]
+ * @returns {Array} [{ item, symbol, name, grade, slot, engineer, moduleTypes, moduleName, note }]
  */
-function resolveEngineerAssignments (wishlist, blueprints, engineers, currentPos) {
-  const assignments = {}
+export function planEngineeringGoals (wishlist, blueprints, engineers, currentPos) {
+  return wishlist.filter(item => item.type === 'engineering').map(item => {
+    const bp = blueprints.find(b => b.symbol.toLowerCase() === (item.blueprintSymbol ?? '').toLowerCase())
+    const goal = { item, symbol: bp?.symbol, name: bp?.name ?? item.blueprintName ?? item.blueprintSymbol, grade: item.grade, slot: item.moduleSlot, engineer: null, moduleTypes: [] }
+    if (!bp) return { ...goal, note: 'There is no blueprint with this name' }
+    const { types, refused, unknown, inSlot } = goalModules(item, bp)
+    if (refused) return { ...goal, note: refused }
 
-  for (const item of wishlist) {
-    if (item.type === 'engineer_unlock') {
-      const eng = engineers.find(e => String(e.id) === String(item.engineerId) || e.name === item.engineerName)
-      if (eng && !assignments[eng.id]) assignments[eng.id] = []
-      continue
-    }
-
-    if (item.type !== 'engineering') continue
-    const bp = blueprints.find(b => b.symbol.toLowerCase() === item.blueprintSymbol.toLowerCase())
-    if (!bp) continue
-
-    let candidates = []
-    const types = new Map()
+    // Engineers who make this grade, with the module types they make it for.
+    const does = new Map()
     for (const [engineerName, engineerInfo] of Object.entries(bp.engineers ?? {})) {
-      const grades = (engineerInfo.grades ?? []).map(String)
-      if (!grades.includes(String(item.grade))) continue
       const eng = engineers.find(e => e.name === engineerName)
-      if (!eng) continue
-      candidates.push(eng)
-      types.set(eng, engineerTypes(engineerInfo, item.grade))
+      if (eng && (engineerInfo.grades ?? []).map(String).includes(String(item.grade))) does.set(eng, engineerTypes(engineerInfo, item.grade))
     }
-    if (candidates.length === 0) continue
-
-    const wanted = bp.fitted?.[item.moduleSlot] ? [bp.fitted[item.moduleSlot]] : Object.values(bp.fitted ?? {})
-    const suited = candidates.filter(eng => types.get(eng)?.some(type => wanted.includes(type)))
-    if (suited.length > 0) candidates = suited
+    const byType = Object.values(bp.engineers ?? {}).some(engineerInfo => engineerInfo.modules)
+    const candidates = [...does.keys()].filter(eng => !types || !does.get(eng) || types.some(type => does.get(eng).includes(type)))
+    if (candidates.length === 0) {
+      return { ...goal, note: `No known engineer makes grade ${item.grade}${byType && types ? ` for ${types.join(' or ')}` : ''}` }
+    }
 
     const unlocked = candidates.filter(e => (e.progress.status ?? '').toLowerCase() === 'unlocked')
     const notUnknown = candidates.filter(e => (e.progress.status ?? '').toLowerCase() !== 'unknown')
     const pool = unlocked.length > 0 ? unlocked : notUnknown.length > 0 ? notUnknown : candidates
-
-    const chosen = pool.reduce((best, eng) =>
+    const engineer = pool.reduce((best, eng) =>
       calculateDistance(currentPos, eng.system.position) < calculateDistance(currentPos, best.system.position) ? eng : best
     )
 
-    if (!assignments[chosen.id]) assignments[chosen.id] = []
-    assignments[chosen.id].push({
-      symbol: bp.symbol,
-      name: bp.name,
-      grade: item.grade,
-      moduleTypes: types.get(chosen) ?? [],
-      moduleName: Array.isArray(bp.appliedToModules?.[0]) ? bp.appliedToModules[0] : bp.appliedToModules?.[0] ?? ''
-    })
-  }
+    const moduleTypes = does.get(engineer) ?? []
+    const others = byType && types ? types.filter(type => !moduleTypes.includes(type)) : []
+    return {
+      ...goal,
+      engineer,
+      moduleTypes,
+      moduleName: Array.isArray(bp.appliedToModules?.[0]) ? bp.appliedToModules[0] : bp.appliedToModules?.[0] ?? '',
+      note: unknown
+        ? (byType || inSlot ? unknown : undefined)
+        : others.length > 0 ? `Fitted: ${types.join(' and ')}. This engineer does not do ${others.join(' or ')}` : undefined
+    }
+  })
+}
 
+/**
+ * Engineers to visit for a wishlist, with the blueprints each one applies.
+ *
+ * @returns {Object} engineerId → [{ symbol, grade, name, moduleName, moduleTypes, note }]
+ */
+function resolveEngineerAssignments (wishlist, blueprints, engineers, currentPos) {
+  const assignments = {}
+  for (const item of wishlist) {
+    if (item.type !== 'engineer_unlock') continue
+    const eng = engineers.find(e => String(e.id) === String(item.engineerId) || e.name === item.engineerName)
+    if (eng) assignments[eng.id] ??= []
+  }
+  for (const { engineer, symbol, name, grade, moduleTypes, moduleName, note } of planEngineeringGoals(wishlist, blueprints, engineers, currentPos)) {
+    if (engineer) (assignments[engineer.id] ??= []).push({ symbol, name, grade, moduleTypes, moduleName, note })
+  }
   return assignments
 }
 

@@ -334,7 +334,7 @@ export default function EngineeringMaterialsPage () {
 
             function handleAddToWishlist () {
               if (!shipId) return
-              addToWishlist(shipId, { id: crypto.randomUUID(), blueprintSymbol: selectedBlueprint.symbol, grade: gradeNum, quantity: 1 })
+              addToWishlist(shipId, { id: crypto.randomUUID(), type: 'engineering', blueprintSymbol: selectedBlueprint.symbol, blueprintName: selectedBlueprint.name, grade: gradeNum, quantity: 1 })
               setWishlistConfirmed(confirmedKey)
               setTimeout(() => setWishlistConfirmed(null), 2000)
             }

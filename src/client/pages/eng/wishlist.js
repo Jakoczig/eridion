@@ -4,7 +4,7 @@ import { useSocket, sendEvent, eventListener } from 'lib/socket'
 import { EngineeringPanelNavItems } from 'lib/navigation-items'
 import Layout from 'components/layout'
 import Panel from 'components/panel'
-import { getActiveShipId, setActiveShipId, setWishlist, getWishlist, getAllKnownShips, storeKnownShip } from 'lib/wishlist'
+import { activeShip, setActiveShipId, setWishlist, getWishlist, getAllKnownShips, storeKnownShip } from 'lib/wishlist'
 import { aggregateMaterialRequirements, allocateTradeSuggestions, computeItemShortfall } from 'lib/engineering-calc'
 import ModuleEngineeringCard from 'components/panels/eng/module-engineering-card'
 import WishlistItem from 'components/panels/eng/wishlist-item'
@@ -222,13 +222,11 @@ export default function EngineeringWishlistPage () {
       setMaterials(newMaterials ?? [])
       setShipStatus(newShipStatus ?? null)
 
-      // Prefer the persisted active ship ID; fall back to what getShipStatus returned
-      const activeId = getActiveShipId() ?? newShipStatus?.shipId
+      const activeId = activeShip(newShipStatus)
       if (activeId) {
-        if (!getActiveShipId() && newShipStatus?.shipId) setActiveShipId(activeId)
         setActiveShipIdState(activeId)
         // Store this ship to the known ships registry
-        if (newShipStatus?.name || newShipStatus?.type) {
+        if (newShipStatus?.shipId === activeId && (newShipStatus.name || newShipStatus.type)) {
           storeKnownShip(activeId, { name: newShipStatus.name, type: newShipStatus.type })
         }
         setShipId(activeId)
@@ -276,9 +274,13 @@ export default function EngineeringWishlistPage () {
   }), [])
 
   // ── Derived: goal-managed wishlist items ──────────────────────────────────
+  // The reported modules belong to one ship. For another ship, or while none
+  // are reported, its goals stay as they were saved.
+  const shipModules = shipStatus?.shipId === shipId ? shipStatus?.modules : undefined
+  const hasShip = !!(shipModules && Object.keys(shipModules).length > 0)
   const goalItems = useMemo(
-    () => computeItemsFromGoals(moduleGoals, shipStatus?.modules, blueprints),
-    [moduleGoals, shipStatus, blueprints]
+    () => hasShip ? computeItemsFromGoals(moduleGoals, shipModules, blueprints) : getWishlist(shipId).filter(i => i.moduleSlot),
+    [hasShip, moduleGoals, shipModules, blueprints, shipId]
   )
 
   const wishlist = useMemo(() => [...goalItems, ...manualItems], [goalItems, manualItems])
@@ -294,8 +296,8 @@ export default function EngineeringWishlistPage () {
 
   // Only show module cards when viewing the active ship (live module data only available then)
   const { core, hardpoints, optional } = useMemo(
-    () => isViewingInactiveShip ? { core: [], hardpoints: [], optional: [] } : groupEngineerableModules(shipStatus?.modules, blueprints),
-    [shipStatus, blueprints, isViewingInactiveShip]
+    () => isViewingInactiveShip ? { core: [], hardpoints: [], optional: [] } : groupEngineerableModules(shipModules, blueprints),
+    [shipModules, blueprints, isViewingInactiveShip]
   )
 
   // ── Handlers ─────────────────────────────────────────────────────────────
@@ -341,7 +343,6 @@ export default function EngineeringWishlistPage () {
     ? withTrades
     : allRequirements.map(r => withTrades.find(t => t.symbol === r.symbol) ?? r)
 
-  const hasShip = !!(shipStatus?.modules && Object.keys(shipStatus.modules).length > 0)
   const hasModules = core.length + hardpoints.length + optional.length > 0
 
   return (
@@ -422,7 +423,7 @@ export default function EngineeringWishlistPage () {
           </>
         )}
 
-        {!hasShip && componentReady && (
+        {!hasShip && !isViewingInactiveShip && componentReady && (
           <p className='text-muted' style={{ marginTop: '1rem' }}>
             Waiting for ship data. Board your ship in game to see module engineering options.
           </p>
@@ -454,7 +455,7 @@ export default function EngineeringWishlistPage () {
               {manualItems.map(item => (
                 <WishlistItem
                   key={item.id}
-                  item={item}
+                  item={item.blueprintName ? item : { ...item, blueprintName: blueprints.find(b => b.symbol === item.blueprintSymbol)?.name }}
                   shortfall={perItemShortfall[item.id] ?? 0}
                   onRemove={handleManualRemove}
                   onUpdate={handleManualUpdate}
