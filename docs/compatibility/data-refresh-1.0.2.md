@@ -20,11 +20,49 @@ Unknown values stay unknown. Nothing here was estimated or copied from a similar
 | Commodities | 270 | 270 | Up to date |
 | Engineers (ship and on foot) | 38 | 38 | Up to date |
 | Biological species | 118 | 118 | One credit value corrected, see [BioScan conformance](../testing/bioscan-conformance.md) |
+| Experimental effects by ship module | 21 lists | 21 lists | Lists unchanged. 17 standard modules had a wrong list or none, now corrected |
+| Suits, on-foot weapons, their upgrades and modifications | none | none | No reliable source, see the next section |
 
-Two kinds of data have no catalogue in ERIDION, so there was nothing to refresh:
+## What is current, what is not, and what has no source
 
-- **Odyssey suits, weapons, upgrades and modifications.** Pages show the names from the game's own journal.
-- **Synthesis recipes.** An injection's effect on the jump range comes from the journal event, not from a list.
+"Current" means equal to the newest revision of the named source on 31 December 2026. It does not mean complete: the third column says what the source itself does not have.
+
+**Current**
+
+| Data | Source | What is still missing |
+| --- | --- | --- |
+| Ships: 50, by name and ID | FDevIDs, December 2026 | Hull, shield and speed figures. ERIDION shows what the journal reports about the commander's own ships |
+| Ship modules: 1,260, by name, size and rating | FDevIDs, December 2026 | AX missile racks with symbols ending in `_refined` |
+| Stock mass and power | Coriolis, April 2026 | 339 of the 1,260 modules |
+| Drives and Guardian boosters for the jump range: 71 | Coriolis, April 2026 | Nothing known |
+| Ship engineering: 80 blueprints, 386 grades, 25 engineers | Coriolis, April 2026 | Older than update 4.5. Two new blueprint families have no published materials |
+| Experimental effects by ship module: 21 lists | Inherited, equal to Coriolis and EDSY except where noted below | Names only, without materials or figures |
+| Raw, manufactured and encoded materials, commodities, Odyssey assets, goods, data and consumables | FDevIDs, December 2026 | About 30 Odyssey symbols and 38 commodities of the old Powerplay |
+| All 38 engineers: system, base and steps to unlock | Compared with EDDI and the Odyssey Materials Helper | What the 13 on-foot engineers modify, see below |
+| Biological species | BioScan and ExploData | Eight Thargoid organisms |
+
+**Not current, or not verified**
+
+| Data | State |
+| --- | --- |
+| Descriptions of 672 modules, `modules.json` | Inherited from an unrecorded revision of Coriolis. Used as text only. Newer modules have no description |
+| Material traders, places to find materials, stations that sell what engineers ask for | Inherited lists without a maintained source, see *Not verified* |
+| Engineering of the modules added with update 4.5 | Coriolis does not have them. EDSY says that the mine launcher cannot be engineered. ERIDION assigns no engineer to them. Merc Gear variants share the symbol of the standard module and are treated like it |
+| Nomad and Rhino | Identified from journals and community sources, not from a catalogue |
+
+**No reliable source, so ERIDION has no catalogue**
+
+| Data | What ERIDION does | Why there is no list |
+| --- | --- | --- |
+| Suits | Shows the commander's own suits, with the name and grade from the journal | FDevIDs does not list suits, and there is no official list |
+| On-foot weapons | The same | The same |
+| Upgrades of suits and weapons, and their materials | Shows a grade that the journal reports. No costs, no planning | The same |
+| Modifications of suits and weapons, their materials, and which of the 13 on-foot engineers makes them | Shows the modifications of the commander's own equipment as the journal spells them. Nothing is planned or assigned | The same |
+| Figures of suits and weapons | Shows none | The same |
+| Merc Gear figures | Shows what the journal reports for a fitted module | No source ties them to the numeric ID in a way that a second one confirms |
+| Synthesis recipes | Takes the effect of an FSD injection from the journal event | No list in the pinned sources |
+
+**ERIDION 1.0.2 therefore has no comprehensive catalogue of Odyssey engineering, and the refresh did not add one.** Two community programs, the Odyssey Materials Helper and EDDI, carry their own tables of suits, weapons and modifications in their program code. They were not compared, verified or copied. Whether to build a catalogue from them is a decision for 1.1.0.
 
 SRVs and fighters are not in FDevIDs. ERIDION only tells them apart from ships. EDDI and the Odyssey Materials Helper list the Nomad (`lander01`) as ERIDION does. For the Rhino (`mev_rhino`) there is still only community evidence.
 
@@ -85,6 +123,12 @@ They share the journal symbol of the standard module and are told apart by numer
 | 38 commodities of the old Powerplay | Not in FDevIDs. The game's own name is shown |
 | Eight Thargoid organisms | No permissively licensed credit value with a journal symbol |
 
+### Which effect belongs to which module
+
+The lists were right, but three of the rules that choose one used symbols that the game does not have. Burst lasers were offered the effects of pulse lasers, seeker missile racks those of dumbfire racks, and torpedo pylons none. This is corrected, and a test holds every list to the modules of the pinned catalogue. The chosen effect is a note in the wishlist: no materials or engineers depend on it.
+
+### EDDN
+
 New 4.5 modules stay out of the inventory that may be published to EDDN until each has been reviewed. The two corrosion resistant racks were community goal rewards and are left out as well ([evidence](../../go/internal/catalog/PROVENANCE.md)).
 
 ## Sources that disagree
@@ -103,9 +147,22 @@ ERIDION keeps the first value.
 | Power of 128915455 | unknown | 0.42 MW (Coriolis), 0.53 MW (EDSY) |
 | Optimal mass of the 4D drive | 437.5 t (Coriolis) | 438 t (EDSY) |
 | Merc Gear power plants | "Heat Efficient Power Plant" (FDevIDs) | "Super Low Emissions Powerplant" (official notes) |
-| FSD Destabiliser Mine Launcher, category | as in FDevIDs, `internal` | a hardpoint in the game |
+| FSD Destabiliser Mine Launcher, category | a hardpoint weapon, see below | `internal` (FDevIDs) |
+| Regeneration sequence on burst lasers, phasing sequence on multi-cannons, flow control on shield generators, auto loader on AX multi-cannons, incendiary rounds on mining lasers | not offered (as in Coriolis) | listed (EDSY). The first two also match the names of Merc Gear modules |
 | Combat bonds for Juri Ishmaak | 1,000,000 credits | 100,000 credits in some community descriptions |
 | Radicoida Unicus | 119,037 credits (BioScan) | 952,296 credits (EDDI) |
+
+### The category of the FSD Destabiliser Mine Launcher
+
+FDevIDs lists its three sizes (129051857, 129051858, 129051859) under `internal`. They are the only modules with an `Hpt_` symbol in that category; the ordinary mine launchers are under `hardpoint`. The entry is wrong:
+
+- The official notes of 4.5.0.0 name small, medium and large *hardpoints* for it.
+- Its symbol begins with `Hpt_`, as that of every weapon and utility module does.
+- EDSY and EDDI both list it as a weapon with a fixed mount.
+
+Nothing in ERIDION shows the wrong category. It reads that field only to recognise Merc Gear, and the slot in the journal decides where a module is shown. The pinned copy is not edited by hand, because it must stay equal to its source. A test names the three rows, so that a correction upstream, or another wrong row, is noticed. The mistake was not reported to FDevIDs; that is for the maintainer to decide.
+
+The name did have an effect in the material planner: it begins with "FSD", so a goal for a frame shift drive on that hardpoint counted as possible. The planner now goes by the symbol.
 
 A value that only the maintainer or a player can settle needs one real record: a Loadout with the module, or the engineer's page in the game.
 
@@ -115,6 +172,7 @@ A value that only the maintainer or a player can settle needs one real record: a
 - 60 of 61 drives and all five Guardian boosters against EDSY. The range model gives the game's own `MaxJumpRange` for about 46 stock ships.
 - Materials of 272 blueprint grades, all 38 engineers with system and base, all 50 ships with pad size, 270 commodity IDs and 196 Odyssey items against EDDI. EDDI lacks only Slaves and Imperial Slaves.
 - Names of Odyssey items and engineers' unlock steps against the Odyssey Materials Helper. The unlock steps may share an origin with ERIDION's, so this is not independent proof.
+- Experimental effects: 19 of the 21 lists have a counterpart in Coriolis. 17 are equal, and the other two differ only in multi-servos, where EDSY agrees with ERIDION. The two lists for missile racks together equal the one of EDSY. ERIDION's file names an older file of the Odyssey Materials Helper as its origin. That file no longer exists there, so the original revision is not known.
 - Security and government terms against FDevIDs.
 
 ## Not verified

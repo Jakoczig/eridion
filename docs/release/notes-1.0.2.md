@@ -2,6 +2,8 @@
 - The jump range counts an active charge: four times at a neutron star and 1.5 times at a white dwarf, six and three times with the Caspian Explorer's own drive, and an FSD injection. After the jump it is the ordinary range again.
 - Game data for Law & Disorder (4.5): the Copperhead and its armour, 17 more modules in the list, and the range of the size 8 SCO drives.
 - Engineering: every engineer of a blueprint, also those around Colonia. For weapon and utility blueprints, only the engineers who work on that type of module.
+- The material planner sends a goal only to an engineer who works on that type of module, and lists goals that it cannot assign. Goals belong to the ship you fly; older ones may be under another ship in the selector.
+- Experimental effects of burst lasers, seeker missile racks and torpedo pylons are the right ones.
 - Corrected materials for grade 4 of the rapid charge shield cell bank and grade 3 of blast resistant armour. The expanded FSD interdictor has its grade 5.
 - Concha Biconcavis is worth 19,010,800 credits.
-- What no source confirms, such as the figures of Merc Gear, stays marked as unknown.
+- What no source confirms, such as the figures of Merc Gear, stays marked as unknown. Suits and on-foot weapons have no list of modifications.
