@@ -57,16 +57,20 @@ function engineers (data) {
 const moduleTypes = blueprintCatalog.map(item => Object.entries(item.moduleTypes).map(([type, pattern]) => [type, new RegExp(pattern)]))
 const typeOf = (types, symbol) => types.find(([, pattern]) => pattern.test(symbol))?.[0]
 const words = value => ' ' + (value ?? '').toLowerCase() + ' '
+// Where a module goes: on a hardpoint or utility mount, or inside the ship.
+const mount = symbol => /(?:^|\^)(hpt|int)_/.exec(symbol)?.[1]
 
 // Whether a blueprint fits a fitted module: the type of the module, false, or
 // null when that is not known. The symbol decides. A name alone does not: an
 // interdictor is a 'Frame Shift Drive Interdictor'. But a module that is new to
-// the catalogue, or named like one the blueprint is for, is not refused.
+// the catalogue, or named like one the blueprint is for, is not refused, unless
+// it goes elsewhere: the 'FSD Destabiliser Mine Launcher' is no drive.
 function fit (blueprint, types, module) {
   const symbol = normalize(module.symbol) ?? ''
   const type = typeOf(types, symbol)
   if (type) return type
   if (moduleTypes.some(other => typeOf(other, symbol)) || symbol.includes('guardian')) return false
+  if (mount(symbol) && !types.some(([, pattern]) => mount(pattern.source) === mount(symbol))) return false
   return module.class == null || blueprint.modulename.some(name => words(module.name).includes(words(name))) ? null : false
 }
 

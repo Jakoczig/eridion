@@ -75,7 +75,12 @@ test('a blueprint with one list of engineers is also held to its slot', () => {
 test('modules whose names only look right are not accepted', () => {
   const refused = [
     ['FSD_LongRange', part('Slot03_Size4', 'int_fsdinterdictor_size4_class5', 'Frame Shift Drive Interdictor')],
-    ['PowerPlant_Boosted', part('PowerPlant', 'int_guardianpowerplant_size6', 'Guardian Hybrid Power Plant')]
+    ['PowerPlant_Boosted', part('PowerPlant', 'int_guardianpowerplant_size6', 'Guardian Hybrid Power Plant')],
+    // A weapon named after the drive it stops, and an internal module named
+    // after the weapons it serves. The symbol says what each of them is.
+    ['FSD_LongRange', part('MediumHardpoint1', 'hpt_fsddestabiliserminelauncher_fixed_medium', 'FSD Destabiliser Mine Launcher', 2)],
+    ['Weapon_HighCapacity', part('Slot04_Size3', 'int_expmodulestabiliser_size3_class3', 'Experimental Weapon Stabiliser')],
+    ['FSD_LongRange', part('MediumHardpoint1', 'hpt_fixturelance_fixed_medium', 'FSD Fixturelance', 0)]
   ]
   for (const [symbol, item] of refused) assert.deepEqual(plan([item], goal(symbol, 3, item.slot)).stops, [], item.name)
 })
