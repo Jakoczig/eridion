@@ -156,7 +156,7 @@ test('the only e-mail address in public texts is the approved one for privacy', 
 
 // ---- What the README offers. The published version is named here by hand, in
 // the pull request that lists it: a README cannot approve its own links.
-const PUBLISHED = '1.0.1'
+const PUBLISHED = '1.0.2'
 const REPOSITORY = 'https://github.com/Jakoczig/eridion'
 // What GitHub shows as a link or can hide one in, and what leads to a file.
 const LINK = /[[\]<>]|:\/\/|www\.|&#?\w+;/i

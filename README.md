@@ -7,16 +7,16 @@ A companion terminal for [Elite Dangerous](https://www.elitedangerous.com/) on W
 ## Downloads
 
 <!-- downloads -->
-**ERIDION 1.0.1** (2026-12-31) for Windows and Linux:
+**ERIDION 1.0.2** (2027-01-01) for Windows and Linux:
 
 | | File | Size |
 | --- | --- | --- |
-| Windows, installer | [eridion-1.0.1-windows-amd64-setup.exe](https://github.com/Jakoczig/eridion/releases/download/v1.0.1/eridion-1.0.1-windows-amd64-setup.exe) | 62.4 MiB |
-| Windows, portable | [eridion-1.0.1-windows-amd64-portable.zip](https://github.com/Jakoczig/eridion/releases/download/v1.0.1/eridion-1.0.1-windows-amd64-portable.zip) | 63.9 MiB |
-| Linux, installer | [eridion-1.0.1-linux-amd64-installer.tar.gz](https://github.com/Jakoczig/eridion/releases/download/v1.0.1/eridion-1.0.1-linux-amd64-installer.tar.gz) | 67.4 MiB |
-| Linux, portable | [eridion-1.0.1-linux-amd64-portable.tar.gz](https://github.com/Jakoczig/eridion/releases/download/v1.0.1/eridion-1.0.1-linux-amd64-portable.tar.gz) | 63.6 MiB |
+| Windows, installer | [eridion-1.0.2-windows-amd64-setup.exe](https://github.com/Jakoczig/eridion/releases/download/v1.0.2/eridion-1.0.2-windows-amd64-setup.exe) | 62.4 MiB |
+| Windows, portable | [eridion-1.0.2-windows-amd64-portable.zip](https://github.com/Jakoczig/eridion/releases/download/v1.0.2/eridion-1.0.2-windows-amd64-portable.zip) | 63.9 MiB |
+| Linux, installer | [eridion-1.0.2-linux-amd64-installer.tar.gz](https://github.com/Jakoczig/eridion/releases/download/v1.0.2/eridion-1.0.2-linux-amd64-installer.tar.gz) | 67.4 MiB |
+| Linux, portable | [eridion-1.0.2-linux-amd64-portable.tar.gz](https://github.com/Jakoczig/eridion/releases/download/v1.0.2/eridion-1.0.2-linux-amd64-portable.tar.gz) | 63.6 MiB |
 
-The same files, with their checksums, are at https://eridion.org/releases/1.0.1/. [All files, source archives and release notes](https://github.com/Jakoczig/eridion/releases/tag/v1.0.1). The Windows files are not signed by a publisher, so Windows may warn before the first start. Do not switch any protection off: compare the checksum first.
+The same files, with their checksums, are at https://eridion.org/releases/1.0.2/. [All files, source archives and release notes](https://github.com/Jakoczig/eridion/releases/tag/v1.0.2). The Windows files are not signed by a publisher, so Windows may warn before the first start. Do not switch any protection off: compare the checksum first.
 <!-- /downloads -->
 
 ## What it does
